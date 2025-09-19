@@ -638,6 +638,15 @@ public:  // ********************************************************************
 	void hideReplayControls();
 	void toggleReplayControls();
 
+	// UI scaling function methods
+	Real m_unitInfoResolutionScaleFactor;
+	Real m_healthResolutionScaleFactor;
+
+	void calcUnitInfoScaleFactor();
+
+	Real getUnitInfoScaleFactor();
+	Real getUnitHealthbarScaleFactor();
+
 private:
 	virtual Int getIdleWorkerCount();
 	virtual Object *findIdleWorker( Object *obj);
