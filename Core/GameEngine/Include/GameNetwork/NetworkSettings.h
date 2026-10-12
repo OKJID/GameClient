@@ -20,14 +20,21 @@ struct NetworkSettings
 	} send;
 	struct InputDelay
 	{
-		int min_frames = 4;
-		int decision_interval_ms = 5000;
-		int fps_history_samples = 30;   // per-second FPS samples averaged
+		bool controller = true;         // run ahead follows the arrival cushion of each player pair instead of the latency formula
+		int margin_frames = 1;          // cushion frames each direction of a pair keeps spare
+		int min_frames = 0;             // lowest run ahead, 0 = send interval frames + 3
+		int max_frames = 64;            // run ahead cap in frames (128 = retail)
+		bool fast_recovery = true;      // the run ahead falls a third of the excess per step, after an isolated spike to the recent need
+		int decision_interval_ms = 1000;
+		int fps_history_samples = 30;   // median of this many per-second FPS samples
+		int catch_up_frames = 1;        // a frame later than this many frame times resets the clock, retail catches up from 2
 		int slack_percent = 30;         // percent added to the measured round trip, also sets the start run ahead and the rating
 
 		struct Formula
 		{
-			int latency_history_samples = 200; // in-band ping samples averaged
+			int latency_window_ms = 0;  // in-band round trip averaging window in ms, 0 = since the last decision
+			int decrease_after_decisions = 20; // decisions in a row that must ask for less before the run ahead falls, 0 = follow at once (retail)
+			bool repair_budget = true;  // add a send interval while a connection repeats commands
 		} formula;
 	} input_delay;
 
