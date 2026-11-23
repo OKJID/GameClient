@@ -5,8 +5,8 @@ Every retail layout in WindowZH.big is copied to GenOnline/data/zerohour at its 
 deterministic fixes. A layout GO already edited by hand (GenOnline/tools/wnd_sources) replaces the retail
 file as input, and the GO-only layouts there get the same fixes. A layout with a YAML source
 (GenOnline/tools/wnd_yaml, compiled by GenOnline/tools/wnd_yaml.py) is written as compiled: the source already holds the
-kit colours, GO header templates and hover images, so only the combo heights below apply to it, and its
-GenOnline/tools/wnd_sources copy, if any, is only kept for reference. All rects are in 800x600 units.
+kit colours, GO header templates and hover images, so only the combo heights below apply to it. All rects are
+in 800x600 units.
 
 - Kit colours: the retail blue line colours in draw data and TEXTCOLOR border entries become the
   UI kit line and hilite colours; each value keeps its alpha.
@@ -107,11 +107,11 @@ callbacks, images, text, fonts and CREATIONRESOLUTION stay; only a title's CENTE
 rows are the one exception: they add the disabled row copies as whole windows.
 
 Usage:
-    python GenOnline/tools/go_wnd_layouts.py           write the layouts into GenOnline/data/core/Window (GenOnline layouts for both games) and zerohour/Window
-    python GenOnline/tools/go_wnd_layouts.py --check   exit 1 when the committed layouts differ from a fresh run
-    python GenOnline/tools/go_wnd_layouts.py --report  print the colour inventory and the alignment changes,
+    python GenOnline/tools/genonline_wnd_layouts.py           write the layouts into GenOnline/data/core/Window (GenOnline layouts for both games) and zerohour/Window
+    python GenOnline/tools/genonline_wnd_layouts.py --check   exit 1 when the committed layouts differ from a fresh run
+    python GenOnline/tools/genonline_wnd_layouts.py --report  print the colour inventory and the alignment changes,
                                                and write GenOnline/tools/wnd_review.md
-    python GenOnline/tools/go_wnd_layouts.py --retail <WindowZH.big>  read the retail layouts from another archive
+    python GenOnline/tools/genonline_wnd_layouts.py --retail <WindowZH.big>  read the retail layouts from another archive
 """
 
 import argparse
@@ -203,7 +203,7 @@ VERTICAL_INSET = 16        # top and bottom insets only even out when both are t
 BORDERED_KINDS = {"COMBOBOX", "ENTRYFIELD", "PUSHBUTTON", "RADIOBUTTON"}
 MIN_GAP = 2                # stacked or side by side bordered controls keep at least this gap
 MIN_HEIGHT = 18            # a stack gap never shrinks a control below this height
-# closed menu combo box height; the edit box draws its text 5 units below its top (W3DTextEntry), so below 22 the
+# closed menu combo box height, the edit box draws its text 5 units below its top (W3DTextEntry), so below 22 the
 # descenders of the 10 pt GO font reach the bottom line up to 1600x900 (18 fits once that text is centred)
 COMBO_HEIGHT = 20
 COMBO_FONT = 10            # combos with a larger font keep their height
@@ -238,7 +238,7 @@ MIN_PANEL = 40             # the panels under the settings row keep at least thi
 SLOT_BASES = ("ComboBoxPlayerTemplate", "ComboBoxPlayer", "ComboBoxColor", "ComboBoxTeam", "ButtonAccept",
               "GenericPing", "StaticTextPlayer", "ButtonMapStartPosition")
 SLOT_NAME_RE = re.compile(r"^(?P<base>%s)(?P<index>\d+)$" % "|".join(SLOT_BASES))
-# the copies of these draw disabled; the others are hidden like on a closed slot (accept marker, ping, the non-host's
+# the copies of these draw disabled, the others are hidden like on a closed slot (accept marker, ping, the non-host's
 # player name over the combo, start position markers the code places over the map)
 VISIBLE_SLOT_BASES = ("ComboBoxPlayer", "ComboBoxColor", "ComboBoxPlayerTemplate", "ComboBoxTeam")
 ROW_STAND_INS = {"TextEntryPlayerName": 0}  # the skirmish player's name field in place of ComboBoxPlayer0
@@ -248,7 +248,7 @@ MAX_DISPLAY_RE = re.compile(r"MAXDISPLAY:[ \t]*(?P<rows>\d+)")
 DEFAULT_COLUMN_GAP = 4     # column gap when every gap of a row differs
 
 # shared left edge of the ruler menu titles: the most common one (GameSpy game options and WOL welcome
-# at 44, LAN game options and quick match at 45; LAN lobby 47, Skirmish 48, SaveLoad 55)
+# at 44, LAN game options and quick match at 45, LAN lobby 47, Skirmish 48, SaveLoad 55)
 TITLE_LEFT = 44
 TITLE_FONT = 16            # a static text this large, or with the Title template, can be a title
 TITLE_TEMPLATE = "Title"
@@ -258,13 +258,13 @@ IN_GAME = re.compile(
     r"|InGameChat|IME\w*|MOTD|ReplayControl|InGamePopupMessage)\.wnd$",
     re.I,
 )
-# menus shown during a match; with IN_GAME they keep the retail header templates so in-game mods stay in charge of them
+# menus shown during a match, with IN_GAME they keep the retail header templates so in-game mods stay in charge of them
 # (the same list as isGenOnlineShellLayout in Core ArchiveFileSystem.cpp)
 IN_MATCH_MENUS = {
     "crcmismatch", "defeat", "disconnectscreen", "localdefeat", "observerquit", "popupsaveload",
     "quitmenu", "quitmessagebox", "quitnosave", "saveload", "victorious",
 }
-# GO shell copies of in-match menus the shell opens too, built from the same input as a menu; the window names stay the
+# GO shell copies of in-match menus the shell opens too, built from the same input as a menu, the window names stay the
 # source's, the engine opens the copy while the shell is active (gogoMessageBox in GameWindowManager.cpp)
 SHELL_COPIES = {
     "Window/Menus/GOShellQuitMessageBox.wnd": "Window/Menus/QuitMessageBox.wnd",
@@ -319,7 +319,7 @@ RETAIL_TEMPLATES = {
     "LabelSmall", "LoadScreenCameos", "LoadScreenMissionLocation", "Arial10BoldTemplate", "Arial12BoldTemplate",
     "Arial14Template", "Arial14BoldTemplate",
 }
-# a checked box keeps the enabled image on hover in retail; the kit has a hover version
+# a checked box keeps the enabled image on hover in retail, the kit has a hover version
 HILITE_DRAW_RE = re.compile(r"HILITEDRAWDATA[^;]*;")
 HILITE_IMAGES = {"IMAGE: Active-Checked,": "IMAGE: Active-HiLighted-Checked,"}
 HEADER_RE = re.compile(r'(?m)^(?P<lead>[ \t]*HEADERTEMPLATE[ \t]*=[ \t]*")(?P<header>[^"]*)(?=")')
@@ -361,7 +361,7 @@ SETUP_ADDED_WINDOWS = {
     ),
 }
 
-# kit colours of the menu colour fixes (kit_colors), the colours of the kit art (GenOnline/tools/go_ui_kit.py BUTTON_STATES)
+# kit colours of the menu colour fixes (kit_colors), the colours of the kit art (GenOnline/tools/genonline_ui_kit.py BUTTON_STATES)
 KIT_HILITE = (106, 123, 255)
 KIT_DISABLED_LINE = (74, 78, 110)
 KIT_BUTTON_FILL = (7, 10, 24)
@@ -374,7 +374,7 @@ DIM_DISABLED_TEXT = {(62, 64, 92), (122, 48, 1)}  # retail disabled button and c
 WHITE_MIN = 240            # a border whose channels are all at least this is a retail white frame
 RARE_DISABLED_FILLS = {(64, 64, 64)}  # the editor default disabled fill of panels and static text
 RARE_HILITE_FILLS = {(0, 128, 0), (0, 0, 255), (106, 123, 255), (255, 255, 255)}  # their hover fills
-# state -> (fill, line) of the normal and the selected slot of a colour drawn push button; hover selected is pushed
+# state -> (fill, line) of the normal and the selected slot of a colour drawn push button, hover selected is pushed
 KIT_BUTTON_SLOTS = {
     "ENABLED": ((KIT_BUTTON_FILL, KIT_LINE), (KIT_PUSHED_FILL, KIT_PUSHED_LINE)),
     "HILITE": ((KIT_HILITE_FILL, KIT_HILITE), (KIT_PUSHED_FILL, KIT_PUSHED_LINE)),
@@ -700,7 +700,7 @@ def map_frames(ctx, root):
                     win.rect = (fx(x0), fy(y0), fx(x1), fy(y1))
                     if win.rect != before[id(win)]:
                         ctx.touch("frame", [win])
-        # mapping both edges can make equal sizes differ by one; give them their scaled size again,
+        # mapping both edges can make equal sizes differ by one, give them their scaled size again,
         # where that fits (touching stacks are left to the equal rows rule, so these skips stay quiet)
         kept_notes = ctx.notes[:]
         for parent in (ruler, *(w for m in movers for w in (m, *m.walk()))):
@@ -751,7 +751,7 @@ def snap_edges(ctx, parent):
     stacked = {id(it[0]) for it in items for o in items if o is not it and _overlaps(it[0].rect, o[0].rect)}
 
     def free(item, axis):
-        # labels own their vertical place; windows flush with a parent edge stay anchored to it
+        # labels own their vertical place, windows flush with a parent edge stay anchored to it
         r = item[0].rect
         return (id(item[0]) not in stacked and id(item[0]) not in ctx.titles and not (axis == 1 and _is_label(ctx, item))
                 and r[axis] != pr[axis] and r[axis + 2] != pr[axis + 2])
@@ -1763,7 +1763,7 @@ def setup_rows(text, name):
             if win.parent is frame:
                 rect = row_rect(win, k)
             else:
-                # start position markers continue their stack; the game code places them over the map
+                # start position markers continue their stack, the game code places them over the map
                 prev = slots[(base, last - 1)].rect
                 rect = tuple(v + (k - last) * (v - p) for v, p in zip(win.rect, prev))
             clones.append(_clone_slot(text, win, k, rect, not SHOW_EXTRA_ROWS or base not in VISIBLE_SLOT_BASES))
@@ -2090,7 +2090,7 @@ def write_review(results, path=REVIEW):
     lines = [
         "# GO layout alignment review",
         "",
-        "Generated by `python GenOnline/tools/go_wnd_layouts.py --report`. Rects are in 800x600 units.",
+        "Generated by `python GenOnline/tools/genonline_wnd_layouts.py --report`. Rects are in 800x600 units.",
         "Check these layouts with screenshots first; fix what the rules got wrong in `GenOnline/tools/wnd_fixes.py`.",
         "",
         "## Notes",

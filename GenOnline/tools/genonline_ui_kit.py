@@ -15,11 +15,11 @@ session's layered art in GenOnline/tools/art/van-side: the body, the dish, four 
 leaves it out.
 
 Usage:
-    python GenOnline/tools/go_ui_kit.py          write the INIs and the theme independent atlases into GenOnline/data/core and the theme
+    python GenOnline/tools/genonline_ui_kit.py          write the INIs and the theme independent atlases into GenOnline/data/core and the theme
                                                  atlases (the UI kit, the map icons and the load road) into the folder of each theme
-    python GenOnline/tools/go_ui_kit.py --check  exit 1 when the committed files differ from a fresh run
-    python GenOnline/tools/go_ui_kit.py --theme generals          write only the theme atlases of one theme
-    python GenOnline/tools/go_ui_kit.py --theme generals --check  exit 1 when those files are out of date
+    python GenOnline/tools/genonline_ui_kit.py --check  exit 1 when the committed files differ from a fresh run
+    python GenOnline/tools/genonline_ui_kit.py --theme generals          write only the theme atlases of one theme
+    python GenOnline/tools/genonline_ui_kit.py --theme generals --check  exit 1 when those files are out of date
 
 The themes are zerohour, the blue of the Zero Hour interface, and generals, the orange of the Generals interface. A game folder of
 GenOnline/data holds the atlases and the Data/INI/GOUIColors.ini of its theme, core holds what both share.
@@ -34,7 +34,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import go_themes  # noqa: E402
+import genonline_themes  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "GenOnline" / "data" / "core"
@@ -46,7 +46,7 @@ ATLAS_WIDTH = 256  # in retail pixels
 SCALE = 4          # texels per retail pixel
 EXTRUDE = 1        # retail pixels of padding around each piece (SCALE texels)
 SUPERSAMPLE = 2    # samples per texel and axis
-# edge line width in layout pixels; three-piece bars carry it as Border, so the engine keeps it fixed at any bar height
+# edge line width in layout pixels, three-piece bars carry it as Border, so the engine keeps it fixed at any bar height
 LINE_LAYOUT = 1.5
 # images whose INI entry gets Border = LINE_LAYOUT: the engine draws their LINE_LAYOUT edge rows and columns at the kit
 # line weight, ceil(1.5 * H / 600) px, whatever size they are drawn at (three-piece bars, single images as a nine-slice)
@@ -189,7 +189,7 @@ SCROLL_PILLS = {
     "Hilite": rgba("#6A7BFF"),
     "Disabled": rgba("#3A3C55"),
 }
-# arrow chevrons in the combo arrow states: state -> chevron; hover and pushed light only the chevron, no cell behind it
+# arrow chevrons in the combo arrow states: state -> chevron, hover and pushed light only the chevron, no cell behind it
 SCROLL_ARROWS = {
     "": GLYPH,
     "Hilite": GLYPH_ACTIVE,
@@ -897,7 +897,7 @@ def pieces2():
 # Load road: the GO shell load bar drawn as a road seen from the side, the ground the radar van drives on. Asphalt between
 # two kit lines (the three pieces carry Border = LINE_LAYOUT, so the lines keep the kit weight), a dashed centre line, and
 # a bronze tint with lit dashes behind the van. Its own atlas. The Retail style leaves the files out and keeps the retail bar. LoadScreen.cpp drawGoShellLoadBar draws it over the
-# window ShellGameLoadScreen::init sets to LOAD_ROAD_RECT; load_road_dashes mirrors where the dashes go.
+# window ShellGameLoadScreen::init sets to LOAD_ROAD_RECT, load_road_dashes mirrors where the dashes go.
 # =================================================================================================
 
 LOAD_ROAD_TEXTURE_NAME = "GeneralsOnline_LoadRoad.tga"
@@ -915,10 +915,10 @@ def mix(a, b, t):
 
 
 LOAD_ROAD_LINE = BUTTON_STATES[""][0]  # the kit line
-LOAD_ROAD_ASPHALT = mix(go_themes.PALETTE["ground"], go_themes.PALETTE["pushed"], 0.4)  # a warm near-black grey
-LOAD_ROAD_DASH = rgba(go_themes.PALETTE["empty"], 0.55)  # the road ahead
-LOAD_ROAD_DASH_LIT = rgba(go_themes.PALETTE["tan"])      # the road behind the van
-LOAD_ROAD_TINT = rgba(go_themes.PALETTE["bronze"], 0.18)
+LOAD_ROAD_ASPHALT = mix(genonline_themes.PALETTE["ground"], genonline_themes.PALETTE["pushed"], 0.4)  # a warm near-black grey
+LOAD_ROAD_DASH = rgba(genonline_themes.PALETTE["empty"], 0.55)  # the road ahead
+LOAD_ROAD_DASH_LIT = rgba(genonline_themes.PALETTE["tan"])      # the road behind the van
+LOAD_ROAD_TINT = rgba(genonline_themes.PALETTE["bronze"], 0.18)
 LOAD_ROAD_DASH_UNITS = 6.0  # half a dash period, in 800x600 units
 
 
@@ -985,9 +985,9 @@ def load_road_dashes(x, y, width, height, screen_height):
 # =================================================================================================
 # Load splash: a Minecraft style line, one per launch, picked from the wall clock (never a game random stream), said by
 # the radar van of the GO logo in a speech bubble whose tail points at its dish. LoadScreen.cpp GO_LOAD_SPLASHES holds the
-# same lines as FETCH_OR_SUBSTITUTE labels; drawGoLogoBubble draws the bubble from ShellGameLoadScreen::drawCredit and
+# same lines as FETCH_OR_SUBSTITUTE labels, drawGoLogoBubble draws the bubble from ShellGameLoadScreen::drawCredit and
 # bubble_layout mirrors it with an estimated text size. The bubble art is its own atlas, as it pairs
-# with the van art; the Retail style leaves it out.
+# with the van art, the Retail style leaves it out.
 # =================================================================================================
 
 LOAD_SPLASHES = (
@@ -1012,9 +1012,9 @@ BUBBLE_TEXTURE_PATH = DATA / "Art" / "Textures" / BUBBLE_TEXTURE_NAME
 BUBBLE_INI_PATH = DATA / "Data" / "INI" / "MappedImages" / "TextureSize_512" / "ZZ_GeneralsOnline_LoadBubble.INI"
 BUBBLE_ATLAS_WIDTH = 64  # in retail pixels
 BUBBLE_TITLE = "the load screen speech bubble"
-BUBBLE_FILL = rgba(go_themes.PALETTE["text"])  # cream
-BUBBLE_LINE = rgba(go_themes.PALETTE["ink"])   # the van's outline colour
-BUBBLE_TEXT = go_themes.PALETTE["ink"]
+BUBBLE_FILL = rgba(genonline_themes.PALETTE["text"])  # cream
+BUBBLE_LINE = rgba(genonline_themes.PALETTE["ink"])   # the van's outline colour
+BUBBLE_TEXT = genonline_themes.PALETTE["ink"]
 BUBBLE_CORNER = 8          # art units of a corner piece; a 9-slice, so corners keep their size at any line count
 BUBBLE_EDGE = 4            # art units of the stretched edges and the centre
 BUBBLE_RADIUS = 7.0
@@ -1113,7 +1113,7 @@ def splash_text_block(text, screen_width, screen_height):
 
 def logo_rect(screen_width, screen_height):
     unit = screen_height / 600.0
-    top, height = int(go_themes.LOAD_LOGO_TOP * unit), int(go_themes.LOAD_LOGO_HEIGHT * unit)
+    top, height = int(genonline_themes.LOAD_LOGO_TOP * unit), int(genonline_themes.LOAD_LOGO_HEIGHT * unit)
     width = height * LOGO_ASPECT[0] // LOGO_ASPECT[1]
     left = screen_width // 2 - width // 2
     return left, top, left + width, top + height
@@ -1129,7 +1129,7 @@ def logo_dish(rows=None):
     """The logo van's radar dish rim in GOLoadLogo texels, measured from the art: the topmost opaque row of the logo is
     the rim of the dish pair on the mast, and the rim point is the middle of that row's opaque run."""
     if rows is None:
-        rows = go_themes.read_tga(LOGO_TEXTURE_PATH.read_bytes())[2]
+        rows = genonline_themes.read_tga(LOGO_TEXTURE_PATH.read_bytes())[2]
     left, top, right, bottom = LOGO_COORDS
     for y in range(top, bottom):
         xs = [x for x in range(left, right) if rows[y][x][3] > 128]
@@ -1188,12 +1188,12 @@ def splash_pick(now):
 # =================================================================================================
 # Load bar van: the GO radar van in side view drives along the shell load road, wheels turning while progress moves,
 # dust puffs behind the rear wheel and the body bobbing on its suspension. Every image is drawn on the same 256x156
-# canvas, so every layer shares one origin; Coords are texels. LoadScreen.cpp drawGoLoadBarVan draws it from
-# drawGoShellLoadBar only; the other bars stay plain. The van_* functions below mirror its rules.
+# canvas, so every layer shares one origin, Coords are texels. LoadScreen.cpp drawGoLoadBarVan draws it from
+# drawGoShellLoadBar only, the other bars stay plain. The van_* functions below mirror its rules.
 # =================================================================================================
 
 VAN_SOURCES = Path(__file__).resolve().parent / "art" / "van-side"
-# the layers, drawn body, dish, wheels on one canvas, and the puff; the full van frames are the reference they stack to
+# the layers, drawn body, dish, wheels on one canvas, and the puff, the full van frames are the reference they stack to
 VAN_LAYER_FILES = {"body": "van-layer-body-nodish.png", "dish": "van-layer-dish.png",
                    "wheels": "van-layer-wheels-frames.png", "puff": "van-dust-puff.png"}
 VAN_FRAMES_PNG = VAN_SOURCES / "van-side-frames-256.png"  # four full frames, wheels at 0/22.5/45/67.5 degrees
@@ -1203,7 +1203,7 @@ VAN_INI_PATH = DATA / "Data" / "INI" / "MappedImages" / "TextureSize_512" / "ZZ_
 VAN_GAP = 2  # clear texels between images
 VAN_WHEEL_FRAMES = 4
 
-# the draw rules, by their LoadScreen.cpp names; art values are canvas texels, times milliseconds
+# the draw rules, by their LoadScreen.cpp names, art values are canvas texels, times milliseconds
 VAN_CONSTANTS = {
     "GO_VAN_FRAME_WIDTH": 256, "GO_VAN_FRAME_HEIGHT": 156,
     "GO_VAN_OUTLINE_TOP": 5, "GO_VAN_OUTLINE_BOTTOM": 152, "GO_VAN_OUTLINE_LEFT": 14, "GO_VAN_OUTLINE_RIGHT": 247,
@@ -1222,7 +1222,7 @@ VAN_SPAN = VAN["GO_VAN_OUTLINE_BOTTOM"] - VAN["GO_VAN_OUTLINE_TOP"]  # the van h
 
 def van_strip_frames(path, frames=VAN_WHEEL_FRAMES):
     """Split a strip of frames side by side into frames of (width, height, rows of byte tuples)."""
-    width, height, rows = go_themes.read_png(path.read_bytes())
+    width, height, rows = genonline_themes.read_png(path.read_bytes())
     cell = width // frames
     if cell * frames != width:
         raise SystemExit(f"{path.name} is not {frames} frames wide")
@@ -1232,9 +1232,9 @@ def van_strip_frames(path, frames=VAN_WHEEL_FRAMES):
 def van_images(sources=VAN_SOURCES):
     """The van images as (name, width, height, rows of (r, g, b, a) bytes): body, dish and wheel frames on the 256x156
     canvas, and the puff."""
-    body = go_themes.read_png((sources / VAN_LAYER_FILES["body"]).read_bytes())
-    dish = go_themes.read_png((sources / VAN_LAYER_FILES["dish"]).read_bytes())
-    puff = go_themes.read_png((sources / VAN_LAYER_FILES["puff"]).read_bytes())
+    body = genonline_themes.read_png((sources / VAN_LAYER_FILES["body"]).read_bytes())
+    dish = genonline_themes.read_png((sources / VAN_LAYER_FILES["dish"]).read_bytes())
+    puff = genonline_themes.read_png((sources / VAN_LAYER_FILES["puff"]).read_bytes())
     wheels = van_strip_frames(sources / VAN_LAYER_FILES["wheels"])
     out = [("GOVanBody",) + body, ("GOVanDish",) + dish]
     out += [(f"GOVanWheels{k}",) + frame for k, frame in enumerate(wheels)]
@@ -1297,7 +1297,7 @@ def build_van(sources=VAN_SOURCES):
             atlas[top + y][left:left + w] = [tuple(c / 255.0 for c in t) for t in row]
     lines = [
         f"; Generals Online load bar van: points the van images at {VAN_TEXTURE_NAME}.",
-        "; Generated by GenOnline/tools/go_ui_kit.py from GenOnline/tools/art/van-side; edit the script, not this file. Coords are texels.",
+        "; Generated by GenOnline/tools/genonline_ui_kit.py from GenOnline/tools/art/van-side; edit the script, not this file. Coords are texels.",
         "",
     ]
     for name in sorted(rects, key=str.lower):
@@ -1526,7 +1526,7 @@ def tga_bytes(atlas):
 def ini_text(items, placements, height, texture_name=TEXTURE_NAME, atlas_width=ATLAS_WIDTH, title="the shell gadget images"):
     lines = [
         f"; Generals Online UI kit: points {title} at {texture_name}.",
-        f"; Generated by GenOnline/tools/go_ui_kit.py; edit the script, not this file. The texture holds {SCALE} texels per pixel.",
+        f"; Generated by GenOnline/tools/genonline_ui_kit.py; edit the script, not this file. The texture holds {SCALE} texels per pixel.",
         "",
     ]
     for name, w, h, _ in sorted(items, key=lambda it: it[0].lower()):
