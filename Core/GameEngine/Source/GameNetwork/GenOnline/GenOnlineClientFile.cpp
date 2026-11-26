@@ -194,6 +194,41 @@ nlohmann::json MergeOverlay(const nlohmann::json& base, const nlohmann::json& ov
 	return merged;
 }
 
+void RemoveOverlayKeys(nlohmann::json& settings, const nlohmann::json& overlay)
+{
+	if (!settings.is_object() || !overlay.is_object())
+		return;
+
+	for (auto it = overlay.begin(); it != overlay.end(); ++it)
+	{
+		const auto found = settings.find(it.key());
+		if (found == settings.end())
+			continue;
+		if (it.value().is_object() && found->is_object())
+			RemoveOverlayKeys(*found, it.value());
+		else
+			settings.erase(found);
+	}
+}
+
+void RestoreOverlayKeys(nlohmann::json& updated, const nlohmann::json& file, const nlohmann::json& overlay)
+{
+	if (!updated.is_object() || !overlay.is_object())
+		return;
+
+	for (auto it = overlay.begin(); it != overlay.end(); ++it)
+	{
+		const bool bFileHas = file.is_object() && file.contains(it.key());
+		const auto found = updated.find(it.key());
+		if (it.value().is_object() && found != updated.end() && found->is_object() && (!bFileHas || file[it.key()].is_object()))
+			RestoreOverlayKeys(*found, bFileHas ? file[it.key()] : nlohmann::json::object(), it.value());
+		else if (bFileHas)
+			updated[it.key()] = file[it.key()];
+		else if (found != updated.end())
+			updated.erase(found);
+	}
+}
+
 bool ParseOverlay(const std::string& value, nlohmann::json& overlay, std::string& reason)
 {
 	std::string text;

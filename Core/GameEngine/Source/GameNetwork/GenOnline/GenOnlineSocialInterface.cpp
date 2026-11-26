@@ -1,5 +1,6 @@
 #include "GameNetwork/GenOnline/json.hpp"
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
+#include "GameNetwork/GenOnline/GenOnlinePresence.h"
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
 #include "GameNetwork/RankPointValue.h"
@@ -245,8 +246,27 @@ bool GenOnlineSocialInterface::NotificationsMuted()
 void GenOnlineSocialInterface::SendLocalPresenceStatus()
 {
 	GenOnlineRealtime::SetPresenceStatusRequest request;
-	request.status = GenOnlineServicesManager::Settings.Social_PresenceStatus();
+	request.status = GenOnlinePresence::EffectiveStatus(GenOnlineServicesManager::Settings.Social_PresenceStatus(), m_bAutoAway);
 	InvokeRealtimeHub(request, nullptr);
+}
+
+void GenOnlineSocialInterface::TickAutoAway()
+{
+	LASTINPUTINFO lastInput = { sizeof(LASTINPUTINFO), 0 };
+	if (!GetLastInputInfo(&lastInput))
+	{
+		return;
+	}
+	const bool bAway = GetTickCount() - lastInput.dwTime >= GenOnlinePresence::AUTO_AWAY_MS;
+	if (bAway == m_bAutoAway)
+	{
+		return;
+	}
+	m_bAutoAway = bAway;
+	if (GenOnlineServicesManager::Settings.Social_PresenceStatus() == "online")
+	{
+		SendLocalPresenceStatus();
+	}
 }
 
 void GenOnlineSocialInterface::SetLocalPresenceStatus(const std::string& status)

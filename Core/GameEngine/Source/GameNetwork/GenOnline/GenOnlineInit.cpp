@@ -1462,6 +1462,11 @@ void GenOnlineServicesManager::Tick()
 		m_pLobbyInterface->Tick();
 	}
 
+	if (m_pSocialInterface != nullptr)
+	{
+		m_pSocialInterface->TickAutoAway();
+	}
+
 	NetworkMeshLibrary::Tick();
 }
 

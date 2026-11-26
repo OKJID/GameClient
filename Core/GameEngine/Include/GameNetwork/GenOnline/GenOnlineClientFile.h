@@ -59,6 +59,10 @@ namespace GenOnlineClientFile
 
 	// Objects merge key by key with the overlay winning, any other value, an array included, replaces the base value.
 	nlohmann::json MergeOverlay(const nlohmann::json& base, const nlohmann::json& overlay);
+	// Removes from settings every key the overlay sets, so a save never writes an overlay value into the file.
+	void RemoveOverlayKeys(nlohmann::json& settings, const nlohmann::json& overlay);
+	// Puts the value the file holds back on every key the overlay sets, or removes the key the file never had, after a save rebuilt its sections.
+	void RestoreOverlayKeys(nlohmann::json& updated, const nlohmann::json& file, const nlohmann::json& overlay);
 
 	// Reads one -settings value, inline JSON when it starts with an opening brace and a file path otherwise.
 	// Returns FALSE with a reason and leaves overlay untouched when the value is not a JSON object.

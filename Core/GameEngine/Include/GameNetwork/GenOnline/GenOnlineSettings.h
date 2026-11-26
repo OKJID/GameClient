@@ -167,6 +167,8 @@ private:
 	ServiceConnectionSettings m_ConnectionSettings;
 	// keeps keys this build does not know when a setting is saved mid-session
 	std::string m_PreservedJSON = "{}";
+	// the merged settings overlays of this launch, whose keys every save leaves out
+	std::string m_OverlayKeysJSON = "{}";
 	// %LOCALAPPDATA%\genonline\settings.client.json, written only when it exists with a schema_version this client knows
 	std::wstring m_ClientFilePath;
 	bool m_bClientFileWritable = false;

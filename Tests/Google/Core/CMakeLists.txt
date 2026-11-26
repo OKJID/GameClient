@@ -13,6 +13,8 @@ set(COREI_GOOGLETEST_SRC
     GameEngine/GameNetwork/GenOnline/GenOnlineFailureTextTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlinePluginRolesTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineRealtimeTimeoutTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineClientFileOverlayTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlinePresenceTest.cpp
     GameEngine/GameNetwork/NetCommandWrapperListTest.cpp
     GameEngineDevice/StdDevice/Common/StdLocalFileSystemTest.cpp
     Libraries/Compression/CompressionManagerTest.cpp

@@ -1258,7 +1258,7 @@ static CommandLineParam paramsForStartup[] =
 	// GenOnline @feature arcticdolphin 11/11/2026 Select the online service provider by name. The default is GenOnline in GenOnline builds and GameSpy otherwise.
 	{ "-onlineProvider", parseOnlineProvider },
 
-	// GenOnline @feature arcticdolphin 21/11/2026 A settings overlay on settings.client.json, a file path or inline JSON, repeatable. A launch with an overlay never saves settings.client.json.
+	// GenOnline @feature arcticdolphin 21/11/2026 A settings overlay on settings.client.json, a file path or inline JSON, repeatable. A save leaves the overlay keys out of settings.client.json.
 	{ "-settings", parseSettings },
 #endif
 };

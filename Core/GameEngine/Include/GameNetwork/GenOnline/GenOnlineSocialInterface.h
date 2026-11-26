@@ -81,6 +81,8 @@ public:
 	void SetLocalPresenceStatus(const std::string& status);
 	// The service keeps the status in memory per user, so it is sent again after every connect.
 	void SendLocalPresenceStatus();
+	// Switches an online player to away and back as GenOnlinePresence describes.
+	void TickAutoAway();
 	// No notification popup shows while the local status is do not disturb. The pill still counts them.
 	static bool NotificationsMuted();
 
@@ -315,6 +317,7 @@ private:
 	std::unordered_map<int64_t, FriendsEntry> m_mapSentRequests;
 	std::unordered_map<int64_t, FriendsEntry> m_mapBlocked;
 	int64_t m_lastConversationPeer = -1;
+	bool m_bAutoAway = false;
 
 	// managed on client / locally
 	std::unordered_map<int64_t, FriendsEntry> m_mapRecentlyPlayedWith;

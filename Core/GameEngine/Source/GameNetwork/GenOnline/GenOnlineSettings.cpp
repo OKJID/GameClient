@@ -229,23 +229,24 @@ void GenOnlineSettings::Load(void)
 
 	bool bWritable = clientFile.status == GenOnlineClientFile::ReadStatus::Ok;
 
-	// A launch with a settings overlay never saves settings.client.json, so the overlay values cannot reach the file.
+	// The keys of a settings overlay are left out of every save, so the overlay values cannot reach the file while the other settings still save.
+	nlohmann::json overlayKeys = nlohmann::json::object();
 	for (const std::string& overlayValue : CommandLine::getSettingsOverlays())
 	{
-		bWritable = false;
-
 		nlohmann::json overlay;
 		std::string reason;
 		if (GenOnlineClientFile::ParseOverlay(overlayValue, overlay, reason))
 		{
 			clientFile.document = GenOnlineClientFile::MergeOverlay(clientFile.document, overlay);
-			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Settings] Applied a settings overlay, settings.client.json is not saved this session");
+			overlayKeys = GenOnlineClientFile::MergeOverlay(overlayKeys, overlay);
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Settings] Applied a settings overlay, its keys are not saved to settings.client.json");
 		}
 		else
 		{
-			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Settings] Ignored a settings overlay (%s), settings.client.json is not saved this session", reason.c_str());
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Settings] Ignored a settings overlay (%s)", reason.c_str());
 		}
 	}
+	m_OverlayKeysJSON = overlayKeys.dump();
 
 	bool bApplyDefaults = false;
 
@@ -849,6 +850,7 @@ bool GenOnlineSettings::Save()
                 }
         }
     };
+	GenOnlineClientFile::RemoveOverlayKeys(root, nlohmann::json::parse(m_OverlayKeysJSON));
 	
 	// The launcher and other game instances also write settings.client.json, so the save reads the file again and only writes the
 	// settings this client changed since its last save.
@@ -863,6 +865,7 @@ bool GenOnlineSettings::Save()
 	const nlohmann::json lastWritten = nlohmann::json::parse(m_PreservedJSON);
 	nlohmann::json updated = current.document;
 	ApplyChangedSettings(lastWritten, root, updated);
+	GenOnlineClientFile::RestoreOverlayKeys(updated, current.document, nlohmann::json::parse(m_OverlayKeysJSON));
 	updated[GenOnlineClientFile::SchemaVersionKey] = GenOnlineClientFile::SchemaVersion;
 
 	if (!GenOnlineClientFile::ShouldSave(current.status, current.document, updated))
