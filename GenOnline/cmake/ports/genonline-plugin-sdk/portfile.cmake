@@ -1,7 +1,7 @@
 vcpkg_from_git(
     OUT_SOURCE_PATH SOURCE_PATH
     URL https://github.com/community-outpost/genonline-plugin-sdk.git
-    REF 326c60341fae24b43340e3f4c36bd133ea770980
+    REF 3c44d143a20ed9afdfb6728065cf0fdab7391dcd
 )
 
 set(VCPKG_BUILD_TYPE release)
