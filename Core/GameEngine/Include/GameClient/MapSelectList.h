@@ -38,7 +38,7 @@ enum MapSelectSource
 	MAP_SOURCE_OFFICIAL,
 	MAP_SOURCE_USER,
 	MAP_SOURCE_FAVOURITES,
-	MAP_SOURCE_QUICKMATCH,  ///< the maps of the 1v1 quickmatch playlist
+	MAP_SOURCE_QUICKMATCH,  ///< the maps of the 1v1 QuickMatch playlist
 
 	MAP_SOURCE_COUNT
 };
@@ -55,12 +55,9 @@ enum MapSelectSortColumn
 
 enum MapSelectSize
 {
-	MAP_SIZE_ANY,
 	MAP_SIZE_SMALL,
 	MAP_SIZE_MEDIUM,
-	MAP_SIZE_LARGE,
-
-	MAP_SIZE_COUNT
+	MAP_SIZE_LARGE
 };
 
 // Size classes by the larger map extent side in world units: about a third of the official and user maps each.
@@ -84,7 +81,6 @@ struct MapSelectFilter
 
 	UnicodeString m_search;    ///< substring of the display name or file name, any case
 	Int m_numPlayers;          ///< 0 for any
-	MapSelectSize m_size;
 	MapSelectSource m_source;
 	MapSelectSortColumn m_sortColumn;
 	Bool m_sortDescending;
@@ -138,11 +134,13 @@ private:
 	typedef std::vector<Row> RowList;
 
 	void alignHeaders();
+	Int nameColumn() const { return m_showMedals ? 2 : 1; }
 	void refreshQuickMatchPool();
 	Bool passesScreen( const AsciiString &path, const MapMetaData &mapData, Bool isOfficial ) const;
 	Bool passesFilter( const AsciiString &path, const MapMetaData &mapData, Bool isOfficial, Bool isFavourite, const UnicodeString &needle ) const;
 	Int setStarCell( Int row, Bool isFavourite ); ///< row -1 adds a row, returns the row index
 	void updateCount( Int shown, Int total );
+	void updateEmptyText();
 	void syncControls();
 	GameWindow *findChild( const char *name ) const;
 
@@ -150,7 +148,6 @@ private:
 	GameWindow *m_listbox;
 	GameWindow *m_search;
 	GameWindow *m_players;
-	GameWindow *m_size;
 	GameWindow *m_sources[MAP_SOURCE_COUNT];
 	GameWindow *m_headers[MAP_SORT_COUNT];
 	GameWindow *m_count;
@@ -162,5 +159,5 @@ private:
 	Bool m_officialOnly;
 	Bool m_ignoreEvents;
 	RowList m_rows;
-	std::set<std::string> m_quickMatchPool; ///< lowercased map cache paths of the 1v1 quickmatch maps
+	std::set<std::string> m_quickMatchPool; ///< lowercased map cache paths of the 1v1 QuickMatch maps
 };

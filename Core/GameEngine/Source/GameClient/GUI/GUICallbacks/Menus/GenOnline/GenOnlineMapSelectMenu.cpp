@@ -387,9 +387,11 @@ WindowMsgHandledType GenOnlineMapSelectMenuSystem( GameWindow *window, UnsignedI
 					int rowSelected = mData2;
 					if( rowSelected < 0 )
 					{
+						// An empty list leaves the preview blank instead of showing the unknown map image.
+						winMapPreview->winSetUserData(nullptr);
+						winMapPreview->winClearStatus(WIN_STATUS_IMAGE);
 						positionStartSpots( AsciiString::TheEmptyString, buttonMapStartPosition, winMapPreview);
 						mapSelectList.refreshLegend( AsciiString::TheEmptyString );
-//						winMapPreview->winClearStatus(WIN_STATUS_IMAGE);
 						break;
 					}
 					winMapPreview->winSetStatus(WIN_STATUS_IMAGE);

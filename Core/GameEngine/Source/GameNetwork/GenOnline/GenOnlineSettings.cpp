@@ -1026,3 +1026,12 @@ void GenOnlineSettings::Maps_SetFavourite(const std::string& portableMapPath, bo
 		Save();
 	}
 }
+
+void GenOnlineSettings::Maps_PruneFavourites(const std::set<std::string>& existingPortableMapPaths)
+{
+	const size_t removed = std::erase_if(m_Maps_Favourites, [&](const std::string& key) { return existingPortableMapPaths.find(key) == existingPortableMapPaths.end(); });
+	if (removed != 0)
+	{
+		Save();
+	}
+}

@@ -98,6 +98,7 @@ public:
 	// GenOnline @feature arcticdolphin 08/11/2026 Map select favourites, keyed by the lowercased portable map path.
 	bool Maps_IsFavourite(const std::string& portableMapPath) const;
 	void Maps_SetFavourite(const std::string& portableMapPath, bool bFavourite);
+	void Maps_PruneFavourites(const std::set<std::string>& existingPortableMapPaths); ///< drops the favourites of maps that no longer exist
 
 	// data.include of settings.client.json, the data pack paths with the first one winning. The game only reads it, the launcher writes it.
 	bool Data_HasInclude() const { return m_bDataInclude; }
