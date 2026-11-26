@@ -167,8 +167,6 @@ static const GameListHeader gameListHeaders[] =
 	{ "WOLCustomLobby.wnd:ButtonHeaderPing", COLUMN_PING, TRUE, GAMESORT_PING_ASCENDING, GAMESORT_PING_DESCENDING, "GUI:GOHeaderPing", L"Ping" },
 };
 static const Int GAME_LIST_HEADER_COUNT = ARRAY_SIZE(gameListHeaders);
-// GenOnline @tweak arcticdolphin 08/11/2026 Space between a header label and its sort triangle.
-static const Int HEADER_ARROW_GAP = 3;
 
 static NameKeyType gameListHeaderIDs[ARRAY_SIZE(gameListHeaders)];
 static GameWindow *gameListHeaderWindows[ARRAY_SIZE(gameListHeaders)];
@@ -196,34 +194,6 @@ static void setScreenPosition(GameWindow *window, Int x, Int y)
 	window->winSetPosition(x - parentX, y - parentY);
 }
 
-// GenOnline @tweak arcticdolphin 08/11/2026 The label of a sorting header button, in its window font without wrapping.
-static DisplayString *getHeaderButtonLabel(GameWindow *window)
-{
-	DisplayString *text = window->winGetInstanceData()->getTextDisplayString();
-	if (text == nullptr || text->getTextLength() == 0)
-		return nullptr;
-
-	GameFont *font = TheHeaderTemplateManager->getFontFromTemplate("GOLabelSmall");
-	if (font == nullptr)
-		font = window->winGetFont();
-	if (text->getFont() != font)
-		text->setFont(font);
-	text->setWordWrap(0);
-	return text;
-}
-
-// GenOnline @tweak arcticdolphin 22/11/2026 A small down or up triangle that marks the active sort column.
-static void drawSortTriangle(Int left, Int centerY, Bool pointsDown, Color color)
-{
-	const Int size = GameWindowManager::winScaleLayoutSize(4);
-	for (Int row = 0; row < size; ++row)
-	{
-		const Int half = pointsDown ? (size - 1 - row) : row;
-		const Int top = centerY - size / 2 + row;
-		TheWindowManager->winFillRect(color, 1.0f, left + size - 1 - half, top, left + size + half, top + 1);
-	}
-}
-
 // GenOnline @tweak arcticdolphin 22/11/2026 The game list header cell that currently sorts the list, or null.
 static const GameListHeader *activeSortHeader(GameWindow *window)
 {
@@ -236,38 +206,12 @@ static const GameListHeader *activeSortHeader(GameWindow *window)
 	return nullptr;
 }
 
-// GenOnline @tweak arcticdolphin 22/11/2026 Every header cell fills the same dark strip with one thin bottom line and a muted label, the active sort label is white with a triangle.
+// GenOnline @tweak arcticdolphin 26/11/2026 The header cells draw like every other sortable list header.
 static void drawGameListHeaderCell(GameWindow *window, WinInstanceData *instData)
 {
-	Int x, y, width, height, textWidth, textHeight;
-	window->winGetScreenPosition(&x, &y);
-	window->winGetSize(&width, &height);
-
-	const Int lineWidth = (std::min)(2, (std::max)(1, GadgetListBoxGetKitScrollLineWidth()));
-	TheWindowManager->winFillRect(GOUIColor(GOUICOLOR_FIELD_FILL, GameMakeColor(5, 7, 15, 255)), 1.0f, x, y, x + width, y + height);
-	// The list frame below draws the line that separates the header, so the strip only adds the top and the outer sides.
-	GadgetListBoxDrawKitLines(x, y, width, height, window == gameListHeaderWindows[0], TRUE, window == windowHeaderCorner, FALSE);
-
-	DisplayString *text = getHeaderButtonLabel(window);
-	if (text == nullptr)
-		return;
-
 	const GameListHeader *active = activeSortHeader(window);
-	Color textColor = GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255));
-	if (active != nullptr || BitIsSet(instData->getState(), WIN_STATE_HILITED))
-		textColor = GameMakeColor(255, 255, 255, 255);
-
-	text->getSize(&textWidth, &textHeight);
-	IRegion2D clipRegion;
-	clipRegion.lo.x = x;
-	clipRegion.lo.y = y;
-	clipRegion.hi.x = x + width;
-	clipRegion.hi.y = y + height;
-	text->setClipRegion(&clipRegion);
-	const Int textX = x + GameWindowManager::winScaleLayoutSize(TEXT_X_OFFSET);
-	text->draw(textX, y + (height - textHeight) / 2, textColor, GameMakeColor(0, 0, 0, 255));
-	if (active != nullptr)
-		drawSortTriangle(textX + textWidth + GameWindowManager::winScaleLayoutSize(HEADER_ARROW_GAP), y + (height - lineWidth) / 2, theGameSortType == active->descending, textColor);
+	const Int sort = active == nullptr ? 0 : (theGameSortType == active->descending ? 2 : 1);
+	GadgetListBoxDrawHeaderCell(window, instData, 0, sort, window == gameListHeaderWindows[0], window == windowHeaderCorner);
 }
 
 // GenOnline @feature arcticdolphin 22/11/2026 The empty search field shows its hint, kept as the window text that the entry field itself never draws.

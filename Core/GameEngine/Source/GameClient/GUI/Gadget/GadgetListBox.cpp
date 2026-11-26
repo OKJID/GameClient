@@ -72,6 +72,7 @@
 #endif
 #include "GameClient/GameWindowGlobal.h"
 #if defined(GENONLINE)
+#include "GameClient/HeaderTemplate.h"
 #include "GameClient/Image.h"
 #endif
 #include "GameClient/Keyboard.h"
@@ -2856,6 +2857,58 @@ void GadgetListBoxDrawKitLines( Int x, Int y, Int width, Int height,
 		TheWindowManager->winDrawImage( line, x, y, x + across, y + height );
 	if( right )
 		TheWindowManager->winDrawImage( line, x + width - across, y, x + width, y + height );
+}
+
+//=============================================================================
+// GenOnline @tweak arcticdolphin 26/11/2026 Every sortable list header cell fills the same dark strip with a muted label, the active sort label is white with a triangle.
+void GadgetListBoxDrawHeaderCell( GameWindow *cell, WinInstanceData *instData, Int labelInset, Int sort,
+																	Bool left, Bool right )
+{
+	Int x, y, width, height, textWidth, textHeight;
+	cell->winGetScreenPosition( &x, &y );
+	cell->winGetSize( &width, &height );
+
+	const Int lineWidth = min( 2, max( 1, GadgetListBoxGetKitScrollLineWidth() ) );
+	TheWindowManager->winFillRect( GOUIColor( GOUICOLOR_FIELD_FILL, GameMakeColor( 5, 7, 15, 255 ) ), 1.0f, x, y, x + width, y + height );
+	// The list frame below draws the line that separates the header, so the strip only adds the top and the outer sides.
+	GadgetListBoxDrawKitLines( x, y, width, height, left, TRUE, right, FALSE );
+
+	DisplayString *text = instData->getTextDisplayString();
+	if( text == nullptr || text->getTextLength() == 0 )
+		return;
+	GameFont *font = TheHeaderTemplateManager->getFontFromTemplate( "GOLabelSmall" );
+	if( font == nullptr )
+		font = cell->winGetFont();
+	if( text->getFont() != font )
+		text->setFont( font );
+	text->setWordWrap( 0 );
+
+	Color textColor = GOUIColor( GOUICOLOR_MUTED, GameMakeColor( 154, 163, 199, 255 ) );
+	if( sort != 0 || BitIsSet( instData->getState(), WIN_STATE_HILITED ) )
+		textColor = GameMakeColor( 255, 255, 255, 255 );
+
+	text->getSize( &textWidth, &textHeight );
+	IRegion2D clipRegion;
+	clipRegion.lo.x = x;
+	clipRegion.lo.y = y;
+	clipRegion.hi.x = x + width;
+	clipRegion.hi.y = y + height;
+	text->setClipRegion( &clipRegion );
+	const Int textX = x + labelInset + GameWindowManager::winScaleLayoutSize( TEXT_X_OFFSET );
+	text->draw( textX, y + (height - textHeight) / 2, textColor, GameMakeColor( 0, 0, 0, 255 ) );
+	if( sort == 0 )
+		return;
+
+	// a small triangle after the label, pointing down for a descending sort
+	const Int size = GameWindowManager::winScaleLayoutSize( 4 );
+	const Int triangleX = textX + textWidth + GameWindowManager::winScaleLayoutSize( 3 );
+	const Int centerY = y + (height - lineWidth) / 2;
+	for( Int row = 0; row < size; ++row )
+	{
+		const Int half = (sort == 2) ? (size - 1 - row) : row;
+		const Int top = centerY - size / 2 + row;
+		TheWindowManager->winFillRect( textColor, 1.0f, triangleX + size - 1 - half, top, triangleX + size + half, top + 1 );
+	}
 }
 
 //=============================================================================

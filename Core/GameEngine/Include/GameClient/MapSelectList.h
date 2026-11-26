@@ -120,6 +120,7 @@ public:
 
 	GameWindow *getListbox() const { return m_listbox; }
 	Int getHeaderArrow( const GameWindow *header ) const; ///< 0 none, 1 ascending, 2 descending
+	Int getHeaderLabelInset( const GameWindow *header ) const; ///< width of the columns a header covers before its own
 	AsciiString getMapAtRow( Int row ) const;
 	AsciiString getSelectedMap() const;
 

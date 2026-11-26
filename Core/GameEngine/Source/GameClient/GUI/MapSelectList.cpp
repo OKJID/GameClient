@@ -74,7 +74,6 @@ static const MapSelectHeader s_headers[MAP_SORT_COUNT] =
 	{ "ButtonHeaderMap", "GUI:GOHeaderMap", L"Map" },
 	{ "ButtonHeaderSize", "GUI:GOHeaderSize", L"Size" },
 };
-static const Int HEADER_ARROW_GAP = 3;
 
 // A playlist answer that arrives after its list closed or reopened is dropped.
 static UnsignedInt s_listGeneration = 0;
@@ -338,56 +337,18 @@ struct MapSelectRowSort
 	Bool m_descending;
 };
 
-// The label of a header button, in its window font without wrapping.
-static DisplayString *headerLabel( GameWindow *window )
-{
-	DisplayString *text = window->winGetInstanceData()->getTextDisplayString();
-	if (text == nullptr || text->getTextLength() == 0)
-		return nullptr;
-	if (text->getFont() != window->winGetFont())
-		text->setFont(window->winGetFont());
-	text->setWordWrap(0);
-	return text;
-}
-
-// A header button draws its label at the list text inset, in the hilite colour under the mouse, with the arrow of the active sort after it.
+// The headers draw like every other sortable list header. The map header spans the star column, so its label starts over the names.
 static void drawMapSelectHeader( GameWindow *window, WinInstanceData *instData )
 {
-	DisplayString *text = headerLabel(window);
-	if (text == nullptr)
+	GameWindow *listbox = s_activeList != nullptr ? s_activeList->getListbox() : nullptr;
+	if (listbox == nullptr)
 		return;
-
-	Color textColor = window->winGetEnabledTextColor();
-	Color dropColor = window->winGetEnabledTextBorderColor();
-	if (BitIsSet(instData->getState(), WIN_STATE_HILITED))
-	{
-		textColor = window->winGetHiliteTextColor();
-		dropColor = window->winGetHiliteTextBorderColor();
-	}
-
-	Int x, y, width, height, textWidth, textHeight;
+	Int x, y, width, height, listX, listY, listWidth, listHeight;
 	window->winGetScreenPosition(&x, &y);
 	window->winGetSize(&width, &height);
-	text->getSize(&textWidth, &textHeight);
-	IRegion2D clipRegion;
-	clipRegion.lo.x = x;
-	clipRegion.lo.y = y;
-	clipRegion.hi.x = x + width;
-	clipRegion.hi.y = y + height;
-	text->setClipRegion(&clipRegion);
-	const Int textX = x + GameWindowManager::winScaleLayoutSize(TEXT_X_OFFSET);
-	text->draw(textX, y + (height - textHeight) / 2, textColor, dropColor);
-
-	// The push button owns its user data, so the sort state comes from the list.
-	const Int arrow = s_activeList != nullptr ? s_activeList->getHeaderArrow(window) : 0;
-	const Image *image = arrow == 1 ? TheMappedImageCollection->findImageByName("ArrowUp") : (arrow == 2 ? TheMappedImageCollection->findImageByName("ArrowDown") : nullptr);
-	if (image != nullptr)
-	{
-		const Int size = min(textHeight, height);
-		const Int arrowX = textX + textWidth + GameWindowManager::winScaleLayoutSize(HEADER_ARROW_GAP);
-		if (arrowX + size <= x + width)
-			TheDisplay->drawImage(image, arrowX, y + (height - size) / 2, arrowX + size, y + (height - size) / 2 + size);
-	}
+	listbox->winGetScreenPosition(&listX, &listY);
+	listbox->winGetSize(&listWidth, &listHeight);
+	GadgetListBoxDrawHeaderCell(window, instData, s_activeList->getHeaderLabelInset(window), s_activeList->getHeaderArrow(window), x <= listX, x + width >= listX + listWidth);
 }
 
 // Moves a window to a screen position inside its parent.
@@ -651,6 +612,16 @@ void MapSelectList::shutdown()
 	m_quickMatchPool.clear();
 }
 
+Int MapSelectList::getHeaderLabelInset(const GameWindow *header) const
+{
+	if (m_listbox == nullptr || header == nullptr || header != m_headers[MAP_SORT_NAME])
+		return 0;
+	Int inset = 0;
+	for (Int c = 0; c < nameColumn(); ++c)
+		inset += GadgetListBoxGetColumnWidth(m_listbox, c);
+	return inset;
+}
+
 Int MapSelectList::getHeaderArrow(const GameWindow *header) const
 {
 	if (m_filter == nullptr || header == nullptr || header != m_headers[m_filter->m_sortColumn])
@@ -658,23 +629,27 @@ Int MapSelectList::getHeaderArrow(const GameWindow *header) const
 	return m_filter->m_sortDescending ? 2 : 1;
 }
 
-// Snaps the header buttons onto the list columns as the engine sized them, a column the list lacks hides its header.
+// Snaps the header buttons onto the list top over the columns as the engine sized them, a column the list lacks hides its header.
+// The map header also covers the star and medal columns and the last header reaches over the scroll bar, so the strip spans the list.
 void MapSelectList::alignHeaders()
 {
 	if (!m_listbox)
 		return;
 
-	Int listX, listY;
+	Int listX, listY, listWidth, listHeight;
 	m_listbox->winGetScreenPosition(&listX, &listY);
-	const Int nameColumn = m_showMedals ? 2 : 1;
+	m_listbox->winGetSize(&listWidth, &listHeight);
 	const Int numColumns = GadgetListBoxGetNumColumns(m_listbox);
-	static const Int columnOffset[MAP_SORT_COUNT] = { 1, 0, 2 };
+	static const MapSelectSortColumn screenOrder[MAP_SORT_COUNT] = { MAP_SORT_NAME, MAP_SORT_PLAYERS, MAP_SORT_SIZE };
+	static const Int columnOffset[MAP_SORT_COUNT] = { 0, 1, 2 };
+	GameWindow *last = nullptr;
+	Int lastLeft = 0;
 	for (Int i = 0; i < MAP_SORT_COUNT; ++i)
 	{
-		GameWindow *header = m_headers[i];
+		GameWindow *header = m_headers[screenOrder[i]];
 		if (header == nullptr)
 			continue;
-		const Int column = nameColumn + columnOffset[i];
+		const Int column = nameColumn() + columnOffset[i];
 		const Int width = column < numColumns ? GadgetListBoxGetColumnWidth(m_listbox, column) : 0;
 		if (width <= 0)
 		{
@@ -684,11 +659,19 @@ void MapSelectList::alignHeaders()
 		Int left = 0;
 		for (Int c = 0; c < column; ++c)
 			left += GadgetListBoxGetColumnWidth(m_listbox, c);
-		Int headerX, headerY, headerWidth, headerHeight;
-		header->winGetScreenPosition(&headerX, &headerY);
+		const Int start = (screenOrder[i] == MAP_SORT_NAME) ? 0 : left;
+		Int headerWidth, headerHeight;
 		header->winGetSize(&headerWidth, &headerHeight);
-		setScreenPosition(header, listX + left, headerY);
-		header->winSetSize(width, headerHeight);
+		setScreenPosition(header, listX + start, listY - headerHeight);
+		header->winSetSize(left + width - start, headerHeight);
+		last = header;
+		lastLeft = start;
+	}
+	if (last != nullptr)
+	{
+		Int headerWidth, headerHeight;
+		last->winGetSize(&headerWidth, &headerHeight);
+		last->winSetSize(listWidth - lastLeft, headerHeight);
 	}
 }
 

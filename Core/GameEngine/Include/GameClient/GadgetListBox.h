@@ -126,6 +126,8 @@ extern Int GadgetListBoxGetKitScrollLineWidth( void ); ///< kit scroll column se
 extern void GadgetListBoxGetKitScrollSpan( KitScrollSpan which, Int columnX, Int columnWidth, Int *spanX, Int *spanWidth ); ///< a kit scroll column span, centred on the column line
 extern void GadgetListBoxDrawKitLines( Int x, Int y, Int width, Int height,
 																			 Bool left, Bool top, Bool right, Bool bottom ); ///< kit line edges inside a rect
+extern void GadgetListBoxDrawHeaderCell( GameWindow *cell, WinInstanceData *instData, Int labelInset, Int sort,
+																				 Bool left, Bool right ); ///< sortable list header cell, sort 0 none, 1 ascending, 2 descending
 extern Bool GadgetListBoxGetKitFrameColor( Color layoutBorder, Color *frameColor ); ///< TRUE when a layout border draws as a kit frame
 extern void GadgetListBoxDrawKitFrame( Color color, Int x, Int y, Int width, Int height ); ///< kit weight frame, or a rule for thin windows
 #endif
