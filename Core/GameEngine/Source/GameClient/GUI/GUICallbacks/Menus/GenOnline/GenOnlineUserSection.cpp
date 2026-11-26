@@ -143,6 +143,8 @@ struct ConversationLine
 	UnicodeString text;
 	Color color = 0;
 	uint32_t key = 0;
+	// The lobby of an invite line, 0 for every other line.
+	int64_t inviteLobbyID = 0;
 };
 
 // One private conversation of the dock. The lines mirror the cache of the social interface, the tab count is the lines that came in while the window was closed.
@@ -654,6 +656,7 @@ void openDropdown()
 
 	closeChat();
 	closeOverflow();
+	GameSpyCloseOverlay(GSOVERLAY_BUDDY);
 	GameWindow *parent = s_window->winGetParent();
 	s_catcher = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS, 0, 0, TheDisplay->getWidth(), TheDisplay->getHeight(), nullptr, nullptr);
 	s_panel = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS, 0, 0, scaleX(PANEL_WIDTH), scaleY(PANEL_ROW), nullptr, nullptr);
@@ -809,6 +812,12 @@ void loadLines(Conversation &conversation)
 		entry.text = GenOnlineSocialInterface::GetChatLineText(line);
 		entry.key = line.key;
 		entry.color = lineColor(conversation.peer, line.key);
+		entry.inviteLobbyID = line.inviteLobbyID;
+		if (line.inviteLobbyID != 0)
+		{
+			entry.text = UnicodeString(line.note.c_str());
+			entry.color = GameMakeColor(255, 194, 15, 255);
+		}
 		conversation.lines.push_back(entry);
 		if (static_cast<Int>(conversation.lines.size()) > CHAT_LINES)
 		{
@@ -879,11 +888,20 @@ void onDockMessage(int64_t peer, uint32_t key, UnicodeString text)
 	GenOnlineSocialInterface *social = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
 	Bool created;
 	Conversation &conversation = ensureConversation(peer, created);
-	const Bool incoming = key != 0 && !isOwnLine(peer, key) && !GameSpyIsOverlayOpen(GSOVERLAY_BUDDY);
+	const Bool incoming = key != 0 && !isOwnLine(peer, key);
 	if (created)
 	{
 		// The new conversation was loaded from the cache that already holds this line.
 		conversation.unread = incoming ? 1 : 0;
+	}
+	else if (key == 0)
+	{
+		// A local line such as a lobby invite carries its lobby only in the cache.
+		loadLines(conversation);
+		if (peer == s_chatPeer)
+		{
+			fillLog(conversation);
+		}
 	}
 	else
 	{
@@ -1005,8 +1023,53 @@ void createChatGadgets(const Conversation &conversation, Int width, Int height)
 	}
 }
 
+// The rows of the log follow the lines of the conversation one to one, both drop their oldest line past CHAT_LINES.
+const ConversationLine *logLine(Int row)
+{
+	const Conversation *conversation = findConversation(s_chatPeer);
+	if (conversation == nullptr || row < 0 || row >= static_cast<Int>(conversation->lines.size()))
+	{
+		return nullptr;
+	}
+	return &conversation->lines[row];
+}
+
 WindowMsgHandledType systemChat(GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2)
 {
+	if (msg == GLM_SELECTED && s_chatLog != nullptr && reinterpret_cast<GameWindow *>(mData1) == s_chatLog)
+	{
+		Int row = -1;
+		GadgetListBoxGetSelected(s_chatLog, &row);
+		const ConversationLine *line = logLine(row);
+		if (line != nullptr && line->inviteLobbyID != 0)
+		{
+			const int64_t lobbyID = line->inviteLobbyID;
+			const int64_t peer = s_chatPeer;
+			GadgetListBoxSetSelected(s_chatLog, -1);
+			UnicodeString failure;
+			if (!GenOnlineJoinInvitedLobby(lobbyID, &failure) && !failure.isEmpty())
+			{
+				Conversation *conversation = findConversation(peer);
+				if (conversation != nullptr)
+				{
+					addConversationLine(*conversation, failure, GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255)), 0, FALSE);
+				}
+			}
+		}
+		return MSG_HANDLED;
+	}
+	if (msg == GLM_RIGHT_CLICKED && s_chatLog != nullptr && reinterpret_cast<GameWindow *>(mData1) == s_chatLog)
+	{
+		const RightClickStruct *rc = reinterpret_cast<const RightClickStruct *>(mData2);
+		const ConversationLine *line = rc != nullptr ? logLine(rc->pos) : nullptr;
+		GenOnlineSocialInterface *social = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
+		const GenOnlineRealtime::ChatMessage *message = line != nullptr && line->key != 0 && social != nullptr ? social->FindConversationMessage(s_chatPeer, line->key) : nullptr;
+		if (message != nullptr)
+		{
+			GenOnlineOpenMessageMenu(s_chatLog, rc->pos, rc->mouseX, rc->mouseY, message->id.c_str(), message->author.id, message->author.name.c_str());
+		}
+		return MSG_HANDLED;
+	}
 	if (msg != GEM_EDIT_DONE)
 	{
 		return MSG_IGNORED;
@@ -1191,6 +1254,7 @@ void openChat(int64_t peer)
 	closeChat();
 	closeOverflow();
 	closeDropdown();
+	GameSpyCloseOverlay(GSOVERLAY_BUDDY);
 	Conversation *conversation = findConversation(peer);
 	if (!chatDockReady() || conversation == nullptr)
 	{
@@ -1455,6 +1519,7 @@ void openOverflow()
 	}
 	closeChat();
 	closeDropdown();
+	GameSpyCloseOverlay(GSOVERLAY_BUDDY);
 	GameWindow *parent = s_window->winGetParent();
 	s_overflowCatcher = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS, 0, 0, TheDisplay->getWidth(), TheDisplay->getHeight(), nullptr, nullptr);
 	s_overflow = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS, 0, 0, scaleX(OVERFLOW_LIST_WIDTH), scaleY(OVERFLOW_ROW), nullptr, nullptr);
@@ -1614,20 +1679,15 @@ void communicatorTooltip(GameWindow *, WinInstanceData *, UnsignedInt)
 	TheMouse->setCursorTooltip(UnicodeString(text.c_str()));
 }
 
-// Unread messages open the latest conversation, else waiting requests open their tab, else the friends list opens.
+// Waiting requests open their tab, else the friends list opens with the unread conversations on its rows.
 void openCommunicator()
 {
-	GenOnlineSocialInterface *social = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
 	if (GameSpyIsOverlayOpen(GSOVERLAY_BUDDY))
 	{
 		GameSpyCloseOverlay(GSOVERLAY_BUDDY);
 		return;
 	}
-	if (social != nullptr && s_unreadConversations > 0)
-	{
-		GenOnlineOpenCommunicator(GENONLINE_COMMUNICATOR_FRIENDS, social->GetLastConversationPeer());
-	}
-	else if (s_pendingRequests > 0)
+	if (s_pendingRequests > 0)
 	{
 		GenOnlineOpenCommunicator(GENONLINE_COMMUNICATOR_REQUESTS, -1);
 	}
@@ -1697,6 +1757,24 @@ void GenOnlineDockGetChatArea(Int *left, Int *top, Int *right, Int *bottom)
 	*left = *right - scaleX(CHAT_RESERVE_WIDTH);
 	*bottom = s_sectionBottom;
 	*top = s_sectionBottom - scaleY(SECTION_HEIGHT);
+}
+
+bool GenOnlineDockGetCommunicatorAnchor(Int *right, Int *top)
+{
+	if (s_communicator == nullptr || s_displayName.empty() || s_sectionLeft == 0)
+	{
+		return false;
+	}
+	*right = s_communicatorLeft + scaleY(SECTION_HEIGHT);
+	*top = s_sectionBottom - scaleY(SECTION_HEIGHT);
+	return true;
+}
+
+void GenOnlineDockCloseWindows()
+{
+	closeDropdown();
+	closeChat();
+	closeOverflow();
 }
 
 void GenOnlineUserSectionShow(GameWindow *parent)

@@ -8,3 +8,9 @@ void GenOnlineUserSectionHide();
 
 // Screen rectangle left of the communicator button that is kept free for the conversation tabs, valid once the dock has drawn.
 void GenOnlineDockGetChatArea(int *left, int *top, int *right, int *bottom);
+
+// The right edge of the communicator button and the top of the dock, where the communicator window rises from. FALSE while no dock shows.
+bool GenOnlineDockGetCommunicatorAnchor(int *right, int *top);
+
+// Sinks the open conversation window and closes the dock menus, so only one dock window is up at a time.
+void GenOnlineDockCloseWindows();

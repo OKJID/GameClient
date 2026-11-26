@@ -133,8 +133,8 @@ extern Int GenOnlineGetFavoriteSide( const PSPlayerStats& stats );
 extern void GenOnlineHandleBuddyResponses();
 extern void GenOnlineUpdateBuddyInfo( bool bIsAutoRefresh = false, bool bUseCache = false );
 extern void GenOnlineRefreshIgnoreList();
-// The tabs of the communicator. The peer is the friend whose conversation opens, -1 opens none.
-enum GenOnlineCommunicatorTab { GENONLINE_COMMUNICATOR_FRIENDS, GENONLINE_COMMUNICATOR_REQUESTS, GENONLINE_COMMUNICATOR_BLOCKED };
+// The tabs of the communicator. A peer opens the dock conversation with that player instead, -1 opens the communicator on the tab.
+enum GenOnlineCommunicatorTab { GENONLINE_COMMUNICATOR_FRIENDS, GENONLINE_COMMUNICATOR_REQUESTS, GENONLINE_COMMUNICATOR_RECENT, GENONLINE_COMMUNICATOR_BLOCKED, GENONLINE_COMMUNICATOR_TABS };
 extern void GenOnlineOpenCommunicator( Int tab, int64_t peerUserID );
 extern void GenOnlineGetConversationPeer( int64_t userID, UnicodeString &name, std::string &dot, UnicodeString &status );
 extern Bool GenOnlineSendConversationLine( int64_t peerID, UnicodeString text, UnicodeString *failure );
@@ -146,8 +146,11 @@ extern void GenOnlineLobbyMenuJoinInvite( int64_t lobbyID );
 extern Bool GenOnlineWelcomeMenuOpenLobby();
 extern void GenOnlineRaiseNotificationBox();
 extern void GenOnlineDeleteNotificationBox();
-extern void GenOnlineInitBuddyControls( Int type );
-extern WindowMsgHandledType GenOnlineBuddyControlSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+// Joins the lobby of an invite from the welcome screen or the game list. FALSE sets the reason to show.
+extern Bool GenOnlineJoinInvitedLobby( int64_t lobbyID, UnicodeString *failure );
+// Opens the player menu of a friend, a request or any other player at the mouse.
+extern void GenOnlineOpenPlayerMenu( int64_t userID, const UnicodeString& name, Int mouseX, Int mouseY );
+extern void GenOnlineRequestBuddyAdd( Int profileID, AsciiString nick );
 extern void GenOnlinePopBackToLobby();
 extern void GenOnlinePositionStartSpots();
 extern void GenOnlineDisplayGameOptions();
