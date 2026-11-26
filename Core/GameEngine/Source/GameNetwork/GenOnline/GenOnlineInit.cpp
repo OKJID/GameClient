@@ -1772,11 +1772,21 @@ void WebSocket::Shutdown()
 void WebSocket::SendData_ChangeLobbyPassword(UnicodeString& strNewPassword)
 {
 	GenOnlineRealtime::SetLobbyPasswordRequest request;
-	request.password = to_utf8(strNewPassword.str());
-	InvokeHub(request, [](const GenOnlineRealtime::InvokeOutcome& outcome)
+	const std::string password = GenOnlineLobbyPasswordWire(strNewPassword.str());
+	request.password = password;
+	InvokeHub(request, [password](const GenOnlineRealtime::InvokeOutcome& outcome)
 		{
 			GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
-			if (!outcome.Succeeded() && pLobbyInterface != nullptr)
+			if (pLobbyInterface == nullptr)
+			{
+				return;
+			}
+			if (outcome.Succeeded())
+			{
+				pLobbyInterface->GetCurrentLobby().passworded = true;
+				pLobbyInterface->GetCurrentLobby().password = password;
+			}
+			else
 			{
 				pLobbyInterface->ShowRealtimeLobbyFailure(outcome);
 			}
@@ -1791,7 +1801,16 @@ void WebSocket::SendData_RemoveLobbyPassword()
 	InvokeHub(request, [](const GenOnlineRealtime::InvokeOutcome& outcome)
 		{
 			GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
-			if (!outcome.Succeeded() && pLobbyInterface != nullptr)
+			if (pLobbyInterface == nullptr)
+			{
+				return;
+			}
+			if (outcome.Succeeded())
+			{
+				pLobbyInterface->GetCurrentLobby().passworded = false;
+				pLobbyInterface->GetCurrentLobby().password.clear();
+			}
+			else
 			{
 				pLobbyInterface->ShowRealtimeLobbyFailure(outcome);
 			}

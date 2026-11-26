@@ -103,7 +103,8 @@ static const char *nextScreen = nullptr;
 static Bool raiseMessageBoxes = false;
 static UnsignedInt s_lobbyMenuGeneration = 0;
 static time_t gameListRefreshTime = 0;
-static const time_t gameListRefreshInterval = 4000;
+// The hub pushes list changes within about 250 ms, so the list only batches the bursts of a frame.
+static const time_t gameListRefreshInterval = 250;
 static time_t playerListRefreshTime = 0;
 static const time_t playerListRefreshInterval = 4000;
 
@@ -1879,12 +1880,8 @@ void GenOnlineRefreshGameList( Bool forceRefresh )
 
 	if (forceRefresh || ((gameListRefreshTime == 0) || ((gameListRefreshTime + refreshInterval) <= timeGetTime())))
 	{
+		// The search clears the dirty flag itself, so a change that arrives during it triggers the next refresh.
 		RefreshGameListBoxes();
-		GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
-		if (pLobbyInterface != nullptr)
-		{
-			pLobbyInterface->ConsumeLobbyListDirtyFlag();
-		}
 		gameListRefreshTime = timeGetTime();
 	} else {
 		//DEBUG_LOG(("gameListRefreshTime: %d refreshInterval: %d", gameListRefreshTime, refreshInterval));

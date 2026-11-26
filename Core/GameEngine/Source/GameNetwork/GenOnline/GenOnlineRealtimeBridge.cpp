@@ -210,6 +210,23 @@ std::wstring FailureText(const std::string& code, const nlohmann::json& params)
 	{
 		return L"This player is already in your game.";
 	}
+	if (code == "lobby.not_host")
+	{
+		return L"Only the host can change this.";
+	}
+	if (code == "lobby.already_started")
+	{
+		return L"The game has already started.";
+	}
+	if (code == "invalid_argument")
+	{
+		const std::string field = params.contains("field") && params["field"].is_string() ? params["field"].get<std::string>() : std::string();
+		if (field == "color" || field == "slots.color")
+		{
+			return L"That colour is already taken.";
+		}
+		return L"That value is not accepted.";
+	}
 	if (code == "chat.not_friends")
 	{
 		return L"You can only send messages to your friends.";

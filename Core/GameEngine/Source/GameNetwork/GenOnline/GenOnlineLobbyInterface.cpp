@@ -1244,7 +1244,7 @@ bool GenOnlineLobbyInterface::JoinLobby(LobbyEntry lobbyInfo, std::string strPas
 			request.lobby_id = lobbyInfo.lobbyID;
 			if (!strPassword.empty())
 			{
-				request.password = local_to_utf8(strPassword);
+				request.password = strPassword;
 			}
 			request.has_map = bHasMap;
 			InvokeLobbyHub(request, [onJoinResponse](const GenOnlineRealtime::InvokeOutcome& outcome)
@@ -1620,7 +1620,7 @@ void GenOnlineLobbyInterface::CreateLobby(UnicodeString strLobbyName, UnicodeStr
 			request.visibility = bFriendsOnly ? "friends" : "public";
 			if (bPassworded)
 			{
-				request.password = local_to_utf8(strPassword);
+				request.password = strPassword;
 			}
 			request.preferred_port = 0;
 			request.settings.starting_cash = (int)startingCash;
@@ -1834,7 +1834,7 @@ void GenOnlineLobbyInterface::ApplyRealtimeLobbyState(const GenOnlineRealtime::L
 	LobbyEntryFromState(lobby, lobbyEntry, members);
 
 	// The service never sends the password, and the seed arrives with the game start.
-	lobbyEntry.password = m_CurrentLobby.password;
+	lobbyEntry.password = lobbyEntry.passworded ? m_CurrentLobby.password : std::string();
 	lobbyEntry.rng_seed = m_CurrentLobby.rng_seed;
 
 	ApplyLobbyUpdate(lobbyEntry, members, ++m_LobbyUpdateRequestSeq);

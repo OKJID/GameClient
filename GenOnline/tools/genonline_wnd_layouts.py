@@ -2212,6 +2212,7 @@ GENERALS_CONTROLS = {
            for name in ("MaxCameraHeightLabel", "ComboBoxMaxCameraHeight")}}),
     "window/menus/popuphostgame.wnd": ("GenOnlinePopupHostGame.wnd", "ParentHostPopUp", {
         "CheckBoxUseStats": (238, 272, 398, 296), "CheckBoxLimitArmies": None, "CheckBoxRequireEac": (404, 272, 560, 296),
+        "CheckBoxRemovePassword": (238, 298, 398, 322),
         "TitleLabel": (259, 134, 538, 160), "LobbyAccessLabel": (398, 216, 537, 240), "ComboBoxLobbyAccess": (398, 241, 537, 261)}),
 }
 
@@ -2220,7 +2221,8 @@ GENERALS_CONTROLS = {
 # TEXT key. Children stay where they are.
 GENERALS_RECTS = {
     "window/menus/popuphostgame.wnd": {
-        "ParentHostPopUp": (225, 124, 575, 348), "TextEntryGamePassword": (259, 240, 393, 264), "GUI:Password": (259, 216, 393, 240)},
+        "ParentHostPopUp": (225, 124, 575, 372), "ButtonCreateGame": (238, 324, 391, 356), "ButtonCancel": (409, 324, 562, 356),
+        "TextEntryGamePassword": (259, 240, 393, 264), "GUI:Password": (259, 216, 393, 240)},
 }
 TEXT_KEY_RE = re.compile(r'^[ \t]*TEXT[ \t]*=[ \t]*"(?P<key>[^"]*)"', re.M)
 

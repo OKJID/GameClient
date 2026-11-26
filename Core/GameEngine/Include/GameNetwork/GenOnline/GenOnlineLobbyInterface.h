@@ -10,10 +10,34 @@
 #include "GameClient/InGameUI.h"
 #include "GameLogic/VictoryConditions.h"
 #include <atomic>
+#include <cwctype>
 #include <optional>
 #include <set>
+#include <string>
 
 extern GenOnlineGame* TheGenOnlineGame;
+
+// Every path that sends a lobby password trims it first, so a typed space never makes a password differ between create, join and edit.
+inline std::wstring GenOnlineTrimLobbyPassword(const std::wstring& text)
+{
+	size_t first = 0;
+	size_t last = text.size();
+	while (first < last && iswspace(text[first]))
+	{
+		++first;
+	}
+	while (last > first && iswspace(text[last - 1]))
+	{
+		--last;
+	}
+	return text.substr(first, last - first);
+}
+
+// The service compares the UTF-8 bytes of the wide text, so create, join and edit all send this encoding.
+inline std::string GenOnlineLobbyPasswordWire(const std::wstring& text)
+{
+	return to_utf8(GenOnlineTrimLobbyPassword(text));
+}
 
 struct LobbyMemberEntry : public NetworkMemberBase
 {

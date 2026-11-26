@@ -78,7 +78,7 @@ static NameKeyType buttonCancelID = NAMEKEY_INVALID;
 static GameWindow *parentPopup = nullptr;
 static GameWindow *textEntryGamePassword = nullptr;
 
-static void joinGame( AsciiString password );
+static void joinGame( const std::string &password );
 
 //-----------------------------------------------------------------------------
 // PUBLIC FUNCTIONS ///////////////////////////////////////////////////////////
@@ -224,12 +224,10 @@ WindowMsgHandledType GenOnlinePopupJoinGameSystem( GameWindow *window, UnsignedI
 				UnicodeString txtInput;
 				txtInput.set(GadgetTextEntryGetText( textEntryGamePassword ));
 				GadgetTextEntrySetText(textEntryGamePassword, UnicodeString::TheEmptyString);
-				txtInput.trim();
-				if (!txtInput.isEmpty())
+				const std::string password = GenOnlineLobbyPasswordWire(txtInput.str());
+				if (!password.empty())
 				{
-					AsciiString munkee;
-					munkee.translate(txtInput);
-					joinGame(munkee);
+					joinGame(password);
 				}
 			}
 			break;
@@ -248,7 +246,7 @@ WindowMsgHandledType GenOnlinePopupJoinGameSystem( GameWindow *window, UnsignedI
 // PRIVATE FUNCTIONS //////////////////////////////////////////////////////////
 //-----------------------------------------------------------------------------
 
-static void joinGame( AsciiString password )
+static void joinGame( const std::string &password )
 {
 	GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
 	if (pLobbyInterface == nullptr)
@@ -270,9 +268,9 @@ static void joinGame( AsciiString password )
 		return;
 	}
 
-	pLobbyInterface->JoinLobby(lobbyTryingToJoin, password.str());
-	
-	DEBUG_LOG(("Attempting to join game %d(%s) with password [%s]\n", lobbyTryingToJoin.lobbyID, lobbyTryingToJoin.name.c_str(), password.str()));
+	pLobbyInterface->JoinLobby(lobbyTryingToJoin, password);
+
+	DEBUG_LOG(("Attempting to join game %d(%s) with a password\n", lobbyTryingToJoin.lobbyID, lobbyTryingToJoin.name.c_str()));
 
 	GameSpyCloseOverlay(GSOVERLAY_GAMEPASSWORD);
 	parentPopup = nullptr;

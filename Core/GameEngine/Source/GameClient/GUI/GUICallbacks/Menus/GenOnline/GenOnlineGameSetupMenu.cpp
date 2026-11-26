@@ -1538,18 +1538,17 @@ LobbyPasswordResult GenOnlineChangeLobbyPassword(const UnicodeString *newPasswor
 		}
 
 		ws->SendData_RemoveLobbyPassword();
-		entry.password.clear();
 		return LOBBY_PASSWORD_APPLIED;
 	}
 
-	if (newPassword->getLength() == 0 || newPassword->getLength() > GENONLINE_LOBBY_MAX_PASSWORD_LENGTH)
+	const std::wstring trimmed = GenOnlineTrimLobbyPassword(newPassword->str());
+	if (trimmed.empty() || trimmed.size() > GENONLINE_LOBBY_MAX_PASSWORD_LENGTH)
 	{
 		return LOBBY_PASSWORD_BAD_LENGTH;
 	}
 
-	UnicodeString password = *newPassword;
+	UnicodeString password(trimmed.c_str());
 	ws->SendData_ChangeLobbyPassword(password);
-	entry.password = to_utf8(password.str());
 	return LOBBY_PASSWORD_APPLIED;
 }
 
@@ -2903,7 +2902,10 @@ void GenOnlineGameSetupMenuInit( WindowLayout *layout, void *userData )
     {
         if (pLobbyInterface->IsHost())
         {
-			GadgetListBoxAddEntryText(GenOnlineListboxGameSetupChat, UnicodeString(L"Lobby access: Anyone can join. Use /friendsonly to limit the lobby to friends."), GOUIColor(GOUICOLOR_MUTED, GameMakeColor(192, 192, 192, 255)), -1, -1);
+			const Bool friendsOnly = pLobbyInterface->GetCurrentLobby().friends_only;
+			GadgetListBoxAddEntryText(GenOnlineListboxGameSetupChat, friendsOnly
+				? UnicodeString(L"Lobby access: Friends only. Use /public to let anyone join.")
+				: UnicodeString(L"Lobby access: Anyone can join. Use /friendsonly to limit the lobby to friends."), GOUIColor(GOUICOLOR_MUTED, GameMakeColor(192, 192, 192, 255)), -1, -1);
         }
     }
     
