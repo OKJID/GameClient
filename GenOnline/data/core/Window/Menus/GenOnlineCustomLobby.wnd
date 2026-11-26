@@ -2117,7 +2117,7 @@ WINDOW
       WINDOW
         WINDOWTYPE = USER;
         SCREENRECT = UPPERLEFT: 545 129,
-                     BOTTOMRIGHT: 749 181,
+                     BOTTOMRIGHT: 749 171,
                      CREATIONRESOLUTION: 800 600;
         NAME = "WOLCustomLobby.wnd:WindowDetailsMap";
         STATUS = ENABLED+NOINPUT;
@@ -2163,10 +2163,106 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = STATICTEXT;
-        SCREENRECT = UPPERLEFT: 545 183,
-                     BOTTOMRIGHT: 749 197,
+        SCREENRECT = UPPERLEFT: 545 173,
+                     BOTTOMRIGHT: 749 187,
                      CREATIONRESOLUTION: 800 600;
         NAME = "WOLCustomLobby.wnd:StaticTextDetailsMapName";
+        STATUS = ENABLED+NOINPUT;
+        STYLE = STATICTEXT;
+        SYSTEMCALLBACK = "[None]";
+        INPUTCALLBACK = "[None]";
+        TOOLTIPCALLBACK = "[None]";
+        DRAWCALLBACK = "[None]";
+        FONT = NAME: "Arial", SIZE: 10, BOLD: 0;
+        HEADERTEMPLATE = "GOLabelRegular";
+        TOOLTIPDELAY = -1;
+        TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
+                    DISABLED: 138 143 176 255, DISABLEDBORDER: 31 32 47 255,
+                    HILITE:   255 255 255 255, HILITEBORDER:   0 0 0 255;
+        ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+        DISABLEDDRAWDATA = IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+        HILITEDRAWDATA = IMAGE: NoImage, COLOR: 21 32 120 0, BORDERCOLOR: 106 123 255 0,
+                         IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                         IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                         IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                         IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                         IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                         IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                         IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                         IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+        STATICTEXTDATA = CENTERED: 0;
+      END
+      CHILD
+      WINDOW
+        WINDOWTYPE = STATICTEXT;
+        SCREENRECT = UPPERLEFT: 545 189,
+                     BOTTOMRIGHT: 637 203,
+                     CREATIONRESOLUTION: 800 600;
+        NAME = "WOLCustomLobby.wnd:StaticTextDetailsLabelPlayers";
+        STATUS = ENABLED+NOINPUT;
+        STYLE = STATICTEXT;
+        SYSTEMCALLBACK = "[None]";
+        INPUTCALLBACK = "[None]";
+        TOOLTIPCALLBACK = "[None]";
+        DRAWCALLBACK = "[None]";
+        FONT = NAME: "Arial", SIZE: 10, BOLD: 0;
+        HEADERTEMPLATE = "GOLabelRegular";
+        TOOLTIPDELAY = -1;
+        TEXTCOLOR = ENABLED:  170 178 205 255, ENABLEDBORDER:  0 0 0 255,
+                    DISABLED: 138 143 176 255, DISABLEDBORDER: 31 32 47 255,
+                    HILITE:   170 178 205 255, HILITEBORDER:   0 0 0 255;
+        ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+        DISABLEDDRAWDATA = IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+        HILITEDRAWDATA = IMAGE: NoImage, COLOR: 21 32 120 0, BORDERCOLOR: 106 123 255 0,
+                         IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                         IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                         IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                         IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                         IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                         IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                         IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                         IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+        STATICTEXTDATA = CENTERED: 0;
+      END
+      CHILD
+      WINDOW
+        WINDOWTYPE = STATICTEXT;
+        SCREENRECT = UPPERLEFT: 641 189,
+                     BOTTOMRIGHT: 749 203,
+                     CREATIONRESOLUTION: 800 600;
+        NAME = "WOLCustomLobby.wnd:StaticTextDetailsValuePlayers";
         STATUS = ENABLED+NOINPUT;
         STYLE = STATICTEXT;
         SYSTEMCALLBACK = "[None]";
@@ -2214,7 +2310,7 @@ WINDOW
         SCREENRECT = UPPERLEFT: 545 203,
                      BOTTOMRIGHT: 637 217,
                      CREATIONRESOLUTION: 800 600;
-        NAME = "WOLCustomLobby.wnd:StaticTextDetailsLabelPlayers";
+        NAME = "WOLCustomLobby.wnd:StaticTextDetailsLabelAnticheat";
         STATUS = ENABLED+NOINPUT;
         STYLE = STATICTEXT;
         SYSTEMCALLBACK = "[None]";
@@ -2259,10 +2355,10 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = STATICTEXT;
-        SCREENRECT = UPPERLEFT: 641 203,
+        SCREENRECT = UPPERLEFT: 655 203,
                      BOTTOMRIGHT: 749 217,
                      CREATIONRESOLUTION: 800 600;
-        NAME = "WOLCustomLobby.wnd:StaticTextDetailsValuePlayers";
+        NAME = "WOLCustomLobby.wnd:StaticTextDetailsValueAnticheat";
         STATUS = ENABLED+NOINPUT;
         STYLE = STATICTEXT;
         SYSTEMCALLBACK = "[None]";
@@ -2310,7 +2406,7 @@ WINDOW
         SCREENRECT = UPPERLEFT: 545 217,
                      BOTTOMRIGHT: 637 231,
                      CREATIONRESOLUTION: 800 600;
-        NAME = "WOLCustomLobby.wnd:StaticTextDetailsLabelAnticheat";
+        NAME = "WOLCustomLobby.wnd:StaticTextDetailsLabelCash";
         STATUS = ENABLED+NOINPUT;
         STYLE = STATICTEXT;
         SYSTEMCALLBACK = "[None]";
@@ -2355,10 +2451,10 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = STATICTEXT;
-        SCREENRECT = UPPERLEFT: 655 217,
+        SCREENRECT = UPPERLEFT: 641 217,
                      BOTTOMRIGHT: 749 231,
                      CREATIONRESOLUTION: 800 600;
-        NAME = "WOLCustomLobby.wnd:StaticTextDetailsValueAnticheat";
+        NAME = "WOLCustomLobby.wnd:StaticTextDetailsValueCash";
         STATUS = ENABLED+NOINPUT;
         STYLE = STATICTEXT;
         SYSTEMCALLBACK = "[None]";
@@ -2406,7 +2502,7 @@ WINDOW
         SCREENRECT = UPPERLEFT: 545 231,
                      BOTTOMRIGHT: 637 245,
                      CREATIONRESOLUTION: 800 600;
-        NAME = "WOLCustomLobby.wnd:StaticTextDetailsLabelCash";
+        NAME = "WOLCustomLobby.wnd:StaticTextDetailsLabelSuperweapons";
         STATUS = ENABLED+NOINPUT;
         STYLE = STATICTEXT;
         SYSTEMCALLBACK = "[None]";
@@ -2454,7 +2550,7 @@ WINDOW
         SCREENRECT = UPPERLEFT: 641 231,
                      BOTTOMRIGHT: 749 245,
                      CREATIONRESOLUTION: 800 600;
-        NAME = "WOLCustomLobby.wnd:StaticTextDetailsValueCash";
+        NAME = "WOLCustomLobby.wnd:StaticTextDetailsValueSuperweapons";
         STATUS = ENABLED+NOINPUT;
         STYLE = STATICTEXT;
         SYSTEMCALLBACK = "[None]";
@@ -2502,7 +2598,7 @@ WINDOW
         SCREENRECT = UPPERLEFT: 545 245,
                      BOTTOMRIGHT: 637 259,
                      CREATIONRESOLUTION: 800 600;
-        NAME = "WOLCustomLobby.wnd:StaticTextDetailsLabelSuperweapons";
+        NAME = "WOLCustomLobby.wnd:StaticTextDetailsLabelCameraHeight";
         STATUS = ENABLED+NOINPUT;
         STYLE = STATICTEXT;
         SYSTEMCALLBACK = "[None]";
@@ -2550,7 +2646,7 @@ WINDOW
         SCREENRECT = UPPERLEFT: 641 245,
                      BOTTOMRIGHT: 749 259,
                      CREATIONRESOLUTION: 800 600;
-        NAME = "WOLCustomLobby.wnd:StaticTextDetailsValueSuperweapons";
+        NAME = "WOLCustomLobby.wnd:StaticTextDetailsValueCameraHeight";
         STATUS = ENABLED+NOINPUT;
         STYLE = STATICTEXT;
         SYSTEMCALLBACK = "[None]";
@@ -2790,7 +2886,7 @@ WINDOW
         SCREENRECT = UPPERLEFT: 545 287,
                      BOTTOMRIGHT: 637 301,
                      CREATIONRESOLUTION: 800 600;
-        NAME = "WOLCustomLobby.wnd:StaticTextDetailsLabelPassword";
+        NAME = "WOLCustomLobby.wnd:StaticTextDetailsLabelAccess";
         STATUS = ENABLED+NOINPUT;
         STYLE = STATICTEXT;
         SYSTEMCALLBACK = "[None]";
@@ -2838,7 +2934,7 @@ WINDOW
         SCREENRECT = UPPERLEFT: 641 287,
                      BOTTOMRIGHT: 749 301,
                      CREATIONRESOLUTION: 800 600;
-        NAME = "WOLCustomLobby.wnd:StaticTextDetailsValuePassword";
+        NAME = "WOLCustomLobby.wnd:StaticTextDetailsValueAccess";
         STATUS = ENABLED+NOINPUT;
         STYLE = STATICTEXT;
         SYSTEMCALLBACK = "[None]";
@@ -2979,8 +3075,8 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = USER;
-        SCREENRECT = UPPERLEFT: 641 217,
-                     BOTTOMRIGHT: 653 229,
+        SCREENRECT = UPPERLEFT: 641 203,
+                     BOTTOMRIGHT: 653 215,
                      CREATIONRESOLUTION: 800 600;
         NAME = "WOLCustomLobby.wnd:WindowDetailsShield";
         STATUS = ENABLED+NOINPUT;

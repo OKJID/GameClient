@@ -17,6 +17,7 @@
 #include "GameClient/MapUtil.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 #include "GameNetwork/GenOnline/GenOnlineAnticheatKind.h"
+#include "GameNetwork/GenOnline/GenOnlineDefines.h"
 #include "GameNetwork/GenOnline/GenOnlineInclude.h"
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
 #include "GameNetwork/GenOnline/GenOnlineLobbyInterface.h"
@@ -37,7 +38,8 @@ GameWindow *s_valueCash = nullptr;
 GameWindow *s_valueSuperweapons = nullptr;
 GameWindow *s_valueStats = nullptr;
 GameWindow *s_valueObservers = nullptr;
-GameWindow *s_valuePassword = nullptr;
+GameWindow *s_valueCameraHeight = nullptr;
+GameWindow *s_valueAccess = nullptr;
 GameWindow *s_labelArmies = nullptr;
 GameWindow *s_valueArmies = nullptr;
 Real s_mapAspect = 1.0f;
@@ -351,7 +353,14 @@ void fillPanel(const LobbyEntry &lobby)
 	setText(s_valueSuperweapons, UnicodeString(lobby.limit_superweapons ? L"Limited" : L"Unlimited"));
 	setText(s_valueStats, UnicodeString(lobby.track_stats ? L"Recorded" : L"Not recorded"));
 	setText(s_valueObservers, UnicodeString(lobby.allow_observers ? L"Allowed" : L"Not allowed"));
-	setText(s_valuePassword, UnicodeString(lobby.passworded ? L"Required" : L"None"));
+	text.format(L"%d", lobby.max_cam_height == 0 ? GENONLINE_DEFAULT_LOBBY_CAMERA_ZOOM : (Int)lobby.max_cam_height);
+	setText(s_valueCameraHeight, text);
+	text = UnicodeString(lobby.friends_only ? L"Friends only" : L"Anyone");
+	if (lobby.passworded)
+	{
+		text.concat(L", password");
+	}
+	setFittedText(s_valueAccess, text);
 	setText(s_valueArmies, UnicodeString(lobby.vanilla_teams ? L"Limited" : L"Unlimited"));
 }
 
@@ -372,7 +381,8 @@ void GenOnlineLobbyGameDetailsInit(GameWindow *parent)
 	s_valueSuperweapons = findWindow(parent, "WOLCustomLobby.wnd:StaticTextDetailsValueSuperweapons");
 	s_valueStats = findWindow(parent, "WOLCustomLobby.wnd:StaticTextDetailsValueStats");
 	s_valueObservers = findWindow(parent, "WOLCustomLobby.wnd:StaticTextDetailsValueObservers");
-	s_valuePassword = findWindow(parent, "WOLCustomLobby.wnd:StaticTextDetailsValuePassword");
+	s_valueCameraHeight = findWindow(parent, "WOLCustomLobby.wnd:StaticTextDetailsValueCameraHeight");
+	s_valueAccess = findWindow(parent, "WOLCustomLobby.wnd:StaticTextDetailsValueAccess");
 	s_labelArmies = findWindow(parent, "WOLCustomLobby.wnd:StaticTextDetailsLabelArmies");
 	s_valueArmies = findWindow(parent, "WOLCustomLobby.wnd:StaticTextDetailsValueArmies");
 
@@ -382,7 +392,8 @@ void GenOnlineLobbyGameDetailsInit(GameWindow *parent)
 	setLabel(parent, "WOLCustomLobby.wnd:StaticTextDetailsLabelSuperweapons", L"Superweapons");
 	setLabel(parent, "WOLCustomLobby.wnd:StaticTextDetailsLabelStats", L"Stats");
 	setLabel(parent, "WOLCustomLobby.wnd:StaticTextDetailsLabelObservers", L"Observers");
-	setLabel(parent, "WOLCustomLobby.wnd:StaticTextDetailsLabelPassword", L"Password");
+	setLabel(parent, "WOLCustomLobby.wnd:StaticTextDetailsLabelCameraHeight", L"Camera height");
+	setLabel(parent, "WOLCustomLobby.wnd:StaticTextDetailsLabelAccess", L"Access");
 	setLabel(parent, "WOLCustomLobby.wnd:StaticTextDetailsLabelArmies", L"Armies");
 #if !RTS_ZEROHOUR
 	// Generals has no armies to limit, so its last row stays empty.
@@ -471,7 +482,8 @@ void GenOnlineLobbyGameDetailsShutdown()
 	s_valueSuperweapons = nullptr;
 	s_valueStats = nullptr;
 	s_valueObservers = nullptr;
-	s_valuePassword = nullptr;
+	s_valueCameraHeight = nullptr;
+	s_valueAccess = nullptr;
 	s_labelArmies = nullptr;
 	s_valueArmies = nullptr;
 }

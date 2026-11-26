@@ -271,6 +271,7 @@ public:
 
 	// A null value keeps that setting, both go in one lobby update.
 	void UpdateCurrentLobbyNameAndAccess(const UnicodeString *newName, const bool *friendsOnly);
+	void UpdateCurrentLobbyObserversAndArmies(const bool *allowObservers, const bool *limitArmies); ///< null leaves a setting unchanged
 
 	void UpdateCurrentLobby_KickUser(int64_t userID, UnicodeString name);
 	void UpdateCurrentLobby_BanUser(int64_t userID, UnicodeString name);

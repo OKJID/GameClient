@@ -405,6 +405,18 @@ struct LobbySettings : LobbySummarySettings
 	}
 };
 
+// The lobby list entry carries the camera height too. An older service leaves it out.
+struct LobbyListSettings : LobbySummarySettings
+{
+	std::optional<int> max_camera_height;
+
+	template <class V> void Fields(V& v)
+	{
+		LobbySummarySettings::Fields(v);
+		v("max_camera_height", max_camera_height);
+	}
+};
+
 struct BuildIdentity : WireObject
 {
 	uint32_t exe_crc = 0;
@@ -427,12 +439,14 @@ struct LobbySummary : WireObject
 	LobbySummaryMap map;
 	int players = 0;
 	int max_players = 0;
+	// "public" or "friends". An older service leaves it out.
+	std::optional<std::string> visibility;
 	bool has_password = false;
 	std::string region;
 	int latency_ms = 0;
 	// "none", "go_integrated" or "easy_anticheat".
 	std::string anticheat;
-	LobbySummarySettings settings;
+	LobbyListSettings settings;
 	BuildIdentity build;
 	std::string created_at;
 
@@ -445,6 +459,7 @@ struct LobbySummary : WireObject
 		v("map", map);
 		v("players", players);
 		v("max_players", max_players);
+		v("visibility", visibility);
 		v("has_password", has_password);
 		v("region", region);
 		v("latency_ms", latency_ms);
@@ -824,12 +839,16 @@ struct UpdateLobbySettings : WireObject
 {
 	std::optional<int> starting_cash;
 	std::optional<bool> limit_superweapons;
+	std::optional<bool> vanilla_teams;
+	std::optional<bool> allow_observers;
 	std::optional<int> max_camera_height;
 
 	template <class V> void Fields(V& v)
 	{
 		v("starting_cash", starting_cash);
 		v("limit_superweapons", limit_superweapons);
+		v("vanilla_teams", vanilla_teams);
+		v("allow_observers", allow_observers);
 		v("max_camera_height", max_camera_height);
 	}
 };

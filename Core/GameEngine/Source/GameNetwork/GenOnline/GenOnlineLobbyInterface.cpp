@@ -262,6 +262,8 @@ static LobbyEntry LobbyEntryFromSummary(const GenOnlineRealtime::LobbySummary& s
 	// The list only contains custom lobbies.
 	lobbyEntry.lobby_type = ELobbyType::CustomGame;
 	lobbyEntry.passworded = summary.has_password;
+	lobbyEntry.friends_only = summary.visibility.value_or("public") == "friends";
+	lobbyEntry.max_cam_height = (uint16_t)(std::clamp)(summary.settings.max_camera_height.value_or(0), 0, 65535);
 	lobbyEntry.region = summary.region;
 	lobbyEntry.latency = summary.latency_ms;
 
@@ -442,6 +444,26 @@ void GenOnlineLobbyInterface::UpdateCurrentLobbyMaxCameraHeight(uint16_t maxCame
 	}
 }
 
+
+void GenOnlineLobbyInterface::UpdateCurrentLobbyObserversAndArmies(const bool *allowObservers, const bool *limitArmies)
+{
+	if (!IsHost() || (allowObservers == nullptr && limitArmies == nullptr))
+	{
+		return;
+	}
+
+	GenOnlineRealtime::UpdateLobbyRequest request;
+	request.settings = GenOnlineRealtime::UpdateLobbySettings();
+	if (allowObservers != nullptr)
+	{
+		request.settings->allow_observers = *allowObservers;
+	}
+	if (limitArmies != nullptr)
+	{
+		request.settings->vanilla_teams = *limitArmies;
+	}
+	InvokeLobbyUpdate(request, true);
+}
 
 void GenOnlineLobbyInterface::UpdateCurrentLobbyNameAndAccess(const UnicodeString *newName, const bool *friendsOnly)
 {

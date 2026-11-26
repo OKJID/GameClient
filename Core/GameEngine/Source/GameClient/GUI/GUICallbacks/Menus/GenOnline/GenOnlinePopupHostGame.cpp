@@ -333,14 +333,17 @@ void GenOnlinePopupHostGameInit( WindowLayout *layout, void *userData )
 		GadgetCheckBoxSetChecked(checkBoxLimitArmies, entry.vanilla_teams);
 		GadgetCheckBoxSetChecked(checkBoxRequireEac, ParseAnticheatKind(entry.anticheat) == EAnticheatKind::Eac);
 
-		// The lobby was created with these, so only the name, the access and the password can change.
-		for (GameWindow *window : { checkBoxAllowObservers, checkBoxUseStats, checkBoxLimitArmies, checkBoxRequireEac, comboBoxLadderName, textEntryLadderPassword })
+		// Recorded stats and the anti-cheat stay as the lobby was created, the anti-cheat follows the build of the host.
+		for (GameWindow *window : { checkBoxUseStats, checkBoxRequireEac, comboBoxLadderName, textEntryLadderPassword })
 		{
 			if (window)
 			{
 				window->winEnable(FALSE);
 			}
 		}
+#if !defined(GENONLINE_ALLOW_ALL_SETTINGS_FOR_STATS_MATCHES)
+		checkBoxLimitArmies->winEnable(!entry.track_stats);
+#endif
 	}
 
 	TheWindowManager->winSetFocus(textEntryGameName);
@@ -668,6 +671,15 @@ static void GenOnlineSaveLobbyEdit(const UnicodeString &name)
 	if (nameChanged || accessChanged)
 	{
 		GenOnlineApplyLobbyDetails(nameChanged ? &name : nullptr, accessChanged ? &friendsOnly : nullptr);
+	}
+
+	const bool allowObservers = GadgetCheckBoxIsChecked(checkBoxAllowObservers) != FALSE;
+	const bool limitArmies = GadgetCheckBoxIsChecked(checkBoxLimitArmies) != FALSE;
+	const bool observersChanged = allowObservers != entry.allow_observers;
+	const bool armiesChanged = limitArmies != entry.vanilla_teams;
+	if (observersChanged || armiesChanged)
+	{
+		pLobbyInterface->UpdateCurrentLobbyObserversAndArmies(observersChanged ? &allowObservers : nullptr, armiesChanged ? &limitArmies : nullptr);
 	}
 
 	if (newPassword.compare(currentPassword) != 0)
