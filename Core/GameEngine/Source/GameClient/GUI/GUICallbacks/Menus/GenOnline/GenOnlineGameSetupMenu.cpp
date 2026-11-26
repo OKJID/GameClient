@@ -1918,6 +1918,15 @@ static void RowButtonDraw(GameWindow *window, WinInstanceData *instData)
 	window->winGetSize(&width, &height);
 
 	const Bool hovered = BitIsSet(instData->getState(), WIN_STATE_HILITED);
+
+	// The kick button shares the close button art of the UI kit and the keep out button has its own kit image.
+	const char *imageName = isBan ? (hovered ? "GOKeepOutHilite" : "GOKeepOutEnabled") : (hovered ? "XbuttonHilite" : "XbuttonEnabled");
+	if (const Image *image = TheMappedImageCollection->findImageByName(imageName))
+	{
+		TheWindowManager->winDrawImage(image, x, y, x + width, y + height);
+		return;
+	}
+
 	const Color color = hovered ? GameMakeColor(255, 255, 255, 255) : GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 75, 255, 255));
 	const Int frameWidth = (std::max)(1, GameWindowManager::winScaleLayoutSize(1));
 	TheWindowManager->winFillRect(color, 1.0f, x, y, x + width, y + frameWidth);

@@ -372,7 +372,14 @@ void PopulateStartingCashComboBox(GameWindow *comboBox, GameInfo *myGame)
 {
   GadgetComboBoxReset(comboBox);
 
+#if defined(GENONLINE)
+  // GenOnline @bugfix arcticdolphin 26/11/2026 The online amounts follow the INI amounts, so the list sorts them and shows each once.
+  MultiplayerStartingMoneyList startingCashMap = TheMultiplayerSettings->getStartingMoneyList();
+  std::sort(startingCashMap.begin(), startingCashMap.end(), [](const Money &a, const Money &b) { return a.countMoney() < b.countMoney(); });
+  startingCashMap.erase(std::unique(startingCashMap.begin(), startingCashMap.end(), [](const Money &a, const Money &b) { return a.amountEqual(b); }), startingCashMap.end());
+#else
   const MultiplayerStartingMoneyList & startingCashMap = TheMultiplayerSettings->getStartingMoneyList();
+#endif
   Int currentSelectionIndex = -1;
 
   for (MultiplayerStartingMoneyList::const_iterator it = startingCashMap.begin(); it != startingCashMap.end(); it++ )

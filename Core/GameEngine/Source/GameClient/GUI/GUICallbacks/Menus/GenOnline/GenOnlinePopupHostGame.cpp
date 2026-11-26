@@ -289,7 +289,7 @@ void GenOnlinePopupHostGameInit( WindowLayout *layout, void *userData )
 	checkBoxRequireEacID = TheNameKeyGenerator->nameToKey("PopupHostGame.wnd:CheckBoxRequireEac");
 	checkBoxRequireEac = TheWindowManager->winGetWindowFromId(parentPopup, checkBoxRequireEacID);
 	const Bool hasEac = LocalAnticheatKind() == EAnticheatKind::Eac;
-	GadgetCheckBoxSetChecked( checkBoxRequireEac, FALSE );
+	GadgetCheckBoxSetChecked( checkBoxRequireEac, hasEac );
 	GadgetCheckBoxSetText( checkBoxRequireEac, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GORequireEac", L"Require Easy Anti-Cheat") );
 	checkBoxRequireEac->winEnable( hasEac );
 	checkBoxRequireEac->winSetTooltip( hasEac

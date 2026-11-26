@@ -52,7 +52,7 @@ LINE_LAYOUT = 1.5
 # images whose INI entry gets Border = LINE_LAYOUT: the engine draws their LINE_LAYOUT edge rows and columns at the kit
 # line weight, ceil(1.5 * H / 600) px, whatever size they are drawn at (three-piece bars, single images as a nine-slice)
 BORDER_PREFIXES = ("Buttons-", "RadioButton", "TextEntry", "VSliderUpButton", "VSliderDownButton",
-                   "ReturnButton", "Xbutton", "LobbyRefresh", "Active-", "Disabled-")
+                   "ReturnButton", "Xbutton", "GOKeepOut", "LobbyRefresh", "Active-", "Disabled-")
 # single images whose Border tells the engine the kit line thickness, and the load screen bar frame (a three-piece bar)
 BORDER_NAMES = ("GOScrollLine", "LoadingBar_L", "LoadingBar_C", "LoadingBar_R", "GORoadL", "GORoadC", "GORoadR")
 ARROW_LINE = LINE_LAYOUT  # combo arrows carry the kit line like every bordered piece
@@ -168,6 +168,8 @@ CHECK_BOXES = {
 RETURN_BUTTONS = {"ReturnButton": "Enabled", "ReturnButtonHilite": "Hilite", "ReturnButtonHilitePushed": "Pushed", "ReturnButtonDisabled": "Disabled"}
 CLOSE_BUTTONS = {"XbuttonEnabled": "Enabled", "XbuttonHilite": "Hilite", "XbuttonPushed": "Pushed", "XbuttonDisabled": "Disabled"}
 REFRESH_BUTTONS = {"LobbyRefresh": "Enabled", "LobbyRefreshMouseOver": "Hilite", "LobbyRefreshMouseDown": "Pushed"}
+# the keep out button of a game setup player row, beside the kick button that uses the Xbutton art
+KEEP_OUT_BUTTONS = {"GOKeepOutEnabled": "Enabled", "GOKeepOutHilite": "Hilite"}
 # map start positions: a ring, the chosen one filled
 PLAYER_STARTS = {
     "PlayerStart": (rgba("#2F4BFF"), rgba("#05070F", 0.85)),
@@ -432,6 +434,11 @@ def close_glyph(w, h):
     return stroke_glyph(w, h, [[(4.5, 4.5), (11.5, 11.5)], [(11.5, 4.5), (4.5, 11.5)]])
 
 
+def keep_out_glyph(w, h):
+    """A circle with a slash from its bottom left to its top right."""
+    return stroke_glyph(w, h, [[(5.2, 10.8), (10.8, 5.2)]], arcs=[(8.0, 8.0, 4.0, 0.0, 360.0)])
+
+
 def refresh_glyph(w, h):
     """A 270 degree arc with flat ends, open at the top right, and a solid triangular head on its top end."""
     return stroke_glyph(w, h, arcs=[(8.0, 9.0, 4.2, 0.0, 270.0)],
@@ -645,6 +652,8 @@ def pieces2():
     out.append(("GOMapFavouriteOn", STAR_SIZE, STAR_SIZE, map_star_piece(STAR_SIZE, STAR_ON[0], STAR_ON[1], 1.0)))
     # the inside band shows the inner half of a centred 2 unit stroke plus a little, so the outline star stays open
     out.append(("GOMapFavouriteOff", STAR_SIZE, STAR_SIZE, map_star_piece(STAR_SIZE, None, STAR_OFF, 1.25)))
+    for name, state in KEEP_OUT_BUTTONS.items():
+        out.append((name, 21, 21, symbol_piece(21, 21, state, keep_out_glyph(21, 21))))
     return out
 
 # ============================== end of the GO map select section ==============================
