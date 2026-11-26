@@ -1278,10 +1278,7 @@ void GenOnlineServicesManager::Init()
 	m_pHTTPManager = new HTTPManager();
 	m_pHTTPManager->Initialize();
 
-    std::string strPlugin = GenOnlineServicesManager::Settings.GetAnticheatPlugin();
-
-	// Empty name means no anticheat plugin configured. The first transport plugin then loads for its transport only.
-	GenOnlinePluginHost::LoadPlugin(strPlugin, GenOnlineServicesManager::Settings.GetTransportPlugins());
+	GenOnlinePluginHost::LoadPlugin(GenOnlineServicesManager::Settings.GetPlugins());
 
 	// TODO_GENONLINE: Get all of this from the service
 	int moneyVal = 100000;

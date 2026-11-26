@@ -1,50 +1,132 @@
 #include "GameNetwork/GenOnline/GenOnlinePluginRoles.h"
+#include "../json.hpp"
 #include <algorithm>
 #include <cstddef>
 
 namespace GenOnlinePluginRoles
 {
-Selection Select(const std::string& anticheatPlugin, const std::vector<std::string>& transportPlugins)
+PluginList ParseList(const std::string& pluginsJson)
+{
+	PluginList list;
+	const nlohmann::json root = nlohmann::json::parse(pluginsJson, nullptr, false);
+	if (root.is_discarded())
+	{
+		list.warnings.push_back("the value is not valid JSON, no plugin loads");
+		return list;
+	}
+
+	if (root.is_object())
+	{
+		list.warnings.push_back("the object form with anticheat, transport and settings is no longer read, use a list of plugin objects, no plugin loads");
+		return list;
+	}
+
+	if (!root.is_array())
+	{
+		list.warnings.push_back("the value is not a list of plugin objects, no plugin loads");
+		return list;
+	}
+
+	for (const nlohmann::json& item : root)
+	{
+		if (!item.is_object() || !item.contains("name") || !item["name"].is_string() || item["name"].get<std::string>().empty())
+		{
+			list.warnings.push_back("an entry without a plugin name is ignored");
+			continue;
+		}
+
+		PluginEntry entry;
+		entry.name = item["name"].get<std::string>();
+		const bool bDuplicate = std::any_of(list.entries.begin(), list.entries.end(), [&](const PluginEntry& other) { return other.name == entry.name; });
+		if (bDuplicate)
+		{
+			list.warnings.push_back("the plugin " + entry.name + " is listed more than once, the first entry wins");
+			continue;
+		}
+
+		nlohmann::json settings = nlohmann::json::object();
+		for (auto it = item.begin(); it != item.end(); ++it)
+		{
+			if (it.key() == "anticheat")
+			{
+				entry.bAnticheat = it.value().is_boolean() && it.value().get<bool>();
+			}
+			else if (it.key() == "transport")
+			{
+				entry.bTransport = it.value().is_boolean() && it.value().get<bool>();
+			}
+			else if (it.key() != "name")
+			{
+				settings[it.key()] = it.value();
+			}
+		}
+		entry.settingsJson = settings.dump();
+		list.entries.push_back(std::move(entry));
+	}
+	return list;
+}
+
+std::string ToJson(const std::vector<PluginEntry>& entries)
+{
+	nlohmann::json list = nlohmann::json::array();
+	for (const PluginEntry& entry : entries)
+	{
+		nlohmann::json item = nlohmann::json::parse(entry.settingsJson, nullptr, false);
+		if (!item.is_object())
+		{
+			item = nlohmann::json::object();
+		}
+		item["name"] = entry.name;
+		item["anticheat"] = entry.bAnticheat;
+		item["transport"] = entry.bTransport;
+		list.push_back(std::move(item));
+	}
+	return list.dump();
+}
+
+Selection Select(const std::vector<PluginEntry>& entries)
 {
 	Selection selection;
 
-	if (!anticheatPlugin.empty())
+	const PluginEntry* chosen = nullptr;
+	for (const PluginEntry& entry : entries)
 	{
-		selection.pluginName = anticheatPlugin;
-		selection.bAnticheat = true;
-	}
-	else
-	{
-		// Without an external anticheat the first transport plugin loads for its transport only.
-		for (const std::string& transport : transportPlugins)
+		if (entry.bAnticheat)
 		{
-			if (!transport.empty())
+			chosen = &entry;
+			break;
+		}
+	}
+
+	// Without an external anticheat the first transport plugin loads for its transport only.
+	if (chosen == nullptr)
+	{
+		for (const PluginEntry& entry : entries)
+		{
+			if (entry.bTransport)
 			{
-				selection.pluginName = transport;
+				chosen = &entry;
 				break;
 			}
 		}
 	}
 
-	if (selection.pluginName.empty())
+	if (chosen == nullptr)
 	{
 		return selection;
 	}
 
-	for (const std::string& transport : transportPlugins)
-	{
-		if (transport.empty())
-		{
-			continue;
-		}
+	selection.pluginName = chosen->name;
+	selection.settingsJson = chosen->settingsJson;
+	selection.bAnticheat = chosen->bAnticheat;
+	// An anticheat plugin always carries the transport, while a transport plugin needs no anticheat.
+	selection.bTransport = chosen->bTransport || chosen->bAnticheat;
 
-		if (transport == selection.pluginName)
+	for (const PluginEntry& entry : entries)
+	{
+		if (entry.bTransport && &entry != chosen)
 		{
-			selection.bTransport = true;
-		}
-		else if (std::find(selection.skippedTransports.begin(), selection.skippedTransports.end(), transport) == selection.skippedTransports.end())
-		{
-			selection.skippedTransports.push_back(transport);
+			selection.skippedTransports.push_back(entry.name);
 		}
 	}
 

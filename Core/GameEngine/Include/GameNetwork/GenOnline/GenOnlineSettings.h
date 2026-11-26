@@ -5,6 +5,7 @@
 #include <vector>
 #include "GameNetwork/GenOnline/ServiceEndpointPolicy.h"
 #include "GameNetwork/GenOnline/GenOnlineClientOptions.h"
+#include "GameNetwork/GenOnline/GenOnlinePluginRoles.h"
 
 class GenOnlineSettings
 {
@@ -64,10 +65,8 @@ public:
 
 	// the interface style (retail, refit, overhaul), read once at startup
 	const std::string& UI_Style() const { return m_UI_Style; }
-	// The external plugin that provides the anticheat, empty for the built-in GenOnline Anti-Cheat.
-	std::string GetAnticheatPlugin() const;
-	// The plugin transports tried in order after a direct connection fails and before Cloudflare TURN.
-	std::vector<std::string> GetTransportPlugins() const;
+	// The plugins list in settings.client.json, empty when no plugin DLL loads and GenOnline Anti-Cheat is the anticheat.
+	const std::vector<GenOnlinePluginRoles::PluginEntry>& GetPlugins() const { return m_Plugins; }
 	bool Social_Notifications_FriendComesOnline_Menus() { return m_Social_Notification_FriendComesOnline_Menus; }
 	bool Social_Notifications_FriendComesOnline_Gameplay() { return m_Social_Notification_FriendComesOnline_Gameplay; }
 	bool Social_Notifications_FriendGoesOffline_Menus() { return m_Social_Notification_FriendGoesOffline_Menus; }
@@ -162,9 +161,7 @@ private:
 	std::vector<std::string> m_Data_Include;
 	std::vector<std::string> m_Data_Exclude;
 
-	// The default names GenOnline Anti-Cheat, GENONLINE_ANTICHEAT_PLUGIN_NAME.
-	std::vector<std::string> m_Plugins_Anticheat = { "genonline_anticheat" };
-	std::vector<std::string> m_Plugins_Transport;
+	std::vector<GenOnlinePluginRoles::PluginEntry> m_Plugins;
 
 	mutable std::mutex m_NetworkMutex;
 	ServiceConnectionSettings m_ConnectionSettings;

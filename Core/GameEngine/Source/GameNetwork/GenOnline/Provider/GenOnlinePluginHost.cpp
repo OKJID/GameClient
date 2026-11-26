@@ -90,6 +90,7 @@ bool s_bTransportPluginLoadFailed = false;
 // True while LoadPlugin loads a plugin whose failure blocks online play.
 bool s_bPluginLoadBlocksOnline = false;
 std::string s_pluginName;
+std::string s_pluginSettingsJson = "{}";
 bool s_bPluginIsAnticheat = false;
 
 const GenOnlinePluginLinkedAccountApi* s_pLinkedAccount = nullptr;
@@ -570,7 +571,7 @@ void GENONLINE_PLUGIN_CALL OnRefreshStatus(void* /*userData*/, int32_t success)
 }
 } // namespace
 
-void GenOnlinePluginHost::LoadPlugin(const std::string& anticheatPlugin, const std::vector<std::string>& transportPlugins)
+void GenOnlinePluginHost::LoadPlugin(const std::vector<GenOnlinePluginRoles::PluginEntry>& plugins)
 {
 	if (s_bPluginLoaded || s_hPluginModule != nullptr)
 	{
@@ -583,9 +584,10 @@ void GenOnlinePluginHost::LoadPlugin(const std::string& anticheatPlugin, const s
 	FillHostApi();
 	LoadBuiltInAnticheat();
 
-	const GenOnlinePluginRoles::Selection selection = GenOnlinePluginRoles::Select(anticheatPlugin, transportPlugins);
+	const GenOnlinePluginRoles::Selection selection = GenOnlinePluginRoles::Select(plugins);
 	const std::string& pluginName = selection.pluginName;
 	s_pluginName = pluginName;
+	s_pluginSettingsJson = selection.settingsJson;
 	s_bPluginLoadBlocksOnline = GenOnlinePluginRoles::DoesLoadFailureBlockOnline(selection);
 
 	if (!selection.skippedTransports.empty())
@@ -905,6 +907,11 @@ bool GenOnlinePluginHost::DidTransportPluginFailToLoad()
 const std::string& GenOnlinePluginHost::GetPluginName()
 {
 	return s_pluginName;
+}
+
+const std::string& GenOnlinePluginHost::GetPluginSettingsJson()
+{
+	return s_pluginSettingsJson;
 }
 
 bool GenOnlinePluginHost::IsPluginAnticheat()

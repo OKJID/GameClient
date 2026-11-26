@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include "GameNetwork/GenOnline/GenOnlinePluginRoles.h"
 
 struct PluginPeerTransportApi;
 
@@ -84,8 +85,8 @@ public:
 
 	// Starts GenOnline Anti-Cheat and loads plugins/<name>/<name>.dll next to the game executable. The external anticheat
 	// plugin loads when there is one, else the first transport plugin loads for its transport and linked account only.
-	// An empty anticheat plugin and an empty transport list load no plugin DLL.
-	static void LoadPlugin(const std::string& anticheatPlugin, const std::vector<std::string>& transportPlugins);
+	// An empty plugin list loads no plugin DLL.
+	static void LoadPlugin(const std::vector<GenOnlinePluginRoles::PluginEntry>& plugins);
 	static void UnloadPlugin();
 	// Ends the anticheat session, the transport peers and the linked account of the user that signs out, while the
 	// plugin with its platform and anticheat stays loaded until the game exits.
@@ -103,6 +104,9 @@ public:
 
 	// The plugin DLL that LoadPlugin chose, empty when none was configured.
 	static const std::string& GetPluginName();
+
+	// The settings of the plugin that LoadPlugin chose as a JSON object, from the other keys of its plugins entry.
+	static const std::string& GetPluginSettingsJson();
 
 	// True when the plugin DLL is the anticheat provider. GenOnline Anti-Cheat is the anticheat otherwise.
 	static bool IsPluginAnticheat();

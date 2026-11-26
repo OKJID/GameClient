@@ -66,9 +66,6 @@
 #define SETTINGS_KEY_NETWORK_PROXY_WINDOWS_LOGIN "windows_login"
 
 #define SETTINGS_KEY_PLUGINS "plugins"
-#define SETTINGS_KEY_PLUGINS_ANTICHEAT "anticheat"
-#define SETTINGS_KEY_PLUGINS_TRANSPORT "transport"
-#define SETTINGS_KEY_PLUGINS_SETTINGS "settings"
 
 #define SETTINGS_KEY_MAPS "maps"
 #define SETTINGS_KEY_MAPS_FAVOURITES "favourites"
@@ -97,58 +94,6 @@ float GenOnlineSettings::DetermineCameraMaxHeight()
 	}
 
 	return (float)GENONLINE_DEFAULT_LOBBY_CAMERA_ZOOM;
-}
-
-std::string GenOnlineSettings::GetAnticheatPlugin() const
-{
-    // The client runs one anticheat. An empty list means the built-in GenOnline Anti-Cheat.
-    if (m_Plugins_Anticheat.empty())
-    {
-        return std::string();
-    }
-    if (m_Plugins_Anticheat.size() > 1)
-    {
-        NetworkLog(ELogVerbosity::LOG_RELEASE, "[AC] plugins.anticheat lists %d providers, using the first one", (int)m_Plugins_Anticheat.size());
-    }
-
-    // GenOnline Anti-Cheat is built into the game and loads no plugin folder.
-    const std::string& choice = m_Plugins_Anticheat.front();
-    if (choice == GENONLINE_ANTICHEAT_PLUGIN_NAME)
-    {
-        return std::string();
-    }
-    return choice;
-}
-
-std::vector<std::string> GenOnlineSettings::GetTransportPlugins() const
-{
-    std::vector<std::string> transports = m_Plugins_Transport;
-
-    // An external anticheat plugin also offers its transport. A plugin without a transport table keeps its other roles.
-    const std::string anticheatPlugin = GetAnticheatPlugin();
-    if (!anticheatPlugin.empty() && std::find(transports.begin(), transports.end(), anticheatPlugin) == transports.end())
-    {
-        transports.push_back(anticheatPlugin);
-    }
-    return transports;
-}
-
-// Reads a list of plugin names. Entries that are not strings are dropped with one log line.
-static std::vector<std::string> ReadPluginList(const nlohmann::json& list, const char* key)
-{
-    std::vector<std::string> names;
-    for (const nlohmann::json& entry : list)
-    {
-        if (entry.is_string())
-        {
-            names.push_back(entry.get<std::string>());
-        }
-        else
-        {
-            NetworkLog(ELogVerbosity::LOG_RELEASE, "[Settings] Ignoring an entry of plugins.%s that is not a plugin name", key);
-        }
-    }
-    return names;
 }
 
 // Reads a list of strings, entries that are not non-empty strings are dropped with one log line.
@@ -223,10 +168,6 @@ static const std::vector<GenOnlineClientFile::KnownKey>& ClientFileKeys()
 		{ SETTINGS_KEY_NETWORK "." SETTINGS_KEY_NETWORK_PROXY "." SETTINGS_KEY_NETWORK_PROXY_MODE, ValueType::String },
 		{ SETTINGS_KEY_NETWORK "." SETTINGS_KEY_NETWORK_PROXY "." SETTINGS_KEY_NETWORK_PROXY_ADDRESS, ValueType::String },
 		{ SETTINGS_KEY_NETWORK "." SETTINGS_KEY_NETWORK_PROXY "." SETTINGS_KEY_NETWORK_PROXY_WINDOWS_LOGIN, ValueType::Boolean },
-		{ SETTINGS_KEY_PLUGINS, ValueType::Object },
-		{ SETTINGS_KEY_PLUGINS "." SETTINGS_KEY_PLUGINS_ANTICHEAT, ValueType::Array },
-		{ SETTINGS_KEY_PLUGINS "." SETTINGS_KEY_PLUGINS_TRANSPORT, ValueType::Array },
-		{ SETTINGS_KEY_PLUGINS "." SETTINGS_KEY_PLUGINS_SETTINGS, ValueType::Object },
 		{ SETTINGS_KEY_DATA, ValueType::Object },
 		{ SETTINGS_KEY_DATA "." SETTINGS_KEY_DATA_INCLUDE, ValueType::Array },
 		{ SETTINGS_KEY_DATA "." SETTINGS_KEY_DATA_EXCLUDE, ValueType::Array },
@@ -607,19 +548,16 @@ void GenOnlineSettings::Load(void)
 				}
             }
 
-			m_Plugins_Transport.clear();
+			// The plugins value is checked here and not by the key table, so the old object form only costs a warning.
+			m_Plugins.clear();
 			if (jsonSettings.contains(SETTINGS_KEY_PLUGINS))
 			{
-				auto pluginSettings = jsonSettings[SETTINGS_KEY_PLUGINS];
-
-				if (pluginSettings.contains(SETTINGS_KEY_PLUGINS_ANTICHEAT))
+				GenOnlinePluginRoles::PluginList pluginList = GenOnlinePluginRoles::ParseList(jsonSettings[SETTINGS_KEY_PLUGINS].dump());
+				for (const std::string& warning : pluginList.warnings)
 				{
-					m_Plugins_Anticheat = ReadPluginList(pluginSettings[SETTINGS_KEY_PLUGINS_ANTICHEAT], SETTINGS_KEY_PLUGINS_ANTICHEAT);
+					NetworkLog(ELogVerbosity::LOG_RELEASE, "[Settings] plugins: %s", warning.c_str());
 				}
-				if (pluginSettings.contains(SETTINGS_KEY_PLUGINS_TRANSPORT))
-				{
-					m_Plugins_Transport = ReadPluginList(pluginSettings[SETTINGS_KEY_PLUGINS_TRANSPORT], SETTINGS_KEY_PLUGINS_TRANSPORT);
-				}
+				m_Plugins = std::move(pluginList.entries);
 			}
 
 			// The launcher owns the data lists. The game reads them and never writes them.
@@ -901,10 +839,7 @@ bool GenOnlineSettings::Save()
 
         {
 			SETTINGS_KEY_PLUGINS,
-                {
-                    {SETTINGS_KEY_PLUGINS_ANTICHEAT, m_Plugins_Anticheat},
-                    {SETTINGS_KEY_PLUGINS_TRANSPORT, m_Plugins_Transport}
-                }
+				nlohmann::json::parse(GenOnlinePluginRoles::ToJson(m_Plugins))
         },
 
         {

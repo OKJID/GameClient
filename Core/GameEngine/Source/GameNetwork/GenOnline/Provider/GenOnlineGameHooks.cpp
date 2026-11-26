@@ -148,7 +148,7 @@ void GenOnlineGameHooks::onDisplayCreated()
 void GenOnlineGameHooks::onEngineInitialized()
 {
 	// The anticheat protects the whole session from game start, so the plugin loads here and not at the first sign in.
-	GenOnlinePluginHost::LoadPlugin(GenOnlineServicesManager::Settings.GetAnticheatPlugin(), GenOnlineServicesManager::Settings.GetTransportPlugins());
+	GenOnlinePluginHost::LoadPlugin(GenOnlineServicesManager::Settings.GetPlugins());
 
 	m_discordRichPresence = new GenOnlineDiscordRPC();
 	m_discordRichPresence->Initialize();
