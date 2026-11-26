@@ -93,13 +93,9 @@ static void NullifyControls(void)
 
 static const char *layoutFilename = "GameSpyGameOptionsMenu.wnd";
 static const char *parentName = "GameSpyGameOptionsMenuParent";
-// GenOnline @tweak arcticdolphin 08/11/2026 Rows stay visible behind the dialog. Only the preview hides, because it shares the marker list.
+// GenOnline @tweak arcticdolphin 26/11/2026 The whole screen stays visible behind the dialog. The setup preview leaves the shared markers to the dialog.
 static const char *gadgetsToHide[] =
 {
-	"MapWindow",
-	//"StaticTextGameName",
-	"StaticTextMapPreview",
-
 	nullptr
 };
 static const char *perPlayerGadgetsToHide[] =

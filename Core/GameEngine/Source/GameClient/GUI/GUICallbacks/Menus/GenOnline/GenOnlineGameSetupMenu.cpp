@@ -308,6 +308,25 @@ void GenOnlinePopBackToLobby()
 void updateMapStartSpots( GameInfo *myGame, GameWindow *buttonMapStartPositions[], Bool onLoadScreen = FALSE );
 void positionStartSpots( GameInfo *myGame, GameWindow *buttonMapStartPositions[], GameWindow *mapWindow);
 void positionStartSpots(AsciiString mapName, GameWindow *buttonMapStartPositions[], GameWindow *mapWindow);
+// The map select dialog fills the shared marker lists for its own preview, so the setup preview behind it draws only the map image.
+static GameWinDrawFunc s_setupMapWindowDraw = nullptr;
+static void drawSetupMapWindow(GameWindow *window, WinInstanceData *instData)
+{
+	if (s_setupMapWindowDraw == nullptr)
+	{
+		return;
+	}
+	if (GenOnlineMapSelectLayout == nullptr)
+	{
+		s_setupMapWindowDraw(window, instData);
+		return;
+	}
+	TechAndSupplyImages markers;
+	std::swap(markers, TheSupplyAndTechImageLocations);
+	s_setupMapWindowDraw(window, instData);
+	std::swap(markers, TheSupplyAndTechImageLocations);
+}
+
 void GenOnlinePositionStartSpots()
 {
 	GameWindow *win = windowMap;
@@ -2230,6 +2249,11 @@ void GenOnlineInitGameGadgets()
 #endif
 
 	windowMap->winSetTooltipFunc(MapSelectorTooltip);
+	if (windowMap->winGetDrawFunc() != drawSetupMapWindow)
+	{
+		s_setupMapWindowDraw = windowMap->winGetDrawFunc();
+		windowMap->winSetDrawFunc(drawSetupMapWindow);
+	}
 
 	GameWindow *staticTextTitle = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, staticTextTitleID );
 	if (staticTextTitle)
