@@ -15,8 +15,15 @@
 std::string m_strNetworkLogFileName;
 std::mutex m_logMutex;
 
-// one log across sessions, moved to genonline.1.log once it grows past the limit
-static constexpr uint64_t NETWORK_LOG_MAX_BYTES = 10ull * 1024ull * 1024ull;
+// The log is named after the game target, not the running exe, because exe copies get renamed.
+#if defined(RTS_ZEROHOUR)
+static constexpr const char* NETWORK_LOG_BASE_NAME = "genonline_zerohour";
+#else
+static constexpr const char* NETWORK_LOG_BASE_NAME = "genonline_generals";
+#endif
+
+// one log across sessions, moved to <name>.1.log once it grows past the limit
+static constexpr uint64_t NETWORK_LOG_MAX_BYTES = 2ull * 1024ull * 1024ull;
 static constexpr const char* NETWORK_LOG_SESSION_SEPARATOR = "==================== Generals Online session start ====================";
 static constexpr const char* NETWORK_LOG_CONTINUED_SEPARATOR = "==================== Generals Online session continued after log rotation ====================";
 static uint64_t m_networkLogBytes = 0;
@@ -223,14 +230,14 @@ void NetworkLog(ELogVerbosity logVerbosity, const char* fmt, ...)
 		GenOnlineAuthInterface* pAuthInterface = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
 		if (pAuthInterface != nullptr && pAuthInterface->GetUserID() != -1)
 		{
-			m_strNetworkLogFileName = std::format("{}\\genonline_user_{}.log", GetNetworkLogFolder(), pAuthInterface->GetUserID());
+			m_strNetworkLogFileName = std::format("{}\\{}_user_{}.log", GetNetworkLogFolder(), NETWORK_LOG_BASE_NAME, pAuthInterface->GetUserID());
 		}
 		else
 		{
 			return;
 		}
 #else
-		m_strNetworkLogFileName = std::format("{}\\genonline.log", GetNetworkLogFolder());
+		m_strNetworkLogFileName = std::format("{}\\{}.log", GetNetworkLogFolder(), NETWORK_LOG_BASE_NAME);
 #endif
 		m_networkLogBytes = GetLogFileSize(m_strNetworkLogFileName);
 		RotateNetworkLogIfNeeded();
