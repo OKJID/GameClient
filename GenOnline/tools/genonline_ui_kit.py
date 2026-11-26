@@ -644,6 +644,27 @@ def map_star_piece(size, fill, edge, edge_width):
     return paint(size, size, sample)
 
 
+def chat_glyph(w, h):
+    """A speech bubble outline with its tail at the bottom left, started mid edge so the stroke closes without a notch."""
+    return stroke_glyph(w, h, [[(8.0, 4.0), (12.5, 4.0), (12.5, 10.0), (8.5, 10.0), (6.0, 12.5), (6.0, 10.0),
+                                (3.5, 10.0), (3.5, 4.0), (8.0, 4.0)]])
+
+
+def chevron_right_glyph(w, h):
+    """The shared chevron turned to point right."""
+    return stroke_glyph(w, h, [[(6.25, 4.5), (9.75, 8.0), (6.25, 11.5)]])
+
+
+# the communicator and dock icons, drawn without a cell in the glyph colours
+DOCK_ICON_SIZE = 16
+DOCK_ICONS = {
+    "GODockChat": chat_glyph,
+    "GODockClose": close_glyph,
+    "GODockChevronDown": lambda w, h: chevron_glyph(w, h, False),
+    "GODockChevronRight": chevron_right_glyph,
+}
+
+
 def pieces2():
     """The second atlas: map preview icons and the favourite stars."""
     out = []
@@ -654,6 +675,11 @@ def pieces2():
     out.append(("GOMapFavouriteOff", STAR_SIZE, STAR_SIZE, map_star_piece(STAR_SIZE, None, STAR_OFF, 1.25)))
     for name, state in KEEP_OUT_BUTTONS.items():
         out.append((name, 21, 21, symbol_piece(21, 21, state, keep_out_glyph(21, 21))))
+    for name, glyph in DOCK_ICONS.items():
+        hit = glyph(DOCK_ICON_SIZE, DOCK_ICON_SIZE)
+        for state, color in (("Enabled", GLYPH), ("Hilite", GLYPH_ACTIVE)):
+            out.append((f"{name}{state}", DOCK_ICON_SIZE, DOCK_ICON_SIZE,
+                        paint(DOCK_ICON_SIZE, DOCK_ICON_SIZE, lambda x, y, hit=hit, color=color: color if hit(x, y) else TRANSPARENT)))
     return out
 
 # ============================== end of the GO map select section ==============================

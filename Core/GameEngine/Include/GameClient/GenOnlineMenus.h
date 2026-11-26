@@ -140,6 +140,8 @@ extern void GenOnlineGetConversationPeer( int64_t userID, UnicodeString &name, s
 extern Bool GenOnlineSendConversationLine( int64_t peerID, UnicodeString text, UnicodeString *failure );
 // Draws the presence dot of the user section: online, idle, do_not_disturb, invisible or offline.
 extern void GenOnlineDrawPresenceDot( const char *status, Int x, Int y, Int size );
+// Draws a dock icon of the UI kit, GODockChat, GODockClose, GODockChevronDown or GODockChevronRight, lit when hovered.
+extern void GenOnlineDrawDockIcon( const char *name, Bool lit, Int left, Int top, Int size );
 extern Bool GenOnlineLobbyMenuIsActive();
 // Joins the game of a lobby invite once the game list shows it, without its password.
 extern void GenOnlineLobbyMenuJoinInvite( int64_t lobbyID );

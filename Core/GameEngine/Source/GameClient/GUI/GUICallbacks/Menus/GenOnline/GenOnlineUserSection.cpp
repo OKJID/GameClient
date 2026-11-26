@@ -59,10 +59,10 @@ constexpr Int OVERFLOW_LIST_WIDTH = 150;
 constexpr Int OVERFLOW_ROW = 18;
 constexpr Int OVERFLOW_MAX_ROWS = 8;
 constexpr int64_t OVERFLOW_TAB = -1;
-constexpr Int CHAT_WIDTH = 420;
-constexpr Int CHAT_HEIGHT = 240;
-constexpr Int CHAT_TITLE = 20;
-constexpr Int CHAT_ENTRY = 22;
+constexpr Int CHAT_WIDTH = 300;
+constexpr Int CHAT_HEIGHT = 330;
+constexpr Int CHAT_TITLE = 22;
+constexpr Int CHAT_ENTRY = 24;
 constexpr Int CHAT_PAD = 4;
 constexpr Int CHAT_LINES = 500;
 
@@ -961,7 +961,7 @@ void onDockLineRemoved(int64_t peer, uint32_t key)
 // The chat list and the entry line are gadgets with the kit colours, the window frame and the entry fill are drawn by the window behind them.
 void createChatGadgets(const Conversation &conversation, Int width, Int height)
 {
-	GameFont *font = TheHeaderTemplateManager->getFontFromTemplate("GOLabelSmall");
+	GameFont *font = TheHeaderTemplateManager->getFontFromTemplate("GOLabelRegular");
 	const Color white = GameMakeColor(255, 255, 255, 255);
 	const Color black = GameMakeColor(0, 0, 0, 255);
 	const Int pad = scaleX(CHAT_PAD);
@@ -1147,8 +1147,8 @@ void drawChat(GameWindow *window, WinInstanceData *)
 	s_closeHit.right = left + width;
 	s_closeHit.top = top;
 	s_closeHit.bottom = top + titleHeight;
-	const UnicodeString cross(L"x");
-	drawText(s_textRegular, cross, s_closeHit.left + (titleHeight - textWidth(s_textRegular, cross)) / 2, top + (titleHeight - regularHeight) / 2, s_closeHit.right, inside(s_closeHit, mouse->pos.x, mouse->pos.y) ? white : muted);
+	const Int crossSize = titleHeight * 3 / 4;
+	GenOnlineDrawDockIcon("GODockClose", inside(s_closeHit, mouse->pos.x, mouse->pos.y), s_closeHit.left + (titleHeight - crossSize) / 2, top + (titleHeight - crossSize) / 2, crossSize);
 	const UnicodeString endLabel = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GODockChatEnd", L"End");
 	const UnicodeString profileLabel = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GODockChatProfile", L"Profile");
 	PanelHit *buttons[2] = { &s_endHit, &s_profileHit };
@@ -1640,14 +1640,8 @@ void drawCommunicatorButton(GameWindow *window, WinInstanceData *)
 	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 209), 1.0f, x, y, x + size, y + height);
 	GadgetListBoxDrawKitFrame(line, x, y, size, height);
 
-	const Color icon = s_notifications > 0 ? GameMakeColor(255, 255, 255, 255) : GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255));
-	const Int left = x + size / 4;
-	const Int right = x + size - size / 4;
-	const Int top = y + height / 4;
-	const Int bottom = y + height - height / 3;
-	TheWindowManager->winOpenRect(icon, 1.0f, left, top, right, bottom);
-	TheWindowManager->winDrawLine(icon, 1.0f, left + size / 8, bottom, left + size / 8, bottom + height / 6);
-	TheWindowManager->winDrawLine(icon, 1.0f, left + size / 8, bottom + height / 6, left + size / 4, bottom);
+	const Int iconSize = (std::min)(size, height) * 3 / 4;
+	GenOnlineDrawDockIcon("GODockChat", s_notifications > 0 || s_communicatorHovered, x + (size - iconSize) / 2, y + (height - iconSize) / 2, iconSize);
 
 	if (s_notifications <= 0)
 	{
@@ -1749,6 +1743,17 @@ WindowMsgHandledType inputUserSection(GameWindow *window, UnsignedInt msg, Windo
 void GenOnlineDrawPresenceDot(const char *status, Int x, Int y, Int size)
 {
 	drawStatusDot(status != nullptr ? status : "offline", x, y, size);
+}
+
+void GenOnlineDrawDockIcon(const char *name, Bool lit, Int left, Int top, Int size)
+{
+	AsciiString imageName;
+	imageName.format("%s%s", name, lit ? "Hilite" : "Enabled");
+	const Image *image = TheMappedImageCollection->findImageByName(imageName);
+	if (image != nullptr)
+	{
+		TheWindowManager->winDrawImage(image, left, top, left + size, top + size);
+	}
 }
 
 void GenOnlineDockGetChatArea(Int *left, Int *top, Int *right, Int *bottom)

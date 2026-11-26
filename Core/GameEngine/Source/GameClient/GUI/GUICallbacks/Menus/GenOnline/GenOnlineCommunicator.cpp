@@ -1059,9 +1059,8 @@ void drawHeader(const Rect &window, Int mouseX, Int mouseY)
 	const Int closeSize = scaleY(16);
 	Hit close = { { window.right - pad - closeSize, top + (bottom - top - closeSize) / 2, window.right - pad, top + (bottom - top + closeSize) / 2 }, HIT_CLOSE, -1, 0 };
 	s_hits.push_back(close);
-	const UnicodeString cross(L"x");
 	GadgetListBoxDrawKitFrame(close.rect.contains(mouseX, mouseY) ? GOUIColor(GOUICOLOR_LINE_HILITE, WHITE) : lineColor(), close.rect.left, close.rect.top, closeSize, closeSize);
-	drawText(s_textSmall, cross, close.rect.left + (closeSize - textWidth(s_textSmall, cross)) / 2, close.rect.top, close.rect.bottom, close.rect.right, close.rect.contains(mouseX, mouseY) ? WHITE : muted());
+	GenOnlineDrawDockIcon("GODockClose", close.rect.contains(mouseX, mouseY), close.rect.left + 1, close.rect.top + 1, closeSize - 2);
 
 	const Int textLeft = window.left + pad + emblem + scaleX(6);
 	const Int middle = top + (bottom - top) / 2;
@@ -1078,8 +1077,8 @@ void drawHeader(const Rect &window, Int mouseX, Int mouseY)
 		}
 	}
 	const Int dot = scaleY(7);
-	const UnicodeString arrow(L" v");
-	Hit pill = { { textLeft, middle, textLeft + dot + scaleX(4) + textWidth(s_textSmall, statusLabel) + textWidth(s_textSmall, arrow) + scaleX(6), bottom - scaleY(3) }, HIT_PRESENCE, -1, 0 };
+	const Int arrowSize = scaleY(10);
+	Hit pill = { { textLeft, middle, textLeft + dot + scaleX(4) + textWidth(s_textSmall, statusLabel) + scaleX(2) + arrowSize + scaleX(4), bottom - scaleY(3) }, HIT_PRESENCE, -1, 0 };
 	s_hits.push_back(pill);
 	const Bool pillHot = s_presenceOpen || pill.rect.contains(mouseX, mouseY);
 	if (pillHot)
@@ -1089,7 +1088,7 @@ void drawHeader(const Rect &window, Int mouseX, Int mouseY)
 	GenOnlineDrawPresenceDot(status.c_str(), pill.rect.left + scaleX(2), pill.rect.top + (pill.rect.bottom - pill.rect.top - dot) / 2, dot);
 	const Int labelLeft = pill.rect.left + scaleX(2) + dot + scaleX(4);
 	drawText(s_textSmall, statusLabel, labelLeft, pill.rect.top, pill.rect.bottom, pill.rect.right, pillHot ? WHITE : muted());
-	drawText(s_textSmall, arrow, labelLeft + textWidth(s_textSmall, statusLabel), pill.rect.top, pill.rect.bottom, pill.rect.right, muted());
+	GenOnlineDrawDockIcon("GODockChevronDown", pillHot, labelLeft + textWidth(s_textSmall, statusLabel) + scaleX(2), pill.rect.top + (pill.rect.bottom - pill.rect.top - arrowSize) / 2, arrowSize);
 }
 
 void drawTabs(const Rect &window, Int mouseX, Int mouseY)
@@ -1183,12 +1182,15 @@ void drawHeading(const Item &item, const Rect &row, Int mouseX, Int mouseY)
 	{
 		text += L" \u00B7 " + std::to_wstring(item.count);
 	}
+	Int textLeft = row.left + pad;
 	if (item.group == GROUP_OFFLINE)
 	{
 		s_hits.push_back({ row, HIT_GROUP, -1, item.group });
-		text = (s_offlineCollapsed ? L"+ " : L"- ") + text;
+		const Int chevron = row.bottom - row.top - scaleY(2);
+		GenOnlineDrawDockIcon(s_offlineCollapsed ? "GODockChevronRight" : "GODockChevronDown", row.contains(mouseX, mouseY), textLeft, row.top + scaleY(1), chevron);
+		textLeft += chevron + scaleX(2);
 	}
-	drawText(s_textTiny, UnicodeString(text.c_str()), row.left + pad, row.top, row.bottom, row.right - pad, item.group == GROUP_OFFLINE && row.contains(mouseX, mouseY) ? WHITE : muted());
+	drawText(s_textTiny, UnicodeString(text.c_str()), textLeft, row.top, row.bottom, row.right - pad, item.group == GROUP_OFFLINE && row.contains(mouseX, mouseY) ? WHITE : muted());
 }
 
 void drawList(const Rect &window, Int top, Int mouseX, Int mouseY)
