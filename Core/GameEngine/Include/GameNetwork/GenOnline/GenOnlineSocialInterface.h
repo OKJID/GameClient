@@ -9,6 +9,8 @@
 #include "GameNetwork/RankPointValue.h"
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
 
+#include <deque>
+
 namespace GenOnlineRealtimeBridge
 {
 enum class RestMethod;
@@ -18,6 +20,25 @@ struct FriendsResult
 {
 	std::vector<FriendsEntry> vecFriends;
 	std::vector<FriendsEntry> vecPendingRequests;
+};
+
+// One finished match of the local player, kept by the client for the Recent tab of the communicator.
+struct RecentMatchPlayer
+{
+	int64_t user_id = -1;
+	std::string display_name;
+	bool ally = false;
+};
+
+struct RecentMatch
+{
+	std::string map_name;
+	int max_players = 0;
+	// Milliseconds since the epoch at the end of the match.
+	int64_t ended_at = 0;
+	// 1 for a win, -1 for a loss and 0 when the match ended without a result.
+	int result = 0;
+	std::vector<RecentMatchPlayer> players;
 };
 
 struct BlockedResult
@@ -228,6 +249,9 @@ public:
 	}
 
 	void CommitLobbyPlayerListToRecentlyPlayedWithList();
+	// The newest match first, at most RECENT_MATCHES_KEPT of this session.
+	const std::deque<RecentMatch>& GetRecentMatches() const { return m_recentMatches; }
+	static constexpr size_t RECENT_MATCHES_KEPT = 10;
 
 	// The realtime hub sends a snapshot after every connect and the changes as events.
 	void ExpectRealtimeWelcome() { m_bRealtimeWelcomePending = true; }
@@ -295,6 +319,7 @@ private:
 	// managed on client / locally
 	std::unordered_map<int64_t, FriendsEntry> m_mapRecentlyPlayedWith;
 	int64_t m_RecentlyPlayedWithTimestamp = -1;
+	std::deque<RecentMatch> m_recentMatches;
 
 	bool m_bOverlayActive = false;
 };

@@ -32,6 +32,8 @@ struct FriendsEntry
 	std::string display_name;
 	bool online = false;
 	std::string presence;
+	// The activity code of the service, such as "lobby" or "in_game", which presence shows as text.
+	std::string activity;
 	// "online", "idle" or "do_not_disturb"
 	std::string status = "online";
 };
@@ -62,6 +64,7 @@ inline FriendPresenceChange ApplyFriendPresence(FriendsMap& friends, FriendsMap&
 		{
 			request->second.online = event.online;
 			request->second.presence = presenceText;
+			request->second.activity = event.activity;
 			request->second.status = event.status.value_or("online");
 		}
 		return change;
@@ -72,6 +75,7 @@ inline FriendPresenceChange ApplyFriendPresence(FriendsMap& friends, FriendsMap&
 	change.displayName = it->second.display_name;
 	it->second.online = event.online;
 	it->second.presence = presenceText;
+	it->second.activity = event.activity;
 	it->second.status = event.status.value_or("online");
 	return change;
 }

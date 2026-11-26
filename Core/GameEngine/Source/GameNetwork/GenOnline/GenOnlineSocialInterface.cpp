@@ -6,6 +6,9 @@
 #include "../GenOnlineInit.h"
 #include "../HTTP/HTTPManager.h"
 #include "GameClient/GameText.h"
+#include "Common/Player.h"
+#include "Common/PlayerList.h"
+#include "GameLogic/VictoryConditions.h"
 
 GenOnlineSocialInterface::GenOnlineSocialInterface()
 {
@@ -333,8 +336,31 @@ void GenOnlineSocialInterface::CommitLobbyPlayerListToRecentlyPlayedWithList()
 
     m_mapRecentlyPlayedWith.clear();
 
+	RecentMatch match;
+	GenOnlineLobbyInterface* pLobby = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+	if (pLobby != nullptr && pLobby->IsInLobby())
+	{
+		match.map_name = pLobby->GetCurrentLobby().map_name;
+		match.max_players = pLobby->GetCurrentLobby().max_players;
+	}
+	match.ended_at = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+	Player* pLocalPlayer = ThePlayerList != nullptr ? ThePlayerList->getLocalPlayer() : nullptr;
+	if (TheVictoryConditions != nullptr && pLocalPlayer != nullptr)
+	{
+		match.result = TheVictoryConditions->hasAchievedVictory(pLocalPlayer) ? 1 : TheVictoryConditions->hasBeenDefeated(pLocalPlayer) ? -1 : 0;
+	}
+	GenOnlineGameSlot* pLocalSlot = nullptr;
+
         if (TheGenOnlineGame != nullptr)
         {
+            for (Int i = 0; i < MAX_SLOTS; ++i)
+            {
+                GenOnlineGameSlot* slot = TheGenOnlineGame->getGameSpySlot(i);
+                if (slot != nullptr && slot->isHuman() && slot->m_userID == user_id)
+                {
+                    pLocalSlot = slot;
+                }
+            }
             for (Int i = 0; i < MAX_SLOTS; ++i)
             {
                 GenOnlineGameSlot* slot = TheGenOnlineGame->getGameSpySlot(i);
@@ -345,6 +371,13 @@ void GenOnlineSocialInterface::CommitLobbyPlayerListToRecentlyPlayedWithList()
                     // dont allow self
                     if (profileID != user_id)
                     {
+                        // A player without a team plays against everyone.
+                        RecentMatchPlayer player;
+                        player.user_id = profileID;
+                        player.display_name = to_utf8(slot->getName().str());
+                        player.ally = pLocalSlot != nullptr && slot->getTeamNumber() >= 0 && slot->getTeamNumber() == pLocalSlot->getTeamNumber();
+                        match.players.push_back(player);
+
                         // dont show if already friends
                         if (!IsUserFriend(profileID))
                         {
@@ -359,6 +392,15 @@ void GenOnlineSocialInterface::CommitLobbyPlayerListToRecentlyPlayedWithList()
         }
 
 	m_RecentlyPlayedWithTimestamp = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::utc_clock::now().time_since_epoch()).count();
+
+	if (!match.players.empty())
+	{
+		m_recentMatches.push_front(match);
+		if (m_recentMatches.size() > RECENT_MATCHES_KEPT)
+		{
+			m_recentMatches.pop_back();
+		}
+	}
 }
 
 
@@ -445,6 +487,7 @@ void GenOnlineSocialInterface::OnRealtimeFriends(const GenOnlineRealtime::Friend
 		{
 			FriendsEntry friendEntry = ToFriendsEntry(entry, entry.online);
 			friendEntry.presence = GenOnlineRealtimeBridge::ActivityText(entry.activity);
+			friendEntry.activity = entry.activity;
 			friendEntry.status = entry.status.value_or("online");
 			m_mapFriends.insert_or_assign(entry.id, friendEntry);
 			numOnline += entry.online ? 1 : 0;
