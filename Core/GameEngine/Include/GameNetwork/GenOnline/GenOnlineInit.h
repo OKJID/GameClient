@@ -141,6 +141,11 @@ public:
 		return m_bConnected;
 	}
 
+	bool IsHubReady() const
+	{
+		return m_bConnected && m_pHubSession != nullptr && m_pHubSession->GetState() == GenOnlineRealtime::HubSession::State::Ready;
+	}
+
 	std::function<void(void)> m_fnWebsocketConnectedCallback = nullptr;
 
 	void Shutdown();
@@ -238,6 +243,14 @@ private:
 	bool m_bConnected = false;
 
 	const int64_t m_reconnectAttemptTimeout = 15000;
+	// The first connection of a login that is not Ready by then fails the login instead of retrying for ever.
+	const int64_t m_firstReadyTimeout = 20000;
+	// A reconnect that has not reached Ready by then signs out with a lost connection, so the menus stop waiting.
+	const int64_t m_reconnectGiveUpTimeout = 120000;
+	// Set while the first connection of a login runs, cleared while the proxy login prompt waits for the player.
+	int64_t m_firstConnectStarted = -1;
+	// When the connection that was Ready got lost, kept across reconnect attempts until the hub is Ready again.
+	int64_t m_firstLostAt = -1;
 
 	bool m_bReconnecting = false;
 	int m_numReconnectAttempts = 0;

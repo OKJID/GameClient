@@ -14,6 +14,7 @@
 #include "Common/AudioEventRTS.h"
 #include "Common/GameAudio.h"
 #include "GameClient/Shell.h"
+#include "GameLogic/GameLogic.h"
 
 // -----------------------------
 // Module info structure
@@ -392,6 +393,7 @@ void WebSocket::HubTransportLost(const char* reason)
 void WebSocket::OnHubReady()
 {
 	EndReconnect();
+	m_firstLostAt = -1;
 	m_hubReconnectPolicy.Reset();
 	m_upgradeStandby.Reset();
 	m_bHubSessionRecoveryTried = false;
@@ -699,6 +701,10 @@ void WebSocket::Connect(const char* url, std::function<void(void)> fnWebsocketCo
 	m_strWebsocketAddr = destination;
 	m_fnWebsocketConnectedCallback = fnWebsocketConnectedCallback;
 	m_proxySetupStarted = NowMs();
+	if (!m_bHubReadyOnce && m_firstConnectStarted == -1)
+	{
+		m_firstConnectStarted = m_proxySetupStarted;
+	}
 	m_proxyResolution.reset();
 	m_proxyPolicy = {};
 	m_proxyRoute = 0;
@@ -734,6 +740,10 @@ void WebSocket::ResumeAfterProxyLogin(bool loggedIn)
 		return;
 	}
 	m_proxySetupStarted = NowMs();
+	if (!m_bHubReadyOnce)
+	{
+		m_firstConnectStarted = m_proxySetupStarted;
+	}
 	StartResolvedConnection();
 }
 
@@ -1069,6 +1079,10 @@ void WebSocket::StartReconnect(int64_t delayMs, bool bSwitch)
 	m_numReconnectAttempts = 0;
 	m_reconnectAttemptStarted = -1;
 	m_reconnectStartTime = NowMs();
+	if (m_bHubReadyOnce && m_firstLostAt == -1)
+	{
+		m_firstLostAt = m_reconnectStartTime;
+	}
 	m_switchClosedAt = bSwitch ? m_reconnectStartTime : -1;
 	m_nextReconnectAttempt = m_reconnectStartTime + delayMs;
 }
@@ -1116,7 +1130,16 @@ void WebSocket::UpdateReconnect()
 		return;
 	}
 
-	// The hub keeps reconnecting for as long as the user stays logged in.
+	// A standby reconnect waits for the service to come back and a match keeps trying, any other reconnect gives up and signs out.
+	const bool bInMatch = TheGameLogic != nullptr && TheGameLogic->isInInternetGame();
+	if (m_bHubReadyOnce && !m_bStandbyReconnect && !bInMatch && m_firstLostAt != -1 && currTime - m_firstLostAt >= m_reconnectGiveUpTimeout)
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] No connection after %lld ms of reconnecting, signing out", static_cast<long long>(currTime - m_firstLostAt));
+		EndReconnect();
+		GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::LOST_CONNECTION);
+		return;
+	}
+
 	if (currTime < m_nextReconnectAttempt)
 	{
 		return;
@@ -1135,6 +1158,16 @@ void WebSocket::Tick()
 		return;
 	}
 	// Main thread only, m_pCurlWS/m_bConnected are unlocked here.
+	if (!m_bHubReadyOnce && m_firstConnectStarted != -1 && NowMs() - m_firstConnectStarted >= m_firstReadyTimeout
+		&& !GenOnlineServicesManager::GetInstance()->IsPendingFullTeardown())
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] The first connection was not ready within %lld ms, failing the login", static_cast<long long>(m_firstReadyTimeout));
+		// A handshake still in flight must not complete the login the player already saw fail.
+		m_fnWebsocketConnectedCallback = nullptr;
+		m_firstConnectStarted = -1;
+		EndReconnect();
+		GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::LOST_CONNECTION);
+	}
 	UpdateReconnect();
 	PollConnectionSetup();
 	SendPeerTransports(false);
@@ -1183,6 +1216,7 @@ void WebSocket::Tick()
 						if (httpResponseCode == 407 && !m_bReconnecting && !m_proxyPrompted && m_proxyRoute < m_proxyPolicy.routes.size() && !m_proxyPolicy.routes[m_proxyRoute].direct)
 						{
 							m_proxyPrompted = true;
+							m_firstConnectStarted = -1;
 							ServiceConnection::RequestProxyLogin(m_proxyPolicy.routes[m_proxyRoute], [](bool loggedIn)
 							{
 								auto* manager = GenOnlineServicesManager::GetInstance();
@@ -1279,6 +1313,11 @@ void WebSocket::Tick()
 		{
 			break;
 		}
+	}
+
+	if (m_bConnected)
+	{
+		m_pHubSession->ExpireInvocations(NowMs());
 	}
 }
 

@@ -711,6 +711,23 @@ void GenOnlineLobbyInterface::Tick()
 		RestoreGameFromCurrentLobby();
 	}
 
+	// A join or create whose lobby state never arrives fails and leaves the lobby instead of waiting forever.
+	// The wait does not count while the hub reconnects, because its snapshot restores the lobby state.
+	std::shared_ptr<WebSocket> pLobbyStateWS = GenOnlineServicesManager::GetWebSocket();
+	if (!m_hubLobbyStateWaiters.empty() && (pLobbyStateWS == nullptr || !pLobbyStateWS->IsHubReady()))
+	{
+		m_hubLobbyStateWaitDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+	}
+	else if (!m_hubLobbyStateWaiters.empty() && std::chrono::steady_clock::now() >= m_hubLobbyStateWaitDeadline)
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] No lobby state for lobby %lld within 10 seconds, leaving it", m_CurrentLobby.lobbyID);
+		FlushLobbyStateWaiters(false);
+		if (IsInLobby())
+		{
+			LeaveCurrentLobby();
+		}
+	}
+
 	// The held history of a join shows once the lobby menu takes chat lines, or at the deadline.
 	if (IsInLobby() && m_PendingLobbyHistory.IsHolding(m_LobbyChat.ChannelID())
 		&& (m_OnChatCallback != nullptr || m_OnChatMessageCallback != nullptr || std::chrono::steady_clock::now() >= m_LobbyChatHistoryDeadline))
@@ -1249,6 +1266,12 @@ bool GenOnlineLobbyInterface::JoinLobby(LobbyEntry lobbyInfo, std::string strPas
 			request.has_map = bHasMap;
 			InvokeLobbyHub(request, [onJoinResponse](const GenOnlineRealtime::InvokeOutcome& outcome)
 				{
+					// A join the hub may still complete leaves again, so the service never keeps a member the client gave up on.
+					GenOnlineLobbyInterface* pTimedOut = outcome.transportError == "timeout" ? GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>() : nullptr;
+					if (pTimedOut != nullptr)
+					{
+						pTimedOut->LeaveLobbyOnService(-1);
+					}
 					int statusCode = 0;
 					std::string strBody;
 					JoinResponseFromOutcome(outcome, statusCode, strBody);
@@ -1631,6 +1654,12 @@ void GenOnlineLobbyInterface::CreateLobby(UnicodeString strLobbyName, UnicodeStr
 			request.require_anticheat = bRequireEac;
 			InvokeLobbyHub(request, [onCreateResponse](const GenOnlineRealtime::InvokeOutcome& outcome)
 				{
+					// A create the hub may still complete leaves again, so the service never keeps a lobby the client gave up on.
+					GenOnlineLobbyInterface* pTimedOut = outcome.transportError == "timeout" ? GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>() : nullptr;
+					if (pTimedOut != nullptr)
+					{
+						pTimedOut->LeaveLobbyOnService(-1);
+					}
 					onCreateResponse(outcome.delivered, outcome.Succeeded() ? 200 : 400, CreateResponseFromOutcome(outcome), nullptr);
 				});
 		});
@@ -1823,6 +1852,10 @@ void GenOnlineLobbyInterface::UpdateRoomDataCacheRealtime(std::function<void(boo
 
 	if (fnCallback != nullptr)
 	{
+		if (m_hubLobbyStateWaiters.empty())
+		{
+			m_hubLobbyStateWaitDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+		}
 		m_hubLobbyStateWaiters.push_back(fnCallback);
 	}
 }

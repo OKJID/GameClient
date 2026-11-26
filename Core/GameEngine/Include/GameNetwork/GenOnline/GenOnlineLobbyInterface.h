@@ -693,6 +693,7 @@ private:
 	// The latest LobbyState of the hub and the refreshes that wait for the state of the current lobby.
 	std::optional<GenOnlineRealtime::LobbyState> m_hubLobbyState;
 	std::vector<std::function<void(bool)>> m_hubLobbyStateWaiters;
+	std::chrono::steady_clock::time_point m_hubLobbyStateWaitDeadline;
 	// The quick match lobby of the latest MatchStart and GameStart, -1 while it has not arrived.
 	int64_t m_hubMatchStartLobbyID = -1;
 	int64_t m_hubGameStartLobbyID = -1;

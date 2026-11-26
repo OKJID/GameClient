@@ -336,6 +336,12 @@ public:
 			SendRaw(SerializePing(), nowMs);
 	}
 
+	// Fails the calls past their deadline. Runs after the received records, so a stalled frame does not fail answered calls.
+	void ExpireInvocations(int64_t nowMs)
+	{
+		m_tracker.ExpireDue(nowMs);
+	}
+
 	// Calls a hub method that answers with a Result. The callback runs exactly once.
 	template <class R>
 	void Invoke(const R& request, std::function<void(const InvokeOutcome&)> callback, int64_t nowMs)
@@ -378,7 +384,7 @@ public:
 			}
 			if (callback)
 				callback(outcome);
-		});
+		}, nowMs + INVOCATION_TIMEOUT_MS);
 		SendRaw(SerializeInvocation(method, request, id), nowMs);
 	}
 

@@ -39,6 +39,8 @@ constexpr size_t MAX_RECORD_BYTES = 64 * 1024;
 
 constexpr int PING_INTERVAL_MS = 15000;
 constexpr int SERVER_TIMEOUT_MS = 30000;
+// A server that keeps pinging can still leave one call unanswered, so each call fails on its own after this.
+constexpr int INVOCATION_TIMEOUT_MS = 15000;
 
 enum class RecordType : int
 {
@@ -224,14 +226,37 @@ class InvocationTracker
 {
 public:
 	// The callback receives the completion result, or an error text when the hub reports a protocol
-	// error or the connection closes before the completion arrives.
+	// error, the deadline passes or the connection closes before the completion arrives.
 	typedef std::function<void(bool succeeded, const nlohmann::json& result, const std::string& error)> CompletionFn;
 
-	std::string Add(CompletionFn fn)
+	std::string Add(CompletionFn fn, int64_t deadlineMs)
 	{
 		std::string id = std::to_string(++m_lastId);
-		m_pending[id] = fn;
+		m_pending[id] = Pending{ fn, deadlineMs };
 		return id;
+	}
+
+	// Fails every invocation whose deadline has passed, a completion that arrives later finds nothing to complete.
+	void ExpireDue(int64_t nowMs)
+	{
+		std::vector<CompletionFn> expired;
+		for (auto it = m_pending.begin(); it != m_pending.end();)
+		{
+			if (nowMs >= it->second.deadlineMs)
+			{
+				expired.push_back(it->second.fn);
+				it = m_pending.erase(it);
+			}
+			else
+			{
+				++it;
+			}
+		}
+		for (CompletionFn& fn : expired)
+		{
+			if (fn)
+				fn(false, nlohmann::json(), "timeout");
+		}
 	}
 
 	// Returns false for a completion that no pending invocation waits for.
@@ -240,7 +265,7 @@ public:
 		auto it = m_pending.find(completion.invocationId);
 		if (it == m_pending.end())
 			return false;
-		CompletionFn fn = it->second;
+		CompletionFn fn = it->second.fn;
 		m_pending.erase(it);
 		if (fn)
 		{
@@ -254,18 +279,24 @@ public:
 
 	void FailAll(const std::string& error)
 	{
-		std::map<std::string, CompletionFn> pending;
+		std::map<std::string, Pending> pending;
 		pending.swap(m_pending);
 		for (auto& entry : pending)
 		{
-			if (entry.second)
-				entry.second(false, nlohmann::json(), error);
+			if (entry.second.fn)
+				entry.second.fn(false, nlohmann::json(), error);
 		}
 	}
 
 private:
+	struct Pending
+	{
+		CompletionFn fn;
+		int64_t deadlineMs = 0;
+	};
+
 	uint64_t m_lastId = 0;
-	std::map<std::string, CompletionFn> m_pending;
+	std::map<std::string, Pending> m_pending;
 };
 
 } // namespace GenOnlineRealtime

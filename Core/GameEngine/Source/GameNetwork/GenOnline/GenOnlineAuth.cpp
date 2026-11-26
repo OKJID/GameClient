@@ -741,6 +741,14 @@ void GenOnlineAuthInterface::Tick()
 {
 	m_pSignIn->Tick();
 
+	// A connection that failed while the login finishes ends the login in the sign-in dialog, which has no teardown check of its own.
+	GenOnlineServicesManager* pManager = GenOnlineServicesManager::GetInstance();
+	if (m_bSignInDialog && m_loginStage == ELoginStage::Finishing && pManager != nullptr && pManager->IsPendingFullTeardown()
+		&& pManager->GetTeardownReason() == EGOTearDownReason::LOST_CONNECTION)
+	{
+		FailLogin(L"The online service did not answer. Try again in a moment.");
+	}
+
 	if (m_logoutDeadline != -1 && UtcNowMs() >= m_logoutDeadline)
 	{
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "[AUTH]: The service did not answer the logout in time");
