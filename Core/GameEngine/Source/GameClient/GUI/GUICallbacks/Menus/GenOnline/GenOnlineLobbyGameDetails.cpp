@@ -37,13 +37,16 @@ GameWindow *s_valueCash = nullptr;
 GameWindow *s_valueSuperweapons = nullptr;
 GameWindow *s_valueStats = nullptr;
 GameWindow *s_valueObservers = nullptr;
+GameWindow *s_valuePassword = nullptr;
+GameWindow *s_labelArmies = nullptr;
+GameWindow *s_valueArmies = nullptr;
 Real s_mapAspect = 1.0f;
 GameWindow *s_headers = nullptr;
 GameWindow *s_chat = nullptr;
 DisplayString *s_headerString = nullptr;
 
 // The windows under the map preview move up by the preview height when a game has no preview.
-constexpr Int MAX_SHIFTED = 16;
+constexpr Int MAX_SHIFTED = 24;
 GameWindow *s_shifted[MAX_SHIFTED];
 Int s_shiftedX[MAX_SHIFTED];
 Int s_shiftedY[MAX_SHIFTED];
@@ -320,12 +323,8 @@ void showAnticheat(const LobbyEntry &lobby)
 	const EAnticheatKind kind = ParseAnticheatKind(lobby.anticheat);
 	const EAnticheatKind local = LocalAnticheatKind();
 	const Bool eac = kind == EAnticheatKind::Eac;
-	UnicodeString text = eac ? AnticheatKindText(kind) : UnicodeString(L"Not required");
-	if (eac)
-	{
-		text.concat(L" required");
-	}
-	setText(s_valueAnticheat, text);
+	// The shield beside the value marks the requirement, so the value names the anti-cheat on one row.
+	setFittedText(s_valueAnticheat, eac ? AnticheatKindText(kind) : UnicodeString(L"Not required"));
 
 	if (s_shield != nullptr)
 	{
@@ -352,6 +351,8 @@ void fillPanel(const LobbyEntry &lobby)
 	setText(s_valueSuperweapons, UnicodeString(lobby.limit_superweapons ? L"Limited" : L"Unlimited"));
 	setText(s_valueStats, UnicodeString(lobby.track_stats ? L"Recorded" : L"Not recorded"));
 	setText(s_valueObservers, UnicodeString(lobby.allow_observers ? L"Allowed" : L"Not allowed"));
+	setText(s_valuePassword, UnicodeString(lobby.passworded ? L"Required" : L"None"));
+	setText(s_valueArmies, UnicodeString(lobby.vanilla_teams ? L"Limited" : L"Unlimited"));
 }
 
 } // namespace
@@ -371,6 +372,9 @@ void GenOnlineLobbyGameDetailsInit(GameWindow *parent)
 	s_valueSuperweapons = findWindow(parent, "WOLCustomLobby.wnd:StaticTextDetailsValueSuperweapons");
 	s_valueStats = findWindow(parent, "WOLCustomLobby.wnd:StaticTextDetailsValueStats");
 	s_valueObservers = findWindow(parent, "WOLCustomLobby.wnd:StaticTextDetailsValueObservers");
+	s_valuePassword = findWindow(parent, "WOLCustomLobby.wnd:StaticTextDetailsValuePassword");
+	s_labelArmies = findWindow(parent, "WOLCustomLobby.wnd:StaticTextDetailsLabelArmies");
+	s_valueArmies = findWindow(parent, "WOLCustomLobby.wnd:StaticTextDetailsValueArmies");
 
 	setLabel(parent, "WOLCustomLobby.wnd:StaticTextDetailsLabelPlayers", L"Players");
 	setLabel(parent, "WOLCustomLobby.wnd:StaticTextDetailsLabelAnticheat", L"Anti-cheat");
@@ -378,6 +382,18 @@ void GenOnlineLobbyGameDetailsInit(GameWindow *parent)
 	setLabel(parent, "WOLCustomLobby.wnd:StaticTextDetailsLabelSuperweapons", L"Superweapons");
 	setLabel(parent, "WOLCustomLobby.wnd:StaticTextDetailsLabelStats", L"Stats");
 	setLabel(parent, "WOLCustomLobby.wnd:StaticTextDetailsLabelObservers", L"Observers");
+	setLabel(parent, "WOLCustomLobby.wnd:StaticTextDetailsLabelPassword", L"Password");
+	setLabel(parent, "WOLCustomLobby.wnd:StaticTextDetailsLabelArmies", L"Armies");
+#if !RTS_ZEROHOUR
+	// Generals has no armies to limit, so its last row stays empty.
+	for (GameWindow *window : { s_labelArmies, s_valueArmies })
+	{
+		if (window != nullptr)
+		{
+			window->winHide(TRUE);
+		}
+	}
+#endif
 
 	if (s_map != nullptr)
 	{
@@ -455,6 +471,9 @@ void GenOnlineLobbyGameDetailsShutdown()
 	s_valueSuperweapons = nullptr;
 	s_valueStats = nullptr;
 	s_valueObservers = nullptr;
+	s_valuePassword = nullptr;
+	s_labelArmies = nullptr;
+	s_valueArmies = nullptr;
 }
 
 void GenOnlineLobbyGameDetailsUpdate()
