@@ -720,6 +720,9 @@ static void handleColorSelection(int index)
 	GameWindow *combo = comboBoxColor[index];
 	Int color, selIndex;
 	GadgetComboBoxGetSelectedPos(combo, &selIndex);
+	// An empty selection has no item data, which would read as colour 0.
+	if (selIndex < 0)
+		return;
 	color = (Int)(intptr_t)GadgetComboBoxGetItemData(combo, selIndex);
 
 	GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
@@ -1472,6 +1475,9 @@ static Bool syncingOptions = FALSE;
 static const Int CAMERA_HEIGHT_PRESETS[] = { GENONLINE_DEFAULT_LOBBY_CAMERA_ZOOM, 400, 500, 600, 800, 1000 };
 
 static GameWindow *buttonEditLobby = nullptr;
+static GameWindow *staticTextGameName = nullptr;
+// The observer setting the army lists were last filled for, or -1 before the first fill.
+static Int s_armyListsObservers = -1;
 static GameWindow *cameraHeightLabel = nullptr;
 static GameWindow *comboBoxCameraHeight = nullptr;
 
@@ -1479,7 +1485,7 @@ static GameWindow *comboBoxCameraHeight = nullptr;
 Bool GenOnlineApplyLobbyDetails(const UnicodeString *newName, const Bool *friendsOnly)
 {
 	GenOnlineLobbyInterface *lobby = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
-	if (lobby == nullptr || !lobby->IsInLobby() || !lobby->IsHost())
+	if (lobby == nullptr || !lobby->IsInLobby() || !lobby->CanChangeLobbySettings())
 	{
 		return FALSE;
 	}
@@ -1711,6 +1717,11 @@ void GenOnlineDisplayGameOptions()
 		return;
 	}
 
+	if (staticTextGameName != nullptr)
+	{
+		GadgetStaticTextSetText(staticTextGameName, theGame->getGameName());
+	}
+
 	const GameSlot *localSlot = NULL;
 	if (theGame->getLocalSlotNum() >= 0)
 		localSlot = theGame->getConstSlot(theGame->getLocalSlotNum());
@@ -1740,9 +1751,12 @@ void GenOnlineDisplayGameOptions()
   }
 
   Bool oldFactionsOnly = theGame->oldFactionsOnly();
-  if (GadgetCheckBoxIsChecked(checkBoxLimitArmies) != oldFactionsOnly)
+  const Bool factionsChanged = GadgetCheckBoxIsChecked(checkBoxLimitArmies) != oldFactionsOnly;
+  const Bool observersChanged = s_armyListsObservers != (theGame->getAllowObservers() ? 1 : 0);
+  if (factionsChanged || observersChanged)
   {
     GadgetCheckBoxSetChecked(checkBoxLimitArmies, oldFactionsOnly);
+    s_armyListsObservers = theGame->getAllowObservers() ? 1 : 0;
     // Repopulate the lists of available armies, since the old list is now wrong
     for (Int i = 0; i < MAX_SLOTS; i++)
     {
@@ -2255,10 +2269,10 @@ void GenOnlineInitGameGadgets()
 		windowMap->winSetDrawFunc(drawSetupMapWindow);
 	}
 
-	GameWindow *staticTextTitle = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, staticTextTitleID );
-	if (staticTextTitle)
+	staticTextGameName = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, staticTextTitleID );
+	if (staticTextGameName)
 	{
-		GadgetStaticTextSetText(staticTextTitle, theGameInfo->getGameName());
+		GadgetStaticTextSetText(staticTextGameName, theGameInfo->getGameName());
 	}
 
 	// GenOnline @feature arcticdolphin 22/11/2026 The Game panel header and its info block replace the title shield.
@@ -2420,11 +2434,12 @@ void GenOnlineInitGameGadgets()
 
 	for (Int i = 0; i < MAX_SLOTS; i++)
 	{
-		PopulatePlayerTemplateComboBox(i, comboBoxPlayerTemplate, theGameInfo, TRUE);
+		PopulatePlayerTemplateComboBox(i, comboBoxPlayerTemplate, theGameInfo, theGameInfo->getAllowObservers());
 
 		// Make sure selections are up to date on all machines
 		handlePlayerTemplateSelection(i, true);
 	}
+	s_armyListsObservers = theGameInfo->getAllowObservers() ? 1 : 0;
 }
 
 void GenOnlineDeinitGameGadgets()
@@ -2433,6 +2448,8 @@ void GenOnlineDeinitGameGadgets()
 	listboxInfo = nullptr;
 	iconCellShield = nullptr;
 	buttonEditLobby = nullptr;
+	staticTextGameName = nullptr;
+	s_armyListsObservers = -1;
 	cameraHeightLabel = nullptr;
 	comboBoxCameraHeight = nullptr;
 	parentWOLGameSetup = nullptr;
@@ -2732,8 +2749,8 @@ void GenOnlineGameSetupMenuInit( WindowLayout *layout, void *userData )
 	if (bIsHost)
 	{
 
-		// TODO_GENONLINE: Preferred color & factionsupport
-		hostSlot->setColor(0);
+		// The lobby service decides the colour, so the host slot starts on random until its state arrives.
+		hostSlot->setColor(-1);
 		hostSlot->setPlayerTemplate(PLAYERTEMPLATE_RANDOM);
 		//hostSlot->setNATBehavior((FirewallHelperClass::FirewallBehaviorType)natPref.getFirewallBehavior());
 		hostSlot->setPingString(UnicodeString(L"TODO_GENONLINE"));
@@ -3141,13 +3158,18 @@ static void UpdateStartControls()
 	buttonBack->winEnable(settingsOpen);
 	const bool canChangeSettings = lobby->CanChangeLobbySettings();
 	buttonSelectMap->winEnable(canChangeSettings && phase == EStartPhase::Idle);
-	comboBoxStartingCash->winEnable(canChangeSettings && settingsOpen);
-	checkBoxLimitSuperweapons->winEnable(canChangeSettings && settingsOpen);
+	// Recorded stats games never allow a starting cash or superweapon change.
+	bool statsLocked = false;
+#if !defined(GENONLINE_ALLOW_ALL_SETTINGS_FOR_STATS_MATCHES)
+	statsLocked = TheGenOnlineGame->getUseStats();
+#endif
+	comboBoxStartingCash->winEnable(canChangeSettings && settingsOpen && !statsLocked);
+	checkBoxLimitSuperweapons->winEnable(canChangeSettings && settingsOpen && !statsLocked);
 	updateCameraHeightEnables(canChangeSettings && settingsOpen);
 	if (buttonEditLobby != nullptr)
 	{
-		buttonEditLobby->winHide(!isHost);
-		buttonEditLobby->winEnable(isHost && settingsOpen && phase == EStartPhase::Idle);
+		buttonEditLobby->winHide(!canChangeSettings);
+		buttonEditLobby->winEnable(canChangeSettings && settingsOpen && phase == EStartPhase::Idle);
 	}
 }
 

@@ -447,7 +447,7 @@ void GenOnlineLobbyInterface::UpdateCurrentLobbyMaxCameraHeight(uint16_t maxCame
 
 void GenOnlineLobbyInterface::UpdateCurrentLobbyObserversAndArmies(const bool *allowObservers, const bool *limitArmies)
 {
-	if (!IsHost() || (allowObservers == nullptr && limitArmies == nullptr))
+	if (!CanChangeLobbySettings() || (allowObservers == nullptr && limitArmies == nullptr))
 	{
 		return;
 	}
@@ -467,7 +467,7 @@ void GenOnlineLobbyInterface::UpdateCurrentLobbyObserversAndArmies(const bool *a
 
 void GenOnlineLobbyInterface::UpdateCurrentLobbyNameAndAccess(const UnicodeString *newName, const bool *friendsOnly)
 {
-	if (!IsHost() || (newName == nullptr && friendsOnly == nullptr))
+	if (!CanChangeLobbySettings() || (newName == nullptr && friendsOnly == nullptr))
 	{
 		return;
 	}
@@ -503,6 +503,7 @@ void GenOnlineLobbyInterface::UpdateCurrentLobby_MySide(int side, int updatedSta
 
 void GenOnlineLobbyInterface::UpdateCurrentLobby_MyColor(int color)
 {
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[LOBBY] Requesting colour %d for the local slot", color);
 	GenOnlineRealtime::UpdateMySlotRequest request;
 	request.color = color;
 	InvokeLobbyUpdate(request);
