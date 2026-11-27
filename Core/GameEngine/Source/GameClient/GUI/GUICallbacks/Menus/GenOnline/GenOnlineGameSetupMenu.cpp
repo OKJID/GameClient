@@ -2727,9 +2727,7 @@ void GenOnlineGameSetupMenuInit( WindowLayout *layout, void *userData )
 	if (bIsHost)
 	{
 
-		// The lobby service decides the colour, so the host slot starts on random until its state arrives.
-		hostSlot->setColor(-1);
-		hostSlot->setPlayerTemplate(PLAYERTEMPLATE_RANDOM);
+		// The host slot keeps the colour and army of the lobby state that the create already applied.
 		//hostSlot->setNATBehavior((FirewallHelperClass::FirewallBehaviorType)natPref.getFirewallBehavior());
 		hostSlot->setPingString(UnicodeString(L"TODO_GENONLINE"));
 
