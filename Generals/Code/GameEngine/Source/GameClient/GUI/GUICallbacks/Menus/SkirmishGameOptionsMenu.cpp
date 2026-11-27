@@ -392,6 +392,40 @@ static void playerTooltip(GameWindow *window,
 }
 */
 
+#if defined(GENONLINE)
+// The slider holds the retail frame rate, so the retail base frame rate is the normal speed.
+static UnicodeString gameSpeedText( Int sliderPos )
+{
+	UnicodeString text;
+	if( sliderPos > GREATER_NO_FPS_LIMIT )
+		text.set( L"--" );
+	else
+		text.format( L"%d%%", (sliderPos * 100 + BaseFps / 2) / BaseFps );
+	return text;
+}
+
+// GenOnline @bugfix arcticdolphin 27/11/2026 Show the game speed as the percentage of the label instead of the raw slider position.
+static void gameSpeedTooltip( GameWindow *window, WinInstanceData *instData, UnsignedInt mouse )
+{
+	GameWindow *slider = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, sliderGameSpeedID );
+	if( slider == nullptr )
+		return;
+
+	GameWindow *grab = TheWindowManager->winGetGrabWindow();
+	const Bool grabbed = grab != nullptr && ( grab == slider || grab->winGetParent() == slider );
+	WinInstanceData *sliderData = slider->winGetInstanceData();
+	UnicodeString value = gameSpeedText( GadgetSliderGetPosition( slider ) );
+	UnicodeString label = sliderData->getTooltipText();
+	UnicodeString text;
+	if( label.isEmpty() == FALSE && grabbed == FALSE )
+		text.format( L"%ls: %ls", label.str(), value.str() );
+	else
+		text = value;
+
+	TheMouse->setCursorTooltip( text, grabbed ? 0 : sliderData->m_tooltipDelay );
+}
+
+#endif
 void setFPSTextBox( Int sliderPos )
 {
 	if(!staticTextGameSpeed)
@@ -415,8 +449,7 @@ void setFPSTextBox( Int sliderPos )
 		staticTextGameSpeed->winEnable(FALSE);
 	}
 #if defined(GENONLINE)
-	// The slider holds the retail frame rate, so the retail base frame rate is the normal speed.
-	text.format(L"%d%%", (sliderPos * 100 + BaseFps / 2) / BaseFps);
+	text = gameSpeedText(sliderPos);
 #else
 	text.format(L"%2d", sliderPos);
 #endif
@@ -1332,6 +1365,11 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	Int sliderPos = max(15,min(61,prefs.getInt("FPS", TheGlobalData->m_framesPerSecondLimit)));
 #endif
 	GadgetSliderSetPosition( sliderGameSpeed, sliderPos );
+#if defined(GENONLINE)
+	sliderGameSpeed->winSetTooltipFunc( gameSpeedTooltip );
+	if( sliderGameSpeed->winGetChild() != nullptr )
+		sliderGameSpeed->winGetChild()->winSetTooltipFunc( gameSpeedTooltip );
+#endif
 	setFPSTextBox(sliderPos);
 	buttonStart->winSetText(TheGameText->fetch("GUI:Start"));
 	/* hey, for now we're also going to disable the map select button until it doesn't crash */
