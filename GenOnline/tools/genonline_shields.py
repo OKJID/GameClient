@@ -33,7 +33,7 @@ OUTLINE = 2.0
 DIM_ALPHA = 0.35
 
 GREY = (150, 150, 150)
-BLUE = (47, 75, 255)  # the kit blue
+BLUE = (30, 110, 255)  # the kit blue
 GREEN = (56, 224, 122)
 WHITE = (255, 255, 255)
 

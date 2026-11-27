@@ -455,7 +455,7 @@ void drawStatusDot(const std::string &status, Int x, Int y, Int size)
 void drawButton(const PanelHit &hit, const UnicodeString &label, Int mouseX, Int mouseY)
 {
 	const Bool hot = inside(hit, mouseX, mouseY);
-	const Color line = GOUIColor(hot ? GOUICOLOR_LINE_HILITE : GOUICOLOR_LINE, GameMakeColor(47, 75, 255, 255));
+	const Color line = GOUIColor(hot ? GOUICOLOR_LINE_HILITE : GOUICOLOR_LINE, GameMakeColor(30, 110, 255, 255));
 	TheWindowManager->winFillRect(hot ? GameMakeColor(30, 40, 90, 255) : GameMakeColor(14, 18, 40, 255), 1.0f, hit.left, hit.top, hit.right, hit.bottom);
 	GadgetListBoxDrawKitFrame(line, hit.left, hit.top, hit.right - hit.left, hit.bottom - hit.top);
 	const Int width = textWidth(s_textSmall, label);
@@ -495,7 +495,7 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 	window->winSetSize(width, height);
 
 	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 242), 1.0f, left, top, left + width, top + height);
-	GadgetListBoxDrawKitFrame(GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 75, 255, 255)), left, top, width, height);
+	GadgetListBoxDrawKitFrame(GOUIColor(GOUICOLOR_LINE, GameMakeColor(30, 110, 255, 255)), left, top, width, height);
 
 	s_hits.clear();
 	const Int textLeft = left + padding;
@@ -998,8 +998,8 @@ void createChatGadgets(const Conversation &conversation, Int width, Int height)
 		fillLog(conversation);
 	}
 
-	const Color line = GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 75, 255, 255));
-	const Color lineHilite = GOUIColor(GOUICOLOR_LINE_HILITE, GameMakeColor(47, 75, 255, 255));
+	const Color line = GOUIColor(GOUICOLOR_LINE, GameMakeColor(30, 110, 255, 255));
+	const Color lineHilite = GOUIColor(GOUICOLOR_LINE_HILITE, GameMakeColor(30, 110, 255, 255));
 	WinInstanceData entryInstance;
 	entryInstance.init();
 	entryInstance.m_style = GWS_ENTRY_FIELD;
@@ -1131,7 +1131,7 @@ void drawChat(GameWindow *window, WinInstanceData *)
 	const MouseIO *mouse = TheMouse->getMouseStatus();
 	const Color white = GameMakeColor(255, 255, 255, 255);
 	const Color muted = GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255));
-	const Color line = GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 75, 255, 255));
+	const Color line = GOUIColor(GOUICOLOR_LINE, GameMakeColor(30, 110, 255, 255));
 	const Int pad = scaleX(CHAT_PAD);
 	const Int titleHeight = scaleY(CHAT_TITLE);
 	const Int regularHeight = textHeight(s_textRegular);
@@ -1352,7 +1352,7 @@ void drawBadge(Int right, Int tabTop, Int tabHeight, Int unread)
 	const Int badgeWidth = (std::max)(badgeHeight, textWidth(s_textSmall, count) + 2 * scaleX(MARKER_PADDING));
 	const Int badgeLeft = right - badgeWidth;
 	const Int badgeTop = tabTop + (tabHeight - badgeHeight) / 2;
-	const Color blue = GameMakeColor(47, 75, 255, 255);
+	const Color blue = GameMakeColor(30, 110, 255, 255);
 	TheWindowManager->winFillRect(blue, 1.0f, badgeLeft + 1, badgeTop, badgeLeft + badgeWidth - 1, badgeTop + badgeHeight);
 	TheWindowManager->winFillRect(blue, 1.0f, badgeLeft, badgeTop + 1, badgeLeft + badgeWidth, badgeTop + badgeHeight - 1);
 	drawText(s_textSmall, count, badgeLeft + (badgeWidth - textWidth(s_textSmall, count)) / 2, badgeTop + (badgeHeight - textHeight(s_textSmall)) / 2, badgeLeft + badgeWidth, GameMakeColor(255, 255, 255, 255));
@@ -1380,7 +1380,7 @@ void drawTabs(GameWindow *window, WinInstanceData *)
 		const Int width = tab.right - tab.left;
 		const Int height = tab.bottom - tab.top;
 		TheWindowManager->winFillRect(lit ? GameMakeColor(30, 40, 90, 235) : GameMakeColor(5, 7, 15, 209), 1.0f, tab.left, tab.top, tab.right, tab.bottom);
-		GadgetListBoxDrawKitFrame(GOUIColor(lit ? GOUICOLOR_LINE_HILITE : GOUICOLOR_LINE, GameMakeColor(47, 75, 255, 255)), tab.left, tab.top, width, height);
+		GadgetListBoxDrawKitFrame(GOUIColor(lit ? GOUICOLOR_LINE_HILITE : GOUICOLOR_LINE, GameMakeColor(30, 110, 255, 255)), tab.left, tab.top, width, height);
 
 		if (overflow)
 		{
@@ -1448,7 +1448,7 @@ void drawOverflow(GameWindow *window, WinInstanceData *)
 	window->winSetPosition(left, top);
 	window->winSetSize(width, height);
 	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 242), 1.0f, left, top, left + width, top + height);
-	GadgetListBoxDrawKitFrame(GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 75, 255, 255)), left, top, width, height);
+	GadgetListBoxDrawKitFrame(GOUIColor(GOUICOLOR_LINE, GameMakeColor(30, 110, 255, 255)), left, top, width, height);
 	for (Int i = 0; i < rows; ++i)
 	{
 		const Conversation &conversation = s_conversations[s_visibleTabs + i];
@@ -1607,7 +1607,7 @@ void drawUserSection(GameWindow *window, WinInstanceData *instData)
 
 	Int x, y;
 	window->winGetScreenPosition(&x, &y);
-	const Color line = GOUIColor((s_hovered || s_panel != nullptr) ? GOUICOLOR_LINE_HILITE : GOUICOLOR_LINE, GameMakeColor(47, 75, 255, 255));
+	const Color line = GOUIColor((s_hovered || s_panel != nullptr) ? GOUICOLOR_LINE_HILITE : GOUICOLOR_LINE, GameMakeColor(30, 110, 255, 255));
 	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 209), 1.0f, x, y, x + width, y + height);
 	GadgetListBoxDrawKitFrame(line, x, y, width, height);
 
@@ -1636,7 +1636,7 @@ void drawCommunicatorButton(GameWindow *window, WinInstanceData *)
 	Int x, y, size, height;
 	window->winGetScreenPosition(&x, &y);
 	window->winGetSize(&size, &height);
-	const Color line = GOUIColor((s_communicatorHovered || GameSpyIsOverlayOpen(GSOVERLAY_BUDDY)) ? GOUICOLOR_LINE_HILITE : GOUICOLOR_LINE, GameMakeColor(47, 75, 255, 255));
+	const Color line = GOUIColor((s_communicatorHovered || GameSpyIsOverlayOpen(GSOVERLAY_BUDDY)) ? GOUICOLOR_LINE_HILITE : GOUICOLOR_LINE, GameMakeColor(30, 110, 255, 255));
 	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 209), 1.0f, x, y, x + size, y + height);
 	GadgetListBoxDrawKitFrame(line, x, y, size, height);
 

@@ -329,14 +329,16 @@ MENU_RULES = ("frame", "edges", "labels", "spacing", "insets", "gaps", "columns"
 IN_GAME_RULES = ("edges", "labels", "spacing")
 KEPT_RULES = ("rows",)     # equal rows within STRICT only
 
-# retail blue family -> kit line colour #2F4BFF and kit hilite #6A7BFF
+# retail blue family -> kit line colour #1E6EFF and kit hilite #4A9CFF
 COLOR_REMAP = {
-    (47, 55, 168): (47, 75, 255),
-    (49, 55, 168): (47, 75, 255),
-    (46, 54, 165): (47, 75, 255),
-    (128, 128, 255): (106, 123, 255),
+    (47, 55, 168): (30, 110, 255),
+    (49, 55, 168): (30, 110, 255),
+    (46, 54, 165): (30, 110, 255),
+    (128, 128, 255): (74, 156, 255),
+    (47, 75, 255): (30, 110, 255),
+    (106, 123, 255): (74, 156, 255),
 }
-KIT_LINE = (47, 75, 255)
+KIT_LINE = (30, 110, 255)
 # windows the online setup screen adds as copies of its own windows: (new name, template, STATUS flags, [(pattern, replacement)]);
 # the rects come from FIXES. The info list gets its rows from the menu code
 # added windows that load before every sibling, because the engine hit tests the last loaded child first and a frame on top takes the clicks of the controls inside it
@@ -371,18 +373,18 @@ SETUP_ADDED_WINDOWS = {
 }
 
 # kit colours of the menu colour fixes (kit_colors), the colours of the kit art (GenOnline/tools/genonline_ui_kit.py BUTTON_STATES)
-KIT_HILITE = (106, 123, 255)
+KIT_HILITE = (74, 156, 255)
 KIT_DISABLED_LINE = (74, 78, 110)
 KIT_BUTTON_FILL = (7, 10, 24)
 KIT_HILITE_FILL = (21, 32, 120)
 KIT_PUSHED_FILL = (43, 52, 184)
-KIT_PUSHED_LINE = (140, 155, 255)
+KIT_PUSHED_LINE = (127, 176, 255)
 KIT_DISABLED_FILL = (10, 10, 16)
 KIT_DISABLED_TEXT = (138, 143, 176)  # #8A8FB0: 6.2:1 on the kit disabled fill
 DIM_DISABLED_TEXT = {(62, 64, 92), (122, 48, 1)}  # retail disabled button and combo text, 2.0:1 and 2.2:1 on it
 WHITE_MIN = 240            # a border whose channels are all at least this is a retail white frame
 RARE_DISABLED_FILLS = {(64, 64, 64)}  # the editor default disabled fill of panels and static text
-RARE_HILITE_FILLS = {(0, 128, 0), (0, 0, 255), (106, 123, 255), (255, 255, 255)}  # their hover fills
+RARE_HILITE_FILLS = {(0, 128, 0), (0, 0, 255), (74, 156, 255), (255, 255, 255)}  # their hover fills
 # state -> (fill, line) of the normal and the selected slot of a colour drawn push button, hover selected is pushed
 KIT_BUTTON_SLOTS = {
     "ENABLED": ((KIT_BUTTON_FILL, KIT_LINE), (KIT_PUSHED_FILL, KIT_PUSHED_LINE)),

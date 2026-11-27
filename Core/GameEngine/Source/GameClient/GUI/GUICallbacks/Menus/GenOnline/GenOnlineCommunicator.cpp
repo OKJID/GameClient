@@ -223,7 +223,7 @@ Color muted()
 
 Color lineColor()
 {
-	return GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 75, 255, 255));
+	return GOUIColor(GOUICOLOR_LINE, GameMakeColor(30, 110, 255, 255));
 }
 
 const Color WHITE = GameMakeColor(255, 255, 255, 255);
@@ -444,12 +444,12 @@ UnicodeString buttonLabel(ButtonAction action, int64_t user)
 void drawButton(const Rect &rect, const UnicodeString &label, ButtonStyle style, Bool hot)
 {
 	Color fill = hot ? GameMakeColor(30, 40, 90, 255) : GameMakeColor(14, 18, 40, 255);
-	Color frame = GOUIColor(hot ? GOUICOLOR_LINE_HILITE : GOUICOLOR_LINE, GameMakeColor(47, 75, 255, 255));
+	Color frame = GOUIColor(hot ? GOUICOLOR_LINE_HILITE : GOUICOLOR_LINE, GameMakeColor(30, 110, 255, 255));
 	Color text = WHITE;
 	if (style == STYLE_BLUE)
 	{
 		fill = hot ? GameMakeColor(60, 90, 255, 255) : GameMakeColor(36, 58, 200, 255);
-		frame = GameMakeColor(106, 123, 255, 255);
+		frame = GameMakeColor(74, 156, 255, 255);
 	}
 	else if (style == STYLE_GOLD)
 	{
@@ -1775,7 +1775,7 @@ void GenOnlineBuddyOverlayInit(WindowLayout *layout, void *userData)
 			GadgetTextEntrySetEnabledColor(s_search, WIN_COLOR_UNDEFINED);
 			GadgetTextEntrySetEnabledBorderColor(s_search, lineColor());
 			s_search->winSetHiliteColor(0, WIN_COLOR_UNDEFINED);
-			s_search->winSetHiliteBorderColor(0, GOUIColor(GOUICOLOR_LINE_HILITE, GameMakeColor(47, 75, 255, 255)));
+			s_search->winSetHiliteBorderColor(0, GOUIColor(GOUICOLOR_LINE_HILITE, GameMakeColor(30, 110, 255, 255)));
 			s_search->winSetEnabledTextColors(WHITE, BLACK);
 			s_search->winSetHiliteTextColors(WHITE, BLACK);
 			s_search->winSetDisabledTextColors(WHITE, BLACK);

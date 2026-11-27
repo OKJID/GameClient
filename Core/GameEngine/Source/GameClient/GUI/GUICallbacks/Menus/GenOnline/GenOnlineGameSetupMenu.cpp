@@ -1858,7 +1858,7 @@ static void WOLConnectionIndicatorDraw(GameWindow *window, WinInstanceData *inst
     if (cell.ready)
         frameColor = GOUIColor(GOUICOLOR_SUCCESS, GameMakeColor(56, 224, 122, 255));
     else if (cell.human)
-        frameColor = GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 75, 255, 255));
+        frameColor = GOUIColor(GOUICOLOR_LINE, GameMakeColor(30, 110, 255, 255));
     TheWindowManager->winFillRect(frameColor, 1.0f, x, y, x + width, y + frameWidth);
     TheWindowManager->winFillRect(frameColor, 1.0f, x, y + height - frameWidth, x + width, y + height);
     TheWindowManager->winFillRect(frameColor, 1.0f, x, y + frameWidth, x + frameWidth, y + height - frameWidth);
@@ -1938,7 +1938,7 @@ static void RowButtonDraw(GameWindow *window, WinInstanceData *instData)
 		return;
 	}
 
-	const Color color = hovered ? GameMakeColor(255, 255, 255, 255) : GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 75, 255, 255));
+	const Color color = hovered ? GameMakeColor(255, 255, 255, 255) : GOUIColor(GOUICOLOR_LINE, GameMakeColor(30, 110, 255, 255));
 	const Int frameWidth = (std::max)(1, GameWindowManager::winScaleLayoutSize(1));
 	TheWindowManager->winFillRect(color, 1.0f, x, y, x + width, y + frameWidth);
 	TheWindowManager->winFillRect(color, 1.0f, x, y + height - frameWidth, x + width, y + height);

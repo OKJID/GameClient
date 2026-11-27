@@ -2946,7 +2946,7 @@ Bool GadgetListBoxGetKitFrameColor( Color layoutBorder, Color *frameColor )
 			*frameColor = (themed & 0x00FFFFFF) | (layoutBorder & 0xFF000000);
 			return TRUE;
 		}
-		*frameColor = GameMakeColor( 47, 75, 255, alpha );
+		*frameColor = GameMakeColor( 30, 110, 255, alpha );
 		return TRUE;
 	}
 

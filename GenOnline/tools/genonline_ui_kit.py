@@ -55,6 +55,8 @@ BORDER_PREFIXES = ("Buttons-", "RadioButton", "TextEntry", "VSliderUpButton", "V
                    "ReturnButton", "Xbutton", "GOKeepOut", "LobbyRefresh", "Active-", "Disabled-")
 # single images whose Border tells the engine the kit line thickness, and the load screen bar frame (a three-piece bar)
 BORDER_NAMES = ("GOScrollLine", "LoadingBar_L", "LoadingBar_C", "LoadingBar_R", "GORoadL", "GORoadC", "GORoadR")
+# push buttons carry the retail edge of three one pixel stripes, so their Border is wider than the kit line
+BUTTON_LINE = 3.0
 ARROW_LINE = LINE_LAYOUT  # combo arrows carry the kit line like every bordered piece
 BOX_LINE = (1.25 * 1.2, 1.45 * 1.2)  # slider blocks: 11x13 art drawn as squares, so the line differs per axis; small, so a thinner line
 
@@ -64,9 +66,16 @@ THEME = sys.argv[sys.argv.index("--theme") + 1] if "--theme" in sys.argv else ""
 THEMES = {
     "zerohour": {},  # the colours of the kit as drawn
     "generals": {
-        "#2F4BFF": "#E8931A",  # kit line
-        "#6A7BFF": "#FFB54A",  # hilite line
-        "#8C9BFF": "#FFD08A",  # pushed line
+        "#1E6EFF": "#E8931A",  # kit line
+        "#2534FF": "#E8931A",  # button edge
+        "#00E3FF": "#FFD08A",  # button edge core
+        "#626DFA": "#FFB54A",  # lit button edge
+        "#7BEDFB": "#FFE6BF",  # lit button edge core
+        "#2B34B8": "#A85E0C",  # hover glow
+        "#4049CD": "#C97A14",  # pushed glow
+        "#8588B9": "#A08A6E",  # disabled button edge core
+        "#4A9CFF": "#FFB54A",  # hilite line
+        "#7FB0FF": "#FFD08A",  # pushed line
         "#3446FF": "#D9841A",  # selected and slider fill
         "#C9CEFF": "#FFE6BF",  # glyph
         "#5D6080": "#806A4E",  # disabled glyph
@@ -103,14 +112,26 @@ DISABLED_LINE = rgba("#4A4E6E")  # lighter than the old #404159 so a disabled ou
 
 # state -> (edge line, fill)
 BUTTON_STATES = {
-    "": (rgba("#2F4BFF"), rgba("#070A18", 0.82)),
-    "HiLite-": (rgba("#6A7BFF"), rgba("#152078", 0.88)),
-    "Pushed-": (rgba("#8C9BFF"), rgba("#2B34B8", 0.92)),
+    "": (rgba("#1E6EFF"), rgba("#070A18", 0.82)),
+    "HiLite-": (rgba("#4A9CFF"), rgba("#152078", 0.88)),
+    "Pushed-": (rgba("#7FB0FF"), rgba("#2B34B8", 0.92)),
     "Disabled-": (DISABLED_LINE, rgba("#0A0A10", 0.70)),
 }
+# retail button looks: state -> (edge, edge core, gap fill, glow fill), measured from the retail shell buttons. The edge band
+# holds the three retail stripes, edge, core, edge. A lit button has a dark gap inside the edge and a glow that rises to the
+# glow fill over a few pixels at the top and bottom and across the whole end cap at the sides.
+BUTTON_LOOKS = {
+    "": (rgba("#2534FF"), rgba("#00E3FF"), rgba("#070A18", 0.82), rgba("#070A18", 0.82)),
+    "HiLite-": (rgba("#626DFA"), rgba("#7BEDFB"), rgba("#000000", 0.75), rgba("#2B34B8", 0.75)),
+    "Pushed-": (rgba("#626DFA"), rgba("#7BEDFB"), rgba("#000000", 0.75), rgba("#4049CD", 0.75)),
+    "Disabled-": (rgba("#404159"), rgba("#8588B9"), rgba("#0A0A10", 0.70), rgba("#0A0A10", 0.70)),
+}
+GLOW_GAP = 1.5         # retail pixels of dark gap inside the edge band
+GLOW_RAMP = 2.0        # retail pixels over which the glow rises at the top and bottom
+GLOW_END_START = 0.45  # share of the glow at the outer end of an end cap, rising to all of it at the inner end
 # a selected radio (a chosen tab or option) draws the Hilighted art, difficulty select the Pushed art: the pushed line over
 # a translucent slider fill, so the chosen one reads at a glance
-RADIO_SELECTED = (rgba("#8C9BFF"), rgba("#3446FF", 0.55))
+RADIO_SELECTED = (rgba("#7FB0FF"), rgba("#3446FF", 0.55))
 RADIO_STATES = {
     "Enabled": BUTTON_STATES[""],
     "Hilighted": RADIO_SELECTED,
@@ -119,8 +140,8 @@ RADIO_STATES = {
 }
 # state -> edge line; the field fill is the same in every state
 ENTRY_STATES = {
-    "Enabled": rgba("#2F4BFF"),
-    "Hilite": rgba("#6A7BFF"),
+    "Enabled": rgba("#1E6EFF"),
+    "Hilite": rgba("#4A9CFF"),
     "Disabled": DISABLED_LINE,
 }
 # combo arrows are the right-hand square of one field box: no left edge, the field fill and the field line of each
@@ -132,9 +153,9 @@ ARROW_STATES = {
     "Disabled": (ENTRY_STATES["Disabled"], FIELD, GLYPH_DISABLED),
 }
 # horizontal slider blocks: (edge line, fill)
-SLIDER_ON = (rgba("#6A7BFF"), rgba("#3446FF"))
+SLIDER_ON = (rgba("#4A9CFF"), rgba("#3446FF"))
 SLIDER_OFF = (rgba("#24308C"), rgba("#0B1030", 0.92))
-SLIDER_HOVER = rgba("#2F4BFF", 0.22)
+SLIDER_HOVER = rgba("#1E6EFF", 0.22)
 # track slider (drawn only by the GO track slider draw): plain flat bars with square ends, no outline
 SLIDER_TRACK = rgba("#283489")
 SLIDER_FILL = rgba("#3446FF")
@@ -174,16 +195,16 @@ KEEP_OUT_BUTTONS = {"GOKeepOutEnabled": "Enabled", "GOKeepOutHilite": "Hilite"}
 EDIT_LOBBY_BUTTONS = {"GOEditLobbyEnabled": "Enabled", "GOEditLobbyHilite": "Hilite", "GOEditLobbyPushed": "Pushed", "GOEditLobbyDisabled": "Disabled"}
 # map start positions: a ring, the chosen one filled
 PLAYER_STARTS = {
-    "PlayerStart": (rgba("#2F4BFF"), rgba("#05070F", 0.85)),
-    "PlayerStartHilite": (rgba("#8C9BFF"), rgba("#152078", 0.92)),
+    "PlayerStart": (rgba("#1E6EFF"), rgba("#05070F", 0.85)),
+    "PlayerStartHilite": (rgba("#7FB0FF"), rgba("#152078", 0.92)),
     "PlayerStartHilitePushed": (rgba("#C9CEFF"), rgba("#3446FF")),
     "PlayerStartDisabled": (DISABLED_LINE, rgba("#0A0A10", 0.70)),
 }
 # scroll bar thumb: a slim plain bar in the middle of the thumb rect
 SCROLL_THUMBS = {
     "Enabled": rgba("#3A4FE0"),
-    "Hilite": rgba("#6A7BFF"),
-    "HiliteSelected": rgba("#8C9BFF"),
+    "Hilite": rgba("#4A9CFF"),
+    "HiliteSelected": rgba("#7FB0FF"),
     "Disabled": rgba("#404159"),
 }
 SCROLL_THUMB_WIDTH = 7.0
@@ -191,7 +212,7 @@ SCROLL_THUMB_WIDTH = 7.0
 SCROLL_TRACK = SLIDER_TRACK
 SCROLL_PILLS = {
     "": SLIDER_FILL,
-    "Hilite": rgba("#6A7BFF"),
+    "Hilite": rgba("#4A9CFF"),
     "Disabled": rgba("#3A3C55"),
 }
 # arrow chevrons in the combo arrow states: state -> chevron, hover and pushed light only the chevron, no cell behind it
@@ -208,7 +229,7 @@ SCROLL_CHEVRON_ART = (12, 8)
 SCROLL_PILL_ART = (4, 2)
 SCROLL_LINE = ARROW_STATES["Enabled"][0]  # kit list frames, cell lines and the column separator the engine draws, Border = LINE_LAYOUT
 LIST_SELECTION = {
-    "ListBoxHiliteItem": rgba("#2F4BFF", 0.25),
+    "ListBoxHiliteItem": rgba("#1E6EFF", 0.25),
     "ListBoxHiliteSelectedItem": rgba("#2B34B8", 0.80),
 }
 
@@ -254,6 +275,26 @@ def button_piece(w, h, side, line, fill, width):
 
     def sample(x, y):
         return line if edge(x, y, w, h, left, right) < width else fill
+
+    return paint(w, h, sample)
+
+
+def retail_button_piece(w, h, side, look, width):
+    """A kit bar with the retail edge stripes and, for a lit state, the retail inner glow."""
+    left, right = ends(side)
+    outer, core, gap, glow = look
+
+    def sample(x, y):
+        d = edge(x, y, w, h, left, right)
+        if d < width:
+            return core if width / 3.0 <= d < width * 2.0 / 3.0 else outer
+        inset = width + GLOW_GAP
+        t = min(1.0, max(0.0, (min(y, h - y) - inset) / GLOW_RAMP))
+        side = x if left else w - x if right else None
+        if side is not None:
+            reach = max(0.0, (side - inset) / (w - inset))
+            t *= 0.0 if side < inset else GLOW_END_START + (1.0 - GLOW_END_START) * reach
+        return tuple(g + (l - g) * t for g, l in zip(gap, glow))
 
     return paint(w, h, sample)
 
@@ -511,10 +552,10 @@ def scroll_chevron_piece(w, h, up, glyph):
 def pieces():
     """(image name, width, height, texels). Sizes are the retail Coords sizes of each name."""
     out = []
-    for state, (line, fill) in BUTTON_STATES.items():
-        out.append((f"Buttons-{state}Left", 45, 40, button_piece(45, 40, "left", line, fill, LINE_LAYOUT)))
-        out.append((f"Buttons-{state}Middle", 10, 40, button_piece(10, 40, "middle", line, fill, LINE_LAYOUT)))
-        out.append((f"Buttons-{state}Right", 45, 40, button_piece(45, 40, "right", line, fill, LINE_LAYOUT)))
+    for state, look in BUTTON_LOOKS.items():
+        out.append((f"Buttons-{state}Left", 45, 40, retail_button_piece(45, 40, "left", look, BUTTON_LINE)))
+        out.append((f"Buttons-{state}Middle", 10, 40, retail_button_piece(10, 40, "middle", look, BUTTON_LINE)))
+        out.append((f"Buttons-{state}Right", 45, 40, retail_button_piece(45, 40, "right", look, BUTTON_LINE)))
     for state, (line, fill) in RADIO_STATES.items():
         out.append((f"RadioButton{state}Left", 34, 24, button_piece(34, 24, "left", line, fill, LINE_LAYOUT)))
         out.append((f"RadioButton{state}Middle", 10, 24, button_piece(10, 24, "middle", line, fill, LINE_LAYOUT)))
@@ -1359,7 +1400,7 @@ def ini_text(items, placements, height, texture_name=TEXTURE_NAME, atlas_width=A
             "  Status = NONE",
         ]
         if name.startswith(BORDER_PREFIXES) or name in BORDER_NAMES:
-            lines.append(f"  Border = {LINE_LAYOUT}")
+            lines.append(f"  Border = {BUTTON_LINE if name.startswith('Buttons-') else LINE_LAYOUT}")
         lines += ["End", ""]
     return "\r\n".join(lines)
 
