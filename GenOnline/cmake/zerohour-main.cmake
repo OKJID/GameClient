@@ -8,6 +8,10 @@ genonline_version_info(z_generals zerohour "Generals Online client for Zero Hour
 
 macro(genonline_zerohour_main_targets)
     set_target_properties(z_generals PROPERTIES OUTPUT_NAME "genonline_zerohour${RTS_BUILD_OUTPUT_SUFFIX}")
+    if(MSVC)
+        # The 32 bit game gets 4 GB of address space on 64 bit Windows instead of 2 GB.
+        target_link_options(z_generals PRIVATE /LARGEADDRESSAWARE)
+    endif()
 
     if(WIN32)
         add_custom_command(TARGET z_generals POST_BUILD

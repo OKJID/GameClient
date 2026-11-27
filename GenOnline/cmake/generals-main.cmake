@@ -8,6 +8,10 @@ genonline_version_info(g_generals generals "Generals Online client for Generals"
 
 macro(genonline_generals_main_targets)
     set_target_properties(g_generals PROPERTIES OUTPUT_NAME "genonline_generals${RTS_BUILD_OUTPUT_SUFFIX}")
+    if(MSVC)
+        # The 32 bit game gets 4 GB of address space on 64 bit Windows instead of 2 GB.
+        target_link_options(g_generals PRIVATE /LARGEADDRESSAWARE)
+    endif()
 
     if(WIN32)
         add_custom_command(TARGET g_generals POST_BUILD
