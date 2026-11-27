@@ -2271,6 +2271,8 @@ GENERALS_OPTIONS_CUTS = (
     (r"\n\s*- \{component: checkbox, name: Retaliation,[^}]*\}", ""),
     (r"CheckHeatEffects, ", ""),
     (r",\s*\{name: HeatEffects, label: HeatEffects\}\]", "]"),
+    # the control panel loses its Retaliation row of 24 units, so the frame ends 24 units higher
+    (r"rect: \[200, 45, 599, 556\]", "rect: [200, 45, 599, 532]"),
 )
 
 

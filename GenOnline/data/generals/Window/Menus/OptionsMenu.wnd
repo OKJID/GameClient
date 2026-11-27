@@ -99,7 +99,7 @@ WINDOW
     WINDOW
       WINDOWTYPE = USER;
       SCREENRECT = UPPERLEFT: 200 45,
-                   BOTTOMRIGHT: 599 556,
+                   BOTTOMRIGHT: 599 532,
                    CREATIONRESOLUTION: 800 600;
       NAME = "OptionsMenu.wnd:OptionsMenuParentOld";
       STATUS = ENABLED;

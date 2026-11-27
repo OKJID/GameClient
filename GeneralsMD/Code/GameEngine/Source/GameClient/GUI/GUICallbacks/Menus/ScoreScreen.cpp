@@ -284,6 +284,18 @@ Bool ReplayWasPressed = FALSE;
 Bool g_bNeedToTakeDoneEOGScreenshot = FALSE;
 int64_t g_TimeEnterState = -1;
 #endif
+#if defined(GENONLINE)
+// GenOnline @bugfix arcticdolphin 27/11/2026 The world of the finished match still draws behind the score screen, so the screen gets a black fill under its frame.
+static GameWinDrawFunc s_parentImageDraw = nullptr;
+static void scoreScreenParentDraw( GameWindow *window, WinInstanceData *instData )
+{
+	TheWindowManager->winFillRect( GameMakeColor( 0, 0, 0, 255 ), 1.0f, 0, 0, TheDisplay->getWidth(), TheDisplay->getHeight() );
+	if (s_parentImageDraw != nullptr)
+	{
+		s_parentImageDraw( window, instData );
+	}
+}
+#endif
 /** Initialize the ScoreScreen */
 //-------------------------------------------------------------------------------------------------
 void ScoreScreenInit( WindowLayout *layout, void *userData )
@@ -320,6 +332,13 @@ void ScoreScreenInit( WindowLayout *layout, void *userData )
 	backdropID = TheNameKeyGenerator->nameToKey( "ScoreScreen.wnd:MainBackdrop" );
 
 	parent = TheWindowManager->winGetWindowFromId( nullptr, parentID );
+#if defined(GENONLINE)
+	if (parent != nullptr && parent->winGetDrawFunc() != scoreScreenParentDraw)
+	{
+		s_parentImageDraw = parent->winGetDrawFunc();
+		parent->winSetDrawFunc( scoreScreenParentDraw );
+	}
+#endif
 	buttonOk = TheWindowManager->winGetWindowFromId( parent, buttonOkID );
 	textEntryChat = TheWindowManager->winGetWindowFromId( parent, textEntryChatID );
 	buttonChat = TheWindowManager->winGetWindowFromId( parent,buttonChatID  );
