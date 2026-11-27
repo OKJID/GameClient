@@ -52,6 +52,8 @@ FramePacer::FramePacer()
 	m_savedLogicTimeScaleFPS = LOGICFRAMES_PER_SECOND;
 	m_savedEnableLogicTimeScale = FALSE;
 	m_isGameSpeedActive = FALSE;
+	m_savedMaxFPS = m_maxFPS;
+	m_isMatchFpsLimitActive = FALSE;
 #endif
 }
 
@@ -139,7 +141,12 @@ Bool FramePacer::isActualFramesPerSecondLimitEnabled() const
 #endif
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 27/11/2026 An online match applies its own limit and leaves the FPSLimit choice of the player untouched.
+	allowFpsLimit &= TheGlobalData->m_useFpsLimit || m_isMatchFpsLimitActive;
+#else
 	allowFpsLimit &= TheGlobalData->m_useFpsLimit;
+#endif
 	allowFpsLimit &= isFramesPerSecondLimitEnabled();
 
 	return allowFpsLimit;
@@ -262,8 +269,8 @@ void FramePacer::beginGameSpeed()
 {
 	endGameSpeed();
 
-	// The normal game speed leaves the logic time scale of the player alone.
-	if (m_gameSpeedFps == LOGICFRAMES_PER_SECOND)
+	// The normal game speed keeps a logic time scale the player turned on and otherwise runs the logic on its own clock at the logic rate.
+	if (m_gameSpeedFps == LOGICFRAMES_PER_SECOND && m_enableLogicTimeScale)
 	{
 		return;
 	}
@@ -287,6 +294,46 @@ void FramePacer::endGameSpeed()
 	m_logicTimeScaleFPS = m_savedLogicTimeScaleFPS;
 	m_enableLogicTimeScale = m_savedEnableLogicTimeScale;
 	m_isGameSpeedActive = FALSE;
+}
+
+void FramePacer::setMatchFramesPerSecondLimit( Int fps )
+{
+	if (!m_isMatchFpsLimitActive)
+	{
+		m_savedMaxFPS = m_maxFPS;
+		m_isMatchFpsLimitActive = TRUE;
+	}
+
+	// A limit of zero leaves the match uncapped.
+	setFramesPerSecondLimit(fps != 0 ? fps : (Int)RenderFpsPreset::UncappedFpsValue);
+}
+
+void FramePacer::keepPlayerFramesPerSecondLimit()
+{
+	if (m_isMatchFpsLimitActive)
+	{
+		m_savedMaxFPS = m_maxFPS;
+	}
+}
+
+void FramePacer::keepPlayerLogicTimeScale()
+{
+	if (m_isGameSpeedActive)
+	{
+		m_savedLogicTimeScaleFPS = m_logicTimeScaleFPS;
+		m_savedEnableLogicTimeScale = m_enableLogicTimeScale;
+	}
+}
+
+void FramePacer::endMatchFramesPerSecondLimit()
+{
+	if (!m_isMatchFpsLimitActive)
+	{
+		return;
+	}
+
+	m_maxFPS = m_savedMaxFPS;
+	m_isMatchFpsLimitActive = FALSE;
 }
 #endif
 #if defined(GENONLINE)

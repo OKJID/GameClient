@@ -66,6 +66,10 @@ public:
 	void resetGameSpeed(); ///< Set the normal game speed for the next game.
 	void beginGameSpeed(); ///< Run the logic time scale at the game speed and remember the player's own logic time scale.
 	void endGameSpeed(); ///< Restore the player's own logic time scale.
+	void setMatchFramesPerSecondLimit( Int fps ); ///< Apply the render limit of an online match and remember the player's own limit.
+	void endMatchFramesPerSecondLimit(); ///< Restore the player's own render limit after an online match.
+	void keepPlayerFramesPerSecondLimit(); ///< Keep a render limit the player chose during an online match after the match.
+	void keepPlayerLogicTimeScale(); ///< Keep a logic time scale the player chose during a game after the game.
 #endif
 	Int  getActualLogicTimeScaleFps(LogicTimeQueryFlags flags = 0) const; ///< Get the real logic time scale fps, depending on the max render fps, network state and enabled state.
 	Real getActualLogicTimeScaleRatio(LogicTimeQueryFlags flags = 0) const; ///< Get the real logic time scale ratio, depending on the max render fps, network state and enabled state.
@@ -103,6 +107,8 @@ protected:
 	Int m_savedLogicTimeScaleFPS; ///< The player's own logic time scale fps while the game speed runs
 	Bool m_savedEnableLogicTimeScale; ///< The player's own logic time scale state while the game speed runs
 	Bool m_isGameSpeedActive;
+	Int m_savedMaxFPS; ///< The player's own render limit while an online match applies its limit
+	Bool m_isMatchFpsLimitActive;
 #endif
 };
 

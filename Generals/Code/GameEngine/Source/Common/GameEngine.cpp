@@ -874,12 +874,12 @@ void GameEngine::update()
 			Int matchFpsLimit = 0;
 			if (GetOnlineGameHooks()->getMatchFrameRateLimit(matchFpsLimit) && TheGameLogic->isInGame() && !TheShell->isShellActive())
 			{
-				TheFramePacer->setFramesPerSecondLimit(matchFpsLimit);
-				TheWritableGlobalData->m_useFpsLimit = matchFpsLimit;
+				// GenOnline @bugfix arcticdolphin 27/11/2026 The online limit applies only during the match and offline games keep the render limit of the player.
+				TheFramePacer->setMatchFramesPerSecondLimit(matchFpsLimit);
 			}
 			else
 			{
-				TheFramePacer->setFramesPerSecondLimit(LOGICFRAMES_PER_SECOND);
+				TheFramePacer->endMatchFramesPerSecondLimit();
 			}
 #endif
 

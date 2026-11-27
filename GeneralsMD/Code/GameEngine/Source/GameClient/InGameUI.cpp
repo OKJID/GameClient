@@ -7507,7 +7507,12 @@ void InGameUI::drawRenderFps(Int &x, Int &y)
 	}
 
 	UnsignedInt renderFpsLimit = RenderFpsPreset::UncappedFpsValue;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 27/11/2026 An online match caps the render rate without the player's limit flag.
+	if (TheFramePacer->isActualFramesPerSecondLimitEnabled())
+#else
 	if (TheGlobalData->m_useFpsLimit)
+#endif
 	{
 		renderFpsLimit = (UnsignedInt)TheFramePacer->getFramesPerSecondLimit();
 	}

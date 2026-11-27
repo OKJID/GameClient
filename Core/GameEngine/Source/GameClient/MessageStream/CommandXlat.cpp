@@ -263,6 +263,7 @@ bool changeMaxRenderFps(FpsValueChange change)
 
 #endif
 #if defined(GENONLINE)
+	TheFramePacer->keepPlayerFramesPerSecondLimit();
     // Save to GO settings, SH does not save it yet
     // TODO_GENONLINE: Remove this, SH saves it now
     GenOnlineServicesManager::Settings.Graphics_SetFPS(maxRenderFps, TheWritableGlobalData->m_useFpsLimit);
@@ -322,6 +323,10 @@ bool changeLogicTimeScale(FpsValueChange change)
 		TheFramePacer->setLogicTimeScaleFps(logicTimeScaleFps);
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 27/11/2026 The player's time scale outlasts the game speed of the current game.
+	TheFramePacer->keepPlayerLogicTimeScale();
+#endif
 	logicTimeScaleFps = TheFramePacer->getLogicTimeScaleFps();
 	const UnsignedInt actualLogicTimeScaleFps = TheFramePacer->getActualLogicTimeScaleFps();
 	const Real actualLogicTimeScaleRatio = TheFramePacer->getActualLogicTimeScaleRatio();
