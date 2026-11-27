@@ -1553,45 +1553,31 @@ LobbyPasswordResult GenOnlineChangeLobbyPassword(const UnicodeString *newPasswor
 	return LOBBY_PASSWORD_APPLIED;
 }
 
-// The edit button in the screen header is a framed pencil, drawn in the line style of the kick and keep out buttons.
+// The edit button in the screen header draws the pencil button of the UI kit.
 static void editLobbyButtonDraw(GameWindow *window, WinInstanceData *instData)
 {
-	ScopedDisplayBatch batch;
-
 	Int x, y, width, height;
 	window->winGetScreenPosition(&x, &y);
 	window->winGetSize(&width, &height);
 
-	const Bool enabled = BitIsSet(window->winGetStatus(), WIN_STATUS_ENABLED);
-	const Bool hovered = enabled && BitIsSet(instData->getState(), WIN_STATE_HILITED);
-	const Color color = !enabled ? GameMakeColor(74, 78, 110, 255) : hovered ? GameMakeColor(255, 255, 255, 255) : GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 75, 255, 255));
-	const Int frameWidth = (std::max)(1, GameWindowManager::winScaleLayoutSize(1));
-	TheWindowManager->winFillRect(color, 1.0f, x, y, x + width, y + frameWidth);
-	TheWindowManager->winFillRect(color, 1.0f, x, y + height - frameWidth, x + width, y + height);
-	TheWindowManager->winFillRect(color, 1.0f, x, y + frameWidth, x + frameWidth, y + height - frameWidth);
-	TheWindowManager->winFillRect(color, 1.0f, x + width - frameWidth, y + frameWidth, x + width, y + height - frameWidth);
-
-	// the pencil points to the bottom left: a tip, a shaft of two parallel lines, an eraser band and a flat end
-	const Real centerX = x + width * 0.5f;
-	const Real centerY = y + height * 0.5f;
-	const Real reach = (std::min)(width, height) * 0.3f;
-	const Real half = reach * 0.3f * 0.7071f;
-	const Real tipX = centerX - reach, tipY = centerY + reach;
-	const Real neckX = tipX + reach * 0.55f, neckY = tipY - reach * 0.55f;
-	const Real endX = centerX + reach, endY = centerY - reach;
-	const Real bandX = endX - reach * 0.35f, bandY = endY + reach * 0.35f;
-	const Real thickness = (std::max)(1.5f, (Real)frameWidth * 1.5f);
-	const auto line = [&](Real ax, Real ay, Real bx, Real by)
+	const char *imageName = "GOEditLobbyEnabled";
+	if (!BitIsSet(window->winGetStatus(), WIN_STATUS_ENABLED))
 	{
-		TheDisplay->drawLine((Int)(ax + 0.5f), (Int)(ay + 0.5f), (Int)(bx + 0.5f), (Int)(by + 0.5f), thickness, color);
-	};
-	line(tipX, tipY, neckX - half, neckY - half);
-	line(tipX, tipY, neckX + half, neckY + half);
-	line(neckX - half, neckY - half, neckX + half, neckY + half);
-	line(neckX - half, neckY - half, endX - half, endY - half);
-	line(neckX + half, neckY + half, endX + half, endY + half);
-	line(endX - half, endY - half, endX + half, endY + half);
-	line(bandX - half, bandY - half, bandX + half, bandY + half);
+		imageName = "GOEditLobbyDisabled";
+	}
+	else if (BitIsSet(instData->getState(), WIN_STATE_SELECTED))
+	{
+		imageName = "GOEditLobbyPushed";
+	}
+	else if (BitIsSet(instData->getState(), WIN_STATE_HILITED))
+	{
+		imageName = "GOEditLobbyHilite";
+	}
+
+	if (const Image *image = TheMappedImageCollection->findImageByName(imageName))
+	{
+		TheWindowManager->winDrawImage(image, x, y, x + width, y + height);
+	}
 }
 
 static void populateCameraHeightCombo(Int current)
@@ -1843,7 +1829,7 @@ static void WOLRefreshConnectionIndicators(void)
 }
 
 //-------------------------------------------------------------------------------------------------
-/** Draws the connection indicator: a spinner while connecting, a warning triangle on failure, else signal bars. */
+/** Draws the connection indicator: a spinner while connecting, the kit warning icon on failure, else signal bars. */
 //-------------------------------------------------------------------------------------------------
 static void WOLConnectionIndicatorDraw(GameWindow *window, WinInstanceData *instData)
 {
@@ -1886,7 +1872,6 @@ static void WOLConnectionIndicatorDraw(GameWindow *window, WinInstanceData *inst
     const Int gap = (width - 2 * size) / 3;
     const Int left = x + 2 * gap + size;
     const Int top = y + (height - size) / 2;
-    const Real centerX = left + size * 0.5f;
     const Int state = connectionIndicatorState[slot];
 
     if (iconCellShield != nullptr)
@@ -1901,16 +1886,9 @@ static void WOLConnectionIndicatorDraw(GameWindow *window, WinInstanceData *inst
     }
     else if (state == CONNECTION_INDICATOR_WARNING)
     {
-        const Color amber = GOUIColor(GOUICOLOR_NOTICE, GameMakeColor(255, 190, 0, 255));
-        const Int apexY = top + (Int)(size * 0.1f);
-        const Int baseY = top + (Int)(size * 0.9f);
-        const Int baseLeft = left + (Int)(size * 0.05f);
-        const Int baseRight = left + (Int)(size * 0.95f);
-        TheDisplay->drawLine((Int)centerX, apexY, baseLeft, baseY, 1.5f, amber);
-        TheDisplay->drawLine((Int)centerX, apexY, baseRight, baseY, 1.5f, amber);
-        TheDisplay->drawLine(baseLeft, baseY, baseRight, baseY, 1.5f, amber);
-        TheDisplay->drawLine((Int)centerX, top + (Int)(size * 0.38f), (Int)centerX, top + (Int)(size * 0.66f), 2.0f, amber);
-        TheDisplay->drawFillRect((Int)centerX - 1, top + (Int)(size * 0.73f), 2, 2, amber);
+        // The kit glyph is white, so it takes the notice colour of the theme.
+        if (const Image *warning = TheMappedImageCollection->findImageByName("GOConnectionWarning"))
+            TheDisplay->drawImage(warning, left, top, left + size, top + size, GOUIColor(GOUICOLOR_NOTICE, GameMakeColor(255, 190, 0, 255)));
     }
     else
     {

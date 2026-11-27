@@ -170,6 +170,8 @@ CLOSE_BUTTONS = {"XbuttonEnabled": "Enabled", "XbuttonHilite": "Hilite", "Xbutto
 REFRESH_BUTTONS = {"LobbyRefresh": "Enabled", "LobbyRefreshMouseOver": "Hilite", "LobbyRefreshMouseDown": "Pushed"}
 # the keep out button of a game setup player row, beside the kick button that uses the Xbutton art
 KEEP_OUT_BUTTONS = {"GOKeepOutEnabled": "Enabled", "GOKeepOutHilite": "Hilite"}
+# the edit button in the game setup screen header that opens the lobby name, access and password popup
+EDIT_LOBBY_BUTTONS = {"GOEditLobbyEnabled": "Enabled", "GOEditLobbyHilite": "Hilite", "GOEditLobbyPushed": "Pushed", "GOEditLobbyDisabled": "Disabled"}
 # map start positions: a ring, the chosen one filled
 PLAYER_STARTS = {
     "PlayerStart": (rgba("#2F4BFF"), rgba("#05070F", 0.85)),
@@ -439,6 +441,25 @@ def keep_out_glyph(w, h):
     return stroke_glyph(w, h, [[(5.2, 10.8), (10.8, 5.2)]], arcs=[(8.0, 8.0, 4.0, 0.0, 360.0)])
 
 
+def edit_glyph(w, h):
+    """A solid pencil pointing to the bottom left: the tip and the body in one shape, a gap, then the eraser."""
+    def at(t, side):
+        # t runs along the pencil axis from the tip, side across it in half widths
+        return (4.0 + t * 0.7071 + side * 1.3, 12.0 - t * 0.7071 + side * 1.3)
+
+    def quad(t0, t1):
+        return [(at(t0, -1), at(t1, -1), at(t1, 1)), (at(t0, -1), at(t1, 1), at(t0, 1))]
+
+    return stroke_glyph(w, h, solids=[(at(0, 0), at(3.0, -1), at(3.0, 1))] + quad(3.0, 8.6) + quad(9.8, 11.4))
+
+
+def warning_glyph(w, h):
+    """A solid triangle with an exclamation mark cut out of it."""
+    triangle = stroke_glyph(w, h, solids=[((8.0, 1.5), (1.0, 14.0), (15.0, 14.0))])
+    mark = stroke_glyph(w, h, [[(8.0, 5.5), (8.0, 9.5)]], solids=[((7.0, 10.75), (9.0, 10.75), (9.0, 12.75)), ((7.0, 10.75), (9.0, 12.75), (7.0, 12.75))])
+    return lambda x, y: triangle(x, y) and not mark(x, y)
+
+
 def refresh_glyph(w, h):
     """A 270 degree arc with flat ends, open at the top right, and a solid triangular head on its top end."""
     return stroke_glyph(w, h, arcs=[(8.0, 9.0, 4.2, 0.0, 270.0)],
@@ -675,6 +696,12 @@ def pieces2():
     out.append(("GOMapFavouriteOff", STAR_SIZE, STAR_SIZE, map_star_piece(STAR_SIZE, None, STAR_OFF, 1.25)))
     for name, state in KEEP_OUT_BUTTONS.items():
         out.append((name, 21, 21, symbol_piece(21, 21, state, keep_out_glyph(21, 21))))
+    for name, state in EDIT_LOBBY_BUTTONS.items():
+        out.append((name, 24, 24, symbol_piece(24, 24, state, edit_glyph(24, 24))))
+    # white, so the game setup slot cell tints it with the notice colour of the theme
+    warning = warning_glyph(DOCK_ICON_SIZE, DOCK_ICON_SIZE)
+    out.append(("GOConnectionWarning", DOCK_ICON_SIZE, DOCK_ICON_SIZE,
+                paint(DOCK_ICON_SIZE, DOCK_ICON_SIZE, lambda x, y: GLYPH_ACTIVE if warning(x, y) else TRANSPARENT)))
     for name, glyph in DOCK_ICONS.items():
         hit = glyph(DOCK_ICON_SIZE, DOCK_ICON_SIZE)
         for state, color in (("Enabled", GLYPH), ("Hilite", GLYPH_ACTIVE)):
