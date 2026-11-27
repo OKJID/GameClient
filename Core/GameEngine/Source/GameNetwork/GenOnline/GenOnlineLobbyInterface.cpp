@@ -414,7 +414,7 @@ void GenOnlineLobbyInterface::UpdateCurrentLobby_AISide(int slot, int side, int 
 	update.index = slot;
 	update.side = side;
 	update.start_position = updatedStartPos;
-	InvokeLobbyUpdate(SingleSlotUpdate(update));
+	InvokeLobbyUpdate(SingleSlotUpdate(update), true);
 }
 
 void GenOnlineLobbyInterface::UpdateCurrentLobby_AITeam(int slot, int team)
@@ -495,10 +495,11 @@ void GenOnlineLobbyInterface::UpdateCurrentLobby_AIColor(int slot, int color)
 
 void GenOnlineLobbyInterface::UpdateCurrentLobby_MySide(int side, int updatedStartPos)
 {
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[LOBBY] Requesting army %d and start position %d for the local slot", side, updatedStartPos);
 	GenOnlineRealtime::UpdateMySlotRequest request;
 	request.side = side;
 	request.start_position = updatedStartPos;
-	InvokeLobbyUpdate(request);
+	InvokeLobbyUpdate(request, true);
 }
 
 void GenOnlineLobbyInterface::UpdateCurrentLobby_MyColor(int color)

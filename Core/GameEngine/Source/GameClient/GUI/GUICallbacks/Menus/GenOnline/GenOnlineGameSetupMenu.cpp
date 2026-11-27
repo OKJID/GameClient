@@ -729,7 +729,8 @@ static void handleColorSelection(int index)
 
 	GenOnlineGame* myGame = pLobbyInterface == nullptr ? nullptr : pLobbyInterface->GetCurrentGame();
 
-	if (myGame)
+	// Leaving the lobby resets the combo boxes, which must not send a colour.
+	if (myGame && pLobbyInterface->IsInLobby())
 	{
 		GameSlot * slot = myGame->getSlot(index);
 		if (color == slot->getColor())
@@ -797,8 +798,8 @@ static void handlePlayerTemplateSelection(int index, bool bInitialSetup = false)
 			if (playerTemplate == slot->getPlayerTemplate())
 				return;
 
+			// The slot keeps the army the service holds until the service confirms the new one, as it does for the colour.
 			Int oldTemplate = slot->getPlayerTemplate();
-			slot->setPlayerTemplate(playerTemplate);
 
 			int updatedStartPos = slot->getStartPos();
 
