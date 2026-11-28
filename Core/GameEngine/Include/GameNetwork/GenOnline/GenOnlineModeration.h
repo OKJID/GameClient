@@ -2,6 +2,7 @@
 
 #include "GameNetwork/GenOnline/Realtime/RealtimeChatMute.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeMatchReport.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeStaffActions.h"
 
 #include <optional>
 #include <string>
@@ -53,5 +54,9 @@ std::string FilterInboundText(const std::string& utf8Text, int64_t authorUserID)
 void MirrorMatchChatLine(const std::wstring& text, GenOnlineRealtime::MatchChatScope scope, int playerMask);
 // True when the diplomacy menu offers to report the player in slot.
 bool ShowsMatchReportForSlot(int slot);
+// The staff actions the diplomacy menu offers on the player in slot of an online match.
+GenOnlineRealtime::StaffMenu StaffActionsForSlot(int slot);
+// The service user of the player in slot, 0 when the slot has none.
+int64_t UserOfMatchSlot(int slot);
 // Reports the player in slot for the current match with a category of MatchReportCategoryAt and shows the result as an in-game line.
 void ReportMatchPlayer(int slot, int categoryIndex);

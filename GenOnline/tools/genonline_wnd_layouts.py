@@ -140,7 +140,7 @@ ZERO_HOUR_DATA = DATA / "zerohour"
 # rects, images and callbacks in Zero Hour and Generals. Every other layout is a Zero Hour retail layout or a GenOnline copy of
 # a retail layout that differs between the games, so it belongs to the Zero Hour folder and has a Generals version.
 CORE_LAYOUTS = {
-    "GenOnlineRCMessageMenu.wnd", "GenOnlineRCReportMenu.wnd", "MainMenuVersion.wnd", "ProxyLogin.wnd",
+    "GenOnlineRCMessageMenu.wnd", "GenOnlineRCReportMenu.wnd", "GenOnlineSanctionDialog.wnd", "MainMenuVersion.wnd", "ProxyLogin.wnd",
     "GenOnlineMapSelectMenu.wnd",
     "GenOnlineCustomLobby.wnd",
     "GenOnlineLoginProfile.wnd",

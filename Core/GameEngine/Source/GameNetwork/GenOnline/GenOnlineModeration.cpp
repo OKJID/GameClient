@@ -532,6 +532,24 @@ bool ShowsMatchReportForSlot(int slot)
 	return GenOnlineRealtime::ShowsMatchReport(bOnline, bReplay, pSlot->isHuman(), slot == TheGenOnlineGame->getLocalSlotNum(), userID, s_matchReports.Has(CurrentMatchID(), userID));
 }
 
+GenOnlineRealtime::StaffMenu StaffActionsForSlot(int slot)
+{
+	const GameSlot* pSlot = IsOnlineMatch() ? TheGenOnlineGame->getConstSlot(slot) : nullptr;
+	if (pSlot == nullptr || !pSlot->isHuman() || TheGameLogic->isInReplayGame())
+	{
+		return GenOnlineRealtime::StaffMenu();
+	}
+	const int64_t localUserID = TheGenOnlineGame->getUserOfSlot(TheGenOnlineGame->getLocalSlotNum());
+	return GenOnlineRealtime::StaffMenuFor(TheGenOnlineGame->getUserOfSlot(slot), localUserID,
+		GenOnlineRealtimeBridge::HasPermission(GenOnlineRealtime::PERMISSION_KICK), GenOnlineRealtimeBridge::HasPermission(GenOnlineRealtime::PERMISSION_MUTE),
+		GenOnlineRealtimeBridge::HasPermission(GenOnlineRealtime::PERMISSION_BAN));
+}
+
+int64_t UserOfMatchSlot(int slot)
+{
+	return IsOnlineMatch() && TheGenOnlineGame->getConstSlot(slot) != nullptr ? TheGenOnlineGame->getUserOfSlot(slot) : 0;
+}
+
 void ReportMatchPlayer(int slot, int categoryIndex)
 {
 	if (!ShowsMatchReportForSlot(slot))

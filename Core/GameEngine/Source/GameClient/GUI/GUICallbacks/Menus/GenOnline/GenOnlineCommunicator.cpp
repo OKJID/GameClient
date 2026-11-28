@@ -26,6 +26,7 @@
 #include "GameClient/GenOnlineDockChat.h"
 #include "GameClient/GenOnlineMenus.h"
 #include "GameClient/GenOnlineMiniProfile.h"
+#include "GameClient/GenOnlineSanctionDialog.h"
 #include "GameClient/GenOnlineUserSection.h"
 
 #include "Common/GOUIColors.h"
@@ -107,7 +108,10 @@ enum ButtonAction
 	BUTTON_UNBLOCK,
 	BUTTON_PROFILE,
 	BUTTON_REMOVE,
-	BUTTON_BLOCK
+	BUTTON_BLOCK,
+	BUTTON_KICK,
+	BUTTON_MUTE,
+	BUTTON_BAN
 };
 
 enum ButtonStyle
@@ -433,13 +437,25 @@ UnicodeString buttonLabel(ButtonAction action, int64_t user)
 		return social != nullptr && social->IsUserFriend(user) ? UnicodeString(L"Remove friend") : TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOAddFriend", L"Add friend");
 	case BUTTON_BLOCK:
 		return UnicodeString(social != nullptr && social->IsUserIgnored(user) ? L"Unblock" : L"Block");
+	case BUTTON_KICK: return TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOKick", L"Kick");
+	case BUTTON_MUTE: return TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOMute", L"Mute");
+	case BUTTON_BAN: return TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOBan", L"Ban");
 	default: return UnicodeString::TheEmptyString;
 	}
 }
 
 // Removing a friend and blocking take something away, so their buttons read as destructive.
+Bool isStaffAction(ButtonAction action)
+{
+	return action == BUTTON_KICK || action == BUTTON_MUTE || action == BUTTON_BAN;
+}
+
 Bool isDestructive(ButtonAction action, int64_t user)
 {
+	if (isStaffAction(action))
+	{
+		return TRUE;
+	}
 	GenOnlineSocialInterface *social = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
 	if (social == nullptr)
 	{
@@ -967,6 +983,18 @@ void runButton(ButtonAction action, int64_t user, int64_t lobby)
 		}
 		GenOnlinePopulateLobbyPlayerListbox();
 		return;
+	case BUTTON_KICK:
+	case BUTTON_MUTE:
+	case BUTTON_BAN:
+	{
+		const GenOnlineRealtime::SanctionType type = action == BUTTON_KICK ? GenOnlineRealtime::SanctionType::Kick
+			: action == BUTTON_MUTE ? GenOnlineRealtime::SanctionType::Mute : GenOnlineRealtime::SanctionType::Ban;
+		GenOnlineOpenSanctionDialog(type, user, UnicodeString(playerName(user).c_str()), [](const std::wstring &text)
+			{
+				GenOnlineShowNotificationBox(AsciiString::TheEmptyString, UnicodeString(text.c_str()), false);
+			});
+		return;
+	}
 	default:
 		return;
 	}
@@ -1421,6 +1449,19 @@ std::vector<ButtonAction> menuActions(int64_t user)
 	{
 		actions.push_back(BUTTON_BLOCK);
 	}
+	const GenOnlineRealtime::StaffMenu staff = GenOnlineStaffMenuFor(user);
+	if (staff.kick)
+	{
+		actions.push_back(BUTTON_KICK);
+	}
+	if (staff.mute)
+	{
+		actions.push_back(BUTTON_MUTE);
+	}
+	if (staff.ban)
+	{
+		actions.push_back(BUTTON_BAN);
+	}
 	return actions;
 }
 
@@ -1450,6 +1491,11 @@ void drawPlayerMenu(Int mouseX, Int mouseY)
 		if (hot)
 		{
 			GenOnlineDrawKitRow(hit.rect.left, hit.rect.top, hit.rect.right, hit.rect.bottom, TRUE);
+		}
+		// A line sets the staff actions apart from the actions every player has.
+		if (i > 0 && isStaffAction(actions[i]) && !isStaffAction(actions[i - 1]))
+		{
+			TheWindowManager->winFillRect(lineColor(), 1.0f, hit.rect.left, hit.rect.top, hit.rect.right, hit.rect.top + 1);
 		}
 		const Color color = hot ? GenOnlineKitTextColor(TRUE) : isDestructive(actions[i], s_menuUser) ? RED : WHITE;
 		drawText(s_textName, buttonLabel(actions[i], s_menuUser), hit.rect.left + pad - frameInset(), hit.rect.top, hit.rect.bottom, hit.rect.right, color);

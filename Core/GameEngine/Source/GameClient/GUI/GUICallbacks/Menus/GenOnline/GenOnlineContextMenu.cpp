@@ -50,12 +50,12 @@ Bool endsWith(const AsciiString &name, const char *suffix)
 	return nameLength >= suffixLength && strcmp(name.str() + nameLength - suffixLength, suffix) == 0;
 }
 
-// Delete, report, block and remove friend take something away or flag someone, so they read as destructive, while unblock and add friend do not.
+// Delete, report, block, remove friend and the staff actions take something away or flag someone, so they read as destructive, while unblock and add friend do not.
 Bool isDestructive(GameWindow *button)
 {
 	WinInstanceData *data = button->winGetInstanceData();
 	const AsciiString &name = data->m_decoratedNameString;
-	if (endsWith(name, ":ButtonDelete") || endsWith(name, ":ButtonReport"))
+	if (endsWith(name, ":ButtonDelete") || endsWith(name, ":ButtonReport") || endsWith(name, ":ButtonKick") || endsWith(name, ":ButtonMute") || endsWith(name, ":ButtonBan"))
 	{
 		return TRUE;
 	}

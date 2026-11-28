@@ -33,6 +33,8 @@
 #include "GameClient/GenOnlineContextMenu.h"
 #include "GameClient/GenOnlineDockChat.h"
 #include "GameClient/GenOnlineMenus.h"
+#include "GameClient/GenOnlineSanctionDialog.h"
+#include "GameClient/InGameUI.h"
 
 #include "Common/AudioEventRTS.h"
 #include "Common/GOUIColors.h"
@@ -872,6 +874,13 @@ void GenOnlineOpenPlayerMenu(int64_t userID, const UnicodeString& name, Int mous
 
 static GameWindow *reportMenu = nullptr;
 static Int reportMenuSlot = -1;
+static UnicodeString reportMenuName;
+
+static const struct { const char *window; GenOnlineRealtime::SanctionType type; } s_staffButtons[] = {
+	{ "RCReportMenu.wnd:ButtonKick", GenOnlineRealtime::SanctionType::Kick },
+	{ "RCReportMenu.wnd:ButtonMute", GenOnlineRealtime::SanctionType::Mute },
+	{ "RCReportMenu.wnd:ButtonBan", GenOnlineRealtime::SanctionType::Ban },
+};
 
 static WindowMsgHandledType GenOnlineMatchReportMenuSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 {
@@ -892,7 +901,22 @@ static WindowMsgHandledType GenOnlineMatchReportMenuSystem( GameWindow *window, 
 		{
 			const Int controlID = ((GameWindow *)mData1)->winGetWindowId();
 			const Int slot = reportMenuSlot;
+			const UnicodeString playerName = reportMenuName;
 			GenOnlineCloseMatchReportMenu();
+			for (const auto &staffButton : s_staffButtons)
+			{
+				if (controlID == (Int)NAMEKEY(staffButton.window))
+				{
+					GenOnlineOpenSanctionDialog(staffButton.type, UserOfMatchSlot(slot), playerName, [](const std::wstring &text)
+						{
+							if (TheInGameUI != nullptr)
+							{
+								TheInGameUI->message(L"%ls", text.c_str());
+							}
+						});
+					return MSG_HANDLED;
+				}
+			}
 			for (Int i = 0; i < GenOnlineRealtime::MATCH_REPORT_CATEGORY_COUNT; ++i)
 			{
 				AsciiString name;
@@ -915,7 +939,9 @@ static WindowMsgHandledType GenOnlineMatchReportMenuSystem( GameWindow *window, 
 void GenOnlineOpenMatchReportMenu( Int slot, const UnicodeString &playerName, Int x, Int y )
 {
 	GenOnlineCloseMatchReportMenu();
-	if (!ShowsMatchReportForSlot(slot))
+	const Bool report = ShowsMatchReportForSlot(slot);
+	const GenOnlineRealtime::StaffMenu staff = StaffActionsForSlot(slot);
+	if (!report && !staff.Any())
 	{
 		return;
 	}
@@ -940,10 +966,30 @@ void GenOnlineOpenMatchReportMenu( Int slot, const UnicodeString &playerName, In
 		if (button != nullptr)
 		{
 			GadgetButtonSetText(button, UnicodeString(from_utf8(GenOnlineRealtime::MatchReportCategoryAt(i).label).c_str()));
+			button->winHide(!report);
+		}
+	}
+	// The staff rows sit under the report categories and show for the permission each needs.
+	const Bool staffShown[] = { staff.kick, staff.mute, staff.ban };
+	const UnicodeString staffLabels[] = { TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOKick", L"Kick"), TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOMute", L"Mute"), TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOBan", L"Ban") };
+	for (Int i = 0; i < 3; ++i)
+	{
+		GameWindow *button = TheWindowManager->winGetWindowFromId(menuWindow, NAMEKEY(s_staffButtons[i].window));
+		if (button != nullptr)
+		{
+			GadgetButtonSetText(button, staffLabels[i]);
+			button->winHide(!staffShown[i]);
 		}
 	}
 	UnicodeString title;
-	title = TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GUI:GOReportPlayerTitle", L"Report %ls", playerName.str());
+	if (report)
+	{
+		title = TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GUI:GOReportPlayerTitle", L"Report %ls", playerName.str());
+	}
+	else
+	{
+		title = playerName;
+	}
 	GenOnlineStyleContextMenu(menuWindow, title);
 
 	Int width, height;
@@ -954,6 +1000,7 @@ void GenOnlineOpenMatchReportMenu( Int slot, const UnicodeString &playerName, In
 
 	reportMenu = menuWindow;
 	reportMenuSlot = slot;
+	reportMenuName = playerName;
 	TheWindowManager->winSetLoneWindow(menuWindow);
 }
 

@@ -20,6 +20,7 @@ set(COREI_GOOGLETEST_SRC
     GameEngine/GameNetwork/GenOnline/GenOnlineModerationKickTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineChatMuteTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineMatchReportTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineStaffActionsTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineChatFilterTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineChatFilterListTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlinePortalUpdateTest.cpp

@@ -542,9 +542,13 @@ void PopulateInGameDiplomacyPopup()
 					buttonUnMute[rowNum]->winHide(TRUE);
 			}
 #if defined(GENONLINE)
-// GenOnline @feature arcticdolphin 28/11/2026 The Report button shows only for a player the local player can report.
+// GenOnline @feature arcticdolphin 28/11/2026 The Report button shows for a player the local player can report or take a staff action on.
 			if (buttonReport[rowNum])
-				buttonReport[rowNum]->winHide(!ShowsMatchReportForSlot(slotNum));
+			{
+				const Bool hasStaffActions = StaffActionsForSlot(slotNum).Any();
+				GadgetButtonSetText(buttonReport[rowNum], hasStaffActions ? TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOStaffActions", L"Actions") : TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOReportPlayer", L"Report"));
+				buttonReport[rowNum]->winHide(!ShowsMatchReportForSlot(slotNum) && !hasStaffActions);
+			}
 #endif
 
 			Color playerColor = TheMultiplayerSettings->getColor(slot->getApparentColor())->getColor();
