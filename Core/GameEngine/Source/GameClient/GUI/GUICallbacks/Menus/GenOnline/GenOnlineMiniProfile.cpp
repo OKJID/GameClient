@@ -466,6 +466,12 @@ void GenOnlineShowPlayerCard(const GenOnlinePlayerCardInfo &info, Int left, Int 
 	}
 }
 
+Bool GenOnlinePlayerCardShown()
+{
+	GameWindow *card = findCard();
+	return card != nullptr && !card->winIsHidden() && std::chrono::steady_clock::now() - s_since >= std::chrono::milliseconds(SHOW_DELAY_MS);
+}
+
 void GenOnlineHidePlayerCard()
 {
 	GameWindow *card = findCard();

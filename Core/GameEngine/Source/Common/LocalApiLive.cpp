@@ -80,6 +80,9 @@
 #include "Common/PlayerTemplate.h"
 #include "GameClient/GUICallbacks.h"	// in-game, game lobby and room chat submit functions
 #include "GameClient/GenOnlineMenus.h"
+#include "GameNetwork/GameSpyOverlay.h"
+#include "GameNetwork/GenOnline/GenOnlineOpenWindows.h"
+#include "GameNetwork/GenOnline/ProxyLogin.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/Shell.h"
 #include "GameClient/WindowLayout.h"
@@ -3014,6 +3017,13 @@ namespace
 		{ "langameoptionsmenu.wnd", localapi::UI_SCREEN_LAN_GAME_SETUP },
 		{ "lanmapselectmenu.wnd", localapi::UI_SCREEN_LAN_GAME_SETUP },
 		{ "wolwelcomemenu.wnd", localapi::UI_SCREEN_ONLINE_WELCOME },
+		{ "genonlineloginprofile.wnd", localapi::UI_SCREEN_ONLINE_SIGN_IN },
+		{ "genonlineloginquick.wnd", localapi::UI_SCREEN_ONLINE_SIGN_IN },
+		{ "genonlinewelcomemenu.wnd", localapi::UI_SCREEN_ONLINE_WELCOME },
+		{ "genonlinecustomlobby.wnd", localapi::UI_SCREEN_ONLINE_LOBBY },
+		{ "genonlinegameoptionsmenu.wnd", localapi::UI_SCREEN_ONLINE_GAME_SETUP },
+		{ "genonlinequickmatchmenu.wnd", localapi::UI_SCREEN_ONLINE_QUICKMATCH },
+		{ "wolladderscreen.wnd", localapi::UI_SCREEN_ONLINE_LEADERBOARDS },
 		{ "wolcustomlobby.wnd", localapi::UI_SCREEN_ONLINE_LOBBY },
 		{ "gamespygameoptionsmenu.wnd", localapi::UI_SCREEN_ONLINE_GAME_SETUP },
 		{ "wolmapselectmenu.wnd", localapi::UI_SCREEN_ONLINE_GAME_SETUP },
@@ -3055,6 +3065,7 @@ namespace
 		std::string layout;
 		localapi::MatchMode gameMode;
 		bool paused;
+		localapi::UiOverlay overlay;
 	};
 
 	// Everything the screen is derived from, read without building a string.
@@ -3067,6 +3078,7 @@ namespace
 		Bool quitMenu;
 		Bool paused;
 		Int gameMode;
+		localapi::UiOverlay overlay;
 	};
 
 	struct UiInputsCopy
@@ -3078,7 +3090,54 @@ namespace
 		Bool quitMenu;
 		Bool paused;
 		Int gameMode;
+		localapi::UiOverlay overlay;
 	};
+
+	// The first open window in this order is reported, modal dialogs come before the windows they cover.
+	localapi::UiOverlay openOverlay()
+	{
+		if (ServiceConnection::IsProxyLoginOpen())
+		{
+			return localapi::UI_OVERLAY_PROXY_LOGIN;
+		}
+		if (GOSignInDialogIsOpen())
+		{
+			return localapi::UI_OVERLAY_SIGN_IN;
+		}
+		if (GameSpyIsOverlayOpen(GSOVERLAY_GAMEPASSWORD))
+		{
+			return localapi::UI_OVERLAY_JOIN_GAME;
+		}
+		if (GameSpyIsOverlayOpen(GSOVERLAY_GAMEOPTIONS))
+		{
+			return localapi::UI_OVERLAY_HOST_GAME;
+		}
+		if (GenOnlineMapSelectOpen() || GameSpyIsOverlayOpen(GSOVERLAY_MAPSELECT))
+		{
+			return localapi::UI_OVERLAY_MAP_SELECT;
+		}
+		if (GameSpyIsOverlayOpen(GSOVERLAY_OPTIONS))
+		{
+			return localapi::UI_OVERLAY_OPTIONS;
+		}
+		if (GameSpyIsOverlayOpen(GSOVERLAY_PLAYERINFO))
+		{
+			return localapi::UI_OVERLAY_PLAYER_PROFILE;
+		}
+		if (GameSpyIsOverlayOpen(GSOVERLAY_BUDDY))
+		{
+			return GenOnlineCommunicatorCardOpen() ? localapi::UI_OVERLAY_MINI_PROFILE : localapi::UI_OVERLAY_COMMUNICATOR;
+		}
+		if (GenOnlineDockConversationOpen())
+		{
+			return localapi::UI_OVERLAY_DIRECT_MESSAGE;
+		}
+		if (GenOnlineDockMenuOpen())
+		{
+			return localapi::UI_OVERLAY_DOCK_MENU;
+		}
+		return localapi::UI_OVERLAY_NONE;
+	}
 
 	UiInputs readUiInputs()
 	{
@@ -3090,13 +3149,14 @@ namespace
 		in.quitMenu = (TheInGameUI != NULL) && TheInGameUI->isQuitMenuVisible();
 		in.paused = (TheGameLogic != NULL) && TheGameLogic->isGamePaused();
 		in.gameMode = (TheGameLogic != NULL) ? (Int)TheGameLogic->getGameMode() : 0;
+		in.overlay = openOverlay();
 		return in;
 	}
 
 	Bool uiInputsSame(const UiInputs& in, const UiInputsCopy& copy)
 	{
 		return in.loading == copy.loading && in.interactive == copy.interactive && in.shellActive == copy.shellActive
-			&& in.quitMenu == copy.quitMenu && in.paused == copy.paused && in.gameMode == copy.gameMode
+			&& in.quitMenu == copy.quitMenu && in.paused == copy.paused && in.gameMode == copy.gameMode && in.overlay == copy.overlay
 			&& strcmp(in.layout, copy.layout.c_str()) == 0;
 	}
 
@@ -3109,6 +3169,7 @@ namespace
 		copy.quitMenu = in.quitMenu;
 		copy.paused = in.paused;
 		copy.gameMode = in.gameMode;
+		copy.overlay = in.overlay;
 	}
 
 	UiSnapshot buildUiState(const UiInputs& in)
@@ -3118,6 +3179,7 @@ namespace
 		state.gameMode = localapi::MATCH_MODE_UNKNOWN;
 		state.paused = false;
 		state.layout = in.layout;
+		state.overlay = in.overlay;
 
 		if (in.loading)
 		{
@@ -3166,7 +3228,7 @@ namespace
 		const UiSnapshot state = buildUiState(inputs);
 		copyUiInputs(inputs, s_inputs);
 		const Bool unchanged = s_hasSent && s_sent.screen == state.screen && s_sent.layout == state.layout
-			&& s_sent.gameMode == state.gameMode && s_sent.paused == state.paused;
+			&& s_sent.gameMode == state.gameMode && s_sent.paused == state.paused && s_sent.overlay == state.overlay;
 		if (unchanged && fresh.empty())
 		{
 			return;
@@ -3178,6 +3240,7 @@ namespace
 		message.set_layout(state.layout);
 		message.set_game_mode(state.gameMode);
 		message.set_paused(state.paused);
+		message.set_overlay(state.overlay);
 		std::string body;
 		if (message.SerializeToString(&body))
 		{
@@ -4658,6 +4721,11 @@ void LocalApiLiveCamera()
 int LocalApiLiveCurrentScreen()
 {
 	return (int)currentUiState().screen;
+}
+
+int LocalApiLiveScreenForLayout(const char* layout)
+{
+	return (int)screenForLayout(layout);
 }
 
 void LocalApiLiveTick()

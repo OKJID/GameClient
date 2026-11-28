@@ -39,3 +39,6 @@ Int GenOnlineDrawProfileStats(const PSPlayerStats *stats, DisplayString *value, 
 // shows and hides once the mouse leaves the rectangle.
 void GenOnlineShowPlayerCard(const GenOnlinePlayerCardInfo &info, Int left, Int top, Int right, Int bottom);
 void GenOnlineHidePlayerCard();
+
+// TRUE while the hover card is drawn, which starts once its show delay passed.
+Bool GenOnlinePlayerCardShown();

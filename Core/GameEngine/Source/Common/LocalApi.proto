@@ -619,6 +619,25 @@ enum UiScreen
 	UI_SCREEN_LOADING = 16;				// map or save loading
 	UI_SCREEN_IN_GAME = 17;
 	UI_SCREEN_IN_GAME_MENU = 18;		// quit menu open
+	UI_SCREEN_ONLINE_SIGN_IN = 19;		// Generals Online profile and quick sign in
+	UI_SCREEN_ONLINE_LEADERBOARDS = 20;
+}
+
+// A Generals Online window open on top of the screen.
+enum UiOverlay
+{
+	UI_OVERLAY_NONE = 0;
+	UI_OVERLAY_SIGN_IN = 1;			// sign in progress dialog over the main menu
+	UI_OVERLAY_PROXY_LOGIN = 2;
+	UI_OVERLAY_COMMUNICATOR = 3;		// friends, requests, recent players and blocked players
+	UI_OVERLAY_MINI_PROFILE = 4;		// player card beside the communicator
+	UI_OVERLAY_DIRECT_MESSAGE = 5;		// private conversation window of the dock
+	UI_OVERLAY_DOCK_MENU = 6;			// presence, friends online, profile and sign out dropdown of the dock
+	UI_OVERLAY_PLAYER_PROFILE = 7;
+	UI_OVERLAY_HOST_GAME = 8;
+	UI_OVERLAY_JOIN_GAME = 9;			// game password prompt
+	UI_OVERLAY_MAP_SELECT = 10;
+	UI_OVERLAY_OPTIONS = 11;
 }
 
 // The screen the game is on, sent on every change and to each new reader on connect.
@@ -628,6 +647,7 @@ message UiState
 	string layout = 2;			// raw top shell layout file name, empty when none
 	MatchMode game_mode = 3;	// meaningful for the in-game screens
 	bool paused = 4;			// in-game screens only
+	UiOverlay overlay = 5;		// the topmost open window when several are open
 }
 
 enum LobbySlotState

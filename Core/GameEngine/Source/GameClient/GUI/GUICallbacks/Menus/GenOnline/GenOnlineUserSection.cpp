@@ -27,6 +27,7 @@
 #include "GameNetwork/GenOnline/GenOnlineAuth.h"
 #include "GameNetwork/GenOnline/GenOnlineInit.h"
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
+#include "GameNetwork/GenOnline/GenOnlineOpenWindows.h"
 #include "GameNetwork/GenOnline/GenOnlineSocialInterface.h"
 
 #include <algorithm>
@@ -1967,4 +1968,14 @@ void GenOnlineDockOpenConversation(int64_t peerUserID, bool showWindow)
 	{
 		openChat(peerUserID);
 	}
+}
+
+bool GenOnlineDockConversationOpen()
+{
+	return s_chatPeer >= 0;
+}
+
+bool GenOnlineDockMenuOpen()
+{
+	return s_panel != nullptr;
 }

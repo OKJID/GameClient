@@ -80,6 +80,7 @@
 #include <format>
 #include <cmath>
 #include "GameNetwork/GenOnline/GenOnlineInit.h"
+#include "GameNetwork/GenOnline/GenOnlineOpenWindows.h"
 #include "GameNetwork/GenOnline/GenOnlineAnticheatKind.h"
 #include "GameClient/Image.h"
 #include "GameLogic/GameLogic.h"
@@ -3955,4 +3956,9 @@ Bool GenOnlineGameSetupMenuStatsLobby( StatsLobbyScreen& out )
 	out.moveStartPosition = statsMoveStartPosition;
 	out.applyMap = GenOnlineMapSelectMenuApplyMap;
 	return TRUE;
+}
+
+bool GenOnlineMapSelectOpen()
+{
+	return GenOnlineMapSelectLayout != nullptr;
 }

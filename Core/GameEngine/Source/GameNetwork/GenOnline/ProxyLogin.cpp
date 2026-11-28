@@ -584,4 +584,9 @@ void ShowAcceptTest(const ServiceConnectionSettings &settings, std::function<voi
 	showDialog();
 	startProbe(settings);
 }
+
+bool IsProxyLoginOpen()
+{
+	return dialog.layout != nullptr;
+}
 }

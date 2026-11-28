@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
 #include "GameNetwork/GenOnline/GenOnlineLocalApiPipe.h"
+#include "Common/LocalApiLive.h"
+#include "LocalApi.pb.h"
 
 #include <cstddef>
 #include <cstring>
@@ -667,4 +669,36 @@ TEST(GenOnlineLocalApiPipeServer, AReaderBeyondMaxReadersIsBusy)
 	}
 	server.Stop();
 	EXPECT_FALSE(table.IsConnected());
+}
+
+TEST(GenOnlineLocalApiUiState, GenOnlineLayoutsNameTheirScreens)
+{
+	EXPECT_EQ(localapi::UI_SCREEN_ONLINE_SIGN_IN, LocalApiLiveScreenForLayout("Menus/GenOnlineLoginProfile.wnd"));
+	EXPECT_EQ(localapi::UI_SCREEN_ONLINE_SIGN_IN, LocalApiLiveScreenForLayout("Menus/GenOnlineLoginQuick.wnd"));
+	EXPECT_EQ(localapi::UI_SCREEN_ONLINE_WELCOME, LocalApiLiveScreenForLayout("Menus/GenOnlineWelcomeMenu.wnd"));
+	EXPECT_EQ(localapi::UI_SCREEN_ONLINE_LOBBY, LocalApiLiveScreenForLayout("Menus/GenOnlineCustomLobby.wnd"));
+	EXPECT_EQ(localapi::UI_SCREEN_ONLINE_GAME_SETUP, LocalApiLiveScreenForLayout("Menus/GenOnlineGameOptionsMenu.wnd"));
+	EXPECT_EQ(localapi::UI_SCREEN_ONLINE_QUICKMATCH, LocalApiLiveScreenForLayout("Menus/GenOnlineQuickMatchMenu.wnd"));
+	EXPECT_EQ(localapi::UI_SCREEN_ONLINE_LEADERBOARDS, LocalApiLiveScreenForLayout("Menus/WOLLadderScreen.wnd"));
+}
+
+TEST(GenOnlineLocalApiUiState, LayoutMatchIgnoresDirectoryAndCase)
+{
+	EXPECT_EQ(localapi::UI_SCREEN_MAIN_MENU, LocalApiLiveScreenForLayout("Menus/MainMenu.wnd"));
+	EXPECT_EQ(localapi::UI_SCREEN_MAIN_MENU, LocalApiLiveScreenForLayout("Window\\Menus\\MAINMENU.WND"));
+	EXPECT_EQ(localapi::UI_SCREEN_LAN_LOBBY, LocalApiLiveScreenForLayout("LanLobbyMenu.wnd"));
+	EXPECT_EQ(localapi::UI_SCREEN_UNKNOWN, LocalApiLiveScreenForLayout("Menus/GenOnlinePopupJoinGame.wnd"));
+	EXPECT_EQ(localapi::UI_SCREEN_UNKNOWN, LocalApiLiveScreenForLayout(""));
+}
+
+TEST(GenOnlineLocalApiUiState, OverlayIsFieldFiveAndOlderValuesKeepTheirNumbers)
+{
+	localapi::UiState state;
+	state.set_screen(localapi::UI_SCREEN_ONLINE_LOBBY);
+	state.set_overlay(localapi::UI_OVERLAY_COMMUNICATOR);
+	std::string body;
+	ASSERT_TRUE(state.SerializeToString(&body));
+	EXPECT_EQ(std::string("\x08\x07\x28\x03", 4), body);
+	EXPECT_EQ(18, localapi::UI_SCREEN_IN_GAME_MENU);
+	EXPECT_EQ(19, localapi::UI_SCREEN_ONLINE_SIGN_IN);
 }

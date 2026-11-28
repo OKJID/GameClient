@@ -318,7 +318,7 @@ The `LobbyControlResult` says the `kind` of lobby and the `route` of the change:
 
 ## UiState
 
-`UiState { screen, layout, game_mode, paused }` reports which screen the game shows. `screen` is derived from the top shell layout: main menu, single player, skirmish setup, LAN lobby, LAN game setup, online welcome, online lobby, online game setup, quickmatch, replay menu, options, save/load, then the in-game screens. `layout` is the raw layout file name (empty when none). `game_mode` and `paused` are meaningful for in-game screens only. It is sent to every new reader first, and again on every change.
+`UiState { screen, layout, game_mode, paused, overlay }` reports which screen the game shows. `screen` is derived from the top shell layout: main menu, single player, skirmish setup, LAN lobby, LAN game setup, Generals Online sign in, online welcome, online lobby, online game setup, quickmatch, leaderboards, replay menu, options, save/load, then the in-game screens. The Generals Online welcome, lobby, game setup and quick match layouts report the same online screens as the older layouts. `layout` is the raw layout file name (empty when none). `game_mode` and `paused` are meaningful for in-game screens only. `overlay` names a Generals Online window open on top of the screen, such as the communicator over the online lobby, and is `UI_OVERLAY_NONE` when there is none. When several are open it names the first in this order: proxy login, sign in dialog, join game password, host game, map select, options, player profile, the communicator (the mini profile while its player card shows), a direct message window, the dock menu. It is sent to every new reader first, and again on every change, an overlay opening or closing included. It needs the same `local_api.match` permission as the rest of `UiState`.
 
 ## Lobby state and prediction
 
@@ -1013,6 +1013,27 @@ Asks the game to handle a chat line exactly as if it was typed into that channel
 | 16 | `UI_SCREEN_LOADING` | map or save loading |
 | 17 | `UI_SCREEN_IN_GAME` |  |
 | 18 | `UI_SCREEN_IN_GAME_MENU` | quit menu open |
+| 19 | `UI_SCREEN_ONLINE_SIGN_IN` | Generals Online profile and quick sign in |
+| 20 | `UI_SCREEN_ONLINE_LEADERBOARDS` |  |
+
+#### enum `UiOverlay`
+
+A Generals Online window open on top of the screen.
+
+| Value | Name | Meaning |
+|---|---|---|
+| 0 | `UI_OVERLAY_NONE` |  |
+| 1 | `UI_OVERLAY_SIGN_IN` | sign in progress dialog over the main menu |
+| 2 | `UI_OVERLAY_PROXY_LOGIN` |  |
+| 3 | `UI_OVERLAY_COMMUNICATOR` | friends, requests, recent players and blocked players |
+| 4 | `UI_OVERLAY_MINI_PROFILE` | player card beside the communicator |
+| 5 | `UI_OVERLAY_DIRECT_MESSAGE` | private conversation window of the dock |
+| 6 | `UI_OVERLAY_DOCK_MENU` | presence, friends online, profile and sign out dropdown of the dock |
+| 7 | `UI_OVERLAY_PLAYER_PROFILE` |  |
+| 8 | `UI_OVERLAY_HOST_GAME` |  |
+| 9 | `UI_OVERLAY_JOIN_GAME` | game password prompt |
+| 10 | `UI_OVERLAY_MAP_SELECT` |  |
+| 11 | `UI_OVERLAY_OPTIONS` |  |
 
 #### `UiState`
 
@@ -1024,6 +1045,7 @@ The screen the game is on, sent on every change and to each new reader on connec
 | 2 | `layout` | string | raw top shell layout file name, empty when none |
 | 3 | `game_mode` | MatchMode | meaningful for the in-game screens |
 | 4 | `paused` | bool | in-game screens only |
+| 5 | `overlay` | UiOverlay | the topmost open window when several are open |
 
 #### enum `LobbySlotState`
 

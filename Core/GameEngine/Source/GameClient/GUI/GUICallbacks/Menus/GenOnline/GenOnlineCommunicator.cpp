@@ -48,6 +48,7 @@
 #include "GameNetwork/GenOnline/GenOnlineAuth.h"
 #include "GameNetwork/GenOnline/GenOnlineInit.h"
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
+#include "GameNetwork/GenOnline/GenOnlineOpenWindows.h"
 #include "GameNetwork/GenOnline/GenOnlineSocialInterface.h"
 
 #include <algorithm>
@@ -1899,4 +1900,9 @@ WindowMsgHandledType GenOnlineBuddyOverlaySystem(GameWindow *window, UnsignedInt
 		return MSG_IGNORED;
 	}
 	return MSG_IGNORED;
+}
+
+bool GenOnlineCommunicatorCardOpen()
+{
+	return GenOnlinePlayerCardShown();
 }

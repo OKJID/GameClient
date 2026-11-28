@@ -48,6 +48,9 @@ void LocalApiLiveTick();
 /// The screen the game is on as the UiState frame reports it (a localapi::UiScreen value).
 int LocalApiLiveCurrentScreen();
 
+/// The screen a top shell layout file name stands for (a localapi::UiScreen value), the directory and case are ignored.
+int LocalApiLiveScreenForLayout(const char* layout);
+
 /// An in-match chat line shown to the local player. `playerMask` is the recipient mask of the line.
 void LocalApiLiveChatInGame(Int senderSlot, const UnicodeString& senderName, const UnicodeString& text, Int playerMask, Bool isLocal);
 
