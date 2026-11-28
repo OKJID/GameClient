@@ -2944,9 +2944,25 @@ static void UpdateStartControls()
 		settingsOpen = TheGenOnlineGame->GetCountdownRemainingMs() > 1000;
 	}
 
+	// A client toggles its ready state with this button: the label names what the next click does and the button stays pressed while the client is ready.
+	const GameSlot *localSlot = TheGenOnlineGame->getConstSlot(TheGenOnlineGame->getLocalSlotNum());
+	const bool accepted = !isHost && localSlot != nullptr && localSlot->isAccepted();
+	const UnicodeString readyLabel = isHost ? TheGameText->fetch("GUI:Start")
+		: accepted ? TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOUnaccept", L"Unaccept") : TheGameText->fetch("GUI:Accept");
 	buttonStart->winSetText(failed ? UnicodeString(L"Retry connections")
 		: !peersConnected ? UnicodeString(L"Connecting...")
-		: !connected ? UnicodeString(L"Updating players...") : TheGameText->fetch(isHost ? "GUI:Start" : "GUI:Accept"));
+		: !connected ? TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOUpdatingPlayers", L"Updating players...") : readyLabel);
+	const bool pressed = accepted && connected && !failed && phase == EStartPhase::Idle;
+	if (pressed)
+	{
+		buttonStart->winSetStatus(WIN_STATUS_CHECK_LIKE);
+		GadgetCheckLikeButtonSetVisualCheck(buttonStart, TRUE);
+	}
+	else if (BitIsSet(buttonStart->winGetStatus(), WIN_STATUS_CHECK_LIKE))
+	{
+		GadgetCheckLikeButtonSetVisualCheck(buttonStart, FALSE);
+		buttonStart->winClearStatus(WIN_STATUS_CHECK_LIKE);
+	}
 	if (phase != EStartPhase::Idle)
 	{
 		buttonStart->winEnable(FALSE);
@@ -3692,7 +3708,7 @@ WindowMsgHandledType GenOnlineGameSetupMenuSystem( GameWindow *window, UnsignedI
 					}
 					else
 					{
-						//I'm the Client... send an accept message to the host.
+						// A client click toggles its ready state, the service takes both ready and not ready.
 						auto game = pLobbyInterface->GetCurrentGame();
 						if (game == nullptr)
 						{
@@ -3702,7 +3718,14 @@ WindowMsgHandledType GenOnlineGameSetupMenuSystem( GameWindow *window, UnsignedI
 						GameSlot *localSlot = game->getSlot(game->getLocalSlotNum());
 						if (localSlot)
 						{
-							localSlot->setAccept();
+							if (localSlot->isAccepted())
+							{
+								localSlot->unAccept();
+							}
+							else
+							{
+								localSlot->setAccept();
+							}
 						}
 
 						// force a refresh of our local lobby properties to sync to remote players
