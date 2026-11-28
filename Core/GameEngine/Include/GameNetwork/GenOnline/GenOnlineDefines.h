@@ -58,6 +58,11 @@ void GenOnlineShowCommunicatorNotice(long long peerUserID, UnicodeString message
 #define GENONLINE_MIN_LOBBY_CAMERA_ZOOM 210
 #define GENONLINE_MAX_LOBBY_CAMERA_ZOOM 1000
 
+// The Refit size of the rank chevrons and the pips over units against their retail size.
+#define GENONLINE_UNIT_INFO_ICON_SCALE 0.70f
+// The gap between the health bar and the pip rows under it, in unit info scale units.
+#define GENONLINE_UNIT_INFO_PIP_GAP 0.6f
+
 // The OAuth client id names the game tree.
 #if RTS_GENERALS
 #define GENONLINE_CLIENT_ID "genonline_generals"

@@ -600,11 +600,13 @@ static Bool isNotGenOnlineInterfaceFile(const char* path)
 		"art/textures/genonline_van.tga",
 		"art/textures/genonline_loadroad.tga",
 		"art/textures/genonline_loadbubble.tga",
+		"art/textures/genonline_unitinfo.tga",
 		"data/ini/mappedimages/texturesize_512/zz_genonline_uikit.ini",
 		"data/ini/mappedimages/texturesize_512/zz_genonline_loadlogo.ini",
 		"data/ini/mappedimages/texturesize_512/zz_genonline_van.ini",
 		"data/ini/mappedimages/texturesize_512/zz_genonline_loadroad.ini",
 		"data/ini/mappedimages/texturesize_512/zz_genonline_loadbubble.ini",
+		"data/ini/mappedimages/texturesize_512/zz_genonline_unitinfo.ini",
 		"data/ini/mappedimages/texturesize_512/zz_genonline_logo.ini",
 		"data/ini/gouicolors.ini",
 		"data/genonline/headertemplate.ini" };
