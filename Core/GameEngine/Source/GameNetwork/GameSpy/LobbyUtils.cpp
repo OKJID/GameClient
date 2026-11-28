@@ -584,9 +584,10 @@ static const Image *pingImages[3] = { nullptr, nullptr, nullptr };
 
 #if defined(GENONLINE)
 // GenOnline @tweak arcticdolphin 22/11/2026 Every list icon is scaled to the same box and the list centres it in its column.
+// GenOnline @tweak arcticdolphin 28/11/2026 The box fills the text row less a small margin, so the icons read at the size of the row.
 static void addListIcon(GameWindow *win, const Image *img, Int index, Int column)
 {
-	const Int box = GameWindowManager::winScaleLayoutSize(10);
+	const Int box = (std::max)(GameWindowManager::winScaleLayoutSize(10), TheWindowManager->winFontHeight(win->winGetFont()) - GameWindowManager::winScaleLayoutSize(3));
 	const Int side = (std::max)(1, (std::max)(img->getImageWidth(), img->getImageHeight()));
 	GadgetListBoxAddEntryImage(win, img, index, column, (std::max)(1, img->getImageWidth() * box / side), (std::max)(1, img->getImageHeight() * box / side));
 }

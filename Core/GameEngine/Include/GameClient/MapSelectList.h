@@ -136,6 +136,8 @@ private:
 
 	void alignHeaders();
 	Int nameColumn() const { return m_showMedals ? 2 : 1; }
+	/// The sort in use, where a saved size sort sorts by the player count since a list without the size column cannot show a size order.
+	MapSelectSortColumn sortColumn() const;
 	void refreshQuickMatchPool();
 	Bool passesScreen( const AsciiString &path, const MapMetaData &mapData, Bool isOfficial ) const;
 	Bool passesFilter( const AsciiString &path, const MapMetaData &mapData, Bool isOfficial, Bool isFavourite, const UnicodeString &needle ) const;

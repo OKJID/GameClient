@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generals Online anti-cheat shields: the icons the lobby list and the game setup screen draw for a lobby anti-cheat.
 
-One 192x32 atlas of six 32x32 heater shields, drawn by supersampling (no third party packages): no anti-cheat (grey
+One atlas of six heater shields of 32x32 image units at TEXELS texels per unit, drawn by supersampling (no third party packages): no anti-cheat (grey
 outline with a dash), the built in GenOnline anti-cheat (kit blue with a check mark), Easy Anti-Cheat (green with a check
 mark) and a dimmed copy of each for a lobby this client cannot join.
 
@@ -28,6 +28,8 @@ TGA = f"Art/Textures/{TEXTURE}.tga"
 IMAGE_INI = "Data/INI/MappedImages/TextureSize_512/ZZ_GenOnline_Shields.INI"
 
 CELL = 32
+# The texture holds this many texels per image unit, so a shield stays sharp when the lobby list draws it at the row height on a large screen.
+TEXELS = 2
 SAMPLES = 4  # per axis
 OUTLINE = 2.0
 DIM_ALPHA = 0.35
@@ -92,16 +94,16 @@ def path_distance(path, x, y, closed=False):
 
 
 def coverage():
-    """Per pixel of one cell: (outline, fill, check, dash) coverage in 0..1, from SAMPLES x SAMPLES samples."""
+    """Per texel of one cell: (outline, fill, check, dash) coverage in 0..1, from SAMPLES x SAMPLES samples."""
     rows = []
-    for py in range(CELL):
+    for py in range(CELL * TEXELS):
         row = []
-        for px in range(CELL):
+        for px in range(CELL * TEXELS):
             o = f = c = d = 0
             for sy in range(SAMPLES):
                 for sx in range(SAMPLES):
-                    x = px + (sx + 0.5) / SAMPLES
-                    y = py + (sy + 0.5) / SAMPLES
+                    x = (px + (sx + 0.5) / SAMPLES) / TEXELS
+                    y = (py + (sy + 0.5) / SAMPLES) / TEXELS
                     if inside(SHIELD, x, y):
                         if path_distance(SHIELD, x, y, True) < OUTLINE:
                             o += 1
@@ -151,10 +153,10 @@ def names():
 def build_tga():
     cov = coverage()
     cells = [render(cov, fill, outline, mark, dim) for dim in (False, True) for _, fill, outline, mark in KINDS]
-    width = CELL * len(cells)
-    header = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, width, CELL, 32, 0x08)
+    width = CELL * TEXELS * len(cells)
+    header = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, width, CELL * TEXELS, 32, 0x08)
     body = bytearray()
-    for y in reversed(range(CELL)):
+    for y in reversed(range(CELL * TEXELS)):
         for cell in cells:
             for r, g, b, a in cell[y]:
                 body += bytes((b, g, r, a))

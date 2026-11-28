@@ -622,9 +622,15 @@ Int MapSelectList::getHeaderLabelInset(const GameWindow *header) const
 	return inset;
 }
 
+MapSelectSortColumn MapSelectList::sortColumn() const
+{
+	const Bool hasSizeColumn = m_listbox != nullptr && nameColumn() + 2 < GadgetListBoxGetNumColumns(m_listbox);
+	return m_filter->m_sortColumn == MAP_SORT_SIZE && !hasSizeColumn ? MAP_SORT_PLAYERS : m_filter->m_sortColumn;
+}
+
 Int MapSelectList::getHeaderArrow(const GameWindow *header) const
 {
-	if (m_filter == nullptr || header == nullptr || header != m_headers[m_filter->m_sortColumn])
+	if (m_filter == nullptr || header == nullptr || header != m_headers[sortColumn()])
 		return 0;
 	return m_filter->m_sortDescending ? 2 : 1;
 }
@@ -897,7 +903,7 @@ void MapSelectList::repopulate( const AsciiString &mapToSelect )
 		entry.m_favourite = favourite;
 		entries.push_back(entry);
 	}
-	std::sort(entries.begin(), entries.end(), MapSelectRowSort(m_filter->m_sortColumn, m_filter->m_sortDescending));
+	std::sort(entries.begin(), entries.end(), MapSelectRowSort(sortColumn(), m_filter->m_sortDescending));
 
 	SkirmishBattleHonors *honors = m_showMedals ? new SkirmishBattleHonors : nullptr;
 
@@ -1023,7 +1029,7 @@ MapSelectMsgResult MapSelectList::handleSystemMessage( UnsignedInt msg, WindowMs
 			{
 				if (control == m_headers[i] && m_headers[i] != nullptr)
 				{
-					if (m_filter->m_sortColumn == (MapSelectSortColumn)i)
+					if (sortColumn() == (MapSelectSortColumn)i)
 						m_filter->m_sortDescending = !m_filter->m_sortDescending;
 					else
 					{

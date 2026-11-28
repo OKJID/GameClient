@@ -148,11 +148,10 @@ WINDOW
                   AUTOPURGE: 0,
                   SCROLLBAR: 1,
                   MULTISELECT: 0,
-                  COLUMNS: 4,
+                  COLUMNS: 3,
                   COLUMNSWIDTH: 6,
-                  COLUMNSWIDTH: 64,
+                  COLUMNSWIDTH: 78,
                   COLUMNSWIDTH: 16,
-                  COLUMNSWIDTH: 14,
                   FORCESELECT: 1;
     LISTBOXENABLEDUPBUTTONDRAWDATA = IMAGE: VSliderUpButtonEnabled, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
                                      IMAGE: VSliderUpButtonHiliteSelected, COLOR: 255 255 0 255, BORDERCOLOR: 254 254 254 255,
