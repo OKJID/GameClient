@@ -66,6 +66,9 @@
 #include "GameClient/Mouse.h"
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/View.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineDefines.h"
+#endif
 #include "GameClient/TerrainVisual.h"
 #include "GameClient/Display.h"
 #include "GameClient/WindowLayout.h"
@@ -7273,7 +7276,13 @@ void InGameUI::calcUnitInfoScaleFactor()
 
 Real InGameUI::getUnitInfoScaleFactor()
 {
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 28/11/2026 Unit information scales with the real camera height against the default camera height, so it follows zoom and the lobby camera height like the units it belongs to.
+	const Real cameraHeight = TheTacticalView != nullptr ? TheTacticalView->getCurrentHeightAboveGround() : 0.0f;
+	return cameraHeight > 0.0f ? m_unitInfoResolutionScaleFactor * GENONLINE_DEFAULT_LOBBY_CAMERA_ZOOM / cameraHeight : m_unitInfoResolutionScaleFactor;
+#else
 	return m_unitInfoResolutionScaleFactor;
+#endif
 }
 
 Real InGameUI::getUnitHealthbarScaleFactor()

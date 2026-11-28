@@ -2675,7 +2675,12 @@ static Bool computeHealthRegion( const Drawable *draw, IRegion2D& region )
 	// scale the health bars according to the zoom and resolution
 	// TheSuperHacker @info Original zoom at default height had a value of ~1.35
 	// Recent changes rebased the zoom to be 1.0 at default height, therefore 1.0 / 1.35 = ~0.74
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 28/11/2026 The unit information scale factor holds the camera zoom, so the health bar keeps only the width ratio.
+	Real zoomScale = 0.74f;
+#else
 	Real zoomScale = 0.74f / TheTacticalView->getZoom();
+#endif
 
 	healthBoxWidth *= zoomScale * TheInGameUI->getUnitInfoScaleFactor();
 	// TheSuperHackers @info For now we are integer scaling the health box height
