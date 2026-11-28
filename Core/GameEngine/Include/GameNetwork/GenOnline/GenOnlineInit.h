@@ -150,7 +150,8 @@ public:
 
 	void Shutdown();
 
-	void SendData_ChangeName(UnicodeString& strNewName);
+	// A refusal goes to onFailure when one is given, else it shows as a room notice.
+	void SendData_ChangeName(UnicodeString& strNewName, std::function<void(std::wstring)> onFailure = nullptr);
 	void SendData_RoomChatMessage(UnicodeString& msg, bool bIsAction);
 	void SendData_FriendMessage(UnicodeString& msg, int64_t target_user_id);
 	void SendData_LobbyChatMessage(UnicodeString& msg, bool bIsAction, bool bIsAnnouncement, bool bShowAnnouncementToHost);

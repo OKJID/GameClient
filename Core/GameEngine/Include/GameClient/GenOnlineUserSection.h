@@ -2,7 +2,7 @@
 
 class GameWindow;
 
-// The dock in the bottom right of the ruler on the online screens: the communicator button with the unread conversations and friend requests, a presence dot and the display name that open an upward dropdown with the presence statuses, the friends online, the profile and sign out, with a tab for every open private conversation left of the communicator button.
+// The dock in the bottom right of the ruler on the online screens: the communicator button with the unread conversations and friend requests, a presence dot and the display name that open an upward mini profile with the persona, the name and its edit field, the stats, the presence statuses, the profile and sign out, with a tab for every open private conversation left of the communicator button.
 void GenOnlineUserSectionShow(GameWindow *parent);
 void GenOnlineUserSectionHide();
 

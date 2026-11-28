@@ -29,6 +29,7 @@ list(APPEND GAMEENGINE_SRC
     Include/GameClient/GenOnlineUIKit.h
     Include/GameClient/GenOnlineLobbyGameDetails.h
     Include/GameClient/GenOnlineMenus.h
+    Include/GameClient/GenOnlineMiniProfile.h
     Include/GameClient/GenOnlineUserSection.h
     Include/GameClient/GUI/ChatCompletion.h
     Include/GameClient/GUI/ChatCompletionSets.h
@@ -80,6 +81,7 @@ list(APPEND GAMEENGINE_SRC
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineLoginMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineUserSection.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineMapSelectMenu.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineMiniProfile.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineOptionsMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlinePlayerInfoOverlay.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlinePopupHostGame.cpp

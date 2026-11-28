@@ -1819,16 +1819,22 @@ void WebSocket::SendData_RemoveLobbyPassword()
 		});
 }
 
-void WebSocket::SendData_ChangeName(UnicodeString& strNewName)
+void WebSocket::SendData_ChangeName(UnicodeString& strNewName, std::function<void(std::wstring)> onFailure)
 {
 	GenOnlineRealtime::ProfileUpdateBody body;
 	body.name = to_utf8(strNewName.str());
-	GenOnlineRealtimeBridge::CallRest(GenOnlineRealtimeBridge::RestMethod::Patch, GenOnlineRealtime::RestMePath(), nlohmann::json(body).dump(), [](const GenOnlineRealtime::RestOutcome& outcome)
+	GenOnlineRealtimeBridge::CallRest(GenOnlineRealtimeBridge::RestMethod::Patch, GenOnlineRealtime::RestMePath(), nlohmann::json(body).dump(), [onFailure](const GenOnlineRealtime::RestOutcome& outcome)
 		{
-			if (!outcome.Succeeded())
+			if (outcome.Succeeded())
 			{
-				GenOnlineRealtimeBridge::ShowRoomNotice(GenOnlineRealtimeBridge::FailureText(outcome), true);
+				return;
 			}
+			if (onFailure)
+			{
+				onFailure(GenOnlineRealtimeBridge::FailureText(outcome));
+				return;
+			}
+			GenOnlineRealtimeBridge::ShowRoomNotice(GenOnlineRealtimeBridge::FailureText(outcome), true);
 		});
 }
 

@@ -135,6 +135,8 @@ extern void GenOnlineSetLookAtPlayer( int64_t id, UnicodeString nick );
 extern void GenOnlinePopulatePlayerInfoWindows( AsciiString parentWindowName );
 extern Int GenOnlineCalculateRank( const PSPlayerStats& stats );
 extern Int GenOnlineGetFavoriteSide( const PSPlayerStats& stats );
+// The persona of the welcome screen: the rank image by army and rank, the general image over it or NULL, and the rank name.
+extern void GenOnlineGetPersona( const PSPlayerStats& stats, const Image **rankImage, const Image **generalImage, UnicodeString *rankName );
 extern void GenOnlineHandleBuddyResponses();
 extern void GenOnlineUpdateBuddyInfo( bool bIsAutoRefresh = false, bool bUseCache = false );
 extern void GenOnlineRefreshIgnoreList();

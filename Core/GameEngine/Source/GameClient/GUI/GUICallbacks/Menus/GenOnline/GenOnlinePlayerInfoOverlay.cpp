@@ -616,6 +616,32 @@ Int GenOnlineCalculateRank( const PSPlayerStats& stats )
 
 }
 
+// Picks the images the welcome screen shows in its WinRank, FactionImage and StaticTextRank windows.
+void GenOnlineGetPersona( const PSPlayerStats& stats, const Image **rankImage, const Image **generalImage, UnicodeString *rankName )
+{
+	*rankImage = TheMappedImageCollection->findImageByName("NewPlayer");
+	*generalImage = NULL;
+	Int rank = 0;
+	const Int rankPoints = GenOnlineCalculateRank(stats);
+	if (TheRankPointValues)
+	{
+		while (rank + 1 < MAX_RANKS && rankPoints >= TheRankPointValues->m_ranks[rank + 1])
+			++rank;
+	}
+	AsciiString rankKey;
+	rankKey.format("GUI:GSRank%d", rank);
+	*rankName = TheGameText->fetch(rankKey);
+
+	const Int favorite = GenOnlineGetFavoriteSide(stats);
+	const PlayerTemplate *side = favorite > 0 && ThePlayerTemplateStore ? ThePlayerTemplateStore->getNthPlayerTemplate(favorite) : NULL;
+	if (rankPoints == 0 || side == NULL)
+		return;
+	const Image *image = lookupRankImage(side->getBaseSide(), rank);
+	if (image)
+		*rankImage = image;
+	*generalImage = side->getGeneralImage();
+}
+
 static GameWindow* findWindow(GameWindow *parent, AsciiString baseWindow, AsciiString gadgetName)
 {
 	AsciiString fullPath;

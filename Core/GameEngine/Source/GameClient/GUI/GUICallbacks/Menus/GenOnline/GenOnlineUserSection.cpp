@@ -1,5 +1,6 @@
 #include "PreRTS.h"
 
+#include "GameClient/GenOnlineMiniProfile.h"
 #include "GameClient/GenOnlineUIKit.h"
 #include "GameClient/GenOnlineUserSection.h"
 #include "GameClient/GenOnlineChatWrap.h"
@@ -20,6 +21,7 @@
 #include "GameClient/MessageBox.h"
 #include "GameClient/Mouse.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
+#include "GameNetwork/GameSpy/PersistentStorageThread.h"
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/GenOnline/GenOnlineInclude.h"
 #include "GameNetwork/GenOnline/GenOnlineAuth.h"
@@ -45,14 +47,17 @@ constexpr Int SECTION_PADDING = 8;
 constexpr Int SECTION_GAP = 6;
 constexpr Int MARKER_PADDING = 3;
 constexpr Int COMMUNICATOR_GAP = 4;
-constexpr Int FRIENDS_REFRESH_MS = 500;
+constexpr Int PEERS_REFRESH_MS = 500;
 
-constexpr Int PANEL_WIDTH = 200;
+constexpr Int PANEL_WIDTH = 210;
 constexpr Int PANEL_PADDING = 8;
 constexpr Int PANEL_ROW = 16;
 constexpr Int PANEL_BUTTON_HEIGHT = 20;
-constexpr Int PANEL_MAX_ONLINE = 8;
-constexpr Int PANEL_MAX_REQUESTS = 4;
+constexpr Int PANEL_PERSONA = 36;
+constexpr Int PANEL_STATS = 26;
+constexpr Int PANEL_EDIT_ICON = 14;
+constexpr Int NAME_MIN_LENGTH = 3;
+constexpr Int NAME_MAX_LENGTH = 16;
 
 constexpr Int TAB_WIDTH = 100;
 constexpr Int OVERFLOW_WIDTH = 40;
@@ -69,8 +74,7 @@ constexpr Int CHAT_LINES = 500;
 
 enum PanelAction
 {
-	ACTION_ACCEPT,
-	ACTION_IGNORE,
+	ACTION_EDIT_NAME,
 	ACTION_PROFILE,
 	ACTION_SIGN_OUT,
 	ACTION_STATUS
@@ -98,18 +102,11 @@ struct PanelHit
 	int64_t userID;
 };
 
-struct FriendRow
-{
-	int64_t userID;
-	std::wstring name;
-	std::wstring status;
-	std::string mode;
-};
-
 GameWindow *s_window = nullptr;
 GameWindow *s_communicator = nullptr;
 GameWindow *s_catcher = nullptr;
 GameWindow *s_panel = nullptr;
+GameWindow *s_nameEntry = nullptr;
 GameWindow *s_tabs = nullptr;
 GameWindow *s_chat = nullptr;
 GameWindow *s_chatLog = nullptr;
@@ -121,10 +118,10 @@ DisplayString *s_name = nullptr;
 DisplayString *s_marker = nullptr;
 DisplayString *s_textRegular = nullptr;
 DisplayString *s_textSmall = nullptr;
+DisplayString *s_textTiny = nullptr;
+DisplayString *s_nameErrorText = nullptr;
 Bool s_hovered = FALSE;
 Bool s_communicatorHovered = FALSE;
-Int s_friendsOnline = -1;
-Int s_friendsTotal = 0;
 Int s_notifications = -1;
 Int s_unreadConversations = 0;
 Int s_pendingRequests = 0;
@@ -135,8 +132,7 @@ Int s_pillRight = 0;
 Int s_communicatorLeft = 0;
 std::wstring s_displayName;
 std::string s_localStatus;
-std::vector<FriendRow> s_onlineRows;
-std::vector<FriendRow> s_requestRows;
+UnicodeString s_nameError;
 std::vector<PanelHit> s_hits;
 
 struct ConversationLine
@@ -213,49 +209,6 @@ void freeString(DisplayString *&string)
 	}
 }
 
-std::wstring lowered(std::wstring text)
-{
-	std::transform(text.begin(), text.end(), text.begin(), [](wchar_t c) { return static_cast<wchar_t>(towlower(c)); });
-	return text;
-}
-
-FriendRow makeRow(const FriendsEntry &entry)
-{
-	FriendRow row;
-	row.userID = entry.user_id;
-	row.name = from_utf8(entry.display_name);
-	row.status = from_utf8(entry.presence);
-	row.mode = entry.status;
-	return row;
-}
-
-void sortRows(std::vector<FriendRow> &rows)
-{
-	std::sort(rows.begin(), rows.end(), [](const FriendRow &a, const FriendRow &b) { return lowered(a.name) < lowered(b.name); });
-}
-
-// The friends and the requests are copied under a lock, so the snapshot is taken at most twice a second.
-void snapshotFriends(GenOnlineSocialInterface *social)
-{
-	s_onlineRows.clear();
-	s_requestRows.clear();
-	s_friendsTotal = 0;
-	for (const auto &entry : social->GetCachedFriendsList())
-	{
-		++s_friendsTotal;
-		if (entry.second.online)
-		{
-			s_onlineRows.push_back(makeRow(entry.second));
-		}
-	}
-	for (const auto &entry : social->GetCachedRequestsList())
-	{
-		s_requestRows.push_back(makeRow(entry.second));
-	}
-	sortRows(s_onlineRows);
-	sortRows(s_requestRows);
-}
-
 void refresh()
 {
 	GenOnlineAuthInterface *auth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
@@ -267,16 +220,14 @@ void refresh()
 	const Int notifications = s_unreadConversations + s_pendingRequests;
 
 	const auto now = std::chrono::steady_clock::now();
-	if (social != nullptr && (s_friendsOnline < 0 || now - s_lastRefresh >= std::chrono::milliseconds(FRIENDS_REFRESH_MS)))
+	if (social != nullptr && now - s_lastRefresh >= std::chrono::milliseconds(PEERS_REFRESH_MS))
 	{
-		snapshotFriends(social);
 		refreshConversationPeers();
 		s_lastRefresh = now;
 	}
-	const Int friendsOnline = (social != nullptr) ? (Int)s_onlineRows.size() : 0;
 
 	const std::string &localStatus = GenOnlineServicesManager::Settings.Social_PresenceStatus();
-	if (name == s_displayName && friendsOnline == s_friendsOnline && notifications == s_notifications && localStatus == s_localStatus)
+	if (name == s_displayName && notifications == s_notifications && localStatus == s_localStatus)
 	{
 		return;
 	}
@@ -287,7 +238,6 @@ void refresh()
 		resetConversations();
 	}
 	s_displayName = name;
-	s_friendsOnline = friendsOnline;
 	s_notifications = notifications;
 	s_localStatus = localStatus;
 	s_name->setText(UnicodeString(name.c_str()));
@@ -303,6 +253,7 @@ void closeDropdown()
 		TheWindowManager->winDestroy(s_panel);
 		s_panel = nullptr;
 	}
+	s_nameEntry = nullptr;
 	if (s_catcher != nullptr)
 	{
 		TheWindowManager->winDestroy(s_catcher);
@@ -327,6 +278,89 @@ void signOutConfirmed()
 	}
 }
 
+void closeNameEntry()
+{
+	if (s_nameEntry != nullptr)
+	{
+		TheWindowManager->winDestroy(s_nameEntry);
+		s_nameEntry = nullptr;
+	}
+}
+
+void openNameEntry()
+{
+	if (s_panel == nullptr || s_nameEntry != nullptr)
+	{
+		return;
+	}
+	s_nameError.clear();
+	GameFont *font = TheHeaderTemplateManager->getFontFromTemplate("GOLabelRegular");
+	WinInstanceData instance;
+	instance.init();
+	instance.m_style = GWS_ENTRY_FIELD;
+	EntryData entryData;
+	memset(&entryData, 0, sizeof(entryData));
+	entryData.maxTextLen = NAME_MAX_LENGTH;
+	// drawPanel places the field over the name on every frame.
+	s_nameEntry = TheWindowManager->gogoGadgetTextEntry(s_panel, WIN_STATUS_ENABLED | WIN_STATUS_IMAGE, 0, 0, scaleX(100), scaleY(PANEL_ROW), &instance, &entryData, font, FALSE);
+	if (s_nameEntry == nullptr)
+	{
+		return;
+	}
+	if (font != nullptr)
+	{
+		GadgetTextEntrySetFont(s_nameEntry, font);
+	}
+	const Color white = GameMakeColor(255, 255, 255, 255);
+	const Color black = GameMakeColor(0, 0, 0, 255);
+	GenOnlineSetKitTextEntryArt(s_nameEntry);
+	s_nameEntry->winSetEnabledTextColors(white, black);
+	s_nameEntry->winSetHiliteTextColors(white, black);
+	s_nameEntry->winSetDisabledTextColors(white, black);
+	GadgetTextEntrySetText(s_nameEntry, UnicodeString(s_displayName.c_str()));
+	TheWindowManager->winSetFocus(s_nameEntry);
+}
+
+// The service checks the name, so the client only applies the length rule of the /name command before it sends.
+void submitName()
+{
+	if (s_nameEntry == nullptr)
+	{
+		return;
+	}
+	UnicodeString name = GadgetTextEntryGetText(s_nameEntry);
+	name.trim();
+	if (name.str() == s_displayName)
+	{
+		closeNameEntry();
+		return;
+	}
+	if (name.getLength() < NAME_MIN_LENGTH || name.getLength() > NAME_MAX_LENGTH)
+	{
+		s_nameError = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GONameLength", L"Your new name must be between 3 and 16 characters.");
+		return;
+	}
+	std::shared_ptr<WebSocket> socket = GenOnlineServicesManager::GetWebSocket();
+	if (socket == nullptr)
+	{
+		s_nameError = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GONotConnected", L"Not connected to Generals Online.");
+		return;
+	}
+	s_nameError.clear();
+	socket->SendData_ChangeName(name, [](std::wstring failure) { s_nameError = UnicodeString(failure.c_str()); });
+	closeNameEntry();
+}
+
+WindowMsgHandledType systemPanel(GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2)
+{
+	if (msg == GEM_EDIT_DONE && s_nameEntry != nullptr && reinterpret_cast<GameWindow *>(mData1) == s_nameEntry)
+	{
+		submitName();
+		return MSG_HANDLED;
+	}
+	return MSG_IGNORED;
+}
+
 void runAction(const PanelHit &hit)
 {
 	GenOnlineSocialInterface *social = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
@@ -338,16 +372,14 @@ void runAction(const PanelHit &hit)
 			social->SetLocalPresenceStatus(STATUSES[hit.userID].value);
 		}
 		return;
-	case ACTION_ACCEPT:
-		if (social != nullptr)
+	case ACTION_EDIT_NAME:
+		if (s_nameEntry != nullptr)
 		{
-			social->AcceptPendingRequest(hit.userID);
+			closeNameEntry();
 		}
-		return;
-	case ACTION_IGNORE:
-		if (social != nullptr)
+		else
 		{
-			social->RejectPendingRequest(hit.userID);
+			openNameEntry();
 		}
 		return;
 	case ACTION_PROFILE:
@@ -462,9 +494,17 @@ void drawButton(const PanelHit &hit, const UnicodeString &label, Int mouseX, Int
 	drawText(s_textSmall, label, hit.left + (hit.right - hit.left - width) / 2, hit.top + (hit.bottom - hit.top - height) / 2, hit.right, GenOnlineKitTextColor(hot));
 }
 
+// The local stats come from the cache the welcome screen and the stats requests fill.
+Bool localStats(PSPlayerStats &stats)
+{
+	GenOnlineAuthInterface *auth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
+	GenOnlineStatsInterface *pStats = GenOnlineServicesManager::GetInterface<GenOnlineStatsInterface>();
+	return auth != nullptr && pStats != nullptr && pStats->getPlayerStatsFromCache(auth->GetUserID(), &stats) && stats.id != 0;
+}
+
 void drawPanel(GameWindow *window, WinInstanceData *)
 {
-	if (s_textRegular == nullptr || s_textSmall == nullptr)
+	if (s_textRegular == nullptr || s_textSmall == nullptr || s_textTiny == nullptr || s_nameErrorText == nullptr)
 	{
 		return;
 	}
@@ -472,36 +512,98 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 	const MouseIO *mouse = TheMouse->getMouseStatus();
 	const Color muted = GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255));
 	const Color white = GameMakeColor(255, 255, 255, 255);
+	const Color line = GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 55, 168, 255));
 	const Int padding = scaleX(PANEL_PADDING);
 	const Int row = scaleY(PANEL_ROW);
 	const Int gap = scaleY(4);
 	const Int width = scaleX(PANEL_WIDTH);
 	const Int left = (std::max<Int>)(0, s_pillRight - width);
-
-	// The window grows and shrinks with the lists, so its height comes first.
-	const Int onlineCount = (std::min<Int>)((Int)s_onlineRows.size(), PANEL_MAX_ONLINE);
-	const Int requestCount = (std::min<Int>)((Int)s_requestRows.size(), PANEL_MAX_REQUESTS);
+	const Int textLeft = left + padding;
+	const Int textRight = left + width - padding;
+	const Int persona = scaleY(PANEL_PERSONA);
 	const Int buttonHeight = scaleY(PANEL_BUTTON_HEIGHT);
-	Int height = padding + STATUS_COUNT * row + gap + row + (std::max<Int>)(onlineCount, 1) * row + gap;
-	if (requestCount > 0)
+
+	// The error wraps inside the panel, so its height is known only after the text is set.
+	Int errorHeight = 0;
+	if (!s_nameError.isEmpty())
 	{
-		height += row + requestCount * row + gap;
+		Int errorWidth;
+		s_nameErrorText->setWordWrap(textRight - textLeft);
+		s_nameErrorText->setText(s_nameError);
+		s_nameErrorText->getSize(&errorWidth, &errorHeight);
+		errorHeight += gap;
 	}
-	height += buttonHeight + padding;
+
+	// The window grows with the error, so its height comes first.
+	const Int height = padding + persona + errorHeight + gap + scaleY(PANEL_STATS) + 2 * gap + STATUS_COUNT * row + gap + buttonHeight + padding;
 	// The panel opens upwards from the pill and stays on screen.
 	const Int top = (std::max<Int>)(0, s_sectionBottom - scaleY(SECTION_HEIGHT) - scaleY(2) - height);
 	window->winSetPosition(left, top);
 	window->winSetSize(width, height);
 
 	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 242), 1.0f, left, top, left + width, top + height);
-	GadgetListBoxDrawKitFrame(GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 55, 168, 255)), left, top, width, height);
+	GadgetListBoxDrawKitFrame(line, left, top, width, height);
 
 	s_hits.clear();
-	const Int textLeft = left + padding;
-	const Int textRight = left + width - padding;
 	const Int smallHeight = textHeight(s_textSmall);
 	const Int regularHeight = textHeight(s_textRegular);
+	PSPlayerStats stats;
+	const Bool hasStats = localStats(stats);
+
+	// The header shows the persona of the welcome screen, the name with its edit icon and the rank.
 	Int y = top + padding;
+	GenOnlineDrawPersona(hasStats ? &stats : nullptr, textLeft, y, persona);
+	const Int nameLeft = textLeft + persona + scaleX(8);
+	const Int half = persona / 2;
+	const Int iconSize = scaleY(PANEL_EDIT_ICON);
+	const UnicodeString name(s_displayName.c_str());
+	PanelHit edit;
+	edit.action = ACTION_EDIT_NAME;
+	edit.userID = 0;
+	edit.top = y + (half - iconSize) / 2;
+	edit.bottom = edit.top + iconSize;
+	if (s_nameEntry != nullptr)
+	{
+		edit.right = textRight;
+		edit.left = edit.right - iconSize;
+		s_nameEntry->winSetPosition(nameLeft - left, y - top);
+		s_nameEntry->winSetSize(edit.left - scaleX(4) - nameLeft, half);
+	}
+	else
+	{
+		const Int nameRight = (std::min)(nameLeft + textWidth(s_textRegular, name), textRight - iconSize - scaleX(4));
+		drawText(s_textRegular, name, nameLeft, y + (half - regularHeight) / 2, nameRight, white);
+		edit.left = nameRight + scaleX(4);
+		edit.right = edit.left + iconSize;
+	}
+	s_hits.push_back(edit);
+	const Bool editHot = inside(edit, mouse->pos.x, mouse->pos.y);
+	const Image *editImage = TheMappedImageCollection->findImageByName(editHot || s_nameEntry != nullptr ? "GOEditLobbyHilite" : "GOEditLobbyEnabled");
+	if (editImage != nullptr)
+	{
+		TheWindowManager->winDrawImage(editImage, edit.left, edit.top, edit.right, edit.bottom);
+	}
+	if (hasStats)
+	{
+		const Image *rankImage;
+		const Image *generalImage;
+		UnicodeString rankName;
+		GenOnlineGetPersona(stats, &rankImage, &generalImage, &rankName);
+		drawText(s_textSmall, rankName, nameLeft, y + half + (half - smallHeight) / 2, textRight, muted);
+	}
+	y += persona;
+	if (errorHeight > 0)
+	{
+		y += gap;
+		s_nameErrorText->draw(textLeft, y, GOUIColor(GOUICOLOR_ERROR, GameMakeColor(255, 74, 74, 255)), GameMakeColor(0, 0, 0, 255));
+		y += errorHeight - gap;
+	}
+	y += gap;
+	y = GenOnlineDrawProfileStats(hasStats ? &stats : nullptr, s_textRegular, s_textTiny, left, y, left + width);
+	y += gap;
+	TheWindowManager->winDrawLine(line, 1.0f, left, y, left + width, y);
+	y += gap;
+
 	const Int dot = scaleY(7);
 	for (Int i = 0; i < STATUS_COUNT; ++i)
 	{
@@ -524,63 +626,6 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 		y += row;
 	}
 	y += gap;
-	drawText(s_textSmall, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOUserFriendsOnline", L"FRIENDS ONLINE"), textLeft, y + (row - smallHeight) / 2, textRight, muted);
-	UnicodeString count;
-	count.format(L"%d / %d", (Int)s_onlineRows.size(), s_friendsTotal);
-	drawText(s_textSmall, count, textRight - textWidth(s_textSmall, count), y + (row - smallHeight) / 2, textRight, muted);
-	y += row;
-
-	if (onlineCount == 0)
-	{
-		drawText(s_textSmall, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOUserNoFriendsOnline", L"No friends online"), textLeft, y + (row - smallHeight) / 2, textRight, muted);
-		y += row;
-	}
-	for (Int i = 0; i < onlineCount; ++i)
-	{
-		const FriendRow &entry = s_onlineRows[i];
-		drawStatusDot(entry.mode, textLeft, y + (row - dot) / 2, dot);
-		Int nameLimit = textRight;
-		if (!entry.status.empty())
-		{
-			const UnicodeString status(entry.status.c_str());
-			const Int statusWidth = textWidth(s_textSmall, status);
-			nameLimit = textRight - statusWidth - scaleX(6);
-			drawText(s_textSmall, status, textRight - statusWidth, y + (row - smallHeight) / 2, textRight, muted);
-		}
-		drawText(s_textRegular, UnicodeString(entry.name.c_str()), textLeft + dot + scaleX(6), y + (row - regularHeight) / 2, nameLimit, white);
-		y += row;
-	}
-	y += gap;
-
-	const Int buttonGap = scaleX(4);
-	if (requestCount > 0)
-	{
-		drawText(s_textSmall, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOUserRequests", L"REQUESTS"), textLeft, y + (row - smallHeight) / 2, textRight, muted);
-		y += row;
-		const Int actionWidth = scaleX(44);
-		for (Int i = 0; i < requestCount; ++i)
-		{
-			const FriendRow &entry = s_requestRows[i];
-			PanelHit ignore;
-			ignore.right = textRight;
-			ignore.left = textRight - actionWidth;
-			ignore.top = y + scaleY(1);
-			ignore.bottom = y + row - scaleY(1);
-			ignore.action = ACTION_IGNORE;
-			ignore.userID = entry.userID;
-			PanelHit accept = ignore;
-			accept.right = ignore.left - buttonGap;
-			accept.left = accept.right - actionWidth;
-			accept.action = ACTION_ACCEPT;
-			s_hits.push_back(accept);
-			s_hits.push_back(ignore);
-			drawButton(accept, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOUserAccept", L"Accept"), mouse->pos.x, mouse->pos.y);
-			drawButton(ignore, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOUserIgnore", L"Ignore"), mouse->pos.x, mouse->pos.y);
-			drawText(s_textRegular, UnicodeString(entry.name.c_str()), textLeft, y + (row - regularHeight) / 2, accept.left - buttonGap, white);
-			y += row;
-		}
-		y += gap;
-	}
 
 	struct ButtonSpec
 	{
@@ -592,13 +637,14 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 		{ ACTION_PROFILE, "GUI:GOUserMyProfile", L"My profile" },
 		{ ACTION_SIGN_OUT, "GUI:GOUserSignOut", L"Sign out" },
 	};
+	const Int buttonGap = scaleX(4);
 	const Int cell = (textRight - textLeft - buttonGap) / 2;
 	for (Int i = 0; i < 2; ++i)
 	{
 		PanelHit hit;
-		hit.left = textLeft + (i % 2) * (cell + buttonGap);
+		hit.left = textLeft + i * (cell + buttonGap);
 		hit.right = hit.left + cell;
-		hit.top = y + (i / 2) * buttonHeight;
+		hit.top = y;
 		hit.bottom = hit.top + buttonHeight - scaleY(2);
 		hit.action = specs[i].action;
 		hit.userID = 0;
@@ -659,7 +705,7 @@ void openDropdown()
 	GameSpyCloseOverlay(GSOVERLAY_BUDDY);
 	GameWindow *parent = s_window->winGetParent();
 	s_catcher = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS, 0, 0, TheDisplay->getWidth(), TheDisplay->getHeight(), nullptr, nullptr);
-	s_panel = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS, 0, 0, scaleX(PANEL_WIDTH), scaleY(PANEL_ROW), nullptr, nullptr);
+	s_panel = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS, 0, 0, scaleX(PANEL_WIDTH), scaleY(PANEL_ROW), systemPanel, nullptr);
 	if (s_catcher != nullptr)
 	{
 		s_catcher->winSetInputFunc(inputCatcher);
@@ -668,6 +714,13 @@ void openDropdown()
 	{
 		s_panel->winSetInputFunc(inputPanel);
 		s_panel->winSetDrawFunc(drawPanel);
+	}
+	s_nameError.clear();
+	GenOnlineAuthInterface *auth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
+	GenOnlineStatsInterface *pStats = GenOnlineServicesManager::GetInterface<GenOnlineStatsInterface>();
+	if (auth != nullptr && pStats != nullptr)
+	{
+		pStats->findPlayerStatsByID(auth->GetUserID(), [](bool, PSPlayerStats) {}, EStatsRequestPolicy::RESPECT_CACHE_ALLOW_REQUEST);
 	}
 }
 
@@ -1798,6 +1851,7 @@ void GenOnlineUserSectionShow(GameWindow *parent)
 	s_window = nullptr;
 	s_communicator = nullptr;
 	s_panel = nullptr;
+	s_nameEntry = nullptr;
 	s_catcher = nullptr;
 	s_tabs = nullptr;
 	s_chat = nullptr;
@@ -1813,6 +1867,8 @@ void GenOnlineUserSectionShow(GameWindow *parent)
 	freeString(s_marker);
 	freeString(s_textRegular);
 	freeString(s_textSmall);
+	freeString(s_textTiny);
+	freeString(s_nameErrorText);
 
 	s_sectionRight = scaleX(SECTION_RIGHT);
 	s_sectionBottom = scaleY(SECTION_BOTTOM);
@@ -1830,8 +1886,9 @@ void GenOnlineUserSectionShow(GameWindow *parent)
 	s_marker = newString("GOLabelSmall");
 	s_textRegular = newString("GOLabelRegular");
 	s_textSmall = newString("GOLabelSmall");
+	s_textTiny = newString("GOLabelTiny");
+	s_nameErrorText = newString("GOLabelSmall");
 	s_hovered = FALSE;
-	s_friendsOnline = -1;
 	s_notifications = -1;
 	s_displayName.clear();
 	s_localStatus.clear();
@@ -1887,7 +1944,10 @@ void GenOnlineUserSectionHide()
 	freeString(s_marker);
 	freeString(s_textRegular);
 	freeString(s_textSmall);
+	freeString(s_textTiny);
+	freeString(s_nameErrorText);
 	s_hovered = FALSE;
+	GenOnlineHidePlayerCard();
 }
 
 void GenOnlineDockOpenConversation(int64_t peerUserID, bool showWindow)
