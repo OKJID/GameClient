@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "GameNetwork/GenOnline/GenOnlineMatchUploads.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeRest.h"
 
 #include <cstdint>
 #include <vector>
@@ -206,4 +207,12 @@ TEST(GenOnlineMatchUploads, ResumesTheNewestRecordOfThePlayerAndEnvironment)
 	EXPECT_EQ(NewestResumableRecord(records, 42, "live", now), 0);
 	EXPECT_EQ(NewestResumableRecord(records, 42, "dev", now), -1);
 	EXPECT_EQ(NewestResumableRecord(std::vector<PendingUploadRecord>(), 42, "live", now), -1);
+}
+
+TEST(GenOnlineMatchUploads, TellsTheServiceWhetherTheResultHasAStatsFile)
+{
+	GenOnlineRealtime::MatchResultBody body;
+	EXPECT_FALSE(nlohmann::json(body).at("stats_file").get<bool>());
+	body.stats_file = true;
+	EXPECT_TRUE(nlohmann::json(body).at("stats_file").get<bool>());
 }

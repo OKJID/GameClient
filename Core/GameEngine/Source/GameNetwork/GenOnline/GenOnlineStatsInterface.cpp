@@ -611,6 +611,7 @@ void GenOnlineStatsInterface::CommitMyOutcome(ScoreKeeper* pScoreKeeper, bool bW
 		request.stats.units_killed = unitsDestroyed;
 		request.stats.units_lost = unitsLost;
 		request.stats.total_money = totalMoney;
+		request.stats_file = GenOnlineServicesManager::GetInstance() != nullptr && GenOnlineServicesManager::GetInstance()->HasStatsFile(currentMatchID);
 		s_resultMatchID = currentMatchID;
 		s_resultPath = GenOnlineRealtime::RestMatchResultPath((int64_t)currentMatchID);
 		s_resultBody = nlohmann::json(request).dump();

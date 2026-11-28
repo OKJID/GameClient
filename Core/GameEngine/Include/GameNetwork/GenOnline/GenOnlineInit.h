@@ -768,6 +768,8 @@ public:
 	void NoteNoStatsURL(uint64_t matchID);
 	/// The result answer of the match has no replay URL, so its replay is not waited for.
 	void NoteNoReplayURL(uint64_t matchID);
+	/// TRUE when a stats file of the match is uploaded, so the result asks the service for its URL.
+	bool HasStatsFile(uint64_t matchID);
 
 private:
 	// NOTE: Accessed from multiple threads, dont access directly, use helpers above to lock

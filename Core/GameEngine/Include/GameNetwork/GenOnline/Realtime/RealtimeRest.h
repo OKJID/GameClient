@@ -349,6 +349,8 @@ struct MatchResultBody : WireObject
 	int side = 0;
 	int64_t duration_s = 0;
 	MatchStats stats;
+	// The service leaves out the stats URL when this is false.
+	bool stats_file = false;
 
 	template <class V> void Fields(V& v)
 	{
@@ -357,6 +359,7 @@ struct MatchResultBody : WireObject
 		v("side", side);
 		v("duration_s", duration_s);
 		v("stats", stats);
+		v("stats_file", stats_file);
 	}
 };
 

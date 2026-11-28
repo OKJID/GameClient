@@ -921,6 +921,21 @@ void GenOnlineServicesManager::NoteNoStatsURL(uint64_t matchID)
 	NotePendingUploadDone(matchID, false);
 }
 
+bool GenOnlineServicesManager::HasStatsFile(uint64_t matchID)
+{
+	if (!m_ServiceConfig.telemetry.stats_upload)
+	{
+		return false;
+	}
+	// The stats file is written when the replay closes, which comes before or after the result.
+	if (StatsExporterIsActive())
+	{
+		return true;
+	}
+	std::scoped_lock<std::mutex> ssLock(m_ScreenshotMutex);
+	return !m_cachedStatsUpload.bytes.empty() && m_cachedStatsUpload.dataMatchID == matchID;
+}
+
 void GenOnlineServicesManager::NoteNoReplayURL(uint64_t matchID)
 {
 	m_noReplayURLMatchID = matchID;
