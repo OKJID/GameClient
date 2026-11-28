@@ -315,7 +315,7 @@ GENONLINE_CALLBACK_RE = re.compile(
 # retail header templates, the menu layouts use the GO copies in Data/GenOnline/HeaderTemplate.ini instead,
 # so a mod that replaces Data/<language>/HeaderTemplate.ini cannot resize the GO menus
 GENONLINE_TEMPLATE_PREFIX = "GO"
-GENONLINE_ONLY_TEMPLATES = set()  # GO header templates without a retail original
+GENONLINE_ONLY_TEMPLATES = {"GOLabelTiny"}  # GO header templates without a retail original
 RETAIL_TEMPLATES = {
     "Title", "MainButton", "Button", "ButtonSmall", "TextEntry", "ComboBoxEntry", "MinorTitle", "LabelRegular",
     "LabelSmall", "LoadScreenCameos", "LoadScreenMissionLocation", "Arial10BoldTemplate", "Arial12BoldTemplate",
