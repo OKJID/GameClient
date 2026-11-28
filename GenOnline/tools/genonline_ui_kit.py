@@ -99,7 +99,7 @@ TRANSPARENT = (0.0, 0.0, 0.0, 0.0)
 EDGE = rgba("#626DFA")            # the one line every control carries at rest
 EDGE_OFF = rgba("#4E5073")        # that line on a disabled control
 FRAME = rgba("#2F37A8")           # windows, lists, panels, tab strips and tracks
-ACCENT = rgba("#BAFF0C")          # live: the edge, text and icon of a control under the mouse, the open tab, a lit row
+ACCENT = rgba("#BAFF0C")          # live: the text and icon of a control under the mouse, the line of the open tab, the bar of a lit row
 FILL = rgba("#070A18", 0.82)      # every control at rest, buttons and text fields alike
 FILL_OFF = rgba("#070A18", 0.55)
 HOVER_FILL = rgba("#2B34B8", 0.92)
@@ -111,18 +111,19 @@ GLYPH_ACTIVE = GLYPH
 GLYPH_HOVER = ACCENT
 GLYPH_DISABLED = rgba("#8589C5")
 
-# one look for every control a player clicks: state -> (edge, fill, content)
+# one look for every control a player clicks: state -> (edge, fill, content). The edge keeps the control edge in
+# every live state, the fill and the content show the state.
 CONTROL = {
     "Enabled": (EDGE, FILL, GLYPH),
-    "Hilite": (ACCENT, HOVER_FILL, GLYPH_HOVER),
-    "HiliteSelected": (ACCENT, HOVER_FILL, GLYPH_HOVER),
-    "Pushed": (ACCENT, PRESSED_FILL, GLYPH_HOVER),
+    "Hilite": (EDGE, HOVER_FILL, GLYPH_HOVER),
+    "HiliteSelected": (EDGE, HOVER_FILL, GLYPH_HOVER),
+    "Pushed": (EDGE, PRESSED_FILL, GLYPH_HOVER),
     "Disabled": (EDGE_OFF, FILL_OFF, GLYPH_DISABLED),
 }
-# a text field is typed in: the same edge and fill as a button, and under the mouse or with focus only its edge lights
+# a text field is typed in: the same edge and fill as a button, and under the mouse or with focus it keeps the control edge
 FIELD = {
     "Enabled": (EDGE, FILL),
-    "Hilite": (ACCENT, FILL),
+    "Hilite": (EDGE, FILL),
     "Disabled": (EDGE_OFF, FILL_OFF),
 }
 # the image name part of each text button state

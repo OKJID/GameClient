@@ -79,7 +79,7 @@ constexpr Int HEADER_EMBLEM = 22;
 constexpr Int STATUS_ROW = 14;
 constexpr Int REFRESH_MS = 500;
 constexpr Int CARD_MATCHES = 3;
-constexpr Int MENU_ROW = 16;
+constexpr Int MENU_ROW = 18;
 
 enum HitKind
 {
@@ -1432,7 +1432,7 @@ void drawPlayerMenu(Int mouseX, Int mouseY)
 	Int width = 0;
 	for (ButtonAction action : actions)
 	{
-		width = (std::max)(width, textWidth(s_textSmall, buttonLabel(action, s_menuUser)));
+		width = (std::max)(width, textWidth(s_textName, buttonLabel(action, s_menuUser)));
 	}
 	width += 2 * pad;
 	const Int height = (Int)actions.size() * row + 2 * frameInset();
@@ -1452,7 +1452,7 @@ void drawPlayerMenu(Int mouseX, Int mouseY)
 			GenOnlineDrawKitRow(hit.rect.left, hit.rect.top, hit.rect.right, hit.rect.bottom, TRUE);
 		}
 		const Color color = hot ? GenOnlineKitTextColor(TRUE) : isDestructive(actions[i], s_menuUser) ? RED : WHITE;
-		drawText(s_textSmall, buttonLabel(actions[i], s_menuUser), hit.rect.left + pad - frameInset(), hit.rect.top, hit.rect.bottom, hit.rect.right, color);
+		drawText(s_textName, buttonLabel(actions[i], s_menuUser), hit.rect.left + pad - frameInset(), hit.rect.top, hit.rect.bottom, hit.rect.right, color);
 	}
 }
 

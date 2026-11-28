@@ -424,6 +424,11 @@ static void drawListBoxText( GameWindow *window, WinInstanceData *instData,
 #endif
 				end.x = start.x + width;
 				end.y = start.y + listLineHeight;
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 28/11/2026 A lit row of a kit list reaches the scroll column, only the text keeps its gap to the scroll bar.
+				if( list->slider && !list->slider->winIsHidden() && GadgetListBoxGetKitScrollLineWidth() > 0 )
+					end.x += GameWindowManager::winScaleLayoutSize( 3 );
+#endif
 
 				if( end.y > clipRegion.hi.y )
 					end.y = clipRegion.hi.y;

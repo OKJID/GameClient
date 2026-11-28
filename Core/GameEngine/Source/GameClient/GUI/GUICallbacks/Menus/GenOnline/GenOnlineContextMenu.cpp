@@ -9,6 +9,7 @@
 #include "GameClient/GadgetListBox.h"
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
+#include "GameClient/HeaderTemplate.h"
 #include "GameClient/GenOnlineUIKit.h"
 
 #include <algorithm>
@@ -162,11 +163,24 @@ void GenOnlineStyleContextMenu(GameWindow *menu, const UnicodeString &title)
 			return ay < by;
 		});
 
+	// The title and the rows take the regular label font of the online menus, so the menu reads at the size of the lists it opens from.
+	GameFont *font = TheHeaderTemplateManager->getFontFromTemplate("GOLabelRegular");
+	if (font == nullptr && !rows.empty())
+	{
+		font = rows.front()->winGetFont();
+	}
+	for (GameWindow *row : rows)
+	{
+		if (font != nullptr)
+		{
+			row->winSetFont(font);
+		}
+	}
 	menu->winSetText(title);
 	DisplayString *titleString = menu->winGetInstanceData()->getTextDisplayString();
-	if (titleString != nullptr && !rows.empty())
+	if (titleString != nullptr && font != nullptr)
 	{
-		titleString->setFont(rows.front()->winGetFont());
+		titleString->setFont(font);
 	}
 	menu->winSetDrawFunc(drawMenuPanel);
 
@@ -181,7 +195,13 @@ void GenOnlineStyleContextMenu(GameWindow *menu, const UnicodeString &title)
 	{
 		Int rowWidth, height;
 		row->winGetSize(&rowWidth, &height);
-		rowHeight = height;
+		Int textW = 0, textH = 0;
+		DisplayString *text = row->winGetInstanceData()->getTextDisplayString();
+		if (text != nullptr)
+		{
+			text->getSize(&textW, &textH);
+		}
+		rowHeight = (std::max)(height, textH + scaleY(6));
 		width = (std::max)(width, textWidth(row->winGetInstanceData()->getTextDisplayString()) + padding);
 	}
 	const Bool hasTitle = title.getLength() > 0;

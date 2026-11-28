@@ -388,7 +388,6 @@ SETUP_ADDED_WINDOWS = {
 
 # kit colours of the menu colour fixes (kit_colors), the colours of the kit art (GenOnline/tools/genonline_ui_kit.py BUTTON_STATES)
 KIT_HILITE = (98, 109, 250)          # the control edge
-KIT_ACCENT = (186, 255, 12)          # the edge of a control under the mouse
 KIT_DISABLED_LINE = (78, 80, 115)
 KIT_BUTTON_FILL = (7, 10, 24)
 KIT_HILITE_FILL = (43, 52, 184)
@@ -401,8 +400,8 @@ RARE_DISABLED_FILLS = {(64, 64, 64)}  # the editor default disabled fill of pane
 RARE_HILITE_FILLS = {(0, 128, 0), (0, 0, 255), (47, 55, 168), (98, 109, 250), (255, 255, 255)}  # their hover fills
 # state -> (fill, line) of the normal and the selected slot of a colour drawn push button, hover selected is pushed
 KIT_BUTTON_SLOTS = {
-    "ENABLED": ((KIT_BUTTON_FILL, KIT_HILITE), (KIT_PUSHED_FILL, KIT_ACCENT)),
-    "HILITE": ((KIT_HILITE_FILL, KIT_ACCENT), (KIT_PUSHED_FILL, KIT_ACCENT)),
+    "ENABLED": ((KIT_BUTTON_FILL, KIT_HILITE), (KIT_PUSHED_FILL, KIT_HILITE)),
+    "HILITE": ((KIT_HILITE_FILL, KIT_HILITE), (KIT_PUSHED_FILL, KIT_HILITE)),
     "DISABLED": ((KIT_DISABLED_FILL, KIT_DISABLED_LINE), (KIT_DISABLED_FILL, KIT_DISABLED_LINE)),
 }
 KIT_DRAW_RE = re.compile(r"^[ \t]*(?P<state>ENABLED|DISABLED|HILITE)DRAWDATA[ \t]*=(?P<body>[^;]*);", re.M)
