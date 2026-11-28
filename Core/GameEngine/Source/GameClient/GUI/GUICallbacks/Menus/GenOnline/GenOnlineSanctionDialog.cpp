@@ -56,6 +56,7 @@ struct Dialog
 	int duration = 0;
 	bool confirming = false;
 	bool sending = false;
+	std::optional<SanctionContext> context;
 	std::function<void(const std::wstring &)> notify;
 };
 
@@ -123,7 +124,7 @@ void send()
 {
 	SanctionBody body;
 	const std::string reason = to_utf8(GadgetTextEntryGetText(s_dialog.reason).str());
-	switch (BuildSanctionBody(s_dialog.type, s_dialog.duration, reason, body))
+	switch (BuildSanctionBody(s_dialog.type, s_dialog.duration, reason, s_dialog.context, body))
 	{
 	case SanctionInput::ReasonRequired:
 		setMessage(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOBanNeedsReason", L"A ban needs a reason.").str());
@@ -268,7 +269,8 @@ void GenOnlineCloseSanctionDialog()
 	finish();
 }
 
-void GenOnlineOpenSanctionDialog(SanctionType type, int64_t userID, const UnicodeString &name, std::function<void(const std::wstring &)> notify)
+void GenOnlineOpenSanctionDialog(SanctionType type, int64_t userID, const UnicodeString &name, std::optional<SanctionContext> context,
+	std::function<void(const std::wstring &)> notify)
 {
 	finish();
 	if (TheWindowManager == nullptr || userID <= 0)
@@ -307,6 +309,7 @@ void GenOnlineOpenSanctionDialog(SanctionType type, int64_t userID, const Unicod
 	d.type = type;
 	d.user = userID;
 	d.name = name.str();
+	d.context = std::move(context);
 	d.notify = std::move(notify);
 	s_dialog = std::move(d);
 

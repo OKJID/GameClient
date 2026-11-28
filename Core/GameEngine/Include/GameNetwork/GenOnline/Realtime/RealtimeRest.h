@@ -558,18 +558,36 @@ struct ReasonBody : WireObject
 	}
 };
 
+// Where a sanction was taken, with one field set, so the service posts the public notice there.
+struct SanctionContext : WireObject
+{
+	std::optional<std::string> channel_id;
+	std::optional<int64_t> lobby_id;
+	// The match id as a decimal string.
+	std::optional<std::string> match_id;
+
+	template <class V> void Fields(V& v)
+	{
+		v("channel_id", channel_id);
+		v("lobby_id", lobby_id);
+		v("match_id", match_id);
+	}
+};
+
 // POST /api/v1/players/:id/sanctions. type is "kick", "mute" or "ban". A ban without duration_s is permanent.
 struct SanctionBody : WireObject
 {
 	std::string type;
 	std::optional<int64_t> duration_s;
 	std::optional<std::string> reason;
+	std::optional<SanctionContext> context;
 
 	template <class V> void Fields(V& v)
 	{
 		v("type", type);
 		v("duration_s", duration_s);
 		v("reason", reason);
+		v("context", context);
 	}
 };
 

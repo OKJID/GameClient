@@ -112,7 +112,7 @@ inline std::string TrimmedReason(const std::string& reason)
 }
 
 // A ban needs a reason, as the service requires. A kick takes no duration, a mute and a ban take one of their choices.
-inline SanctionInput BuildSanctionBody(SanctionType type, int durationIndex, const std::string& reason, SanctionBody& body)
+inline SanctionInput BuildSanctionBody(SanctionType type, int durationIndex, const std::string& reason, const std::optional<SanctionContext>& context, SanctionBody& body)
 {
 	const std::string trimmed = TrimmedReason(reason);
 	if (type == SanctionType::Ban && trimmed.empty())
@@ -138,7 +138,37 @@ inline SanctionInput BuildSanctionBody(SanctionType type, int durationIndex, con
 	{
 		body.reason = trimmed;
 	}
+	body.context = context;
 	return SanctionInput::Ok;
+}
+
+// The match of the diplomacy menu and the score screen, none without a match id.
+inline std::optional<SanctionContext> MatchSanctionContext(int64_t matchID)
+{
+	if (matchID <= 0)
+	{
+		return std::nullopt;
+	}
+	SanctionContext context;
+	context.match_id = std::to_string(matchID);
+	return context;
+}
+
+// The lobby the local player shares with the target, else the room they share, else none.
+inline std::optional<SanctionContext> PlaceSanctionContext(int64_t lobbyID, bool targetInLobby, int roomID, bool targetInRoom)
+{
+	SanctionContext context;
+	if (lobbyID > 0 && targetInLobby)
+	{
+		context.lobby_id = lobbyID;
+		return context;
+	}
+	if (roomID >= 0 && targetInRoom)
+	{
+		context.channel_id = "channel:" + std::to_string(roomID);
+		return context;
+	}
+	return std::nullopt;
 }
 
 inline std::string RestPlayerSanctionsPath(int64_t userID)

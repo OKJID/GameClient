@@ -909,7 +909,9 @@ static WindowMsgHandledType GenOnlineMatchReportMenuSystem( GameWindow *window, 
 			{
 				if (controlID == (Int)NAMEKEY(staffButton.window))
 				{
-					GenOnlineOpenSanctionDialog(staffButton.type, userID, playerName, notify);
+					GenOnlineLobbyInterface *pLobby = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+					const int64_t matchID = pLobby != nullptr ? (int64_t)pLobby->GetCurrentMatchID() : 0;
+					GenOnlineOpenSanctionDialog(staffButton.type, userID, playerName, GenOnlineRealtime::MatchSanctionContext(matchID), notify);
 					return MSG_HANDLED;
 				}
 			}

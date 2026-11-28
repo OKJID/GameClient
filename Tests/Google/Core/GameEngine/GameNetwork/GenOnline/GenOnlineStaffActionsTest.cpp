@@ -30,10 +30,10 @@ TEST(GenOnlineStaffActions, NeverOnTheLocalPlayerOrWithoutAUser)
 TEST(GenOnlineStaffActions, KickSendsNoDuration)
 {
 	SanctionBody body;
-	ASSERT_EQ(BuildSanctionBody(SanctionType::Kick, -1, "  spam  ", body), SanctionInput::Ok);
+	ASSERT_EQ(BuildSanctionBody(SanctionType::Kick, -1, "  spam  ", std::nullopt, body), SanctionInput::Ok);
 	EXPECT_EQ(nlohmann::json(body).dump(), "{\"reason\":\"spam\",\"type\":\"kick\"}");
 
-	ASSERT_EQ(BuildSanctionBody(SanctionType::Kick, -1, "   ", body), SanctionInput::Ok);
+	ASSERT_EQ(BuildSanctionBody(SanctionType::Kick, -1, "   ", std::nullopt, body), SanctionInput::Ok);
 	EXPECT_EQ(nlohmann::json(body).dump(), "{\"type\":\"kick\"}");
 	EXPECT_EQ(RestPlayerSanctionsPath(7), "/api/v1/players/7/sanctions");
 }
@@ -42,28 +42,28 @@ TEST(GenOnlineStaffActions, MuteSendsTheChosenDuration)
 {
 	ASSERT_EQ(SanctionDurationCount(SanctionType::Mute), 5);
 	SanctionBody body;
-	ASSERT_EQ(BuildSanctionBody(SanctionType::Mute, 1, "", body), SanctionInput::Ok);
+	ASSERT_EQ(BuildSanctionBody(SanctionType::Mute, 1, "", std::nullopt, body), SanctionInput::Ok);
 	EXPECT_EQ(nlohmann::json(body).dump(), "{\"duration_s\":86400,\"type\":\"mute\"}");
-	EXPECT_EQ(BuildSanctionBody(SanctionType::Mute, 5, "", body), SanctionInput::BadDuration);
-	EXPECT_EQ(BuildSanctionBody(SanctionType::Mute, -1, "", body), SanctionInput::BadDuration);
+	EXPECT_EQ(BuildSanctionBody(SanctionType::Mute, 5, "", std::nullopt, body), SanctionInput::BadDuration);
+	EXPECT_EQ(BuildSanctionBody(SanctionType::Mute, -1, "", std::nullopt, body), SanctionInput::BadDuration);
 }
 
 TEST(GenOnlineStaffActions, BanNeedsAReasonAndPermanentSendsNoDuration)
 {
 	ASSERT_EQ(SanctionDurationCount(SanctionType::Ban), 4);
 	SanctionBody body;
-	EXPECT_EQ(BuildSanctionBody(SanctionType::Ban, 0, " ", body), SanctionInput::ReasonRequired);
-	ASSERT_EQ(BuildSanctionBody(SanctionType::Ban, 3, "cheating", body), SanctionInput::Ok);
+	EXPECT_EQ(BuildSanctionBody(SanctionType::Ban, 0, " ", std::nullopt, body), SanctionInput::ReasonRequired);
+	ASSERT_EQ(BuildSanctionBody(SanctionType::Ban, 3, "cheating", std::nullopt, body), SanctionInput::Ok);
 	EXPECT_EQ(nlohmann::json(body).dump(), "{\"reason\":\"cheating\",\"type\":\"ban\"}");
-	ASSERT_EQ(BuildSanctionBody(SanctionType::Ban, 2, "cheating", body), SanctionInput::Ok);
+	ASSERT_EQ(BuildSanctionBody(SanctionType::Ban, 2, "cheating", std::nullopt, body), SanctionInput::Ok);
 	EXPECT_EQ(nlohmann::json(body).dump(), "{\"duration_s\":2592000,\"reason\":\"cheating\",\"type\":\"ban\"}");
 }
 
 TEST(GenOnlineStaffActions, ReasonKeepsTheServiceLimit)
 {
 	SanctionBody body;
-	EXPECT_EQ(BuildSanctionBody(SanctionType::Kick, -1, std::string(SANCTION_REASON_MAX, 'a'), body), SanctionInput::Ok);
-	EXPECT_EQ(BuildSanctionBody(SanctionType::Kick, -1, std::string(SANCTION_REASON_MAX + 1, 'a'), body), SanctionInput::ReasonTooLong);
+	EXPECT_EQ(BuildSanctionBody(SanctionType::Kick, -1, std::string(SANCTION_REASON_MAX, 'a'), std::nullopt, body), SanctionInput::Ok);
+	EXPECT_EQ(BuildSanctionBody(SanctionType::Kick, -1, std::string(SANCTION_REASON_MAX + 1, 'a'), std::nullopt, body), SanctionInput::ReasonTooLong);
 }
 
 TEST(GenOnlineStaffActions, DoneTextNamesThePlayerAndDuration)
@@ -72,4 +72,19 @@ TEST(GenOnlineStaffActions, DoneTextNamesThePlayerAndDuration)
 	EXPECT_EQ(SanctionDoneText(SanctionType::Mute, 0, "Alpha"), "Alpha is muted for 1 hour.");
 	EXPECT_EQ(SanctionDoneText(SanctionType::Ban, 3, "Alpha"), "Alpha is banned permanently.");
 	EXPECT_EQ(SanctionDoneText(SanctionType::Ban, 1, "Alpha"), "Alpha is banned for 7 days.");
+}
+
+TEST(GenOnlineStaffActions, ContextNamesWhereTheActionWasTaken)
+{
+	SanctionBody body;
+	ASSERT_EQ(BuildSanctionBody(SanctionType::Kick, -1, "", MatchSanctionContext(42), body), SanctionInput::Ok);
+	EXPECT_EQ(nlohmann::json(body).dump(), "{\"context\":{\"match_id\":\"42\"},\"type\":\"kick\"}");
+	EXPECT_FALSE(MatchSanctionContext(0).has_value());
+
+	ASSERT_EQ(BuildSanctionBody(SanctionType::Kick, -1, "", PlaceSanctionContext(9, true, 2, true), body), SanctionInput::Ok);
+	EXPECT_EQ(nlohmann::json(body).dump(), "{\"context\":{\"lobby_id\":9},\"type\":\"kick\"}");
+	ASSERT_EQ(BuildSanctionBody(SanctionType::Kick, -1, "", PlaceSanctionContext(9, false, 2, true), body), SanctionInput::Ok);
+	EXPECT_EQ(nlohmann::json(body).dump(), "{\"context\":{\"channel_id\":\"channel:2\"},\"type\":\"kick\"}");
+	EXPECT_FALSE(PlaceSanctionContext(-1, false, 2, false).has_value());
+	EXPECT_FALSE(PlaceSanctionContext(-1, true, -1, true).has_value());
 }
