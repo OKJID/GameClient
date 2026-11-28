@@ -6,6 +6,7 @@
 #include <mutex>
 #include "GameNetwork/GenOnline/Provider/GenOnlinePluginHost.h"
 #include "GameNetwork/GenOnline/MeshConnectionTimeoutPolicy.h"
+#include "GameNetwork/GenOnline/MeshReconnectPolicy.h"
 #include "Lib/BaseType.h"
 #include "GameNetwork/ConnectionStats.h"
 #include "GameNetwork/GenOnline/ConnectionRating.h"

@@ -2359,6 +2359,16 @@ std::string PlayerConnection::GetPathLabel() const
 
 void PlayerConnection::UpdateState(EConnectionState newState, NetworkMesh* pOwningMesh)
 {
+	const bool bInMatch = TheGameLogic != nullptr && TheGameLogic->isInInternetGame();
+	if (newState == EConnectionState::CONNECTED_DIRECT && m_State != EConnectionState::CONNECTED_DIRECT
+		&& MeshReconnectPolicy::RejectsRelayedConnect(m_step, m_transport->GetRoute(true) == PeerRoute::Relayed, bInMatch))
+	{
+		// The watch reports nothing more, the hub moves the pair to its next step.
+		m_stepWatch.TakeFailure();
+		pOwningMesh->EndStepAttempt(*this, "the direct step connected over a relay", true);
+		return;
+	}
+
 	if (newState == EConnectionState::CONNECTED_DIRECT)
 	{
 		m_stepWatch.MarkConnected();
