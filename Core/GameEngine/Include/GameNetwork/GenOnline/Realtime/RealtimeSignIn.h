@@ -517,6 +517,8 @@ struct AuthSessionRequest : WireObject
 	uint32_t ini_crc = 0;
 	// -1 for none.
 	int anticheat_id = -1;
+	// File names only, the BIG files of the game folder that are not retail.
+	std::vector<std::string> data_archives;
 
 	template <class V> void Fields(V& v)
 	{
@@ -526,6 +528,7 @@ struct AuthSessionRequest : WireObject
 		v("exe_crc", exe_crc);
 		v("ini_crc", ini_crc);
 		v("anticheat_id", anticheat_id);
+		v("data_archives", data_archives);
 	}
 };
 

@@ -15,6 +15,7 @@
 #include <filesystem>
 #include "GameNetwork/GameSpyOverlay.h"
 #include "Common/GameEngine.h"
+#include "Common/ArchiveFileSystem.h"
 #include "../json.hpp"
 
 #pragma comment(lib, "Crypt32.lib")
@@ -569,6 +570,20 @@ void GenOnlineAuthInterface::ApplyTokens(const GenOnlineRealtime::TokenResponse&
 	m_nextRefreshRetry = -1;
 }
 
+static std::vector<std::string> GameFolderArchiveNames()
+{
+	std::vector<std::string> names;
+	if (TheArchiveFileSystem == nullptr)
+	{
+		return names;
+	}
+	for (const AsciiString& path : TheArchiveFileSystem->getGameFolderArchives())
+	{
+		names.push_back(std::filesystem::path(path.str()).filename().string());
+	}
+	return names;
+}
+
 // The session carries the build identity, so the lobby and queue calls of this session do not.
 void GenOnlineAuthInterface::RegisterSession(std::function<void(int statusCode, const std::string& strBody)> fnDone)
 {
@@ -579,6 +594,7 @@ void GenOnlineAuthInterface::RegisterSession(std::function<void(int statusCode, 
 	request.exe_crc = TheGlobalData->m_exeCRC;
 	request.ini_crc = TheGlobalData->m_iniCRC;
 	request.anticheat_id = GenOnlinePluginHost::GetAnticheatIdentifier();
+	request.data_archives = GameFolderArchiveNames();
 	const std::string strBody = nlohmann::json(request).dump();
 
 	// A cancelled sign-in, a new sign-in or a logout during a standby wait drops the registration.
