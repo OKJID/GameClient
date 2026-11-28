@@ -1421,6 +1421,19 @@ struct FeaturesUpdateEvent : WireObject
 	}
 };
 
+// Carries the full permission list whenever a role change alters it, Ready only sends it at sign-in.
+struct PermissionsUpdateEvent : WireObject
+{
+	static constexpr const char* EVENT = "PermissionsUpdate";
+
+	std::vector<std::string> permissions;
+
+	template <class V> void Fields(V& v)
+	{
+		v("permissions", permissions);
+	}
+};
+
 // Staff changed the message of the day. The text is formatted as GET /api/v1/config serves it, absent for an empty message.
 struct MotdUpdateEvent : WireObject
 {

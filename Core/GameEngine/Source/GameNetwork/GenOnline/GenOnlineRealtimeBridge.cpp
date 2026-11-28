@@ -575,6 +575,11 @@ void RegisterHandlers(HubSession& session)
 			s_features = event.features;
 			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] Client features changed, %d active", (int)s_features.size());
 		});
+	session.On<PermissionsUpdateEvent>([](const PermissionsUpdateEvent& event)
+		{
+			s_permissions = event.permissions;
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] Permissions changed, %d held", (int)s_permissions.size());
+		});
 	session.On<ChannelMembersEvent>([](const ChannelMembersEvent& event)
 		{
 			GenOnlineRoomsInterface* pRooms = GenOnlineServicesManager::GetInterface<GenOnlineRoomsInterface>();
