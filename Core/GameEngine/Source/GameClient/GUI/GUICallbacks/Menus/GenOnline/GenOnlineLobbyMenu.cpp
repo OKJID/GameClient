@@ -31,6 +31,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "GameClient/GenOnlineChatWrap.h"
+#include "GameClient/GenOnlineContextMenu.h"
 #include "GameClient/GenOnlineMenus.h"
 #include "GameClient/GenOnlineUserSection.h"
 
@@ -2399,6 +2400,7 @@ WindowMsgHandledType GenOnlineLobbyMenuSystem( GameWindow *window, UnsignedInt m
 								rcMenu->winBringToTop();
 								rcMenu->winHide(FALSE);
 								GenOnlineSetPlayerMenuText(rcLayout, aName, profileID);
+								GenOnlineStyleContextMenu(rcMenu, UnicodeString(from_utf8(roomMember->display_name).c_str()));
 								ICoord2D rcSize, rcPos;
 								rcMenu->winGetSize(&rcSize.x, &rcSize.y);
 								rcPos.x = rc->mouseX;

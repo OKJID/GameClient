@@ -1,5 +1,6 @@
 #include "PreRTS.h"
 
+#include "GameClient/GenOnlineUIKit.h"
 #include "GameClient/GenOnlineUserSection.h"
 #include "GameClient/GenOnlineChatWrap.h"
 #include "GameClient/GenOnlineDockChat.h"
@@ -455,12 +456,10 @@ void drawStatusDot(const std::string &status, Int x, Int y, Int size)
 void drawButton(const PanelHit &hit, const UnicodeString &label, Int mouseX, Int mouseY)
 {
 	const Bool hot = inside(hit, mouseX, mouseY);
-	const Color line = GOUIColor(hot ? GOUICOLOR_LINE_HILITE : GOUICOLOR_LINE, GameMakeColor(30, 110, 255, 255));
-	TheWindowManager->winFillRect(hot ? GameMakeColor(30, 40, 90, 255) : GameMakeColor(14, 18, 40, 255), 1.0f, hit.left, hit.top, hit.right, hit.bottom);
-	GadgetListBoxDrawKitFrame(line, hit.left, hit.top, hit.right - hit.left, hit.bottom - hit.top);
+	GenOnlineDrawKitButton(hit.left, hit.top, hit.right - hit.left, hit.bottom - hit.top, hot);
 	const Int width = textWidth(s_textSmall, label);
 	const Int height = textHeight(s_textSmall);
-	drawText(s_textSmall, label, hit.left + (hit.right - hit.left - width) / 2, hit.top + (hit.bottom - hit.top - height) / 2, hit.right, GameMakeColor(255, 255, 255, 255));
+	drawText(s_textSmall, label, hit.left + (hit.right - hit.left - width) / 2, hit.top + (hit.bottom - hit.top - height) / 2, hit.right, GenOnlineKitTextColor(hot));
 }
 
 void drawPanel(GameWindow *window, WinInstanceData *)
@@ -495,7 +494,7 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 	window->winSetSize(width, height);
 
 	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 242), 1.0f, left, top, left + width, top + height);
-	GadgetListBoxDrawKitFrame(GOUIColor(GOUICOLOR_LINE, GameMakeColor(30, 110, 255, 255)), left, top, width, height);
+	GadgetListBoxDrawKitFrame(GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 55, 168, 255)), left, top, width, height);
 
 	s_hits.clear();
 	const Int textLeft = left + padding;
@@ -515,12 +514,13 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 		hit.userID = i;
 		s_hits.push_back(hit);
 		const Bool current = s_localStatus == STATUSES[i].value;
-		if (current || inside(hit, mouse->pos.x, mouse->pos.y))
+		const Bool hot = inside(hit, mouse->pos.x, mouse->pos.y);
+		if (current || hot)
 		{
-			TheWindowManager->winFillRect(current ? GameMakeColor(30, 40, 90, 255) : GameMakeColor(18, 24, 56, 255), 1.0f, hit.left, hit.top, hit.right, hit.bottom);
+			GenOnlineDrawKitRow(hit.left, hit.top, hit.right, hit.bottom, hot);
 		}
 		drawStatusDot(STATUSES[i].value, textLeft, y + (row - dot) / 2, dot);
-		drawText(s_textRegular, TheGameText->FETCH_OR_SUBSTITUTE(STATUSES[i].key, STATUSES[i].text), textLeft + dot + scaleX(6), y + (row - regularHeight) / 2, textRight, current ? GameMakeColor(255, 194, 15, 255) : white);
+		drawText(s_textRegular, TheGameText->FETCH_OR_SUBSTITUTE(STATUSES[i].key, STATUSES[i].text), textLeft + dot + scaleX(6), y + (row - regularHeight) / 2, textRight, GenOnlineKitTextColor(hot));
 		y += row;
 	}
 	y += gap;
@@ -671,20 +671,16 @@ void openDropdown()
 	}
 }
 
-// The arrow is the drop-down button art of the kit combo boxes, at their 21 by 22 proportion over the full height.
+// The arrow cell has the 21 by 22 proportion of the kit combo drop-down button.
 Int arrowWidth(Int height)
 {
 	return (height * 21 + 11) / 22;
 }
 
-// The dropdown opens upwards, so the arrow points up.
+// The dropdown opens upwards, so the chevron points up and has no box of its own.
 void drawArrow(Int left, Int top, Int height, Bool lit)
 {
-	const Image *image = TheMappedImageCollection->findImageByName(lit ? "VSliderUpButtonHilite" : "VSliderUpButtonEnabled");
-	if (image != nullptr)
-	{
-		TheWindowManager->winDrawImage(image, left, top, left + arrowWidth(height), top + height);
-	}
+	GenOnlineDrawDockIcon("GenOnlineDockChevronUp", lit, left + (arrowWidth(height) - height) / 2, top, height);
 }
 
 Bool chatDockReady()
@@ -816,7 +812,7 @@ void loadLines(Conversation &conversation)
 		if (line.inviteLobbyID != 0)
 		{
 			entry.text = UnicodeString(line.note.c_str());
-			entry.color = GameMakeColor(255, 194, 15, 255);
+			entry.color = GenOnlineKitTextColor(TRUE);
 		}
 		conversation.lines.push_back(entry);
 		if (static_cast<Int>(conversation.lines.size()) > CHAT_LINES)
@@ -958,7 +954,26 @@ void onDockLineRemoved(int64_t peer, uint32_t key)
 	}
 }
 
-// The chat list and the entry line are gadgets with the kit colours, the window frame and the entry fill are drawn by the window behind them.
+// The entry draws after the window, so its grey hint is drawn by the entry itself.
+GameWinDrawFunc s_chatEntryDraw = nullptr;
+
+void drawChatEntry(GameWindow *window, WinInstanceData *instData)
+{
+	if (s_chatEntryDraw != nullptr)
+	{
+		s_chatEntryDraw(window, instData);
+	}
+	if (s_textSmall == nullptr || !GadgetTextEntryGetText(window).isEmpty())
+	{
+		return;
+	}
+	Int x, y, width, height;
+	window->winGetScreenPosition(&x, &y);
+	window->winGetSize(&width, &height);
+	drawText(s_textSmall, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GODockChatHint", L"Press Enter to chat, / for commands"), x + GameWindowManager::winScaleLayoutSize(7), y + (height - textHeight(s_textSmall)) / 2, x + width, GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255)));
+}
+
+// The chat list and the entry line are gadgets with the kit art, the window behind them draws the frame.
 void createChatGadgets(const Conversation &conversation, Int width, Int height)
 {
 	GameFont *font = TheHeaderTemplateManager->getFontFromTemplate("GOLabelRegular");
@@ -998,25 +1013,22 @@ void createChatGadgets(const Conversation &conversation, Int width, Int height)
 		fillLog(conversation);
 	}
 
-	const Color line = GOUIColor(GOUICOLOR_LINE, GameMakeColor(30, 110, 255, 255));
-	const Color lineHilite = GOUIColor(GOUICOLOR_LINE_HILITE, GameMakeColor(30, 110, 255, 255));
 	WinInstanceData entryInstance;
 	entryInstance.init();
 	entryInstance.m_style = GWS_ENTRY_FIELD;
 	EntryData entryData;
 	memset(&entryData, 0, sizeof(entryData));
 	entryData.maxTextLen = 100;
-	s_chatEntry = TheWindowManager->gogoGadgetTextEntry(s_chat, WIN_STATUS_ENABLED, pad, height - entryHeight - pad, width - 2 * pad, entryHeight, &entryInstance, &entryData, font, FALSE);
+	s_chatEntry = TheWindowManager->gogoGadgetTextEntry(s_chat, WIN_STATUS_ENABLED | WIN_STATUS_IMAGE, pad, height - entryHeight - pad, width - 2 * pad, entryHeight, &entryInstance, &entryData, font, FALSE);
 	if (s_chatEntry != nullptr)
 	{
 		if (font != nullptr)
 		{
 			GadgetTextEntrySetFont(s_chatEntry, font);
 		}
-		GadgetTextEntrySetEnabledColor(s_chatEntry, WIN_COLOR_UNDEFINED);
-		GadgetTextEntrySetEnabledBorderColor(s_chatEntry, line);
-		s_chatEntry->winSetHiliteColor(0, WIN_COLOR_UNDEFINED);
-		s_chatEntry->winSetHiliteBorderColor(0, lineHilite);
+		GenOnlineSetKitTextEntryArt(s_chatEntry);
+		s_chatEntryDraw = s_chatEntry->winGetDrawFunc();
+		s_chatEntry->winSetDrawFunc(drawChatEntry);
 		s_chatEntry->winSetEnabledTextColors(white, black);
 		s_chatEntry->winSetHiliteTextColors(white, black);
 		s_chatEntry->winSetDisabledTextColors(white, black);
@@ -1131,7 +1143,7 @@ void drawChat(GameWindow *window, WinInstanceData *)
 	const MouseIO *mouse = TheMouse->getMouseStatus();
 	const Color white = GameMakeColor(255, 255, 255, 255);
 	const Color muted = GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255));
-	const Color line = GOUIColor(GOUICOLOR_LINE, GameMakeColor(30, 110, 255, 255));
+	const Color line = GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 55, 168, 255));
 	const Int pad = scaleX(CHAT_PAD);
 	const Int titleHeight = scaleY(CHAT_TITLE);
 	const Int regularHeight = textHeight(s_textRegular);
@@ -1148,7 +1160,13 @@ void drawChat(GameWindow *window, WinInstanceData *)
 	s_closeHit.top = top;
 	s_closeHit.bottom = top + titleHeight;
 	const Int crossSize = titleHeight * 3 / 4;
-	GenOnlineDrawDockIcon("GODockClose", inside(s_closeHit, mouse->pos.x, mouse->pos.y), s_closeHit.left + (titleHeight - crossSize) / 2, top + (titleHeight - crossSize) / 2, crossSize);
+	const Int frame = (std::max)(1, GadgetListBoxGetKitScrollLineWidth());
+	const Bool closeHot = inside(s_closeHit, mouse->pos.x, mouse->pos.y);
+	if (closeHot)
+	{
+		GenOnlineDrawKitButton(s_closeHit.left, top + frame, titleHeight - frame, titleHeight - frame, TRUE);
+	}
+	GenOnlineDrawDockIcon("GODockClose", closeHot, s_closeHit.left + (titleHeight - crossSize) / 2, top + (titleHeight - crossSize) / 2, crossSize);
 	const UnicodeString endLabel = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GODockChatEnd", L"End");
 	const UnicodeString profileLabel = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GODockChatProfile", L"Profile");
 	PanelHit *buttons[2] = { &s_endHit, &s_profileHit };
@@ -1160,7 +1178,12 @@ void drawChat(GameWindow *window, WinInstanceData *)
 		buttons[i]->left = buttonRight - textWidth(s_textSmall, *labels[i]) - 4 * pad;
 		buttons[i]->top = top;
 		buttons[i]->bottom = top + titleHeight;
-		drawText(s_textSmall, *labels[i], buttons[i]->left + 2 * pad, top + (titleHeight - smallHeight) / 2, buttons[i]->right, inside(*buttons[i], mouse->pos.x, mouse->pos.y) ? white : muted);
+		const Bool hot = inside(*buttons[i], mouse->pos.x, mouse->pos.y);
+		if (hot)
+		{
+			GenOnlineDrawKitButton(buttons[i]->left, top + frame, buttons[i]->right - buttons[i]->left, titleHeight - frame, TRUE);
+		}
+		drawText(s_textSmall, *labels[i], buttons[i]->left + 2 * pad, top + (titleHeight - smallHeight) / 2, buttons[i]->right, GenOnlineKitTextColor(hot));
 		buttonRight = buttons[i]->left;
 	}
 
@@ -1174,18 +1197,6 @@ void drawChat(GameWindow *window, WinInstanceData *)
 		drawText(s_textSmall, conversation->status, statusLeft, top + (titleHeight - smallHeight) / 2, buttonRight - pad, muted);
 	}
 
-	if (s_chatEntry != nullptr)
-	{
-		const Int entryHeight = scaleY(CHAT_ENTRY);
-		const Int entryLeft = left + pad;
-		const Int entryTop = top + height - entryHeight - pad;
-		TheWindowManager->winFillRect(GOUIColor(GOUICOLOR_FIELD_FILL, GameMakeColor(5, 7, 15, 255)), 1.0f, entryLeft, entryTop, entryLeft + width - 2 * pad, entryTop + entryHeight);
-		if (GadgetTextEntryGetText(s_chatEntry).isEmpty())
-		{
-			const Int textLeft = entryLeft + GameWindowManager::winScaleLayoutSize(7);
-			drawText(s_textSmall, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GODockChatHint", L"Press Enter to chat, / for commands"), textLeft, entryTop + (entryHeight - smallHeight) / 2, entryLeft + width - 2 * pad, muted);
-		}
-	}
 }
 
 void openChat(int64_t peer);
@@ -1352,9 +1363,9 @@ void drawBadge(Int right, Int tabTop, Int tabHeight, Int unread)
 	const Int badgeWidth = (std::max)(badgeHeight, textWidth(s_textSmall, count) + 2 * scaleX(MARKER_PADDING));
 	const Int badgeLeft = right - badgeWidth;
 	const Int badgeTop = tabTop + (tabHeight - badgeHeight) / 2;
-	const Color blue = GameMakeColor(30, 110, 255, 255);
-	TheWindowManager->winFillRect(blue, 1.0f, badgeLeft + 1, badgeTop, badgeLeft + badgeWidth - 1, badgeTop + badgeHeight);
-	TheWindowManager->winFillRect(blue, 1.0f, badgeLeft, badgeTop + 1, badgeLeft + badgeWidth, badgeTop + badgeHeight - 1);
+	const Color red = GameMakeColor(255, 74, 74, 255);
+	TheWindowManager->winFillRect(red, 1.0f, badgeLeft + 1, badgeTop, badgeLeft + badgeWidth - 1, badgeTop + badgeHeight);
+	TheWindowManager->winFillRect(red, 1.0f, badgeLeft, badgeTop + 1, badgeLeft + badgeWidth, badgeTop + badgeHeight - 1);
 	drawText(s_textSmall, count, badgeLeft + (badgeWidth - textWidth(s_textSmall, count)) / 2, badgeTop + (badgeHeight - textHeight(s_textSmall)) / 2, badgeLeft + badgeWidth, GameMakeColor(255, 255, 255, 255));
 }
 
@@ -1365,8 +1376,6 @@ void drawTabs(GameWindow *window, WinInstanceData *)
 		return;
 	}
 	const MouseIO *mouse = TheMouse->getMouseStatus();
-	const Color muted = GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255));
-	const Color white = GameMakeColor(255, 255, 255, 255);
 	const Int padding = scaleX(SECTION_PADDING);
 	const Int badgeWidth = textHeight(s_textSmall) + scaleY(2) + scaleX(SECTION_GAP);
 	const Int dot = scaleY(7);
@@ -1375,12 +1384,11 @@ void drawTabs(GameWindow *window, WinInstanceData *)
 		const PanelHit rect = { tab.left, tab.top, tab.right, tab.bottom, ACTION_PROFILE, 0 };
 		const Bool overflow = tab.peer == OVERFLOW_TAB;
 		const Conversation *conversation = overflow ? nullptr : findConversation(tab.peer);
-		const Bool open = !overflow && tab.peer == s_chatPeer;
-		const Bool lit = open || (overflow && s_overflow != nullptr) || inside(rect, mouse->pos.x, mouse->pos.y);
+		const Bool open = (!overflow && tab.peer == s_chatPeer) || (overflow && s_overflow != nullptr);
+		const Bool lit = !open && inside(rect, mouse->pos.x, mouse->pos.y);
 		const Int width = tab.right - tab.left;
 		const Int height = tab.bottom - tab.top;
-		TheWindowManager->winFillRect(lit ? GameMakeColor(30, 40, 90, 235) : GameMakeColor(5, 7, 15, 209), 1.0f, tab.left, tab.top, tab.right, tab.bottom);
-		GadgetListBoxDrawKitFrame(GOUIColor(lit ? GOUICOLOR_LINE_HILITE : GOUICOLOR_LINE, GameMakeColor(30, 110, 255, 255)), tab.left, tab.top, width, height);
+		GenOnlineDrawKitTab(tab.left, tab.top, width, height, open, lit);
 
 		if (overflow)
 		{
@@ -1397,7 +1405,7 @@ void drawTabs(GameWindow *window, WinInstanceData *)
 				drawBadge(tab.right - padding / 2, tab.top, height, hiddenUnread);
 				textRight -= badgeWidth;
 			}
-			drawText(s_textSmall, label, tab.left + padding, tab.top + (height - textHeight(s_textSmall)) / 2, textRight, lit ? white : muted);
+			drawText(s_textSmall, label, tab.left + padding, tab.top + (height - textHeight(s_textSmall)) / 2, textRight, GenOnlineKitTextColor(lit));
 			continue;
 		}
 		if (conversation == nullptr)
@@ -1412,7 +1420,7 @@ void drawTabs(GameWindow *window, WinInstanceData *)
 			drawBadge(tab.right - padding, tab.top, height, conversation->unread);
 			textRight -= badgeWidth;
 		}
-		drawText(s_textSmall, conversation->name, tab.left + padding + dot + scaleX(SECTION_GAP), tab.top + (height - textHeight(s_textSmall)) / 2, textRight, lit ? white : muted);
+		drawText(s_textSmall, conversation->name, tab.left + padding + dot + scaleX(SECTION_GAP), tab.top + (height - textHeight(s_textSmall)) / 2, textRight, GenOnlineKitTextColor(lit));
 	}
 }
 
@@ -1437,7 +1445,6 @@ void drawOverflow(GameWindow *window, WinInstanceData *)
 		return;
 	}
 	const MouseIO *mouse = TheMouse->getMouseStatus();
-	const Color muted = GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255));
 	const Int pad = scaleX(CHAT_PAD);
 	const Int row = scaleY(OVERFLOW_ROW);
 	const Int dot = scaleY(7);
@@ -1448,17 +1455,17 @@ void drawOverflow(GameWindow *window, WinInstanceData *)
 	window->winSetPosition(left, top);
 	window->winSetSize(width, height);
 	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 242), 1.0f, left, top, left + width, top + height);
-	GadgetListBoxDrawKitFrame(GOUIColor(GOUICOLOR_LINE, GameMakeColor(30, 110, 255, 255)), left, top, width, height);
+	GadgetListBoxDrawKitFrame(GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 55, 168, 255)), left, top, width, height);
 	for (Int i = 0; i < rows; ++i)
 	{
 		const Conversation &conversation = s_conversations[s_visibleTabs + i];
-		TabRect hit = { conversation.peer, left + 1, top + pad + i * row, left + width - 1, top + pad + (i + 1) * row };
+		TabRect hit = { conversation.peer, left + (std::max)(1, GadgetListBoxGetKitScrollLineWidth()), top + pad + i * row, left + width - (std::max)(1, GadgetListBoxGetKitScrollLineWidth()), top + pad + (i + 1) * row };
 		s_overflowHits.push_back(hit);
 		const PanelHit rect = { hit.left, hit.top, hit.right, hit.bottom, ACTION_PROFILE, 0 };
 		const Bool hot = inside(rect, mouse->pos.x, mouse->pos.y);
 		if (hot)
 		{
-			TheWindowManager->winFillRect(GameMakeColor(30, 40, 90, 255), 1.0f, hit.left, hit.top, hit.right, hit.bottom);
+			GenOnlineDrawKitRow(hit.left, hit.top, hit.right, hit.bottom, TRUE);
 		}
 		drawStatusDot(conversation.presence, hit.left + pad * 2, hit.top + (row - dot) / 2, dot);
 		Int textRight = hit.right - pad;
@@ -1467,7 +1474,7 @@ void drawOverflow(GameWindow *window, WinInstanceData *)
 			drawBadge(hit.right - pad, hit.top, row, conversation.unread);
 			textRight -= textHeight(s_textSmall) + scaleY(2) + pad;
 		}
-		drawText(s_textSmall, conversation.name, hit.left + pad * 2 + dot + scaleX(5), hit.top + (row - textHeight(s_textSmall)) / 2, textRight, hot ? GameMakeColor(255, 255, 255, 255) : muted);
+		drawText(s_textSmall, conversation.name, hit.left + pad * 2 + dot + scaleX(5), hit.top + (row - textHeight(s_textSmall)) / 2, textRight, GenOnlineKitTextColor(hot));
 	}
 }
 
@@ -1607,12 +1614,11 @@ void drawUserSection(GameWindow *window, WinInstanceData *instData)
 
 	Int x, y;
 	window->winGetScreenPosition(&x, &y);
-	const Color line = GOUIColor((s_hovered || s_panel != nullptr) ? GOUICOLOR_LINE_HILITE : GOUICOLOR_LINE, GameMakeColor(30, 110, 255, 255));
-	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 209), 1.0f, x, y, x + width, y + height);
-	GadgetListBoxDrawKitFrame(line, x, y, width, height);
+	const Bool lit = s_hovered || s_panel != nullptr;
+	GenOnlineDrawKitButton(x, y, width, height, lit);
 
 	const Color shadow = GameMakeColor(0, 0, 0, 255);
-	drawArrow(x + width - arrow, y, height, s_hovered || s_panel != nullptr);
+	drawArrow(x + width - arrow, y, height, lit);
 	Int right = x + width - arrow - gap;
 
 	drawStatusDot(s_localStatus, x + padding, y + (height - dot) / 2, dot);
@@ -1623,7 +1629,7 @@ void drawUserSection(GameWindow *window, WinInstanceData *instData)
 	clip.hi.x = right;
 	clip.hi.y = y + height;
 	s_name->setClipRegion(&clip);
-	s_name->draw(nameX, y + (height - nameHeight) / 2, GameMakeColor(255, 194, 15, 255), shadow);
+	s_name->draw(nameX, y + (height - nameHeight) / 2, GenOnlineKitTextColor(lit), shadow);
 }
 
 // A speech bubble with the count of unread conversations and friend requests in a red badge on its top right corner.
@@ -1636,12 +1642,11 @@ void drawCommunicatorButton(GameWindow *window, WinInstanceData *)
 	Int x, y, size, height;
 	window->winGetScreenPosition(&x, &y);
 	window->winGetSize(&size, &height);
-	const Color line = GOUIColor((s_communicatorHovered || GameSpyIsOverlayOpen(GSOVERLAY_BUDDY)) ? GOUICOLOR_LINE_HILITE : GOUICOLOR_LINE, GameMakeColor(30, 110, 255, 255));
-	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 209), 1.0f, x, y, x + size, y + height);
-	GadgetListBoxDrawKitFrame(line, x, y, size, height);
+	const Bool lit = s_communicatorHovered || GameSpyIsOverlayOpen(GSOVERLAY_BUDDY);
+	GenOnlineDrawKitButton(x, y, size, height, lit);
 
 	const Int iconSize = (std::min)(size, height) * 3 / 4;
-	GenOnlineDrawDockIcon("GODockChat", s_notifications > 0 || s_communicatorHovered, x + (size - iconSize) / 2, y + (height - iconSize) / 2, iconSize);
+	GenOnlineDrawDockIcon("GODockChat", lit, x + (size - iconSize) / 2, y + (height - iconSize) / 2, iconSize);
 
 	if (s_notifications <= 0)
 	{

@@ -22,6 +22,7 @@
 
 #include "PreRTS.h"
 
+#include "GameClient/GenOnlineUIKit.h"
 #include "GameClient/GenOnlineDockChat.h"
 #include "GameClient/GenOnlineMenus.h"
 #include "GameClient/GenOnlineUserSection.h"
@@ -36,6 +37,7 @@
 #include "GameClient/GameText.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/HeaderTemplate.h"
+#include "GameClient/Image.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/WindowLayout.h"
@@ -57,23 +59,24 @@ namespace
 {
 
 // 800x600 layout units. The window keeps its right edge on the communicator button and its bottom on the dock.
-constexpr Int WINDOW_WIDTH = 244;
-constexpr Int WINDOW_HEIGHT = 400;
+constexpr Int WINDOW_WIDTH = 268;
+constexpr Int WINDOW_HEIGHT = 430;
 constexpr Int WINDOW_MIN_TOP = 44;
 constexpr Int CARD_WIDTH = 140;
 constexpr Int CARD_HEIGHT = 300;
 constexpr Int CARD_GAP = 4;
-constexpr Int DOCK_GAP = 2;
-constexpr Int PAD = 6;
+// The gap clears the unread badge that sticks out above the dock chat button.
+constexpr Int DOCK_GAP = 6;
+constexpr Int PAD = 8;
 constexpr Int HEADER = 34;
-constexpr Int TABS = 20;
-constexpr Int SEARCH = 18;
+constexpr Int TABS = 22;
+constexpr Int SEARCH = 20;
 constexpr Int ADD_WIDTH = 52;
-constexpr Int GROUP = 14;
-constexpr Int ROW = 24;
+constexpr Int GROUP = 18;
+constexpr Int ROW = 32;
 constexpr Int FOOTER = 16;
-constexpr Int BUTTON_HEIGHT = 14;
-constexpr Int EMBLEM = 18;
+constexpr Int BUTTON_HEIGHT = 16;
+constexpr Int EMBLEM = 22;
 constexpr Int HEADER_EMBLEM = 22;
 constexpr Int STATUS_ROW = 14;
 constexpr Int REFRESH_MS = 500;
@@ -111,8 +114,6 @@ enum ButtonAction
 enum ButtonStyle
 {
 	STYLE_PLAIN,
-	STYLE_BLUE,
-	STYLE_GOLD,
 	STYLE_RED
 };
 
@@ -223,11 +224,10 @@ Color muted()
 
 Color lineColor()
 {
-	return GOUIColor(GOUICOLOR_LINE, GameMakeColor(30, 110, 255, 255));
+	return GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 55, 168, 255));
 }
 
 const Color WHITE = GameMakeColor(255, 255, 255, 255);
-const Color GOLD = GameMakeColor(255, 194, 15, 255);
 const Color RED = GameMakeColor(255, 74, 74, 255);
 const Color BLACK = GameMakeColor(0, 0, 0, 255);
 
@@ -250,6 +250,12 @@ void freeString(DisplayString *&string)
 		TheDisplayStringManager->freeDisplayString(string);
 		string = nullptr;
 	}
+}
+
+// Content starts inside the kit frame, whose line is several pixels thick at high resolutions.
+Int frameInset()
+{
+	return (std::max)(1, GadgetListBoxGetKitScrollLineWidth());
 }
 
 Int textWidth(DisplayString *string, const UnicodeString &text)
@@ -365,7 +371,7 @@ void drawEmblem(int64_t user, const std::wstring &name, Int x, Int y, Int size)
 	if (baseSide.compareNoCase("America") == 0)
 	{
 		fill = GameMakeColor(24, 44, 120, 255);
-		frame = GameMakeColor(70, 110, 230, 255);
+		frame = GameMakeColor(98, 109, 250, 255);
 		text = WHITE;
 		label = UnicodeString(L"USA");
 	}
@@ -380,7 +386,7 @@ void drawEmblem(int64_t user, const std::wstring &name, Int x, Int y, Int size)
 	{
 		fill = GameMakeColor(90, 70, 10, 255);
 		frame = GameMakeColor(200, 160, 40, 255);
-		text = GOLD;
+		text = GameMakeColor(255, 194, 15, 255);
 		label = UnicodeString(L"GLA");
 	}
 	TheWindowManager->winFillRect(fill, 1.0f, x, y, x + size, y + size);
@@ -441,30 +447,22 @@ UnicodeString buttonLabel(ButtonAction action, int64_t user)
 	}
 }
 
+// Removing a friend and blocking take something away, so their buttons read as destructive.
+Bool isDestructive(ButtonAction action, int64_t user)
+{
+	GenOnlineSocialInterface *social = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
+	if (social == nullptr)
+	{
+		return FALSE;
+	}
+	return (action == BUTTON_REMOVE && social->IsUserFriend(user)) || (action == BUTTON_BLOCK && !social->IsUserIgnored(user));
+}
+
 void drawButton(const Rect &rect, const UnicodeString &label, ButtonStyle style, Bool hot)
 {
-	Color fill = hot ? GameMakeColor(30, 40, 90, 255) : GameMakeColor(14, 18, 40, 255);
-	Color frame = GOUIColor(hot ? GOUICOLOR_LINE_HILITE : GOUICOLOR_LINE, GameMakeColor(30, 110, 255, 255));
-	Color text = WHITE;
-	if (style == STYLE_BLUE)
-	{
-		fill = hot ? GameMakeColor(60, 90, 255, 255) : GameMakeColor(36, 58, 200, 255);
-		frame = GameMakeColor(74, 156, 255, 255);
-	}
-	else if (style == STYLE_GOLD)
-	{
-		fill = hot ? GameMakeColor(70, 56, 10, 255) : GameMakeColor(40, 32, 6, 255);
-		frame = GOLD;
-		text = GOLD;
-	}
-	else if (style == STYLE_RED)
-	{
-		fill = hot ? GameMakeColor(70, 14, 14, 255) : GameMakeColor(40, 8, 8, 255);
-		frame = RED;
-		text = RED;
-	}
-	TheWindowManager->winFillRect(fill, 1.0f, rect.left, rect.top, rect.right, rect.bottom);
-	GadgetListBoxDrawKitFrame(frame, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top);
+	GenOnlineDrawKitButton(rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, hot);
+	// A destructive action keeps its red text under the mouse.
+	const Color text = style == STYLE_RED ? GOUIColor(GOUICOLOR_ERROR, GameMakeColor(255, 94, 94, 255)) : GenOnlineKitTextColor(hot);
 	drawText(s_textSmall, label, rect.left + (rect.right - rect.left - textWidth(s_textSmall, label)) / 2, rect.top, rect.bottom, rect.right, text);
 }
 
@@ -613,11 +611,11 @@ void buildFriends(GenOnlineSocialInterface *social, std::vector<int64_t> &users)
 			if (social->IsUserPendingRequest(member.id))
 			{
 				item.activity = L"Wants to be your friend";
-				item.buttons[0] = { BUTTON_ACCEPT, STYLE_GOLD };
+				item.buttons[0] = { BUTTON_ACCEPT, STYLE_PLAIN };
 			}
 			else if (!social->IsUserIgnored(member.id))
 			{
-				item.buttons[0] = { BUTTON_ADD, STYLE_BLUE };
+				item.buttons[0] = { BUTTON_ADD, STYLE_PLAIN };
 			}
 			users.push_back(member.id);
 			found.push_back(item);
@@ -672,15 +670,11 @@ void buildFriends(GenOnlineSocialInterface *social, std::vector<int64_t> &users)
 		if (lobby != nullptr && canJoin(*lobby))
 		{
 			item.lobby = lobby->lobbyID;
-			item.buttons[0] = { BUTTON_JOIN, STYLE_BLUE };
+			item.buttons[0] = { BUTTON_JOIN, STYLE_PLAIN };
 		}
 		else if (canInvite(entry))
 		{
-			item.buttons[0] = { BUTTON_INVITE, STYLE_BLUE };
-		}
-		else
-		{
-			item.buttons[0] = { BUTTON_MESSAGE, STYLE_GOLD };
+			item.buttons[0] = { BUTTON_INVITE, STYLE_PLAIN };
 		}
 
 		if (!entry.online)
@@ -746,7 +740,7 @@ void buildRequests(GenOnlineSocialInterface *social, std::vector<int64_t> &users
 			{
 				item.activity = L"Played with you in " + from_utf8(match->map_name) + L" \u00B7 " + dayText(match->ended_at, FALSE);
 			}
-			item.buttons[0] = { BUTTON_ACCEPT, STYLE_GOLD };
+			item.buttons[0] = { BUTTON_ACCEPT, STYLE_PLAIN };
 			item.buttons[1] = { BUTTON_DENY, STYLE_PLAIN };
 			users.push_back(pair.first);
 			rows.push_back(item);
@@ -785,12 +779,11 @@ void buildRecent(GenOnlineSocialInterface *social, std::vector<int64_t> &users)
 			if (social->IsUserFriend(player.user_id))
 			{
 				item.activity += L" \u00B7 friend";
-				item.buttons[0] = { BUTTON_MESSAGE, STYLE_GOLD };
 			}
 			else if (social->IsUserPendingRequest(player.user_id))
 			{
 				item.activity += L" \u00B7 requested to be your friend";
-				item.buttons[0] = { BUTTON_ACCEPT, STYLE_GOLD };
+				item.buttons[0] = { BUTTON_ACCEPT, STYLE_PLAIN };
 			}
 			else if (social->GetCachedSentRequestsList().contains(player.user_id))
 			{
@@ -802,7 +795,7 @@ void buildRecent(GenOnlineSocialInterface *social, std::vector<int64_t> &users)
 			}
 			else
 			{
-				item.buttons[0] = { BUTTON_ADD, STYLE_BLUE };
+				item.buttons[0] = { BUTTON_ADD, STYLE_PLAIN };
 			}
 			users.push_back(player.user_id);
 			items.push_back(item);
@@ -1050,7 +1043,7 @@ void drawHeader(const Rect &window, Int mouseX, Int mouseY)
 	const Int pad = scaleX(PAD);
 	const Int top = window.top;
 	const Int bottom = top + scaleY(HEADER);
-	TheWindowManager->winFillRect(GameMakeColor(12, 16, 42, 255), 1.0f, window.left + 1, top + 1, window.right - 1, bottom);
+	TheWindowManager->winFillRect(GOUIColor(GOUICOLOR_FIELD_FILL, GameMakeColor(12, 16, 42, 255)), 1.0f, window.left + frameInset(), top + frameInset(), window.right - frameInset(), bottom);
 	const Int emblem = scaleY(HEADER_EMBLEM);
 	const int64_t self = auth != nullptr ? auth->GetUserID() : -1;
 	const std::wstring name = auth != nullptr ? auth->GetDisplayNameW() : std::wstring();
@@ -1059,8 +1052,7 @@ void drawHeader(const Rect &window, Int mouseX, Int mouseY)
 	const Int closeSize = scaleY(16);
 	Hit close = { { window.right - pad - closeSize, top + (bottom - top - closeSize) / 2, window.right - pad, top + (bottom - top + closeSize) / 2 }, HIT_CLOSE, -1, 0 };
 	s_hits.push_back(close);
-	GadgetListBoxDrawKitFrame(close.rect.contains(mouseX, mouseY) ? GOUIColor(GOUICOLOR_LINE_HILITE, WHITE) : lineColor(), close.rect.left, close.rect.top, closeSize, closeSize);
-	GenOnlineDrawDockIcon("GODockClose", close.rect.contains(mouseX, mouseY), close.rect.left + 1, close.rect.top + 1, closeSize - 2);
+	TheWindowManager->winDrawImage(TheMappedImageCollection->findImageByName(close.rect.contains(mouseX, mouseY) ? "XbuttonHilite" : "XbuttonEnabled"), close.rect.left, close.rect.top, close.rect.right, close.rect.bottom);
 
 	const Int textLeft = window.left + pad + emblem + scaleX(6);
 	const Int middle = top + (bottom - top) / 2;
@@ -1083,11 +1075,11 @@ void drawHeader(const Rect &window, Int mouseX, Int mouseY)
 	const Bool pillHot = s_presenceOpen || pill.rect.contains(mouseX, mouseY);
 	if (pillHot)
 	{
-		TheWindowManager->winFillRect(GameMakeColor(30, 40, 90, 255), 1.0f, pill.rect.left, pill.rect.top, pill.rect.right, pill.rect.bottom);
+		GenOnlineDrawKitButton(pill.rect.left, pill.rect.top, pill.rect.right - pill.rect.left, pill.rect.bottom - pill.rect.top, TRUE);
 	}
 	GenOnlineDrawPresenceDot(status.c_str(), pill.rect.left + scaleX(2), pill.rect.top + (pill.rect.bottom - pill.rect.top - dot) / 2, dot);
 	const Int labelLeft = pill.rect.left + scaleX(2) + dot + scaleX(4);
-	drawText(s_textSmall, statusLabel, labelLeft, pill.rect.top, pill.rect.bottom, pill.rect.right, pillHot ? WHITE : muted());
+	drawText(s_textSmall, statusLabel, labelLeft, pill.rect.top, pill.rect.bottom, pill.rect.right, pillHot ? GenOnlineKitTextColor(TRUE) : muted());
 	GenOnlineDrawDockIcon("GODockChevronDown", pillHot, labelLeft + textWidth(s_textSmall, statusLabel) + scaleX(2), pill.rect.top + (pill.rect.bottom - pill.rect.top - arrowSize) / 2, arrowSize);
 }
 
@@ -1095,7 +1087,11 @@ void drawTabs(const Rect &window, Int mouseX, Int mouseY)
 {
 	const Int top = window.top + scaleY(HEADER);
 	const Int bottom = top + scaleY(TABS);
-	const Int width = (window.right - window.left) / GENONLINE_COMMUNICATOR_TABS;
+	const Int stripLeft = window.left + frameInset();
+	const Int stripRight = window.right - frameInset();
+	const Int width = (stripRight - stripLeft) / GENONLINE_COMMUNICATOR_TABS;
+	// The strip line runs under all tabs, the open tab covers its part with the accent line.
+	TheWindowManager->winFillRect(lineColor(), 1.0f, stripLeft, bottom - frameInset(), stripRight, bottom);
 	struct TabSpec
 	{
 		const char *key;
@@ -1109,37 +1105,32 @@ void drawTabs(const Rect &window, Int mouseX, Int mouseY)
 	};
 	for (Int tab = 0; tab < GENONLINE_COMMUNICATOR_TABS; ++tab)
 	{
-		Hit hit = { { window.left + tab * width, top, tab == GENONLINE_COMMUNICATOR_TABS - 1 ? window.right : window.left + (tab + 1) * width, bottom }, HIT_TAB, -1, tab };
+		const Int tabLeft = stripLeft + tab * width;
+		Hit hit = { { tabLeft, top, tab == GENONLINE_COMMUNICATOR_TABS - 1 ? stripRight : tabLeft + width, bottom }, HIT_TAB, -1, tab };
 		s_hits.push_back(hit);
 		const Bool open = tab == s_tab;
 		const UnicodeString label = TheGameText->FETCH_OR_SUBSTITUTE(specs[tab].key, specs[tab].text);
 		const Int badge = tab == GENONLINE_COMMUNICATOR_REQUESTS && s_requestsReceived > 0 ? badgeWidth(s_requestsReceived) + scaleX(3) : 0;
 		const Int labelWidth = textWidth(s_textSmall, label);
 		const Int left = hit.rect.left + (hit.rect.right - hit.rect.left - labelWidth - badge) / 2;
-		drawText(s_textSmall, label, left, top, bottom, hit.rect.right, open || hit.rect.contains(mouseX, mouseY) ? WHITE : muted());
+		const Bool lit = !open && hit.rect.contains(mouseX, mouseY);
+		GenOnlineDrawKitTab(hit.rect.left, top, hit.rect.right - hit.rect.left, bottom - top, open, lit);
+		drawText(s_textSmall, label, left, top, bottom, hit.rect.right, GenOnlineKitTextColor(lit));
 		if (badge > 0)
 		{
 			drawBadge(left + labelWidth + badge, top, bottom, s_requestsReceived);
 		}
-		if (open)
-		{
-			TheWindowManager->winFillRect(GOLD, 1.0f, hit.rect.left + scaleX(8), bottom - scaleY(2), hit.rect.right - scaleX(8), bottom);
-		}
 	}
-	TheWindowManager->winDrawLine(lineColor(), 1.0f, window.left, bottom, window.right, bottom);
 }
 
 void drawRow(const Item &item, const Rect &row, Int mouseX, Int mouseY)
 {
 	const Int pad = scaleX(PAD);
 	const Bool selected = item.user == s_selected;
-	if (selected || row.contains(mouseX, mouseY))
+	const Bool hot = row.contains(mouseX, mouseY);
+	if (selected || hot)
 	{
-		TheWindowManager->winFillRect(selected ? GameMakeColor(30, 40, 90, 255) : GameMakeColor(18, 24, 56, 255), 1.0f, row.left, row.top, row.right, row.bottom);
-	}
-	if (selected)
-	{
-		TheWindowManager->winFillRect(GOLD, 1.0f, row.left, row.top, row.left + scaleX(2), row.bottom);
+		GenOnlineDrawKitRow(row.left, row.top, row.right, row.bottom, hot);
 	}
 	s_hits.push_back({ row, HIT_ROW, item.user, 0 });
 
@@ -1169,9 +1160,15 @@ void drawRow(const Item &item, const Rect &row, Int mouseX, Int mouseY)
 	}
 
 	const Int textLeft = row.left + pad + emblem + scaleX(6);
-	const Int middle = row.top + (row.bottom - row.top) / 2;
-	drawText(s_textName, UnicodeString(item.name.c_str()), textLeft, row.top + scaleY(1), middle + scaleY(1), right, item.dot == "offline" ? muted() : WHITE);
-	drawText(s_textTiny, UnicodeString(item.activity.c_str()), textLeft, middle, row.bottom - scaleY(1), right, muted());
+	// The name and activity lines are centred as one block with a gap between them.
+	s_textName->setText(UnicodeString(item.name.c_str()));
+	s_textSmall->setText(UnicodeString(item.activity.c_str()));
+	const Int nameHeight = textHeight(s_textName);
+	const Int activityHeight = textHeight(s_textSmall);
+	const Int gap = scaleY(1);
+	const Int blockTop = row.top + (row.bottom - row.top - nameHeight - gap - activityHeight) / 2;
+	drawText(s_textName, UnicodeString(item.name.c_str()), textLeft, blockTop, blockTop + nameHeight, right, hot ? GenOnlineKitTextColor(TRUE) : item.dot == "offline" ? muted() : WHITE);
+	drawText(s_textSmall, UnicodeString(item.activity.c_str()), textLeft, blockTop + nameHeight + gap, blockTop + nameHeight + gap + activityHeight, right, hot ? GenOnlineKitTextColor(TRUE) : muted());
 }
 
 void drawHeading(const Item &item, const Rect &row, Int mouseX, Int mouseY)
@@ -1190,7 +1187,7 @@ void drawHeading(const Item &item, const Rect &row, Int mouseX, Int mouseY)
 		GenOnlineDrawDockIcon(s_offlineCollapsed ? "GODockChevronRight" : "GODockChevronDown", row.contains(mouseX, mouseY), textLeft, row.top + scaleY(1), chevron);
 		textLeft += chevron + scaleX(2);
 	}
-	drawText(s_textTiny, UnicodeString(text.c_str()), textLeft, row.top, row.bottom, row.right - pad, item.group == GROUP_OFFLINE && row.contains(mouseX, mouseY) ? WHITE : muted());
+	drawText(s_textSmall, UnicodeString(text.c_str()), textLeft, row.top, row.bottom, row.right - pad, item.group == GROUP_OFFLINE && row.contains(mouseX, mouseY) ? GenOnlineKitTextColor(TRUE) : muted());
 }
 
 void drawList(const Rect &window, Int top, Int mouseX, Int mouseY)
@@ -1229,7 +1226,7 @@ void drawList(const Rect &window, Int top, Int mouseX, Int mouseY)
 		{
 			break;
 		}
-		const Rect row = { window.left + 1, y, window.right - 1, y + height };
+		const Rect row = { window.left + frameInset(), y, window.right - frameInset(), y + height };
 		if (item.heading)
 		{
 			drawHeading(item, row, mouseX, mouseY);
@@ -1246,7 +1243,7 @@ void drawList(const Rect &window, Int top, Int mouseX, Int mouseY)
 		const Int total = (Int)items.size();
 		const Int barTop = top + (bottom - top) * s_first[s_tab] / total;
 		const Int barBottom = (std::min)(bottom, barTop + (std::max)(scaleY(10), (bottom - top) * (total - maxFirst) / total));
-		TheWindowManager->winFillRect(lineColor(), 1.0f, window.right - scaleX(3), barTop, window.right - scaleX(1), barBottom);
+		TheWindowManager->winFillRect(GOUIColor(GOUICOLOR_LINE_HILITE, GameMakeColor(98, 109, 250, 255)), 1.0f, window.right - frameInset() - scaleX(3), barTop, window.right - frameInset() - scaleX(1), barBottom);
 	}
 }
 
@@ -1261,7 +1258,7 @@ void drawFooter(const Rect &window)
 	{
 	case GENONLINE_COMMUNICATOR_FRIENDS:
 		left = std::to_wstring(s_friendsTotal) + (s_friendsTotal == 1 ? L" friend \u00B7 " : L" friends \u00B7 ") + std::to_wstring(s_friendsOnline) + L" online";
-		right = L"Right click a player for more";
+		right = L"Click a player for more";
 		break;
 	case GENONLINE_COMMUNICATOR_RECENT:
 		left = L"Players from your last 10 games";
@@ -1305,16 +1302,17 @@ void drawPresenceMenu(const Rect &window, Int mouseX, Int mouseY)
 	const std::string &current = GenOnlineServicesManager::Settings.Social_PresenceStatus();
 	for (Int i = 0; i < STATUS_COUNT; ++i)
 	{
-		Hit hit = { { menu.left + 1, menu.top + pad + i * row, menu.right - 1, menu.top + pad + (i + 1) * row }, HIT_PRESENCE_ITEM, -1, i };
+		Hit hit = { { menu.left + frameInset(), menu.top + pad + i * row, menu.right - frameInset(), menu.top + pad + (i + 1) * row }, HIT_PRESENCE_ITEM, -1, i };
 		// The menu lies over the list, so its entries are hit tested first.
 		s_hits.insert(s_hits.begin(), hit);
 		const Bool isCurrent = current == STATUSES[i].value;
-		if (isCurrent || hit.rect.contains(mouseX, mouseY))
+		const Bool hot = hit.rect.contains(mouseX, mouseY);
+		if (isCurrent || hot)
 		{
-			TheWindowManager->winFillRect(isCurrent ? GameMakeColor(30, 40, 90, 255) : GameMakeColor(18, 24, 56, 255), 1.0f, hit.rect.left, hit.rect.top, hit.rect.right, hit.rect.bottom);
+			GenOnlineDrawKitRow(hit.rect.left, hit.rect.top, hit.rect.right, hit.rect.bottom, hot);
 		}
 		GenOnlineDrawPresenceDot(STATUSES[i].value, hit.rect.left + pad, hit.rect.top + (row - dot) / 2, dot);
-		drawText(s_textSmall, TheGameText->FETCH_OR_SUBSTITUTE(STATUSES[i].key, STATUSES[i].text), hit.rect.left + 2 * pad + dot, hit.rect.top, hit.rect.bottom, hit.rect.right, isCurrent ? GOLD : WHITE);
+		drawText(s_textSmall, TheGameText->FETCH_OR_SUBSTITUTE(STATUSES[i].key, STATUSES[i].text), hit.rect.left + 2 * pad + dot, hit.rect.top, hit.rect.bottom, hit.rect.right, GenOnlineKitTextColor(hot));
 	}
 }
 
@@ -1336,12 +1334,11 @@ void layoutSearch(const Rect &window)
 void drawSearchRow(const Rect &window, Int mouseX, Int mouseY)
 {
 	const Int pad = scaleX(PAD);
-	const Int top = window.top + scaleY(HEADER + TABS + PAD);
+	// The button takes the top and height of the field beside it.
 	Int x, y, width, height;
 	s_search->winGetScreenPosition(&x, &y);
 	s_search->winGetSize(&width, &height);
-	TheWindowManager->winFillRect(GOUIColor(GOUICOLOR_FIELD_FILL, GameMakeColor(5, 7, 15, 255)), 1.0f, x, y, x + width, y + height);
-	const Hit add = { { window.right - pad - scaleX(ADD_WIDTH), top, window.right - pad, top + scaleY(SEARCH) }, HIT_ADD, -1, 0 };
+	const Hit add = { { window.right - pad - scaleX(ADD_WIDTH), y, window.right - pad, y + height }, HIT_ADD, -1, 0 };
 	s_hits.push_back(add);
 	drawButton(add.rect, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOAddFriend", L"Add friend"), STYLE_PLAIN, add.rect.contains(mouseX, mouseY));
 }
@@ -1382,15 +1379,18 @@ void drawCommunicator(GameWindow *window, WinInstanceData *)
 	s_hits.clear();
 	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 245), 1.0f, rect.left, rect.top, rect.right, rect.bottom);
 	GadgetListBoxDrawKitFrame(lineColor(), rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top);
+	// The status menu lies over the tabs and rows, so nothing under it lights while it is open.
+	const Int underX = s_presenceOpen ? -1 : mouse->pos.x;
+	const Int underY = s_presenceOpen ? -1 : mouse->pos.y;
 	drawHeader(rect, mouse->pos.x, mouse->pos.y);
-	drawTabs(rect, mouse->pos.x, mouse->pos.y);
+	drawTabs(rect, underX, underY);
 	Int top = listTop(rect.top);
 	if (s_tab == GENONLINE_COMMUNICATOR_FRIENDS && s_search != nullptr)
 	{
-		drawSearchRow(rect, mouse->pos.x, mouse->pos.y);
+		drawSearchRow(rect, underX, underY);
 		top += scaleY(SEARCH + 2 * PAD);
 	}
-	drawList(rect, top, mouse->pos.x, mouse->pos.y);
+	drawList(rect, top, underX, underY);
 	drawFooter(rect);
 	if (s_presenceOpen)
 	{
@@ -1424,7 +1424,7 @@ void drawCard(GameWindow *window, WinInstanceData *)
 
 	// The header shows the emblem, the name and the activity line of the player.
 	const Int headerBottom = card.top + scaleY(HEADER);
-	TheWindowManager->winFillRect(GameMakeColor(12, 16, 42, 255), 1.0f, card.left + 1, card.top + 1, card.right - 1, headerBottom);
+	TheWindowManager->winFillRect(GOUIColor(GOUICOLOR_FIELD_FILL, GameMakeColor(12, 16, 42, 255)), 1.0f, card.left + frameInset(), card.top + frameInset(), card.right - frameInset(), headerBottom);
 	const Int emblem = scaleY(HEADER_EMBLEM);
 	drawEmblem(s_selected, name, card.left + pad, card.top + (scaleY(HEADER) - emblem) / 2, emblem);
 	const Int textLeft = card.left + pad + emblem + scaleX(6);
@@ -1521,24 +1521,14 @@ void drawCard(GameWindow *window, WinInstanceData *)
 	const Int buttonHeight = scaleY(BUTTON_HEIGHT + 2);
 	const Int gap = scaleX(4);
 	const Int cell = (card.right - card.left - 2 * pad - gap) / 2;
-	struct CardButton
-	{
-		ButtonAction action;
-		ButtonStyle style;
-	};
-	const CardButton buttons[4] = {
-		{ BUTTON_MESSAGE, STYLE_GOLD },
-		{ BUTTON_PROFILE, STYLE_PLAIN },
-		{ BUTTON_REMOVE, STYLE_PLAIN },
-		{ BUTTON_BLOCK, STYLE_RED },
-	};
+	const ButtonAction buttons[4] = { BUTTON_MESSAGE, BUTTON_PROFILE, BUTTON_REMOVE, BUTTON_BLOCK };
 	for (Int i = 0; i < 4; ++i)
 	{
 		const Int left = card.left + pad + (i % 2) * (cell + gap);
 		const Int top = card.bottom - pad - (2 - i / 2) * buttonHeight - (1 - i / 2) * gap;
-		Hit hit = { { left, top, left + cell, top + buttonHeight }, HIT_CARD_BUTTON, s_selected, buttons[i].action };
+		Hit hit = { { left, top, left + cell, top + buttonHeight }, HIT_CARD_BUTTON, s_selected, buttons[i] };
 		s_cardHits.push_back(hit);
-		drawButton(hit.rect, buttonLabel(buttons[i].action, s_selected), buttons[i].style, hit.rect.contains(mouse->pos.x, mouse->pos.y));
+		drawButton(hit.rect, buttonLabel(buttons[i], s_selected), isDestructive(buttons[i], s_selected) ? STYLE_RED : STYLE_PLAIN, hit.rect.contains(mouse->pos.x, mouse->pos.y));
 	}
 }
 
@@ -1765,17 +1755,14 @@ void GenOnlineBuddyOverlayInit(WindowLayout *layout, void *userData)
 		EntryData entryData;
 		memset(&entryData, 0, sizeof(entryData));
 		entryData.maxTextLen = 32;
-		s_search = TheWindowManager->gogoGadgetTextEntry(s_parent, WIN_STATUS_ENABLED, 0, 0, scaleX(100), scaleY(SEARCH), &instance, &entryData, font, FALSE);
+		s_search = TheWindowManager->gogoGadgetTextEntry(s_parent, WIN_STATUS_ENABLED | WIN_STATUS_IMAGE, 0, 0, scaleX(100), scaleY(SEARCH), &instance, &entryData, font, FALSE);
 		if (s_search != nullptr)
 		{
 			if (font != nullptr)
 			{
 				GadgetTextEntrySetFont(s_search, font);
 			}
-			GadgetTextEntrySetEnabledColor(s_search, WIN_COLOR_UNDEFINED);
-			GadgetTextEntrySetEnabledBorderColor(s_search, lineColor());
-			s_search->winSetHiliteColor(0, WIN_COLOR_UNDEFINED);
-			s_search->winSetHiliteBorderColor(0, GOUIColor(GOUICOLOR_LINE_HILITE, GameMakeColor(30, 110, 255, 255)));
+			GenOnlineSetKitTextEntryArt(s_search);
 			s_search->winSetEnabledTextColors(WHITE, BLACK);
 			s_search->winSetHiliteTextColors(WHITE, BLACK);
 			s_search->winSetDisabledTextColors(WHITE, BLACK);
@@ -1848,11 +1835,12 @@ WindowMsgHandledType GenOnlineBuddyOverlayInput(GameWindow *window, UnsignedInt 
 		return MSG_HANDLED;
 	case GWM_RIGHT_UP:
 	{
+		// A right click selects the player like a left click, so the card stays the one place for player actions.
 		s_presenceOpen = FALSE;
 		const Hit *hit = hitAt(mouse->pos.x, mouse->pos.y);
 		if (hit != nullptr && (hit->kind == HIT_ROW || hit->kind == HIT_BUTTON) && hit->user > 0)
 		{
-			GenOnlineOpenPlayerMenu(hit->user, UnicodeString(playerName(hit->user).c_str()), mouse->pos.x, mouse->pos.y);
+			selectPlayer(hit->user);
 		}
 		return MSG_HANDLED;
 	}

@@ -30,6 +30,7 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "GameClient/GenOnlineContextMenu.h"
 #include "GameClient/GenOnlineDockChat.h"
 #include "GameClient/GenOnlineMenus.h"
 
@@ -529,6 +530,7 @@ void GenOnlineOpenMessageMenu( GameWindow *listbox, Int row, Int mouseX, Int mou
 	Int width, height;
 	menuWindow->winGetSize(&width, &height);
 	menuWindow->winSetSize(width, height - (entryCount - shownCount) * rowStep);
+	GenOnlineStyleContextMenu(menuWindow, authorEntries && authorName != nullptr ? UnicodeString(from_utf8(authorName).c_str()) : UnicodeString::TheEmptyString);
 
 	ICoord2D size, pos;
 	menuWindow->winGetSize(&size.x, &size.y);
@@ -858,6 +860,11 @@ void GenOnlineOpenPlayerMenu(int64_t userID, const UnicodeString& name, Int mous
 	rcData->m_nick = AsciiString(to_utf8(name.str()).c_str());
 	rcData->m_itemType = isBuddy ? ITEM_BUDDY : isRequest ? ITEM_REQUEST : ITEM_NONBUDDY;
 	GenOnlineSetPlayerMenuText(rcLayout, rcData->m_nick, rcData->m_id);
+	GenOnlineStyleContextMenu(rcMenu, name);
+	rcMenu->winGetSize(&rcSize.x, &rcSize.y);
+	rcPos.x = (std::min)(mouseX, (Int)TheDisplay->getWidth() - rcSize.x);
+	rcPos.y = (std::min)(mouseY, (Int)TheDisplay->getHeight() - rcSize.y);
+	rcMenu->winSetPosition(rcPos.x, rcPos.y);
 	rcMenu->winSetUserData((void *)rcData);
 	TheWindowManager->winSetLoneWindow(rcMenu);
 }
