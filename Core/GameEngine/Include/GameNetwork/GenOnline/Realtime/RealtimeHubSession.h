@@ -29,6 +29,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -228,6 +229,69 @@ struct InvokeOutcome
 			return false;
 		}
 	}
+};
+
+// The names of the incoming events for the log, never their payloads. Repeats of one name within EVENT_LOG_WINDOW_MS collapse into
+// one count line, written when the name comes again after the window or at Flush.
+inline constexpr int64_t EVENT_LOG_WINDOW_MS = 1000;
+
+class EventNameLog
+{
+public:
+	std::vector<std::string> Note(const std::string& name, int64_t nowMs)
+	{
+		std::vector<std::string> lines;
+		Window& window = m_windows[name];
+		if (window.started && nowMs - window.startMs < EVENT_LOG_WINDOW_MS)
+		{
+			++window.repeats;
+			return lines;
+		}
+		AppendRepeats(name, window, lines);
+		window.started = true;
+		window.startMs = nowMs;
+		lines.push_back("Event " + name);
+		return lines;
+	}
+
+	std::vector<std::string> Flush()
+	{
+		std::vector<std::string> lines;
+		for (auto& entry : m_windows)
+		{
+			AppendRepeats(entry.first, entry.second, lines);
+		}
+		return lines;
+	}
+
+	std::optional<std::string> NoHandler(const std::string& name)
+	{
+		if (!m_unhandled.insert(name).second)
+		{
+			return std::nullopt;
+		}
+		return "Event " + name + " has no handler";
+	}
+
+private:
+	struct Window
+	{
+		bool started = false;
+		int64_t startMs = 0;
+		int repeats = 0;
+	};
+
+	static void AppendRepeats(const std::string& name, Window& window, std::vector<std::string>& lines)
+	{
+		if (window.repeats > 0)
+		{
+			lines.push_back("Event " + name + " repeated " + std::to_string(window.repeats) + " more times");
+		}
+		window.repeats = 0;
+	}
+
+	std::map<std::string, Window> m_windows;
+	std::set<std::string> m_unhandled;
 };
 
 class HubSession
@@ -447,6 +511,8 @@ private:
 
 	void HandleInvocation(const Record& record)
 	{
+		for (const std::string& line : m_eventLog.Note(record.target, m_lastReceiveMs))
+			Log(line);
 		if (m_state == State::WaitingForReady)
 		{
 			// A refusal event comes before the close record of a refused connection, which never gets Ready.
@@ -493,7 +559,11 @@ private:
 
 		auto it = m_handlers.find(record.target);
 		if (it == m_handlers.end())
+		{
+			if (const std::optional<std::string> line = m_eventLog.NoHandler(record.target))
+				Log(*line);
 			return;
+		}
 		it->second(record.argument);
 	}
 
@@ -528,6 +598,8 @@ private:
 			return;
 		m_state = State::Closed;
 		m_splitter.Reset();
+		for (const std::string& line : m_eventLog.Flush())
+			Log(line);
 		Log("realtime: connection ended: " + reason);
 		m_tracker.FailAll("connection lost");
 		if (closeTransport && m_callbacks.closeTransport)
@@ -550,6 +622,7 @@ private:
 	State m_state = State::Idle;
 	RecordSplitter m_splitter;
 	InvocationTracker m_tracker;
+	EventNameLog m_eventLog;
 	std::map<std::string, std::function<void(const nlohmann::json&)> > m_handlers;
 	int64_t m_lastReceiveMs = 0;
 	int64_t m_lastSendMs = 0;

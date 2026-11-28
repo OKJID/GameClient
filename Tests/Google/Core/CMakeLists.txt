@@ -32,6 +32,7 @@ set(COREI_GOOGLETEST_SRC
     GameEngine/GameNetwork/GenOnline/GenOnlineMeshRaceTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineBadgesTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineDirectMessageUnreadTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineRealtimeEventLogTest.cpp
     GameEngine/GameNetwork/NetCommandWrapperListTest.cpp
     GameEngineDevice/StdDevice/Common/StdLocalFileSystemTest.cpp
     Libraries/Compression/CompressionManagerTest.cpp

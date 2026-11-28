@@ -1758,12 +1758,14 @@ void GenOnlineLobbyInterface::SearchForLobbiesRealtime()
 		return;
 	}
 
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] WatchLobbyList sent");
 	InvokeLobbyHub(GenOnlineRealtime::WatchLobbyListRequest(), [this](const GenOnlineRealtime::InvokeOutcome& outcome)
 		{
 			GenOnlineRealtime::WatchLobbyListResult result;
 			const bool bWatching = outcome.Data(result);
 			if (bWatching)
 			{
+				NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] WatchLobbyList succeeded with %zu lobbies", result.lobbies.size());
 				m_hubLobbyList = result.lobbies;
 				m_bWatchingLobbyList = true;
 			}

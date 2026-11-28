@@ -895,6 +895,14 @@ void WebSocket::SendData_JoinNetworkRoom(int roomID)
 {
 	auto onOutcome = [roomID](const GenOnlineRealtime::InvokeOutcome& outcome)
 	{
+		if (outcome.Succeeded())
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] JoinChannel %d succeeded", roomID);
+		}
+		else
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] JoinChannel %d failed: %s", roomID, outcome.delivered ? outcome.Code().c_str() : outcome.transportError.c_str());
+		}
 		GenOnlineRoomsInterface* pRooms = GenOnlineServicesManager::GetInterface<GenOnlineRoomsInterface>();
 		if (!outcome.Succeeded() && pRooms != nullptr)
 		{
@@ -907,6 +915,7 @@ void WebSocket::SendData_JoinNetworkRoom(int roomID)
 		return;
 	}
 	// The members arrive as ChannelMembers, which completes the room change.
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] JoinChannel %d sent", roomID);
 	GenOnlineRealtime::JoinChannelRequest request;
 	request.channel_id = roomID;
 	InvokeHub(request, onOutcome);
