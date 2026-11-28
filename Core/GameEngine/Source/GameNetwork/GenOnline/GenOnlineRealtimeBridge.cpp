@@ -595,8 +595,7 @@ void RegisterHandlers(HubSession& session)
 			}
 			else if (notice.action == "kick")
 			{
-				// The hub closes the connection next and the client reconnects after 10 seconds.
-				GenOnlineShowNotificationBox(AsciiString::TheEmptyString, UnicodeString(Wide(ModerationNoticeText(notice, GenOnlineLocalTimeText)).c_str()));
+				HandleModerationKick(notice.reason.value_or(std::string()));
 			}
 			else if (notice.action == "mute")
 			{

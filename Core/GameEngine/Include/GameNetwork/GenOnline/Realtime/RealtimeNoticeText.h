@@ -49,20 +49,21 @@ inline std::string UntilText(const std::optional<std::string>& expiresAt, const 
 	return " until " + (format ? format(*expiresAt) : *expiresAt);
 }
 
-// The chat line of a kick or mute notice. A ban shows its own dialog, so it has no line here.
+// The chat line of a mute notice. A ban and a kick end the session with their own dialog, so they have no line here.
 inline std::string ModerationNoticeText(const ModerationNoticeEvent& notice, const TimeTextFormatter& format)
 {
-	if (notice.action == "kick")
-	{
-		const std::string reason = HasNoticeText(notice.reason) ? ": " + *notice.reason : std::string();
-		return "A moderator removed you from the online service" + reason + ". Reconnecting in 10 seconds.";
-	}
 	if (notice.action == "mute")
 	{
 		const std::string reason = HasNoticeText(notice.reason) ? ": " + *notice.reason : std::string(".");
 		return "A moderator muted you" + UntilText(notice.expires_at, format) + reason;
 	}
 	return std::string();
+}
+
+// The first line of the kick dialog, the reason follows on its own line.
+inline std::string KickDialogText()
+{
+	return "A moderator removed you from Generals Online. You can sign in again.";
 }
 
 // The first line of the ban dialog. Without the ban body of the service the end of the ban stays unsaid.

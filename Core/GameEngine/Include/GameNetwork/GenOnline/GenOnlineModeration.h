@@ -17,3 +17,5 @@ void ShowLoginBanDialog(const OnlineBanDetails& ban);
 void ShowChatRateLimitNotice(const std::string& reason, const std::string& scopeType);
 // Ends the online session for a ban and shows the ban dialog.
 void HandleModerationBan(const OnlineBanDetails& ban);
+// Ends the online session for a kick and shows the kick dialog, once per session.
+void HandleModerationKick(const std::string& reason);

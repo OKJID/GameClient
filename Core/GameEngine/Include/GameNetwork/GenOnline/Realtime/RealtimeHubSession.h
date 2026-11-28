@@ -38,7 +38,6 @@ namespace GenOnlineRealtime
 enum class DisconnectAction
 {
 	Reconnect,
-	ReconnectAfterKick,
 	// Reconnect once after SwitchReconnectDelayMs, without backoff and without a reconnect screen.
 	ReconnectAfterSwitch,
 	// Reconnect after StandbyRefusalDelayMs, without backoff and without a reconnect screen.
@@ -52,8 +51,6 @@ enum class DisconnectAction
 	StopSignedInElsewhere,
 	ReturnToLogin,
 };
-
-constexpr int64_t KICK_RECONNECT_DELAY_MS = 10000;
 
 inline DisconnectAction ActionForCloseCode(const std::string& code, bool allowReconnect)
 {
@@ -73,13 +70,11 @@ inline DisconnectAction ActionForCloseCode(const std::string& code, bool allowRe
 	{
 		return DisconnectAction::ReconnectAfterStandby;
 	}
-	if (code == "moderation.kicked")
-		return DisconnectAction::ReconnectAfterKick;
 	if (code == "server.switching" && allowReconnect)
 	{
 		return DisconnectAction::ReconnectAfterSwitch;
 	}
-	if (code == "moderation.banned" || code == "protocol.error")
+	if (code == "moderation.banned" || code == "moderation.kicked" || code == "protocol.error")
 		return DisconnectAction::ReturnToLogin;
 	return allowReconnect ? DisconnectAction::Reconnect : DisconnectAction::ReturnToLogin;
 }

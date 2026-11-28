@@ -492,10 +492,6 @@ void WebSocket::OnHubDisconnected(GenOnlineRealtime::DisconnectAction action, co
 	case GenOnlineRealtime::DisconnectAction::Reconnect:
 		BeginReconnect();
 		break;
-	case GenOnlineRealtime::DisconnectAction::ReconnectAfterKick:
-		BeginReconnect();
-		m_nextReconnectAttempt = NowMs() + GenOnlineRealtime::KICK_RECONNECT_DELAY_MS;
-		break;
 	case GenOnlineRealtime::DisconnectAction::ReconnectAfterSwitch:
 	{
 		const int64_t delayMs = GenOnlineRealtime::SwitchReconnectDelayMs(m_pHubSession->ServerSwitchingRetryAfterMs(), RealtimeReconnectRandom());
@@ -532,6 +528,12 @@ void WebSocket::OnHubDisconnected(GenOnlineRealtime::DisconnectAction action, co
 	case GenOnlineRealtime::DisconnectAction::ReturnToLogin:
 	default:
 		EndReconnect();
+		if (reason == "moderation.kicked")
+		{
+			// A closure without the kick notice still shows the kick dialog.
+			HandleModerationKick(std::string());
+			break;
+		}
 		GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(reason == "moderation.banned" ? EGOTearDownReason::MODERATION_BAN : EGOTearDownReason::LOST_CONNECTION);
 		break;
 	}

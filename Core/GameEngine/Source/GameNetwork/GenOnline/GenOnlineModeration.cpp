@@ -178,3 +178,18 @@ void HandleModerationBan(const OnlineBanDetails& ban)
 	manager->SetPendingFullTeardown(EGOTearDownReason::MODERATION_BAN);
 	ShowBanDialog(ban, EModerationDialogContext::ACTIVE_SESSION);
 }
+
+void HandleModerationKick(const std::string& reason)
+{
+	GenOnlineServicesManager* manager = GenOnlineServicesManager::GetInstance();
+	if (manager == nullptr || IsModerationTeardownReason(manager->GetTeardownReason()))
+	{
+		return;
+	}
+	manager->SetPendingFullTeardown(EGOTearDownReason::MODERATION_KICK);
+	ShowModerationDialog(
+		UnicodeString(L"Kicked"),
+		from_utf8(GenOnlineRealtime::KickDialogText()),
+		reason,
+		EModerationDialogContext::ACTIVE_SESSION);
+}
