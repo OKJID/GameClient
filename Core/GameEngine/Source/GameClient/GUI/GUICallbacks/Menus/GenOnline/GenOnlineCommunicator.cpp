@@ -16,15 +16,16 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// The communicator: a window that rises from the communicator button of the dock with the local player, the Friends,
-// Requests, Recent and Blocked tabs and a profile card beside it for the selected player. It is the buddy overlay
-// layout, whose one window this file draws and drives.
+// The communicator: a window that rises from the communicator button of the dock with the local player and the Friends,
+// Requests, Recent and Blocked tabs. A player under the mouse shows the mini profile hover card and a click on a player
+// opens the menu of actions. It is the buddy overlay layout, whose one window this file draws and drives.
 
 #include "PreRTS.h"
 
 #include "GameClient/GenOnlineUIKit.h"
 #include "GameClient/GenOnlineDockChat.h"
 #include "GameClient/GenOnlineMenus.h"
+#include "GameClient/GenOnlineMiniProfile.h"
 #include "GameClient/GenOnlineUserSection.h"
 
 #include "Common/GOUIColors.h"
@@ -62,9 +63,6 @@ namespace
 constexpr Int WINDOW_WIDTH = 268;
 constexpr Int WINDOW_HEIGHT = 430;
 constexpr Int WINDOW_MIN_TOP = 44;
-constexpr Int CARD_WIDTH = 140;
-constexpr Int CARD_HEIGHT = 300;
-constexpr Int CARD_GAP = 4;
 // The gap clears the unread badge that sticks out above the dock chat button.
 constexpr Int DOCK_GAP = 6;
 constexpr Int PAD = 8;
@@ -80,7 +78,8 @@ constexpr Int EMBLEM = 22;
 constexpr Int HEADER_EMBLEM = 22;
 constexpr Int STATUS_ROW = 14;
 constexpr Int REFRESH_MS = 500;
-constexpr Int CARD_MATCHES = 4;
+constexpr Int CARD_MATCHES = 3;
+constexpr Int MENU_ROW = 16;
 
 enum HitKind
 {
@@ -92,7 +91,7 @@ enum HitKind
 	HIT_GROUP,
 	HIT_ROW,
 	HIT_BUTTON,
-	HIT_CARD_BUTTON
+	HIT_MENU_ITEM
 };
 
 enum ButtonAction
@@ -180,7 +179,6 @@ constexpr Int STATUS_COUNT = 4;
 
 GameWindow *s_parent = nullptr;
 GameWindow *s_search = nullptr;
-GameWindow *s_card = nullptr;
 DisplayString *s_textName = nullptr;
 DisplayString *s_textSmall = nullptr;
 DisplayString *s_textTiny = nullptr;
@@ -191,10 +189,12 @@ Bool s_offlineCollapsed = TRUE;
 Int s_tab = GENONLINE_COMMUNICATOR_FRIENDS;
 Int s_openTab = GENONLINE_COMMUNICATOR_FRIENDS;
 Int s_first[GENONLINE_COMMUNICATOR_TABS] = {};
-int64_t s_selected = -1;
+// The player whose action menu is open and the screen point it opens at, -1 while no menu is open.
+int64_t s_menuUser = -1;
+Int s_menuX = 0;
+Int s_menuY = 0;
 std::vector<Item> s_items[GENONLINE_COMMUNICATOR_TABS];
 std::vector<Hit> s_hits;
-std::vector<Hit> s_cardHits;
 std::unordered_set<int64_t> s_statsRequested;
 Int s_friendsTotal = 0;
 Int s_friendsOnline = 0;
@@ -346,16 +346,6 @@ void requestStats(const std::vector<int64_t> &users)
 	{
 		pStats->findPlayerStatsByBatch(missing, [](bool) { s_dirty = TRUE; });
 	}
-}
-
-Int sumOf(const PerGeneralMap &map)
-{
-	Int total = 0;
-	for (const auto &entry : map)
-	{
-		total += entry.second;
-	}
-	return total;
 }
 
 // The emblem of a faction is a framed box with its short name, a player without a favourite army shows the first letter of the name.
@@ -847,15 +837,9 @@ void refresh()
 	requestStats(users);
 }
 
-void closeCard()
+void closeMenu()
 {
-	if (s_card != nullptr)
-	{
-		TheWindowManager->winDestroy(s_card);
-		s_card = nullptr;
-	}
-	s_cardHits.clear();
-	s_selected = -1;
+	s_menuUser = -1;
 }
 
 std::wstring playerName(int64_t user)
@@ -1126,7 +1110,7 @@ void drawTabs(const Rect &window, Int mouseX, Int mouseY)
 void drawRow(const Item &item, const Rect &row, Int mouseX, Int mouseY)
 {
 	const Int pad = scaleX(PAD);
-	const Bool selected = item.user == s_selected;
+	const Bool selected = item.user == s_menuUser;
 	const Bool hot = row.contains(mouseX, mouseY);
 	if (selected || hot)
 	{
@@ -1258,7 +1242,7 @@ void drawFooter(const Rect &window)
 	{
 	case GENONLINE_COMMUNICATOR_FRIENDS:
 		left = std::to_wstring(s_friendsTotal) + (s_friendsTotal == 1 ? L" friend \u00B7 " : L" friends \u00B7 ") + std::to_wstring(s_friendsOnline) + L" online";
-		right = L"Click a player for more";
+		right = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOCommunicatorActionsHint", L"Click a player for actions").str();
 		break;
 	case GENONLINE_COMMUNICATOR_RECENT:
 		left = L"Players from your last 10 games";
@@ -1363,6 +1347,8 @@ void drawSearchField(GameWindow *window, WinInstanceData *instData)
 	drawText(s_searchHint, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOFindOrAddPlayer", L"Find or add a player"), x + GameWindowManager::winScaleLayoutSize(7), y, y + height, x + width, muted());
 }
 
+void drawPlayerMenu(Int mouseX, Int mouseY);
+
 void drawCommunicator(GameWindow *window, WinInstanceData *)
 {
 	if (s_textName == nullptr)
@@ -1379,9 +1365,10 @@ void drawCommunicator(GameWindow *window, WinInstanceData *)
 	s_hits.clear();
 	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 245), 1.0f, rect.left, rect.top, rect.right, rect.bottom);
 	GadgetListBoxDrawKitFrame(lineColor(), rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top);
-	// The status menu lies over the tabs and rows, so nothing under it lights while it is open.
-	const Int underX = s_presenceOpen ? -1 : mouse->pos.x;
-	const Int underY = s_presenceOpen ? -1 : mouse->pos.y;
+	// The status menu and the player menu lie over the tabs and rows, so nothing under them lights while one is open.
+	const Bool menuOpen = s_presenceOpen || s_menuUser > 0;
+	const Int underX = menuOpen ? -1 : mouse->pos.x;
+	const Int underY = menuOpen ? -1 : mouse->pos.y;
 	drawHeader(rect, mouse->pos.x, mouse->pos.y);
 	drawTabs(rect, underX, underY);
 	Int top = listTop(rect.top);
@@ -1396,190 +1383,90 @@ void drawCommunicator(GameWindow *window, WinInstanceData *)
 	{
 		drawPresenceMenu(rect, mouse->pos.x, mouse->pos.y);
 	}
+	if (s_menuUser > 0)
+	{
+		drawPlayerMenu(mouse->pos.x, mouse->pos.y);
+	}
 }
 
-void drawCard(GameWindow *window, WinInstanceData *)
+// The actions of the row buttons come first, then the actions every player has. A row button that already adds,
+// accepts or unblocks the player keeps the menu from listing the same action twice.
+std::vector<ButtonAction> menuActions(int64_t user)
 {
-	GenOnlineSocialInterface *social = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
-	if (social == nullptr || s_selected < 0 || s_textName == nullptr)
-	{
-		return;
-	}
-	const Rect main = windowRect();
-	Rect card;
-	card.right = main.left - scaleX(CARD_GAP);
-	card.left = (std::max)(0, card.right - scaleX(CARD_WIDTH));
-	card.bottom = main.bottom;
-	card.top = (std::max)(main.top, card.bottom - scaleY(CARD_HEIGHT));
-	window->winSetPosition(card.left, card.top);
-	window->winSetSize(card.right - card.left, card.bottom - card.top);
-
-	const MouseIO *mouse = TheMouse->getMouseStatus();
-	const Int pad = scaleX(PAD);
-	const Item *item = findItem(s_selected);
-	const std::wstring name = item != nullptr ? item->name : playerName(s_selected);
-	s_cardHits.clear();
-	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 245), 1.0f, card.left, card.top, card.right, card.bottom);
-	GadgetListBoxDrawKitFrame(lineColor(), card.left, card.top, card.right - card.left, card.bottom - card.top);
-
-	// The header shows the emblem, the name and the activity line of the player.
-	const Int headerBottom = card.top + scaleY(HEADER);
-	TheWindowManager->winFillRect(GOUIColor(GOUICOLOR_FIELD_FILL, GameMakeColor(12, 16, 42, 255)), 1.0f, card.left + frameInset(), card.top + frameInset(), card.right - frameInset(), headerBottom);
-	const Int emblem = scaleY(HEADER_EMBLEM);
-	drawEmblem(s_selected, name, card.left + pad, card.top + (scaleY(HEADER) - emblem) / 2, emblem);
-	const Int textLeft = card.left + pad + emblem + scaleX(6);
-	const Int middle = card.top + scaleY(HEADER) / 2;
-	drawText(s_textName, UnicodeString(name.c_str()), textLeft, card.top + scaleY(2), middle, card.right - pad, WHITE);
+	std::vector<ButtonAction> actions;
+	const Item *item = findItem(user);
 	if (item != nullptr)
 	{
-		Int x = textLeft;
-		if (!item->dot.empty())
+		for (const RowButton &button : item->buttons)
 		{
-			const Int dot = scaleY(6);
-			GenOnlineDrawPresenceDot(item->dot.c_str(), x, middle + (headerBottom - middle - dot) / 2, dot);
-			x += dot + scaleX(3);
-		}
-		drawText(s_textTiny, UnicodeString(item->activity.c_str()), x, middle, headerBottom, card.right - pad, muted());
-	}
-
-	// The stats row: rating, wins and win rate, from the stats the player info popup shows.
-	PSPlayerStats stats;
-	const Bool hasStats = cachedStats(s_selected, stats);
-	const Int wins = hasStats ? sumOf(stats.wins) : 0;
-	const Int games = hasStats ? wins + sumOf(stats.losses) + sumOf(stats.discons) + sumOf(stats.desyncs) : 0;
-	const Int statsTop = headerBottom + scaleY(4);
-	const Int statsMiddle = statsTop + scaleY(14);
-	const Int statsBottom = statsMiddle + scaleY(10);
-	const Int column = (card.right - card.left) / 3;
-	const std::wstring values[3] = {
-		hasStats ? std::to_wstring(stats.elo_rating) : std::wstring(L"-"),
-		hasStats ? std::to_wstring(wins) : std::wstring(L"-"),
-		hasStats && games > 0 ? std::to_wstring(wins * 100 / games) + L"%" : std::wstring(L"-"),
-	};
-	const WideChar *labels[3] = { L"RATING", L"WINS", L"WIN RATE" };
-	for (Int i = 0; i < 3; ++i)
-	{
-		const Int left = card.left + i * column;
-		const UnicodeString value(values[i].c_str());
-		const UnicodeString label(labels[i]);
-		drawText(s_textName, value, left + (column - textWidth(s_textName, value)) / 2, statsTop, statsMiddle, left + column, WHITE);
-		drawText(s_textTiny, label, left + (column - textWidth(s_textTiny, label)) / 2, statsMiddle, statsBottom, left + column, muted());
-	}
-	Int y = statsBottom + scaleY(5);
-	TheWindowManager->winDrawLine(lineColor(), 1.0f, card.left, y, card.right, y);
-	y += scaleY(4);
-
-	const Int line = scaleY(12);
-	drawText(s_textTiny, UnicodeString(L"FAVOURITE ARMY"), card.left + pad, y, y + line, card.right - pad, muted());
-	y += line;
-	const PlayerTemplate *favourite = hasStats ? favouriteTemplate(stats) : nullptr;
-	if (favourite != nullptr)
-	{
-		const auto side = stats.games.find(GenOnlineGetFavoriteSide(stats));
-		const Int asSide = side != stats.games.end() ? side->second : 0;
-		const Int allGames = (std::max)(1, sumOf(stats.games));
-		const UnicodeString share((std::to_wstring(asSide * 100 / allGames) + L"% of games").c_str());
-		drawText(s_textSmall, favourite->getDisplayName(), card.left + pad, y, y + line, card.right - pad - textWidth(s_textTiny, share) - pad, WHITE);
-		drawText(s_textTiny, share, card.right - pad - textWidth(s_textTiny, share), y, y + line, card.right - pad, muted());
-	}
-	else
-	{
-		drawText(s_textSmall, UnicodeString(hasStats ? L"None yet" : L"Loading..."), card.left + pad, y, y + line, card.right - pad, muted());
-	}
-	y += line + scaleY(6);
-
-	// The recent matches are the games of this session the local player shared with the player.
-	drawText(s_textTiny, UnicodeString(L"RECENT MATCHES"), card.left + pad, y, y + line, card.right - pad, muted());
-	y += line;
-	Int shown = 0;
-	for (const RecentMatch &match : social->GetRecentMatches())
-	{
-		Bool together = FALSE;
-		for (const RecentMatchPlayer &player : match.players)
-		{
-			together = together || player.user_id == s_selected;
-		}
-		if (!together || shown >= CARD_MATCHES)
-		{
-			continue;
-		}
-		const UnicodeString result(resultText(match.result).c_str());
-		const UnicodeString when(dayText(match.ended_at, FALSE).c_str());
-		const Int resultWidth = scaleX(28);
-		drawText(s_textTiny, result, card.left + pad, y, y + line, card.left + pad + resultWidth, match.result > 0 ? GameMakeColor(56, 224, 122, 255) : match.result < 0 ? RED : muted());
-		drawText(s_textTiny, when, card.right - pad - textWidth(s_textTiny, when), y, y + line, card.right - pad, muted());
-		drawText(s_textTiny, UnicodeString(from_utf8(match.map_name).c_str()), card.left + pad + resultWidth, y, y + line, card.right - 2 * pad - textWidth(s_textTiny, when), WHITE);
-		y += line;
-		++shown;
-	}
-	if (shown == 0)
-	{
-		drawText(s_textTiny, UnicodeString(L"No recent games together"), card.left + pad, y, y + line, card.right - pad, muted());
-	}
-
-	// Message and Profile over Remove friend and Block, on the bottom of the card.
-	const Int buttonHeight = scaleY(BUTTON_HEIGHT + 2);
-	const Int gap = scaleX(4);
-	const Int cell = (card.right - card.left - 2 * pad - gap) / 2;
-	const ButtonAction buttons[4] = { BUTTON_MESSAGE, BUTTON_PROFILE, BUTTON_REMOVE, BUTTON_BLOCK };
-	for (Int i = 0; i < 4; ++i)
-	{
-		const Int left = card.left + pad + (i % 2) * (cell + gap);
-		const Int top = card.bottom - pad - (2 - i / 2) * buttonHeight - (1 - i / 2) * gap;
-		Hit hit = { { left, top, left + cell, top + buttonHeight }, HIT_CARD_BUTTON, s_selected, buttons[i] };
-		s_cardHits.push_back(hit);
-		drawButton(hit.rect, buttonLabel(buttons[i], s_selected), isDestructive(buttons[i], s_selected) ? STYLE_RED : STYLE_PLAIN, hit.rect.contains(mouse->pos.x, mouse->pos.y));
-	}
-}
-
-WindowMsgHandledType inputCard(GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2)
-{
-	switch (msg)
-	{
-	case GWM_LEFT_DOWN:
-	case GWM_RIGHT_DOWN:
-		return MSG_HANDLED;
-	case GWM_LEFT_UP:
-	{
-		const MouseIO *mouse = TheMouse->getMouseStatus();
-		for (const Hit &hit : s_cardHits)
-		{
-			if (hit.rect.contains(mouse->pos.x, mouse->pos.y))
+			if (button.action != BUTTON_NONE)
 			{
-				const Hit chosen = hit;
-				runButton(static_cast<ButtonAction>(chosen.value), chosen.user, -1);
-				break;
+				actions.push_back(button.action);
 			}
 		}
-		return MSG_HANDLED;
 	}
+	auto has = [&actions](ButtonAction action) { return std::find(actions.begin(), actions.end(), action) != actions.end(); };
+	GenOnlineSocialInterface *social = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
+	const Bool blocked = social != nullptr && social->IsUserIgnored(user);
+	if (!blocked && !has(BUTTON_MESSAGE))
+	{
+		actions.push_back(BUTTON_MESSAGE);
 	}
-	return MSG_IGNORED;
+	actions.push_back(BUTTON_PROFILE);
+	if (!blocked && !has(BUTTON_ADD) && !has(BUTTON_ACCEPT) && !has(BUTTON_CANCEL))
+	{
+		actions.push_back(BUTTON_REMOVE);
+	}
+	if (!has(BUTTON_UNBLOCK))
+	{
+		actions.push_back(BUTTON_BLOCK);
+	}
+	return actions;
 }
 
-void selectPlayer(int64_t user)
+void drawPlayerMenu(Int mouseX, Int mouseY)
 {
-	if (user == s_selected || user <= 0)
+	const std::vector<ButtonAction> actions = menuActions(s_menuUser);
+	const Int row = scaleY(MENU_ROW);
+	const Int pad = scaleX(PAD);
+	Int width = 0;
+	for (ButtonAction action : actions)
 	{
-		closeCard();
+		width = (std::max)(width, textWidth(s_textSmall, buttonLabel(action, s_menuUser)));
+	}
+	width += 2 * pad;
+	const Int height = (Int)actions.size() * row + 2 * frameInset();
+	// The menu opens at the click and stays on screen.
+	const Int left = std::clamp<Int>(s_menuX, 0, (std::max)(0, (Int)TheDisplay->getWidth() - width));
+	const Int top = std::clamp<Int>(s_menuY, 0, (std::max)(0, (Int)TheDisplay->getHeight() - height));
+	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 250), 1.0f, left, top, left + width, top + height);
+	GadgetListBoxDrawKitFrame(lineColor(), left, top, width, height);
+	for (Int i = 0; i < (Int)actions.size(); ++i)
+	{
+		Hit hit = { { left + frameInset(), top + frameInset() + i * row, left + width - frameInset(), top + frameInset() + (i + 1) * row }, HIT_MENU_ITEM, s_menuUser, actions[i] };
+		// The menu lies over the list, so its entries are hit tested first.
+		s_hits.insert(s_hits.begin(), hit);
+		const Bool hot = hit.rect.contains(mouseX, mouseY);
+		if (hot)
+		{
+			GenOnlineDrawKitRow(hit.rect.left, hit.rect.top, hit.rect.right, hit.rect.bottom, TRUE);
+		}
+		const Color color = hot ? GenOnlineKitTextColor(TRUE) : isDestructive(actions[i], s_menuUser) ? RED : WHITE;
+		drawText(s_textSmall, buttonLabel(actions[i], s_menuUser), hit.rect.left + pad - frameInset(), hit.rect.top, hit.rect.bottom, hit.rect.right, color);
+	}
+}
+
+void openMenu(int64_t user, Int x, Int y)
+{
+	if (user <= 0)
+	{
 		return;
 	}
-	closeCard();
-	s_selected = user;
-	s_card = TheWindowManager->winCreate(nullptr, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS, 0, 0, scaleX(CARD_WIDTH), scaleY(CARD_HEIGHT), nullptr, nullptr);
-	if (s_card == nullptr)
-	{
-		s_selected = -1;
-		return;
-	}
-	s_card->winSetInputFunc(inputCard);
-	s_card->winSetDrawFunc(drawCard);
-	s_card->winBringToTop();
-	GenOnlineStatsInterface *pStats = GenOnlineServicesManager::GetInterface<GenOnlineStatsInterface>();
-	if (pStats != nullptr)
-	{
-		pStats->findPlayerStatsByID(user, [](bool, PSPlayerStats) { s_dirty = TRUE; }, EStatsRequestPolicy::RESPECT_CACHE_ALLOW_REQUEST);
-	}
+	GenOnlineHidePlayerCard();
+	s_presenceOpen = FALSE;
+	s_menuUser = user;
+	s_menuX = x;
+	s_menuY = y;
 }
 
 const Hit *hitAt(Int x, Int y)
@@ -1605,18 +1492,86 @@ const Hit *hitAt(Int x, Int y)
 	return nullptr;
 }
 
+// The games of this session the local player shared with the player, for the hover card.
+void addRecentMatches(int64_t user, std::vector<GenOnlineProfileLine> &lines)
+{
+	GenOnlineSocialInterface *social = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
+	if (social == nullptr)
+	{
+		return;
+	}
+	Int shown = 0;
+	for (const RecentMatch &match : social->GetRecentMatches())
+	{
+		Bool together = FALSE;
+		for (const RecentMatchPlayer &player : match.players)
+		{
+			together = together || player.user_id == user;
+		}
+		if (!together)
+		{
+			continue;
+		}
+		const std::wstring label = resultText(match.result) + L" \u00B7 " + from_utf8(match.map_name);
+		lines.push_back({ UnicodeString(label.c_str()), UnicodeString(dayText(match.ended_at, FALSE).c_str()) });
+		if (++shown >= CARD_MATCHES)
+		{
+			return;
+		}
+	}
+}
+
+// A player row under the mouse shows the hover card, unless a menu lies over the rows.
+void rowTooltip(GameWindow *window, WinInstanceData *, UnsignedInt mouse)
+{
+	const Int x = LOLONGTOSHORT(mouse);
+	const Int y = HILONGTOSHORT(mouse);
+	const Hit *hit = s_presenceOpen || s_menuUser > 0 ? nullptr : hitAt(x, y);
+	if (hit == nullptr || (hit->kind != HIT_ROW && hit->kind != HIT_BUTTON) || hit->user <= 0)
+	{
+		GenOnlineHidePlayerCard();
+		return;
+	}
+	const int64_t user = hit->user;
+	Rect row = hit->rect;
+	for (const Hit &candidate : s_hits)
+	{
+		if (candidate.kind == HIT_ROW && candidate.user == user && candidate.rect.contains(x, y))
+		{
+			row = candidate.rect;
+		}
+	}
+	GenOnlinePlayerCardInfo info;
+	info.user = user;
+	info.name = UnicodeString(playerName(user).c_str());
+	const Item *item = findItem(user);
+	if (item != nullptr)
+	{
+		info.presence = item->dot;
+		info.activity = UnicodeString(item->activity.c_str());
+	}
+	addRecentMatches(user, info.lines);
+	GenOnlineShowPlayerCard(info, row.left, row.top, row.right, row.bottom);
+}
+
 void clickAt(Int x, Int y)
 {
 	const Hit *found = hitAt(x, y);
 	if (found == nullptr)
 	{
 		s_presenceOpen = FALSE;
+		closeMenu();
 		return;
 	}
 	const Hit hit = *found;
 	if (s_presenceOpen && hit.kind != HIT_PRESENCE_ITEM)
 	{
 		s_presenceOpen = FALSE;
+		return;
+	}
+	if (s_menuUser > 0 && hit.kind != HIT_MENU_ITEM)
+	{
+		closeMenu();
 		return;
 	}
 	switch (hit.kind)
@@ -1649,8 +1604,15 @@ void clickAt(Int x, Int y)
 		s_dirty = TRUE;
 		return;
 	case HIT_ROW:
-		selectPlayer(hit.user);
+		openMenu(hit.user, x, y);
 		return;
+	case HIT_MENU_ITEM:
+	{
+		closeMenu();
+		const Item *item = findItem(hit.user);
+		runButton(static_cast<ButtonAction>(hit.value), hit.user, item != nullptr ? item->lobby : -1);
+		return;
+	}
 	case HIT_BUTTON:
 	{
 		const Item *item = findItem(hit.user);
@@ -1737,7 +1699,7 @@ void GenOnlineBuddyOverlayInit(WindowLayout *layout, void *userData)
 	s_searchHint = newString("GOLabelSmall");
 	s_tab = s_openTab;
 	s_openTab = GENONLINE_COMMUNICATOR_FRIENDS;
-	s_selected = -1;
+	s_menuUser = -1;
 	s_presenceOpen = FALSE;
 	s_dirty = TRUE;
 	for (Int &first : s_first)
@@ -1748,6 +1710,7 @@ void GenOnlineBuddyOverlayInit(WindowLayout *layout, void *userData)
 	if (s_parent != nullptr)
 	{
 		s_parent->winSetDrawFunc(drawCommunicator);
+		s_parent->winSetTooltipFunc(rowTooltip);
 		GameFont *font = TheHeaderTemplateManager->getFontFromTemplate("GOLabelSmall");
 		WinInstanceData instance;
 		instance.init();
@@ -1788,7 +1751,8 @@ void GenOnlineBuddyOverlayShutdown(WindowLayout *layout, void *userData)
 	{
 		social->DeregisterForRealtimeServiceUpdates();
 	}
-	closeCard();
+	closeMenu();
+	GenOnlineHidePlayerCard();
 	GenOnlineCloseRightClickMenus();
 	freeString(s_textName);
 	freeString(s_textSmall);
@@ -1835,12 +1799,13 @@ WindowMsgHandledType GenOnlineBuddyOverlayInput(GameWindow *window, UnsignedInt 
 		return MSG_HANDLED;
 	case GWM_RIGHT_UP:
 	{
-		// A right click selects the player like a left click, so the card stays the one place for player actions.
+		// A right click on a player opens the same action menu as a left click.
 		s_presenceOpen = FALSE;
+		closeMenu();
 		const Hit *hit = hitAt(mouse->pos.x, mouse->pos.y);
 		if (hit != nullptr && (hit->kind == HIT_ROW || hit->kind == HIT_BUTTON) && hit->user > 0)
 		{
-			selectPlayer(hit->user);
+			openMenu(hit->user, mouse->pos.x, mouse->pos.y);
 		}
 		return MSG_HANDLED;
 	}

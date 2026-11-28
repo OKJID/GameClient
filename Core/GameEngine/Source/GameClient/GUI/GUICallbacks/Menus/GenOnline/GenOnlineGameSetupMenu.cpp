@@ -31,6 +31,7 @@
 
 #include "GameClient/GenOnlineChatWrap.h"
 #include "GameClient/GenOnlineMenus.h"
+#include "GameClient/GenOnlineMiniProfile.h"
 #include "GameClient/GenOnlineUserSection.h"
 
 #include "Common/GameEngine.h"
@@ -402,6 +403,11 @@ static void playerTooltip(GameWindow *window,
 													WinInstanceData *instData,
 													UnsignedInt mouse)
 {
+	// A combo box hands its tooltip to its edit box and drop-down button, so a child window stands for its combo box.
+	if (window != nullptr && window->winGetParent() != nullptr && BitIsSet(window->winGetParent()->winGetStyle(), GWS_COMBO_BOX))
+	{
+		window = window->winGetParent();
+	}
 	Int slotIdx = -1;
 	for (Int i=0; i<MAX_SLOTS; ++i)
 	{
@@ -411,114 +417,18 @@ static void playerTooltip(GameWindow *window,
 			break;
 		}
 	}
-	if (slotIdx < 0)
-	{
-		TheMouse->setCursorTooltip( UnicodeString::TheEmptyString, -1, NULL, 1.5f );
-		return;
-	}
-
 	GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
-	if (pLobbyInterface == nullptr)
+	GenOnlineGame* game = (slotIdx >= 0 && pLobbyInterface != nullptr) ? pLobbyInterface->GetCurrentGame() : nullptr;
+	GenOnlineGameSlot *slot = game != nullptr ? game->getGameSpySlot(slotIdx) : nullptr;
+	if (slot == nullptr || !slot->isHuman())
 	{
-		TheMouse->setCursorTooltip(UnicodeString::TheEmptyString, -1, NULL, 1.5f);
+		GenOnlineHidePlayerCard();
 		return;
 	}
 
-	GenOnlineGame* game = pLobbyInterface->GetCurrentGame();
-	if (!game)
-	{
-		TheMouse->setCursorTooltip( UnicodeString::TheEmptyString, -1, NULL, 1.5f );
-		return;
-	}
-
-	GenOnlineGameSlot *slot = game->getGameSpySlot(slotIdx);
-	if (!slot || !slot->isHuman())
-	{
-		TheMouse->setCursorTooltip( UnicodeString::TheEmptyString, -1, NULL, 1.5f );
-		return;
-	}
-
-	// for tooltip, we want:
-	// * player name
-	// * ping
-	// * locale
-	// * win/loss history
-	// * discons/desyncs as one var
-	// * favorite army
-	// in that order.  got it?  good.
-
-	UnicodeString uName = slot->getName();
-
-	int64_t profileID = slot->m_userID;
-
-	//TheMouse->setCursorTooltip(UnicodeString(L"Retrieving User Stats..."), -1, NULL, 1.5f);
-
-	GenOnlineStatsInterface* pStatsInterface = GenOnlineServicesManager::GetInterface<GenOnlineStatsInterface>();
-	if (pStatsInterface == nullptr)
-	{
-		return;
-	}
-
-	pStatsInterface->findPlayerStatsByID(profileID, [=](bool bSuccess, PSPlayerStats stats)
-	{
-			if (stats.id == 0)
-			{
-				TheMouse->setCursorTooltip(uName, -1, NULL, 1.5f);
-				return;
-			}
-
-			Bool isLocalPlayer = slot == game->getGameSpySlot(game->getLocalSlotNum());
-
-			//AsciiString localeIdentifier;
-			//localeIdentifier.format("WOL:Locale%2.2d", stats.locale);
-			UnicodeString	playerInfo;
-			Int totalWins = 0, totalLosses = 0, totalDiscons = 0;
-			PerGeneralMap::iterator it;
-
-	for (it = stats.wins.begin(); it != stats.wins.end(); ++it)
-	{
-		totalWins += it->second;
-	}
-	for (it = stats.losses.begin(); it != stats.losses.end(); ++it)
-	{
-		totalLosses += it->second;
-	}
-	for (it = stats.discons.begin(); it != stats.discons.end(); ++it)
-	{
-		totalDiscons += it->second;
-	}
-	for (it = stats.desyncs.begin(); it != stats.desyncs.end(); ++it)
-	{
-		totalDiscons += it->second;
-	}
-	UnicodeString favoriteSide;
-	Int numGames = 0;
-	Int favorite = 0;
-	for(it = stats.games.begin(); it != stats.games.end(); ++it)
-	{
-		if (it->first == PLAYERTEMPLATE_OBSERVER) // not a real faction
-			continue;
-		if(it->second >= numGames)
-		{
-			numGames = it->second;
-			favorite = it->first;
-		}
-	}
-	if(numGames == 0)
-		favoriteSide = TheGameText->fetch("GUI:None");
-	else if( stats.gamesAsRandom >= numGames )
-		favoriteSide = TheGameText->fetch("GUI:Random");
-	else
-	{
-		const PlayerTemplate *fac = ThePlayerTemplateStore->getNthPlayerTemplate(favorite);
-		if (fac)
-		{
-			AsciiString side;
-			side.format("SIDE:%s", fac->getSide().str());
-
-					favoriteSide = TheGameText->fetch(side);
-				}
-			}
+	GenOnlinePlayerCardInfo info;
+	info.user = slot->m_userID;
+	info.name = slot->getName();
 
 	int64_t localPlayerID = -1;
 	GenOnlineAuthInterface* pAuthInterface = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
@@ -527,142 +437,58 @@ static void playerTooltip(GameWindow *window,
 		localPlayerID = pAuthInterface->GetUserID();
 	}
 
-	bool bIsConnected = false;
-	int connectionBars = -1;
-	int connectionLatency = -1;
-	int connectionJitter = -1;
-	int connectionLossPct = -1;
-	int connectionDelayMs = -1;
-	std::string strConnectionType = "";
-
+	// The local player has no connection to itself, every other player shows how the mesh reaches it.
 	LobbyMemberEntry member = pLobbyInterface->GetRoomMemberFromID(slot->m_userID);
-
 	if (localPlayerID != slot->m_userID)
 	{
-		if (GenOnlineServicesManager::GetNetworkMesh() != nullptr)
+		PlayerConnection* pConnection = GenOnlineServicesManager::GetNetworkMesh() != nullptr ? GenOnlineServicesManager::GetNetworkMesh()->GetConnectionForUser(slot->m_userID) : nullptr;
+		if (pConnection != nullptr && pConnection->GetState() == EConnectionState::CONNECTED_DIRECT)
 		{
-			PlayerConnection* pConnection = GenOnlineServicesManager::GetNetworkMesh()->GetConnectionForUser(slot->m_userID);
-
-			if (pConnection != nullptr)
+			const int connectionBars = pConnection->ComputeConnectionRating();
+			int connectionLatency = pConnection->GetSeedLatency();
+			if (connectionLatency < 0)
 			{
-				strConnectionType = pConnection->GetRouteLabel();
-				if (pConnection->GetState() == EConnectionState::CONNECTED_DIRECT)
-				{
-					bIsConnected = true;
-				}
-				else
-				{
-					bIsConnected = false;
-				}
-				connectionBars = pConnection->ComputeConnectionRating();
-				connectionLatency = pConnection->GetSeedLatency();
-				if (connectionLatency < 0)
-				{
-					connectionLatency = pConnection->GetLatency();
-				}
-				connectionJitter = pConnection->GetJitter();
-				const float sustainedLoss = pConnection->GetSustainedLossPercent(60000);
-				connectionLossPct = (sustainedLoss >= 0.0f) ? static_cast<int>(sustainedLoss + 0.5f) : -1;
-				connectionDelayMs = (connectionBars > 0) ? pConnection->m_rating.delayMs : -1;
+				connectionLatency = pConnection->GetLatency();
 			}
-		}
-	}
-
-	if (localPlayerID == slot->m_userID)
-	{
-		// local user wont have a connection
-#if defined(WORLD_SERIES_CLIENT)
-		playerInfo.format(L"\nOverall Elo Rating: %d (in %d matches)\nWS Elo Rating: %d\nWins: %d\nLosses: %d\nDisconnects: %d\nFavorite Army: %s",
-			stats.elo_rating, stats.elo_num_matches, stats.monthly_elo_rating, totalWins, totalLosses, totalDiscons, favoriteSide.str());
-#else
-        playerInfo.format(L"\nOverall Elo Rating: %d (in %d matches)\nMonthly Elo Rating: %d\nWins: %d\nLosses: %d\nDisconnects: %d\nFavorite Army: %s",
-            stats.elo_rating, stats.elo_num_matches, stats.monthly_elo_rating, totalWins, totalLosses, totalDiscons, favoriteSide.str());
-#endif
-	}
-	else if (bIsConnected)
-	{
-		UnicodeString latencyStr, jitterStr, qualityStr, delayStr;
-		if (connectionLatency >= 0) latencyStr.format(L"%d ms", connectionLatency); else latencyStr = L"Unknown";
-		if (connectionDelayMs >= 0)
-		{
-			delayStr.format(L"%d ms", connectionDelayMs);
+			const int connectionJitter = pConnection->GetJitter();
+			const float sustainedLoss = pConnection->GetSustainedLossPercent(60000);
+			const int connectionLossPct = (sustainedLoss >= 0.0f) ? static_cast<int>(sustainedLoss + 0.5f) : -1;
+			const int connectionDelayMs = (connectionBars > 0) ? pConnection->m_rating.delayMs : -1;
+			auto milliseconds = [](int value)
+			{
+				UnicodeString text;
+				if (value >= 0)
+					text.format(L"%d ms", value);
+				else
+					text = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOUnknown", L"Unknown");
+				return text;
+			};
+			UnicodeString connected;
+			connected = TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GUI:GOConnectedRoute", L"Connected (%hs)", pConnection->GetRouteLabel().c_str());
+			UnicodeString loss;
+			if (connectionLossPct >= 0)
+				loss.format(L"%d%%", connectionLossPct);
+			else
+				loss = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOUnknown", L"Unknown");
+			info.lines.push_back({ TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOConnection", L"Connection"), connected });
+			info.lines.push_back({ TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOPingRoundTrip", L"Ping (round trip)"), milliseconds(connectionLatency) });
+			info.lines.push_back({ TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOPacketLoss", L"Packet loss"), loss });
+			info.lines.push_back({ TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOJitter", L"Jitter"), milliseconds(connectionJitter) });
+			info.lines.push_back({ TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOExpectedInputDelay", L"Expected input delay"), milliseconds(connectionDelayMs) });
 		}
 		else
 		{
-			delayStr = L"Unknown";
+			info.lines.push_back({ TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOConnection", L"Connection"), TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOConnecting", L"Connecting...") });
 		}
-		if (connectionJitter >= 0) jitterStr.format(L"%d ms", connectionJitter); else jitterStr = L"Unknown";
-		if (connectionLossPct >= 0) qualityStr.format(L"%d%%", connectionLossPct); else qualityStr = L"Unknown";
-
-#if defined(WORLD_SERIES_CLIENT)
-		playerInfo.format(L"\nConnection State: Connected (%hs)\nPing (round trip): %s\nPacket loss: %s\nJitter: %s\nExpected input delay: %s\nRegion: %hs\nOverall Elo Rating: %d (in %d matches)\nWS Elo Rating: %d\nWins: %d\nLosses: %d\nDisconnects: %d\nFavorite Army: %s",
-			strConnectionType.c_str(), latencyStr.str(), qualityStr.str(), jitterStr.str(), delayStr.str(),
-			member.region.c_str(), stats.elo_rating, stats.elo_num_matches, stats.monthly_elo_rating, totalWins, totalLosses, totalDiscons, favoriteSide.str());
-#else
-        playerInfo.format(L"\nConnection State: Connected (%hs)\nPing (round trip): %s\nPacket loss: %s\nJitter: %s\nExpected input delay: %s\nRegion: %hs\nOverall Elo Rating: %d (in %d matches)\nMonthly Elo Rating: %d\nWins: %d\nLosses: %d\nDisconnects: %d\nFavorite Army: %s",
-            strConnectionType.c_str(), latencyStr.str(), qualityStr.str(), jitterStr.str(), delayStr.str(),
-            member.region.c_str(), stats.elo_rating, stats.elo_num_matches, stats.monthly_elo_rating, totalWins, totalLosses, totalDiscons, favoriteSide.str());
-#endif
 	}
-	else
-	{
-#if defined(WORLD_SERIES_CLIENT)
-		playerInfo.format(L"\nConnection State: Connecting...\nRegion: %hs\nOverall Elo Rating: %d (in %d matches)\nWS Elo Rating: %d\nWins: %d\nLosses: %d\nDisconnects: %d\nFavorite Army: %s",
-			member.region.c_str(), stats.elo_rating, stats.elo_num_matches, stats.monthly_elo_rating, totalWins, totalLosses, totalDiscons, favoriteSide.str());
-#else
-        playerInfo.format(L"\nConnection State: Connecting...\nRegion: %hs\nOverall Elo Rating: %d (in %d matches)\nMonthly Elo Rating: %d\nWins: %d\nLosses: %d\nDisconnects: %d\nFavorite Army: %s",
-            member.region.c_str(), stats.elo_rating, stats.elo_num_matches, stats.monthly_elo_rating, totalWins, totalLosses, totalDiscons, favoriteSide.str());
-#endif
-	}
+	UnicodeString region;
+	region.format(L"%hs", member.region.c_str());
+	info.lines.push_back({ TheGameText->FETCH_OR_SUBSTITUTE("GUI:GORegion", L"Region"), region });
 
-			UnicodeString tooltip = UnicodeString::TheEmptyString;
-			if (isLocalPlayer)
-			{
-				tooltip.format(TheGameText->fetch("TOOLTIP:LocalPlayer"), uName.str());
-			}
-			else
-			{
-				// not us
-				// TODO_GENONLINE: Impl friends again
-				bool bIsFriend = false;
-				if (bIsFriend)
-				//if (TheGameSpyInfo->getBuddyMap()->find(profileID) != TheGameSpyInfo->getBuddyMap()->end())
-				{
-					// buddy
-					tooltip.format(TheGameText->FETCH_OR_SUBSTITUTE("TOOLTIP:GOFriendPlayer", L"Your friend %s"), uName.str());
-				}
-				else
-				{
-					if (profileID)
-					{
-						// non-buddy profiled player
-						tooltip.format(TheGameText->fetch("TOOLTIP:ProfiledPlayer"), uName.str());
-					}
-					else
-					{
-						// non-profiled player
-						tooltip.format(TheGameText->fetch("TOOLTIP:GenericPlayer"), uName.str());
-					}
-				}
-			}
-
-			tooltip.concat(playerInfo);
-
-			GenOnlineRoomsInterface* pRoomsInterface = GenOnlineServicesManager::GetInterface<GenOnlineRoomsInterface>();
-			if (pAuthInterface != nullptr && pRoomsInterface != nullptr)
-			{
-				NetworkRoomMember* localMember = pRoomsInterface->GetRoomMemberFromID(pAuthInterface->GetUserID());
-				if (localMember != nullptr && localMember->m_bIsAdmin)
-				{
-					UnicodeString idLine;
-					idLine.format(L"\n\nUser ID: %lld", slot->m_userID);
-					tooltip.concat(idLine);
-				}
-			}
-
-			TheMouse->setCursorTooltip(tooltip, -1, NULL, 1.5f); // the text and width are the only params used.  the others are the default values.
-
-	}, EStatsRequestPolicy::CACHED_ONLY);
+	Int left, top, width, height;
+	window->winGetScreenPosition(&left, &top);
+	window->winGetSize(&width, &height);
+	GenOnlineShowPlayerCard(info, left, top, left + width, top + height);
 }
 
 void GenOnlineGameAcceptTooltip(GameWindow *window, WinInstanceData *instData, UnsignedInt mouse)
