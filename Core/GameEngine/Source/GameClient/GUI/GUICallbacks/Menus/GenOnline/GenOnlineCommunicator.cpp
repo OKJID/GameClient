@@ -1210,11 +1210,15 @@ void drawRow(const Item &item, const Rect &row, Int mouseX, Int mouseY)
 	const Int activityHeight = textHeight(s_textSmall);
 	const Int gap = scaleY(1);
 	const Int blockTop = row.top + (row.bottom - row.top - nameHeight - gap - activityHeight) / 2;
-	drawText(s_textName, UnicodeString(item.name.c_str()), textLeft, blockTop, blockTop + nameHeight, right, hot ? GenOnlineKitTextColor(TRUE) : item.dot == "offline" ? muted() : WHITE);
+	UnicodeString name = GenOnlineRolePrefix(item.user);
+	name.concat(item.name.c_str());
+	Color nameColor = WHITE;
+	GenOnlineRoleColor(item.user, &nameColor);
+	drawText(s_textName, name, textLeft, blockTop, blockTop + nameHeight, right, hot ? GenOnlineKitTextColor(TRUE) : item.dot == "offline" ? muted() : nameColor);
 	const UnicodeString tag = GenOnlineTagText(item.user);
 	if (!tag.isEmpty())
 	{
-		drawText(s_textName, tag, textLeft + textWidth(s_textName, UnicodeString(item.name.c_str())), blockTop, blockTop + nameHeight, right, muted());
+		drawText(s_textName, tag, textLeft + textWidth(s_textName, name), blockTop, blockTop + nameHeight, right, muted());
 	}
 	drawText(s_textSmall, UnicodeString(item.activity.c_str()), textLeft, blockTop + nameHeight + gap, blockTop + nameHeight + gap + activityHeight, right, hot ? GenOnlineKitTextColor(TRUE) : muted());
 }

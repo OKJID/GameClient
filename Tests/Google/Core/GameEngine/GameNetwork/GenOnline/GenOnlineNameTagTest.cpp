@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "GameNetwork/GenOnline/Realtime/RealtimeBadges.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeMessages.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeNameTag.h"
 
@@ -37,4 +38,11 @@ TEST(GenOnlineNameTag, TypedTagMustMatch)
 	EXPECT_FALSE(MatchesTypedTag(std::string("0043"), "0042"));
 	EXPECT_FALSE(MatchesTypedTag(std::nullopt, "0042"));
 	EXPECT_TRUE(MatchesTypedTag(std::nullopt, ""));
+}
+
+TEST(GenOnlineNameTag, RolePrefixComesBeforeTheNameAndTheTagAfter)
+{
+	EXPECT_EQ(NameWithTag("GM", std::string()), "[GM] ");
+	EXPECT_EQ(NameWithTag("GM", "ArcticDolphin") + NameTagSuffix(std::string("5100")), "[GM] ArcticDolphin#5100");
+	EXPECT_EQ(NameWithTag(std::string(), "ArcticDolphin") + NameTagSuffix(std::nullopt), "ArcticDolphin");
 }

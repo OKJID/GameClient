@@ -6,6 +6,7 @@
 #include "GameNetwork/GenOnline/GenOnlineInclude.h"
 #include "Common/LocalApiLive.h"
 #include "GameNetwork/GenOnline/GenOnlineModeration.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeBadges.h"
 #include "GameNetwork/GenOnline/json.hpp"
 #include "GameNetwork/PeerTransport/PeerRouteLabel.h"
 #include "../GenOnlineInit.h"
@@ -1533,13 +1534,15 @@ static NetworkRoomMember ToRoomMember(const GenOnlineRealtime::Member& member)
 	roomMember.user_id = member.id;
 	roomMember.display_name = member.name;
 	roomMember.presence_status = member.status.value_or("");
-	GenOnlineRealtimeBridge::RememberTag(member);
+	GenOnlineRealtimeBridge::RememberMember(member);
 	// A badge lists the member with the staff, the local user counts as staff with a moderation permission.
 	GenOnlineAuthInterface* pAuth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
 	int badgeColor = 0;
 	roomMember.m_bIsAdmin = pAuth != nullptr && pAuth->GetUserID() == member.id
 		? GenOnlineRealtimeBridge::HasModerationPermission()
 		: GenOnlineRealtimeBridge::BadgeColor(member.badges, badgeColor);
+	roomMember.m_roleTag = GenOnlineRealtimeBridge::BadgeTag(member.badges);
+	roomMember.m_bHasBadgeColor = GenOnlineRealtimeBridge::BadgeColor(member.badges, roomMember.m_badgeColor);
 	return roomMember;
 }
 
@@ -1829,8 +1832,9 @@ void GenOnlineRoomsInterface::ShowRoomChatLine(const GenOnlineRealtime::ChannelC
 		GetLocalTime(&systemTime);
 	}
 	UnicodeString unicodeStr;
+	const std::string authorName = GenOnlineRealtime::NameWithTag(GenOnlineRealtimeBridge::BadgeTag(message.author.badges), message.author.name);
 	unicodeStr.format(bAction ? L"[%2.2d:%2.2d] %s %s" : L"[%2.2d:%2.2d] %s: %s", systemTime.wHour, systemTime.wMinute,
-		from_utf8(message.author.name).c_str(), from_utf8(FilterInboundText(message.content, message.author.id)).c_str());
+		from_utf8(authorName).c_str(), from_utf8(FilterInboundText(message.content, message.author.id)).c_str());
 	// An action keeps the emote colour, otherwise the first badge of the author colours the line.
 	Color color = DetermineColorForChatMessage(EChatMessageType::CHAT_MESSAGE_TYPE_NETWORK_ROOM, true, bAction, false, false);
 	int badgeColor = 0;

@@ -132,6 +132,11 @@ public:
 	bool IsValid() const { return user_id != -1; }
 	// "online", "idle" or "do_not_disturb", empty while the service sends no status.
 	std::string presence_status;
+
+	// The tag and colour of the first badges of the member, set from the badge definitions of the service.
+	std::string m_roleTag;
+	bool m_bHasBadgeColor = false;
+	int m_badgeColor = 0;
 };
 
 class GenOnlineRoomsInterface

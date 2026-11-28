@@ -41,12 +41,17 @@ void OnReady(const GenOnlineRealtime::ReadyEvent& ready, bool bFirstReady);
 // operators define them at runtime, so the client never looks at badge ids. Returns false without a badge.
 bool BadgeColor(const std::vector<std::string>& badges, int& color);
 
+// The tag of the first badge of a user that has one, or an empty string.
+std::string BadgeTag(const std::vector<std::string>& badges);
+
 bool HasPermission(const char* szPermission);
 
-// Keeps the name tag of every member the service sends, so any view of a user can show Name#tag.
-void RememberTag(const GenOnlineRealtime::Member& member);
+// Keeps the name tag and badges of every member the service sends, so any view of a user can show its role and Name#tag.
+void RememberMember(const GenOnlineRealtime::Member& member);
 // The tag of the user, empty when the service sent none.
 std::string TagOf(int64_t userID);
+// The badges of the user, empty when the service sent none.
+std::vector<std::string> BadgesOf(int64_t userID);
 
 bool HasModerationPermission();
 

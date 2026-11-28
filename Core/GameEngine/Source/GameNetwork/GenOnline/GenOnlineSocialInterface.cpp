@@ -463,7 +463,7 @@ static FriendsEntry ToFriendsEntry(const GenOnlineRealtime::Member& member, bool
 	entry.user_id = member.id;
 	entry.display_name = member.name;
 	entry.online = bOnline;
-	GenOnlineRealtimeBridge::RememberTag(member);
+	GenOnlineRealtimeBridge::RememberMember(member);
 	return entry;
 }
 
@@ -620,7 +620,7 @@ void GenOnlineSocialInterface::OnRealtimeMemberUpdate(const GenOnlineRealtime::M
 		std::scoped_lock<std::mutex> lock(m_friendsMapMutex);
 		for (auto* pMap : { &m_mapFriends, &m_mapPendingRequests, &m_mapBlocked })
 		{
-			GenOnlineRealtimeBridge::RememberTag(member);
+			GenOnlineRealtimeBridge::RememberMember(member);
 			auto it = pMap->find(member.id);
 			if (it != pMap->end() && it->second.display_name != member.name)
 			{
@@ -728,7 +728,7 @@ void GenOnlineSocialInterface::FindPlayers(const std::string& strName)
 				});
 			for (const GenOnlineRealtime::Member& player : found.players)
 			{
-				GenOnlineRealtimeBridge::RememberTag(player);
+				GenOnlineRealtimeBridge::RememberMember(player);
 			}
 			if (found.players.empty())
 			{
@@ -765,7 +765,7 @@ void GenOnlineSocialInterface::OnRealtimeConversations(const GenOnlineRealtime::
 		if (peer >= 0 && conversation.peer.has_value() && conversation.peer->id == peer && !conversation.peer->name.empty())
 		{
 			m_mapConversationNames[peer] = conversation.peer->name;
-			GenOnlineRealtimeBridge::RememberTag(*conversation.peer);
+			GenOnlineRealtimeBridge::RememberMember(*conversation.peer);
 		}
 		else if (peer >= 0 && !conversation.last.isNull && conversation.last.value.author.id == peer && !conversation.last.value.author.name.empty())
 		{

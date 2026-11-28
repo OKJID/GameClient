@@ -159,6 +159,10 @@ extern void GenOnlineDrawPresenceDot( const char *status, Int x, Int y, Int size
 extern Color GenOnlinePresenceColor( const char *status );
 /// The name tag of a user as "#0042", which views draw dimmed after the name, empty when the service sent none.
 extern UnicodeString GenOnlineTagText( int64_t userID );
+/// The role prefix of a user as "[GM] ", formatted like room chat, empty without a role tag.
+extern UnicodeString GenOnlineRolePrefix( int64_t userID );
+/// The colour of the first badge of a user, false without a badge colour.
+extern Bool GenOnlineRoleColor( int64_t userID, Color *color );
 // Draws a dock icon of the UI kit, GODockChat, GODockClose, GODockChevronDown or GODockChevronRight, lit when hovered.
 extern void GenOnlineDrawDockIcon( const char *name, Bool lit, Int left, Int top, Int size );
 extern Bool GenOnlineLobbyMenuIsActive();

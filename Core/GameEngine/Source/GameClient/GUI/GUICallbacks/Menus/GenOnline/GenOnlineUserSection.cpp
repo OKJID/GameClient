@@ -8,6 +8,7 @@
 
 #include "Common/GOUIColors.h"
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeBadges.h"
 #include "GameClient/Display.h"
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
@@ -1251,9 +1252,13 @@ void drawChat(GameWindow *window, WinInstanceData *)
 	Int x = left + pad * 2;
 	drawStatusDot(conversation->presence, x, top + (titleHeight - dot) / 2, dot);
 	x += dot + scaleX(5);
-	drawText(s_textRegular, conversation->name, x, top + (titleHeight - regularHeight) / 2, buttonRight - pad, white);
+	UnicodeString title = GenOnlineRolePrefix(conversation->peer);
+	title.concat(conversation->name);
+	Color titleColor = white;
+	GenOnlineRoleColor(conversation->peer, &titleColor);
+	drawText(s_textRegular, title, x, top + (titleHeight - regularHeight) / 2, buttonRight - pad, titleColor);
 	const UnicodeString tag = GenOnlineTagText(conversation->peer);
-	x += textWidth(s_textRegular, conversation->name);
+	x += textWidth(s_textRegular, title);
 	if (!tag.isEmpty())
 	{
 		drawText(s_textRegular, tag, x, top + (titleHeight - regularHeight) / 2, buttonRight - pad, muted);
@@ -1816,6 +1821,23 @@ WindowMsgHandledType inputUserSection(GameWindow *window, UnsignedInt msg, Windo
 void GenOnlineDrawPresenceDot(const char *status, Int x, Int y, Int size)
 {
 	drawStatusDot(status != nullptr ? status : "offline", x, y, size);
+}
+
+UnicodeString GenOnlineRolePrefix(int64_t userID)
+{
+	const std::string role = GenOnlineRealtimeBridge::BadgeTag(GenOnlineRealtimeBridge::BadgesOf(userID));
+	return role.empty() ? UnicodeString::TheEmptyString : UnicodeString(from_utf8(GenOnlineRealtime::NameWithTag(role, std::string())).c_str());
+}
+
+Bool GenOnlineRoleColor(int64_t userID, Color *color)
+{
+	int badgeColor = 0;
+	if (!GenOnlineRealtimeBridge::BadgeColor(GenOnlineRealtimeBridge::BadgesOf(userID), badgeColor))
+	{
+		return FALSE;
+	}
+	*color = (Color)badgeColor;
+	return TRUE;
 }
 
 UnicodeString GenOnlineTagText(int64_t userID)

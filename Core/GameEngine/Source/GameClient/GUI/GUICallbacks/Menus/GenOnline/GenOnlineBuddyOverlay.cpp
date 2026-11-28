@@ -863,7 +863,8 @@ void GenOnlineOpenPlayerMenu(int64_t userID, const UnicodeString& name, Int mous
 	rcData->m_nick = AsciiString(to_utf8(name.str()).c_str());
 	rcData->m_itemType = isBuddy ? ITEM_BUDDY : isRequest ? ITEM_REQUEST : ITEM_NONBUDDY;
 	GenOnlineSetPlayerMenuText(rcLayout, rcData->m_nick, rcData->m_id);
-	UnicodeString title = name;
+	UnicodeString title = GenOnlineRolePrefix(userID);
+	title.concat(name);
 	title.concat(GenOnlineTagText(userID));
 	GenOnlineStyleContextMenu(rcMenu, title);
 	rcMenu->winGetSize(&rcSize.x, &rcSize.y);

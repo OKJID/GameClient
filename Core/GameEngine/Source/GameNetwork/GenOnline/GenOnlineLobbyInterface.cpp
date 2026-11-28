@@ -9,6 +9,7 @@
 #include "Lib/PathUtil.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeMatchmaking.h"
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeBadges.h"
 #include "Common/LocalApiLive.h"
 
 #include <algorithm>
@@ -346,7 +347,7 @@ static void LobbyEntryFromState(const GenOnlineRealtime::LobbyState& lobby, Lobb
 		{
 			memberEntry.user_id = slot.member->id;
 			memberEntry.display_name = slot.member->name;
-			GenOnlineRealtimeBridge::RememberTag(*slot.member);
+			GenOnlineRealtimeBridge::RememberMember(*slot.member);
 			memberEntry.has_map = slot.has_map;
 		}
 		else
@@ -2276,7 +2277,8 @@ void GenOnlineLobbyInterface::ShowLobbyChatLine(const GenOnlineRealtime::Channel
 	}
 	else
 	{
-		unicodeStr.format(bAction ? L"%s %s" : L"%s: %s", from_utf8(message.author.name).c_str(), from_utf8(FilterInboundText(message.content, message.author.id)).c_str());
+		const std::string authorName = GenOnlineRealtime::NameWithTag(GenOnlineRealtimeBridge::BadgeTag(message.author.badges), message.author.name);
+		unicodeStr.format(bAction ? L"%s %s" : L"%s: %s", from_utf8(authorName).c_str(), from_utf8(FilterInboundText(message.content, message.author.id)).c_str());
 	}
 
 	Color color = bAnnouncement

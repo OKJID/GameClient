@@ -22,6 +22,7 @@
 
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeMatchmaking.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeBadges.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeNoticeText.h"
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
 #include "GameNetwork/GenOnline/GenOnlineModeration.h"
@@ -66,52 +67,16 @@ BadgeMap s_badges;
 std::vector<std::string> s_permissions;
 std::vector<std::string> s_features;
 
-int HexDigit(char c)
-{
-	if (c >= '0' && c <= '9')
-		return c - '0';
-	if (c >= 'a' && c <= 'f')
-		return c - 'a' + 10;
-	if (c >= 'A' && c <= 'F')
-		return c - 'A' + 10;
-	return -1;
-}
-
-// Reads a #rrggbb colour.
-bool ParseHexColor(const std::string& text, int& color)
-{
-	if (text.size() != 7 || text[0] != '#')
-	{
-		return false;
-	}
-	int channels[3];
-	for (int i = 0; i < 3; ++i)
-	{
-		const int high = HexDigit(text[1 + i * 2]);
-		const int low = HexDigit(text[2 + i * 2]);
-		if (high < 0 || low < 0)
-		{
-			return false;
-		}
-		channels[i] = high * 16 + low;
-	}
-	color = GameMakeColor(channels[0], channels[1], channels[2], 255);
-	return true;
-}
-
 } // namespace
 
 bool BadgeColor(const std::vector<std::string>& badges, int& color)
 {
-	for (const std::string& badge : badges)
-	{
-		auto it = s_badges.find(badge);
-		if (it != s_badges.end() && ParseHexColor(it->second.color, color))
-		{
-			return true;
-		}
-	}
-	return false;
+	return FirstBadgeColor(s_badges, badges, color);
+}
+
+std::string BadgeTag(const std::vector<std::string>& badges)
+{
+	return FirstBadgeTag(s_badges, badges);
 }
 
 bool HasClientFeature(const char* szFeature)
@@ -128,16 +93,28 @@ namespace
 {
 	std::mutex s_tagsMutex;
 	std::map<int64_t, std::string> s_tags;
+	std::map<int64_t, std::vector<std::string>> s_memberBadges;
 }
 
-void RememberTag(const GenOnlineRealtime::Member& member)
+void RememberMember(const GenOnlineRealtime::Member& member)
 {
-	if (member.id <= 0 || !member.tag.has_value() || member.tag->empty())
+	if (member.id <= 0)
 	{
 		return;
 	}
 	std::scoped_lock<std::mutex> lock(s_tagsMutex);
-	s_tags[member.id] = *member.tag;
+	if (member.tag.has_value() && !member.tag->empty())
+	{
+		s_tags[member.id] = *member.tag;
+	}
+	s_memberBadges[member.id] = member.badges;
+}
+
+std::vector<std::string> BadgesOf(int64_t userID)
+{
+	std::scoped_lock<std::mutex> lock(s_tagsMutex);
+	auto it = s_memberBadges.find(userID);
+	return it != s_memberBadges.end() ? it->second : std::vector<std::string>();
 }
 
 std::string TagOf(int64_t userID)
@@ -460,7 +437,7 @@ void OnReady(const ReadyEvent& ready, bool bFirstReady)
 	if (pAuth != nullptr)
 	{
 		pAuth->OnDisplayNameChanged(ready.user.name);
-		RememberTag(ready.user);
+		RememberMember(ready.user);
 	}
 	GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
 	if (pSocial != nullptr && bFirstReady)

@@ -36,6 +36,7 @@
 #include "GameClient/GenOnlineMiniProfile.h"
 #include "GameNetwork/GenOnline/GenOnlinePresence.h"
 #include "GameClient/GenOnlineUserSection.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeBadges.h"
 
 #include "Common/GameEngine.h"
 #include "Common/GOUIColors.h"
@@ -847,6 +848,9 @@ struct LobbyPlayerRow
 {
 	int64_t     userID = 0;
 	Bool        isAdmin = FALSE;
+	Bool        hasBadgeColor = FALSE;
+	Color       badgeColor = 0;
+	std::string roleTag;
 	Bool        isFriend = FALSE;
 	Bool        isIgnored = FALSE;
 	Bool        iconResolved = FALSE; // icon painted from fresh stats
@@ -1055,6 +1059,9 @@ static void CollectLobbyPlayerRows(std::vector<LobbyPlayerRow>& outRows)
 		row.userID = member.user_id;
 		row.displayName = member.display_name;
 		row.isAdmin = member.m_bIsAdmin ? TRUE : FALSE;
+		row.hasBadgeColor = member.m_bHasBadgeColor ? TRUE : FALSE;
+		row.badgeColor = member.m_badgeColor;
+		row.roleTag = member.m_roleTag;
 		row.isFriend = (pSocialInterface != nullptr && pSocialInterface->IsUserFriend(member.user_id)) ? TRUE : FALSE;
 		row.isIgnored = (pSocialInterface != nullptr && pSocialInterface->IsUserIgnored(member.user_id)) ? TRUE : FALSE;
 		row.status = member.presence_status;
@@ -1091,6 +1098,10 @@ static std::string BuildLobbyRosterSignature(const std::vector<LobbyPlayerRow>& 
 		sig += std::to_string(row.userID);
 		sig += '/';
 		sig += std::to_string(flags);
+		sig += '/';
+		sig += row.roleTag;
+		sig += '/';
+		sig += std::to_string(row.hasBadgeColor ? row.badgeColor : 0);
 		sig += '/';
 		sig += row.displayName;
 		sig += '/';
@@ -1130,7 +1141,9 @@ static void RebuildLobbyPlayerList(const std::vector<LobbyPlayerRow>& rows)
 		for (const LobbyPlayerRow& row : s_lobbyPlayerRows)
 		{
 			Color colorToUse = GameSpyColor[GSCOLOR_PLAYER_NORMAL];
-			if (row.isAdmin)
+			if (row.hasBadgeColor)
+				colorToUse = row.badgeColor;
+			else if (row.isAdmin)
 				colorToUse = GameSpyColor[GSCOLOR_PLAYER_OWNER];
 			else if (row.isFriend)
 				colorToUse = GameSpyColor[GSCOLOR_PLAYER_BUDDY];
@@ -1148,7 +1161,7 @@ static void RebuildLobbyPlayerList(const std::vector<LobbyPlayerRow>& rows)
 			Int index = GadgetListBoxAddEntryImage(listboxLobbyPlayers, rankImg, -1, 0, iconExtent, iconExtent);
 			GadgetListBoxAddEntryText(listboxLobbyPlayers, row.status.empty() ? UnicodeString::TheEmptyString : UnicodeString(L"\u25CF"),
 				GenOnlinePresenceColor(row.status.c_str()), index, COLUMN_STATUS);
-			GadgetListBoxAddEntryText(listboxLobbyPlayers, UnicodeString(from_utf8(row.displayName).c_str()), colorToUse, index, COLUMN_PLAYERNAME);
+			GadgetListBoxAddEntryText(listboxLobbyPlayers, UnicodeString(from_utf8(GenOnlineRealtime::NameWithTag(row.roleTag, row.displayName)).c_str()), colorToUse, index, COLUMN_PLAYERNAME);
 			GadgetListBoxSetItemData(listboxLobbyPlayers, (void*)(Int)row.userID, index);
 
 			if (selectedUserID != 0 && row.userID == selectedUserID)
@@ -2260,7 +2273,8 @@ WindowMsgHandledType GenOnlineLobbyMenuSystem( GameWindow *window, UnsignedInt m
 								rcMenu->winBringToTop();
 								rcMenu->winHide(FALSE);
 								GenOnlineSetPlayerMenuText(rcLayout, aName, profileID);
-								UnicodeString title(from_utf8(roomMember->display_name).c_str());
+								UnicodeString title = GenOnlineRolePrefix(roomMember->user_id);
+								title.concat(from_utf8(roomMember->display_name).c_str());
 								title.concat(GenOnlineTagText(roomMember->user_id));
 								GenOnlineStyleContextMenu(rcMenu, title);
 								ICoord2D rcSize, rcPos;
