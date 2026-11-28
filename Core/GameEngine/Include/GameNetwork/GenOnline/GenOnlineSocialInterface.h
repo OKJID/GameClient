@@ -116,6 +116,11 @@ public:
 		return m_unreadConversations.Unread(target_user_id);
 	}
 
+	const GenOnlineRealtime::DirectMessageUnread& GetUnreadConversations() const
+	{
+		return m_unreadConversations;
+	}
+
 	// The conversations with unread lines, each counted once.
 	int GetNumUnreadConversations() const
 	{

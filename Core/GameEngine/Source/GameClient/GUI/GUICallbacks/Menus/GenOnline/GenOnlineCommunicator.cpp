@@ -1851,6 +1851,10 @@ WindowMsgHandledType GenOnlineBuddyOverlayInput(GameWindow *window, UnsignedInt 
 		return MSG_IGNORED;
 	case GWM_LEFT_DOWN:
 	case GWM_RIGHT_DOWN:
+		if (hitAt(mouse->pos.x, mouse->pos.y) != nullptr)
+		{
+			GenOnlinePlayKitClick();
+		}
 		return MSG_HANDLED;
 	case GWM_LEFT_UP:
 		clickAt(mouse->pos.x, mouse->pos.y);

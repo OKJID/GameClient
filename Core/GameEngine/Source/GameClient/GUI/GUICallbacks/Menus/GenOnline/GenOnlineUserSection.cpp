@@ -179,6 +179,7 @@ void closeChat();
 void closeOverflow();
 void onDockMessage(int64_t peer, uint32_t key, UnicodeString text);
 void onDockReloaded(int64_t peer);
+void addUnreadConversationTabs();
 void onDockLineRemoved(int64_t peer, uint32_t key);
 
 Int scaleX(Int units)
@@ -240,7 +241,12 @@ void refresh()
 	{
 		resetConversations();
 	}
+	const Bool signedIn = s_displayName.empty() && !name.empty();
 	s_displayName = name;
+	if (signedIn)
+	{
+		addUnreadConversationTabs();
+	}
 	s_notifications = notifications;
 	s_localStatus = localStatus;
 	s_name->setText(UnicodeString(name.c_str()));
@@ -667,7 +673,18 @@ WindowMsgHandledType inputPanel(GameWindow *window, UnsignedInt msg, WindowMsgDa
 	switch (msg)
 	{
 	case GWM_LEFT_DOWN:
+	{
+		const MouseIO *mouse = TheMouse->getMouseStatus();
+		for (const PanelHit &hit : s_hits)
+		{
+			if (inside(hit, mouse->pos.x, mouse->pos.y))
+			{
+				GenOnlinePlayKitClick();
+				break;
+			}
+		}
 		return MSG_HANDLED;
+	}
 	case GWM_LEFT_UP:
 	{
 		const MouseIO *mouse = TheMouse->getMouseStatus();
@@ -810,14 +827,14 @@ Bool isOwnLine(int64_t peer, uint32_t key)
 	return message != nullptr && message->author.id == auth->GetUserID();
 }
 
-// Whispers use the private chat colour, the own lines the self colour and the notes of the service the muted one.
+// The lines of the other player use the kit text colour, the own lines the self colour and the notes of the service the muted one.
 Color lineColor(int64_t peer, uint32_t key)
 {
 	if (key == 0)
 	{
 		return GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255));
 	}
-	return GameSpyColor[isOwnLine(peer, key) ? GSCOLOR_CHAT_SELF : GSCOLOR_CHAT_PRIVATE];
+	return isOwnLine(peer, key) ? GameSpyColor[GSCOLOR_CHAT_SELF] : GOUIColor(GOUICOLOR_TEXT, GameMakeColor(255, 255, 255, 255));
 }
 
 void refreshPeer(Conversation &conversation)
@@ -971,8 +988,33 @@ void onDockMessage(int64_t peer, uint32_t key, UnicodeString text)
 	}
 }
 
+// The snapshot lists conversations that got messages while the player was offline, and only an open tab marks them read.
+void addUnreadConversationTabs()
+{
+	GenOnlineSocialInterface *social = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
+	if (social == nullptr || s_displayName.empty())
+	{
+		return;
+	}
+	std::vector<int64_t> tabPeers;
+	for (const Conversation &conversation : s_conversations)
+	{
+		tabPeers.push_back(conversation.peer);
+	}
+	for (int64_t peer : GenOnlineRealtime::UnreadPeersWithoutTab(social->GetUnreadConversations(), tabPeers))
+	{
+		Bool created;
+		Conversation &conversation = ensureConversation(peer, created);
+		conversation.unread = social->GetNumberUnreadChatMessagesForUser(peer);
+	}
+}
+
 void onDockReloaded(int64_t peer)
 {
+	if (peer == -1)
+	{
+		addUnreadConversationTabs();
+	}
 	for (Conversation &conversation : s_conversations)
 	{
 		if (peer == -1 || conversation.peer == peer)
@@ -1313,6 +1355,11 @@ WindowMsgHandledType inputChat(GameWindow *window, UnsignedInt msg, WindowMsgDat
 		}
 		return MSG_IGNORED;
 	case GWM_LEFT_DOWN:
+		if (inside(s_closeHit, mouse->pos.x, mouse->pos.y) || inside(s_endHit, mouse->pos.x, mouse->pos.y) || inside(s_profileHit, mouse->pos.x, mouse->pos.y))
+		{
+			GenOnlinePlayKitClick();
+		}
+		return MSG_HANDLED;
 	case GWM_RIGHT_DOWN:
 		return MSG_HANDLED;
 	case GWM_LEFT_UP:
@@ -1461,7 +1508,12 @@ void drawTabs(GameWindow *window, WinInstanceData *)
 		const Bool lit = !open && inside(rect, mouse->pos.x, mouse->pos.y);
 		const Int width = tab.right - tab.left;
 		const Int height = tab.bottom - tab.top;
-		GenOnlineDrawKitTab(tab.left, tab.top, width, height, open, lit);
+		// The tabs are boxed like the chat button and the user section beside them, the accent line marks the open one.
+		GenOnlineDrawKitButton(tab.left, tab.top, width, height, lit);
+		if (open)
+		{
+			GenOnlineDrawKitTab(tab.left, tab.top, width, height, TRUE, FALSE);
+		}
 
 		if (overflow)
 		{
@@ -1556,7 +1608,18 @@ WindowMsgHandledType inputOverflow(GameWindow *window, UnsignedInt msg, WindowMs
 	switch (msg)
 	{
 	case GWM_LEFT_DOWN:
+	{
+		const MouseIO *mouse = TheMouse->getMouseStatus();
+		for (const TabRect &hit : s_overflowHits)
+		{
+			if (mouse->pos.x >= hit.left && mouse->pos.x < hit.right && mouse->pos.y >= hit.top && mouse->pos.y < hit.bottom)
+			{
+				GenOnlinePlayKitClick();
+				break;
+			}
+		}
 		return MSG_HANDLED;
+	}
 	case GWM_LEFT_UP:
 	{
 		const MouseIO *mouse = TheMouse->getMouseStatus();
@@ -1619,7 +1682,19 @@ WindowMsgHandledType inputTabs(GameWindow *window, UnsignedInt msg, WindowMsgDat
 	switch (msg)
 	{
 	case GWM_LEFT_DOWN:
+	{
+		const MouseIO *mouse = TheMouse->getMouseStatus();
+		for (const TabRect &tab : s_tabRects)
+		{
+			const PanelHit rect = { tab.left, tab.top, tab.right, tab.bottom, ACTION_PROFILE, 0 };
+			if (inside(rect, mouse->pos.x, mouse->pos.y))
+			{
+				GenOnlinePlayKitClick();
+				break;
+			}
+		}
 		return MSG_HANDLED;
+	}
 	case GWM_LEFT_UP:
 	{
 		const MouseIO *mouse = TheMouse->getMouseStatus();
@@ -1780,6 +1855,10 @@ WindowMsgHandledType inputCommunicatorButton(GameWindow *window, UnsignedInt msg
 		s_communicatorHovered = FALSE;
 		return MSG_HANDLED;
 	case GWM_LEFT_DOWN:
+		if (!s_displayName.empty())
+		{
+			GenOnlinePlayKitClick();
+		}
 		return MSG_HANDLED;
 	case GWM_LEFT_UP:
 		if (!s_displayName.empty())
@@ -1805,6 +1884,10 @@ WindowMsgHandledType inputUserSection(GameWindow *window, UnsignedInt msg, Windo
 		s_hovered = FALSE;
 		return MSG_HANDLED;
 	case GWM_LEFT_DOWN:
+		if (!s_displayName.empty())
+		{
+			GenOnlinePlayKitClick();
+		}
 		return MSG_HANDLED;
 	case GWM_LEFT_UP:
 		if (!s_displayName.empty())

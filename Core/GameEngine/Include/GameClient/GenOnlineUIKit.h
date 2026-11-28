@@ -20,5 +20,8 @@ void GenOnlineDrawKitRow(Int left, Int top, Int right, Int bottom, Bool underMou
 // Returns white, or the hover colour of the theme for the text and icon of a lit control.
 Color GenOnlineKitTextColor(Bool lit);
 
+// Plays the click of the layout push buttons for a custom drawn control the player presses.
+void GenOnlinePlayKitClick();
+
 // Gives a text entry created with WIN_STATUS_IMAGE the field art of the layout text entries.
 void GenOnlineSetKitTextEntryArt(GameWindow *entry);

@@ -2,6 +2,8 @@
 
 #include "GameClient/GenOnlineUIKit.h"
 
+#include "Common/AudioEventRTS.h"
+#include "Common/GameAudio.h"
 #include "Common/GOUIColors.h"
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
@@ -42,6 +44,15 @@ void GenOnlineDrawKitRow(Int left, Int top, Int right, Int bottom, Bool underMou
 Color GenOnlineKitTextColor(Bool lit)
 {
 	return lit ? GOUIColor(GOUICOLOR_HILITE, GameMakeColor(186, 255, 12, 255)) : GameMakeColor(255, 255, 255, 255);
+}
+
+void GenOnlinePlayKitClick()
+{
+	AudioEventRTS click("GUIClick");
+	if (TheAudio != nullptr)
+	{
+		TheAudio->addAudioEvent(&click);
+	}
 }
 
 void GenOnlineSetKitTextEntryArt(GameWindow *entry)

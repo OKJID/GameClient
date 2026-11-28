@@ -108,7 +108,8 @@ static Color DetermineColorForChatMessage(EChatMessageType chatMessageType, Bool
 	}
 	else
 	{
-		style = (isOwner) ? GameSpyColor[GSCOLOR_CHAT_PRIVATE_OWNER] : GameSpyColor[GSCOLOR_CHAT_PRIVATE];
+		// The retail private colour is a dark blue that does not read on the kit background.
+		style = GOUIColor(GOUICOLOR_TEXT, GameMakeColor(255, 255, 255, 255));
 	}
 
 	// filters language

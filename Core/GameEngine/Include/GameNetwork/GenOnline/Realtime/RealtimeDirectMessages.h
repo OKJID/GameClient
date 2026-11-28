@@ -161,6 +161,20 @@ private:
 	std::map<int64_t, State> m_states;
 };
 
+// The conversations with unread lines that have no dock tab, so each gets a tab whose opening marks it read.
+inline std::vector<int64_t> UnreadPeersWithoutTab(const DirectMessageUnread& unread, const std::vector<int64_t>& tabPeers)
+{
+	std::vector<int64_t> peers;
+	for (int64_t peer : unread.Peers())
+	{
+		if (unread.Unread(peer) > 0 && std::find(tabPeers.begin(), tabPeers.end(), peer) == tabPeers.end())
+		{
+			peers.push_back(peer);
+		}
+	}
+	return peers;
+}
+
 // A line of a direct conversation. A note is a local line without a message, and its key is 0.
 struct DirectChatLine
 {
