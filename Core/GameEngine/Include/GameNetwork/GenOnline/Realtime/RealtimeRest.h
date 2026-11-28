@@ -431,6 +431,10 @@ struct MatchResultResponse : WireObject
 	std::optional<std::map<std::string, std::string> > screenshot_fields;
 	std::optional<std::map<std::string, std::string> > replay_fields;
 	std::optional<std::map<std::string, std::string> > stats_fields;
+	// Present while the load screen of the caller is not uploaded, so a load screen whose start URL failed gets a fresh one.
+	std::optional<std::string> loadscreen_url;
+	std::optional<std::map<std::string, std::string> > loadscreen_fields;
+	std::optional<std::string> loadscreen_expires_at; // UTC ISO 8601, expires_at applies when it is absent
 
 	template <class V> void Fields(V& v)
 	{
@@ -441,6 +445,9 @@ struct MatchResultResponse : WireObject
 		v("screenshot_fields", screenshot_fields);
 		v("replay_fields", replay_fields);
 		v("stats_fields", stats_fields);
+		v("loadscreen_url", loadscreen_url);
+		v("loadscreen_fields", loadscreen_fields);
+		v("loadscreen_expires_at", loadscreen_expires_at);
 	}
 };
 

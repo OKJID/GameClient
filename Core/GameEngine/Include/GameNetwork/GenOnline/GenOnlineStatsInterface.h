@@ -72,7 +72,7 @@ public:
 	/// Sends a result kept on disk again after a restart, for fresh upload URLs.
 	void ResendStoredMatchResult(uint64_t matchID, const std::string& body);
 	/// Tells the service how the upload of one file of a match ended. A null failureReason means it was stored.
-	void ReportUpload(uint64_t matchID, const std::string& key, const char* failureReason, int httpStatus);
+	void ReportUpload(uint64_t matchID, const std::string& key, const char* failureReason, int httpStatus, const char* detail = nullptr);
 
 private:
 	struct PlayerStatsCacheEntry

@@ -224,7 +224,9 @@ Bool ReplayWasPressed = FALSE;
 #if defined(GENONLINE)
 // GenOnline @feature arcticdolphin 21/11/2026 The end of game probe screenshot and the lobby leave each run once from the update.
 Bool g_bNeedToTakeDoneEOGScreenshot = FALSE;
-int64_t g_TimeEnterState = -1;
+// GenOnline @bugfix arcticdolphin 28/11/2026 The score screen capture waits for a draw after the show transition instead of a second, so a player who leaves quickly still sends a whole screen.
+static Bool s_scoreScreenDrawn = FALSE;
+static Bool s_scoreScreenSettled = FALSE;
 static Bool s_needToLeaveLobby = FALSE;
 #endif
 #if defined(GENONLINE)
@@ -233,6 +235,12 @@ static GameWinDrawFunc s_parentImageDraw = nullptr;
 static void scoreScreenParentDraw( GameWindow *window, WinInstanceData *instData )
 {
 	TheWindowManager->winFillRect( GameMakeColor( 0, 0, 0, 255 ), 1.0f, 0, 0, TheDisplay->getWidth(), TheDisplay->getHeight() );
+	// The first draw can still see the finished transition group of the screen before, so only a later draw counts as settled.
+	if (s_scoreScreenDrawn && TheTransitionHandler->isFinished())
+	{
+		s_scoreScreenSettled = TRUE;
+	}
+	s_scoreScreenDrawn = TRUE;
 	if (s_parentImageDraw != nullptr)
 	{
 		s_parentImageDraw( window, instData );
@@ -405,6 +413,11 @@ void ScoreScreenShutdown( WindowLayout *layout, void *userData )
 {
 	DontShowMainMenu = FALSE; //KRIS
 #if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 28/11/2026 The back buffer still holds the last drawn score screen, so a capture that is still pending is taken before the windows go.
+	if (GenOnlineServicesManager::UpdateScoreScreenCapture(g_bNeedToTakeDoneEOGScreenshot, s_scoreScreenDrawn, s_scoreScreenSettled, true))
+	{
+		g_bNeedToTakeDoneEOGScreenshot = FALSE;
+	}
 
 #endif
 #if defined(GENONLINE)
@@ -421,6 +434,12 @@ void ScoreScreenShutdown( WindowLayout *layout, void *userData )
 
 	// our shutdown is complete
 	TheShell->shutdownComplete( layout );
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 28/11/2026 A later LAN or skirmish score screen never takes a capture under the match id of this one.
+	g_bNeedToTakeDoneEOGScreenshot = FALSE;
+	s_scoreScreenDrawn = FALSE;
+	s_scoreScreenSettled = FALSE;
+#endif
 }
 
 /** Update the ScoreScreen */
@@ -435,16 +454,10 @@ void ScoreScreenUpdate( WindowLayout * layout, void *userData)
 	}
 
 #if defined(GENONLINE)
-	// GenOnline @feature arcticdolphin 21/11/2026 The probe screenshot waits a second after entry and the lobby is left after the game data is cleared.
-	if (GenOnlineServicesManager::GetInstance() != nullptr && g_bNeedToTakeDoneEOGScreenshot)
+	// GenOnline @feature arcticdolphin 21/11/2026 The probe screenshot waits for a draw after the show transition of the screen and the lobby is left after the game data is cleared.
+	if (GenOnlineServicesManager::UpdateScoreScreenCapture(g_bNeedToTakeDoneEOGScreenshot, s_scoreScreenDrawn, s_scoreScreenSettled, false))
 	{
-		int64_t currTime = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::utc_clock::now().time_since_epoch()).count();
-		if (currTime - g_TimeEnterState >= 1000)
-		{
-			g_bNeedToTakeDoneEOGScreenshot = FALSE;
-
-			GenOnlineServicesManager::GetInstance()->CaptureScreenshotForProbe(EScreenshotType::SCREENSHOT_TYPE_SCORESCREEN, std::string());
-		}
+		g_bNeedToTakeDoneEOGScreenshot = FALSE;
 	}
 #endif
 #if defined(GENONLINE)
@@ -1031,7 +1044,8 @@ void initInternetMultiPlayer()
 	GenOnlineUserSectionShow(parent);
 
 	g_bNeedToTakeDoneEOGScreenshot = TRUE;
-	g_TimeEnterState = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::utc_clock::now().time_since_epoch()).count();
+	s_scoreScreenDrawn = FALSE;
+	s_scoreScreenSettled = FALSE;
 #else
 	if(TheGameSpyInfo && TheGameSpyInfo->getLocalProfileID() ==0)
 		buttonBuddies->winHide(TRUE);

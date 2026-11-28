@@ -208,10 +208,9 @@ void GenOnlineServicesManager::GetAndParseServiceConfig(std::function<void(void)
 		});
 }
 
-// The presigned upload URL has no size limit of its own, so the client enforces one on every upload.
 static bool IsWithinUploadLimit(size_t size, const char* what)
 {
-	constexpr size_t uploadMaxBytes = 8 * 1024 * 1024;
+	constexpr size_t uploadMaxBytes = GenOnlineMatchUploads::UploadMaxBytes;
 	if (size > uploadMaxBytes)
 	{
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The %s is %zu bytes, over the %zu byte upload limit, so it is not uploaded", what, size, uploadMaxBytes);
@@ -392,11 +391,16 @@ void GenOnlineServicesManager::CaptureScreenshotForProbe(EScreenshotType screens
 						if (vecData.empty())
 						{
 							NetworkLog(ELogVerbosity::LOG_RELEASE, "Screenshot capture failed, no data");
-							return;
 						}
 
-						if (!IsWithinUploadLimit(vecData.size(), "screenshot"))
+						const char* failureReason = GenOnlineMatchUploads::CaptureFailureReason(vecData.size());
+						if (!IsWithinUploadLimit(vecData.size(), "screenshot") || failureReason != nullptr)
 						{
+							GenOnlineServicesManager* manager = GenOnlineServicesManager::GetInstance();
+							if (manager != nullptr)
+							{
+								manager->NoteCaptureFailed(screenshotType, matchID, failureReason, vecData.empty() ? "the capture returned no image" : nullptr);
+							}
 							return;
 						}
 
@@ -409,7 +413,7 @@ void GenOnlineServicesManager::CaptureScreenshotForProbe(EScreenshotType screens
 						}
 						if (screenshotType == EScreenshotType::SCREENSHOT_TYPE_LOADSCREEN)
 						{
-							manager->CacheScreenshotBytes_StartMatch(std::move(vecData));
+							manager->CacheScreenshotBytes_StartMatch(matchID, std::move(vecData));
 						}
                         else if (screenshotType == EScreenshotType::SCREENSHOT_TYPE_SCORESCREEN)
                         {
@@ -431,6 +435,48 @@ void GenOnlineServicesManager::CaptureScreenshotForProbe(EScreenshotType screens
 					});
 			}
 		}
+	}
+}
+
+bool GenOnlineServicesManager::UpdateScoreScreenCapture(bool pending, bool drawn, bool settled, bool closing)
+{
+	GenOnlineServicesManager* manager = GenOnlineServicesManager::GetInstance();
+	if (manager == nullptr)
+	{
+		return false;
+	}
+	switch (GenOnlineMatchUploads::DecideScoreScreenCapture(pending, drawn, settled, closing))
+	{
+	case GenOnlineMatchUploads::ScoreScreenCapture::Capture:
+		CaptureScreenshotForProbe(EScreenshotType::SCREENSHOT_TYPE_SCORESCREEN, std::string());
+		return true;
+	case GenOnlineMatchUploads::ScoreScreenCapture::Missed:
+		if (manager->GetServiceConfig().telemetry.screenshot_probes)
+		{
+			GenOnlineLobbyInterface* pLobbyInterface = GetInterface<GenOnlineLobbyInterface>();
+			manager->NoteCaptureFailed(EScreenshotType::SCREENSHOT_TYPE_SCORESCREEN, pLobbyInterface != nullptr ? pLobbyInterface->GetCurrentMatchID() : 0, "read_failed", "the score screen closed before it was drawn");
+		}
+		return true;
+	default:
+		return false;
+	}
+}
+
+void GenOnlineServicesManager::NoteCaptureFailed(EScreenshotType screenshotType, uint64_t matchID, const char* reason, const char* detail)
+{
+	if (matchID == 0 || reason == nullptr)
+	{
+		return;
+	}
+	std::scoped_lock<std::mutex> ssLock(m_ScreenshotMutex);
+	const CaptureFailure failure = { matchID, reason, detail };
+	if (screenshotType == EScreenshotType::SCREENSHOT_TYPE_LOADSCREEN)
+	{
+		m_loadScreenFailure = failure;
+	}
+	else if (screenshotType == EScreenshotType::SCREENSHOT_TYPE_SCORESCREEN)
+	{
+		m_scoreScreenFailure = failure;
 	}
 }
 
@@ -1077,6 +1123,17 @@ void GenOnlineServicesManager::SetResultUploadExpiry(uint64_t matchID, std::chro
 	}
 }
 
+void GenOnlineServicesManager::SetLoadScreenUploadTarget(uint64_t matchID, std::string uri, UploadFormFields fields, std::chrono::system_clock::time_point expiresAt)
+{
+	CacheMatchUploadURI(m_cachedLoadScreenUpload, matchID, std::move(uri));
+	std::scoped_lock<std::mutex> ssLock(m_ScreenshotMutex);
+	if (m_cachedLoadScreenUpload.uriMatchID == matchID)
+	{
+		m_cachedLoadScreenUpload.formFields = std::move(fields);
+		m_cachedLoadScreenUpload.expiresAt = expiresAt;
+	}
+}
+
 void GenOnlineServicesManager::SetResultUploadForms(uint64_t matchID, UploadFormFields screenshot, UploadFormFields replay, UploadFormFields stats)
 {
 	std::scoped_lock<std::mutex> ssLock(m_ScreenshotMutex);
@@ -1106,6 +1163,11 @@ bool GenOnlineServicesManager::RequestFreshUploadURLs(uint64_t matchID, GenOnlin
 	{
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] A file of match %llu used its URL refreshes, so none is asked for again", matchID);
 		return false;
+	}
+	// A load screen can fail during the match, and the first result answer of the match brings its fresh URL.
+	if (pStatsInterface->GetMatchResultBody(matchID).empty())
+	{
+		return true;
 	}
 	// The answer already asked for brings fresh URLs for every file of the match.
 	if (m_uploadRetryInFlight)
@@ -1614,6 +1676,14 @@ void GenOnlineServicesManager::Init()
 
 void GenOnlineServicesManager::Tick()
 {
+	struct FailedFileReport
+	{
+		uint64_t matchID;
+		std::string key;
+		CaptureFailure failure;
+	};
+	std::vector<FailedFileReport> failedReports;
+
 	// screenshots
 	{
 		// send screenshot
@@ -1647,14 +1717,17 @@ void GenOnlineServicesManager::Tick()
 			{
 				const int uploadTimeoutMS = GetUploadTimeoutMS(screenshotEntry.expiresAt);
 				const bool bScoreScreen = screenshotEntry.screenshotType == EScreenshotType::SCREENSHOT_TYPE_SCORESCREEN;
-				if (uploadTimeoutMS == 0 || (bScoreScreen && GenOnlineMatchUploads::ShouldRefreshBeforeUpload(MillisecondsLeft(screenshotEntry.expiresAt), screenshotEntry.vecBytes.size())))
+				const bool bLoadScreen = screenshotEntry.screenshotType == EScreenshotType::SCREENSHOT_TYPE_LOADSCREEN;
+				CachedMatchUpload* pRefreshCache = bScoreScreen ? &m_cachedMatchEndUpload : (bLoadScreen ? &m_cachedLoadScreenUpload : nullptr);
+				GenOnlineMatchUploads::RefreshBudget* pRefreshBudget = bScoreScreen ? &m_screenshotRefresh : &m_loadScreenRefresh;
+				if (uploadTimeoutMS == 0 || (pRefreshCache != nullptr && GenOnlineMatchUploads::ShouldRefreshBeforeUpload(MillisecondsLeft(screenshotEntry.expiresAt), screenshotEntry.vecBytes.size())))
 				{
-					if (bScoreScreen && RequestFreshUploadURLs(screenshotEntry.matchID, m_screenshotRefresh))
+					if (pRefreshCache != nullptr && RequestFreshUploadURLs(screenshotEntry.matchID, *pRefreshBudget))
 					{
 						NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The screenshot upload URL expires too soon, so fresh URLs are asked for");
-						m_cachedMatchEndUpload = {};
-						m_cachedMatchEndUpload.dataMatchID = screenshotEntry.matchID;
-						m_cachedMatchEndUpload.bytes = std::move(screenshotEntry.vecBytes);
+						*pRefreshCache = {};
+						pRefreshCache->dataMatchID = screenshotEntry.matchID;
+						pRefreshCache->bytes = std::move(screenshotEntry.vecBytes);
 						it = m_vecGuardedSSData.erase(it);
 						continue;
 					}
@@ -1691,11 +1764,11 @@ void GenOnlineServicesManager::Tick()
                         {
                             --m_uploadsInFlight;
                         }
-                        if (screenshotEntry.screenshotType == EScreenshotType::SCREENSHOT_TYPE_SCORESCREEN)
+                        if (screenshotEntry.screenshotType == EScreenshotType::SCREENSHOT_TYPE_SCORESCREEN || screenshotEntry.screenshotType == EScreenshotType::SCREENSHOT_TYPE_LOADSCREEN)
                         {
                             ReportUploadEnd(screenshotEntry.matchID, UploadObjectKey(screenshotEntry.strSignedURI, screenshotEntry.formFields), statusCode, screenshotEntry.expiresAt, startedAt, uploadTimeoutMS);
                         }
-                        if (screenshotEntry.screenshotType == EScreenshotType::SCREENSHOT_TYPE_SCORESCREEN)
+                        if (pRefreshCache != nullptr)
                         {
                             const GenOnlineMatchUploads::UploadRetry retry = GenOnlineMatchUploads::ClassifyUploadStatus(statusCode, !screenshotEntry.formFields.empty());
                             if (retry == GenOnlineMatchUploads::UploadRetry::Backoff && screenshotEntry.attempts < GenOnlineMatchUploads::MaxBackoffAttempts)
@@ -1707,9 +1780,9 @@ void GenOnlineServicesManager::Tick()
                                 std::scoped_lock<std::mutex> retryLock(m_ScreenshotMutex);
                                 m_vecGuardedSSData.push_back(std::move(again));
                             }
-                            else if (retry != GenOnlineMatchUploads::UploadRetry::None && RequestFreshUploadURLs(screenshotEntry.matchID, m_screenshotRefresh))
+                            else if (retry != GenOnlineMatchUploads::UploadRetry::None && RequestFreshUploadURLs(screenshotEntry.matchID, *pRefreshBudget))
                             {
-                                CacheMatchUploadBytes(m_cachedMatchEndUpload, screenshotEntry.matchID, *sentBytes);
+                                CacheMatchUploadBytes(*pRefreshCache, screenshotEntry.matchID, *sentBytes);
                             }
                         }
                         if (bHoldsController && TheNetwork != nullptr && TheNetwork->GetConnectionManager() != nullptr)
@@ -1733,6 +1806,7 @@ void GenOnlineServicesManager::Tick()
 				newEntry.screenshotType = EScreenshotType::SCREENSHOT_TYPE_LOADSCREEN;
 				newEntry.vecBytes = std::move(m_vecCachedScreenshotBytes_MatchStart);
 				newEntry.strSignedURI = std::move(m_strCachedScreenshot_MatchStart_S3URI);
+				newEntry.matchID = m_loadScreenMatchID;
 				newEntry.notBefore = GetScreenshotUploadTime();
 				m_vecGuardedSSData.push_back(std::move(newEntry));
 
@@ -1740,6 +1814,33 @@ void GenOnlineServicesManager::Tick()
                 m_vecCachedScreenshotBytes_MatchStart = std::vector<uint8_t>();
 				m_strCachedScreenshot_MatchStart_S3URI = std::string();
 			}
+		}
+
+		// A capture that cannot upload needs the key of its URL before the service can mark the file failed.
+		if (m_loadScreenFailure.reason != nullptr && !m_strCachedScreenshot_MatchStart_S3URI.empty())
+		{
+			failedReports.push_back({ m_loadScreenFailure.matchID, UploadObjectKey(m_strCachedScreenshot_MatchStart_S3URI, UploadFormFields()), m_loadScreenFailure });
+			m_strCachedScreenshot_MatchStart_S3URI.clear();
+			m_loadScreenFailure = {};
+		}
+		if (m_scoreScreenFailure.reason != nullptr && m_cachedMatchEndUpload.bytes.empty() && m_cachedMatchEndUpload.uriMatchID == m_scoreScreenFailure.matchID && !m_cachedMatchEndUpload.signedURI.empty())
+		{
+			failedReports.push_back({ m_scoreScreenFailure.matchID, UploadObjectKey(m_cachedMatchEndUpload.signedURI, m_cachedMatchEndUpload.formFields), m_scoreScreenFailure });
+			m_cachedMatchEndUpload = {};
+			m_scoreScreenFailure = {};
+		}
+
+		if (!m_cachedLoadScreenUpload.bytes.empty() && m_cachedLoadScreenUpload.dataMatchID == m_cachedLoadScreenUpload.uriMatchID && !m_cachedLoadScreenUpload.signedURI.empty())
+		{
+			S3ScreenshotEntry newEntry;
+			newEntry.screenshotType = EScreenshotType::SCREENSHOT_TYPE_LOADSCREEN;
+			newEntry.vecBytes = std::move(m_cachedLoadScreenUpload.bytes);
+			newEntry.strSignedURI = std::move(m_cachedLoadScreenUpload.signedURI);
+			newEntry.expiresAt = m_cachedLoadScreenUpload.expiresAt;
+			newEntry.formFields = std::move(m_cachedLoadScreenUpload.formFields);
+			newEntry.matchID = m_cachedLoadScreenUpload.dataMatchID;
+			m_vecGuardedSSData.push_back(std::move(newEntry));
+			m_cachedLoadScreenUpload = {};
 		}
 
         if (!m_cachedMatchEndUpload.bytes.empty()) // we have data waiting
@@ -1777,6 +1878,16 @@ void GenOnlineServicesManager::Tick()
                 StartResultUpload(m_cachedStatsUpload, m_statsRefresh, "Stats", "application/gzip");
             }
         }
+	}
+
+	GenOnlineStatsInterface* pStats = GetInterface<GenOnlineStatsInterface>();
+	for (const FailedFileReport& report : failedReports)
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] A screenshot of match %llu was not captured, so the service is told it failed: %s", report.matchID, report.failure.reason);
+		if (pStats != nullptr && !report.key.empty())
+		{
+			pStats->ReportUpload(report.matchID, report.key, report.failure.reason, 0, report.failure.detail);
+		}
 	}
 
 	if (m_pWebSocket != nullptr)

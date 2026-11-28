@@ -224,3 +224,53 @@ TEST(GenOnlineMatchUploads, SendsTheMatchIDOfMatchLoadedAsADecimalString)
 	EXPECT_STREQ(GenOnlineRealtime::MatchLoadedRequest::METHOD, "MatchLoaded");
 	EXPECT_EQ(nlohmann::json(request).dump(), R"({"match_id":"18446744073709551000"})");
 }
+
+TEST(GenOnlineMatchUploads, WaitsForTheShowTransitionOfTheScoreScreenBeforeItsCapture)
+{
+	EXPECT_EQ(DecideScoreScreenCapture(true, false, false, false), ScoreScreenCapture::Wait);
+	EXPECT_EQ(DecideScoreScreenCapture(true, true, false, false), ScoreScreenCapture::Wait);
+	EXPECT_EQ(DecideScoreScreenCapture(true, true, true, false), ScoreScreenCapture::Capture);
+}
+
+TEST(GenOnlineMatchUploads, CapturesTheScoreScreenAsItClosesWhenItWasDrawn)
+{
+	EXPECT_EQ(DecideScoreScreenCapture(true, true, false, true), ScoreScreenCapture::Capture);
+	EXPECT_EQ(DecideScoreScreenCapture(true, true, true, true), ScoreScreenCapture::Capture);
+}
+
+TEST(GenOnlineMatchUploads, MissesTheScoreScreenCaptureWhenItClosesBeforeAnyDraw)
+{
+	EXPECT_EQ(DecideScoreScreenCapture(true, false, false, true), ScoreScreenCapture::Missed);
+}
+
+TEST(GenOnlineMatchUploads, DoesNothingForAScoreScreenWithoutAPendingCapture)
+{
+	EXPECT_EQ(DecideScoreScreenCapture(false, false, false, false), ScoreScreenCapture::None);
+	EXPECT_EQ(DecideScoreScreenCapture(false, true, true, true), ScoreScreenCapture::None);
+}
+
+TEST(GenOnlineMatchUploads, ReadsTheLoadScreenTargetOfTheResultAnswer)
+{
+	const auto result = nlohmann::json::parse(R"({"screenshot_url":"s","replay_url":"r","loadscreen_url":"l","loadscreen_fields":{"key":"k"},"loadscreen_expires_at":"2026-11-28T12:00:00Z"})").get<GenOnlineRealtime::MatchResultResponse>();
+	ASSERT_TRUE(result.loadscreen_url.has_value());
+	EXPECT_EQ(*result.loadscreen_url, "l");
+	ASSERT_TRUE(result.loadscreen_fields.has_value());
+	EXPECT_EQ(result.loadscreen_fields->at("key"), "k");
+	EXPECT_EQ(result.loadscreen_expires_at, std::optional<std::string>("2026-11-28T12:00:00Z"));
+}
+
+TEST(GenOnlineMatchUploads, ReadsAResultAnswerWithoutALoadScreenTarget)
+{
+	const auto result = nlohmann::json::parse(R"({"screenshot_url":"s","replay_url":"r"})").get<GenOnlineRealtime::MatchResultResponse>();
+	EXPECT_FALSE(result.loadscreen_url.has_value());
+	EXPECT_FALSE(result.loadscreen_fields.has_value());
+	EXPECT_FALSE(result.loadscreen_expires_at.has_value());
+}
+
+TEST(GenOnlineMatchUploads, NamesTheServiceReasonOfACaptureThatCannotUpload)
+{
+	EXPECT_STREQ(CaptureFailureReason(0), "read_failed");
+	EXPECT_STREQ(CaptureFailureReason(UploadMaxBytes + 1), "size_limit");
+	EXPECT_EQ(CaptureFailureReason(UploadMaxBytes), nullptr);
+	EXPECT_EQ(CaptureFailureReason(1), nullptr);
+}

@@ -141,6 +141,41 @@ namespace GenOnlineMatchUploads
 		}
 	};
 
+	// The presigned upload URL has no size limit of its own, so the client enforces this one on every upload.
+	constexpr size_t UploadMaxBytes = 8 * 1024 * 1024;
+
+	// The failure reason the service takes for a capture that cannot upload, nullptr when it can.
+	inline const char* CaptureFailureReason(size_t bytes)
+	{
+		if (bytes == 0)
+		{
+			return "read_failed";
+		}
+		return bytes > UploadMaxBytes ? "size_limit" : nullptr;
+	}
+
+	enum class ScoreScreenCapture
+	{
+		None,
+		Wait,
+		Capture,
+		Missed,	// the score screen closed before it was ever drawn, so the service is told the file failed
+	};
+
+	// The back buffer holds the whole score screen only once a draw follows the end of its show transition, and a screen that closes takes the capture with it.
+	inline ScoreScreenCapture DecideScoreScreenCapture(bool pending, bool drawn, bool settled, bool closing)
+	{
+		if (!pending)
+		{
+			return ScoreScreenCapture::None;
+		}
+		if (settled || (closing && drawn))
+		{
+			return ScoreScreenCapture::Capture;
+		}
+		return closing ? ScoreScreenCapture::Missed : ScoreScreenCapture::Wait;
+	}
+
 	// A quit or logout waits at most this long for the match uploads, so the player is never held for long.
 	constexpr int64_t DrainLimitMS = 15000;
 

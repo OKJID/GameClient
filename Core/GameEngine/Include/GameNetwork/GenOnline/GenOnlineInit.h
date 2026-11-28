@@ -647,6 +647,8 @@ public:
 
 	static void CaptureScreenshot(bool bResizeForTransmit, std::function<void(std::vector<unsigned char>)> cbOnDataAvailable);
 	static void CaptureScreenshotForProbe(EScreenshotType screenshotType, std::string strURI);
+	/// Takes the pending score screen capture when the screen allows it. TRUE when the capture is taken or given up, so the caller clears it.
+	static bool UpdateScoreScreenCapture(bool pending, bool drawn, bool settled, bool closing);
 
 	// the network overlay: 0 off, 1 player view (F10), 2 dev view (Shift+F10)
 	static int g_networkOverlayMode;
@@ -723,11 +725,15 @@ public:
 	ServiceConfig& GetServiceConfig() { return m_ServiceConfig; }
 
 public:
-	void CacheScreenshotBytes_StartMatch(std::vector<uint8_t> vecData)
+	void CacheScreenshotBytes_StartMatch(uint64_t matchID, std::vector<uint8_t> vecData)
 	{
 		std::scoped_lock<std::mutex> ssLock(m_ScreenshotMutex);
         m_vecCachedScreenshotBytes_MatchStart = std::move(vecData);
+		m_loadScreenMatchID = matchID;
 	}
+
+	/// A load screen or score screen capture that cannot upload, told to the service as a failed file once its URL is known.
+	void NoteCaptureFailed(EScreenshotType screenshotType, uint64_t matchID, const char* reason, const char* detail);
 
 	void CacheScreenshotBytes_EndMatch(uint64_t matchID, std::vector<uint8_t> data);
 	void CacheReplayBytes(uint64_t matchID, std::vector<uint8_t> data);
@@ -738,6 +744,9 @@ public:
         std::scoped_lock<std::mutex> ssLock(m_ScreenshotMutex);
         m_vecCachedScreenshotBytes_MatchStart.clear();
         m_strCachedScreenshot_MatchStart_S3URI.clear();
+        m_loadScreenMatchID = 0;
+        m_loadScreenFailure = {};
+        m_cachedLoadScreenUpload = {};
     }
 
     void SetScreenshotS3URI_StartMatch(const char* szURI)
@@ -751,6 +760,8 @@ public:
 	void SetStatsS3URI(uint64_t matchID, std::string uri);
 	void SetResultUploadExpiry(uint64_t matchID, std::chrono::system_clock::time_point expiresAt);
 	void SetResultUploadForms(uint64_t matchID, UploadFormFields screenshot, UploadFormFields replay, UploadFormFields stats);
+	/// The load screen target of a result answer, used only by a load screen whose start URL failed.
+	void SetLoadScreenUploadTarget(uint64_t matchID, std::string uri, UploadFormFields fields, std::chrono::system_clock::time_point expiresAt);
 
 	void NoteResultSent() { m_resultAnswerPending = true; }
 	void NoteUploadURLsAnswered()
@@ -779,6 +790,17 @@ private:
 
     // screenshots / replays that require caching
     std::vector<uint8_t> m_vecCachedScreenshotBytes_MatchStart;
+	uint64_t m_loadScreenMatchID = 0;
+
+	// The reason and detail are string literals.
+	struct CaptureFailure
+	{
+		uint64_t matchID = 0;
+		const char* reason = nullptr;
+		const char* detail = nullptr;
+	};
+	CaptureFailure m_loadScreenFailure;
+	CaptureFailure m_scoreScreenFailure;
 
 	struct CachedMatchUpload
 	{
@@ -817,6 +839,7 @@ private:
 	GenOnlineMatchUploads::RefreshBudget m_screenshotRefresh;
 	GenOnlineMatchUploads::RefreshBudget m_replayRefresh;
 	GenOnlineMatchUploads::RefreshBudget m_statsRefresh;
+	GenOnlineMatchUploads::RefreshBudget m_loadScreenRefresh;
 
 	void CacheMatchUploadBytes(CachedMatchUpload& upload, uint64_t matchID, std::vector<uint8_t> data);
 	void CacheMatchUploadURI(CachedMatchUpload& upload, uint64_t matchID, std::string uri);
@@ -825,6 +848,7 @@ private:
 	// prevents a late response from being paired with media from another match.
 	CachedMatchUpload m_cachedMatchEndUpload;
 	CachedMatchUpload m_cachedReplayUpload;
+	CachedMatchUpload m_cachedLoadScreenUpload;
 	CachedMatchUpload m_cachedStatsUpload;
 
 	// main thread SS Upload

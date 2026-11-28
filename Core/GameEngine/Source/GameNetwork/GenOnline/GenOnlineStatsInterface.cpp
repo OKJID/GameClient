@@ -490,6 +490,10 @@ static void SendMatchResult(uint64_t currentMatchID, bool bRetry)
 			}
 			pManager->SetResultUploadExpiry(currentMatchID, ParseUploadExpiry(result.expires_at));
 			pManager->SetResultUploadForms(currentMatchID, result.screenshot_fields.value_or(UploadFormFields()), result.replay_fields.value_or(UploadFormFields()), result.stats_fields.value_or(UploadFormFields()));
+			if (result.loadscreen_url.has_value() && !result.loadscreen_url->empty())
+			{
+				pManager->SetLoadScreenUploadTarget(currentMatchID, *result.loadscreen_url, result.loadscreen_fields.value_or(UploadFormFields()), ParseUploadExpiry(result.loadscreen_expires_at.has_value() ? result.loadscreen_expires_at : result.expires_at));
+			}
 
 			if (bRetry)
 			{
@@ -529,7 +533,7 @@ void GenOnlineStatsInterface::ResendStoredMatchResult(uint64_t matchID, const st
 	SendMatchResult(matchID, true);
 }
 
-void GenOnlineStatsInterface::ReportUpload(uint64_t matchID, const std::string& key, const char* failureReason, int httpStatus)
+void GenOnlineStatsInterface::ReportUpload(uint64_t matchID, const std::string& key, const char* failureReason, int httpStatus, const char* detail)
 {
 	GenOnlineRealtime::FileReportBody report;
 	report.key = key;
@@ -541,6 +545,10 @@ void GenOnlineStatsInterface::ReportUpload(uint64_t matchID, const std::string& 
 	if (httpStatus >= 100 && httpStatus <= 599)
 	{
 		report.http_status = httpStatus;
+	}
+	if (detail != nullptr)
+	{
+		report.detail = detail;
 	}
 	GenOnlineRealtimeBridge::CallRestWithRetry(GenOnlineRealtimeBridge::RestMethod::Post, GenOnlineRealtime::RestMatchFileReportPath((int64_t)matchID), nlohmann::json(report).dump(),
 		[matchID](const GenOnlineRealtime::RestOutcome& outcome)
