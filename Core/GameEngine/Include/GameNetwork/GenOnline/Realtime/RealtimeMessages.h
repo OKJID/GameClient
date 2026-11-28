@@ -1362,6 +1362,8 @@ struct ReadyEvent : WireObject
 	std::vector<std::string> permissions;
 	// The client features switched on for this player, for example stats_exporter and observer.
 	std::optional<std::vector<std::string> > features;
+	// The revision of the chat filter list, GET /api/v1/chat/filter.
+	std::optional<std::string> chat_filter_revision;
 	BadgeMap badges;
 	std::vector<ChannelInfo> channels;
 	SessionLimits limits;
@@ -1373,9 +1375,23 @@ struct ReadyEvent : WireObject
 		v("user", user);
 		v("permissions", permissions);
 		v("features", features);
+		v("chat_filter_revision", chat_filter_revision);
 		v("badges", badges);
 		v("channels", channels);
 		v("limits", limits);
+	}
+};
+
+// The chat filter list changed. A client that holds another revision fetches it again past any HTTP cache.
+struct ChatFilterUpdateEvent : WireObject
+{
+	static constexpr const char* EVENT = "ChatFilterUpdate";
+
+	std::string revision;
+
+	template <class V> void Fields(V& v)
+	{
+		v("revision", revision);
 	}
 };
 
