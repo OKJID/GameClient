@@ -241,7 +241,7 @@ static void SendInGameChatLine( UnicodeString msg, InGameChatType chatType )
 			}
 		}
 	}
-	TheLanguageFilter->filterLine(msg);
+	// GenOnline @feature arcticdolphin 28/11/2026 A sent line goes out as written and each receiver decides the filter.
 	TheNetwork->sendChat(msg, playerMask);
 
 	// GenOnline @feature arcticdolphin 28/11/2026 The service gets a copy of each sent line for moderation after the line went out.

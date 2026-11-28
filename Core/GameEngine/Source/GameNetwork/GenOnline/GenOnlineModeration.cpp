@@ -11,6 +11,11 @@
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/GenOnlineMenus.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/LanguageFilter.h"
+#include "GameNetwork/GenOnline/GenOnlineChatFilter.h"
+#include "GameNetwork/GenOnline/GenOnlineChatFilterList.h"
+#include "GameNetwork/GenOnline/GenOnlineClientFile.h"
+#include "GameNetwork/GenOnline/HTTP/HTTPManager.h"
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeNoticeText.h"
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
@@ -18,6 +23,9 @@
 #include "GameNetwork/LANAPICallbacks.h"
 
 #include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <map>
 #include <stdexcept>
 #include <windows.h>
@@ -271,6 +279,187 @@ bool DropsIncomingMatchChatFromSlot(int slot, bool bFromLocalPlayer)
 	const bool bOnline = IsOnlineMatch();
 	const int64_t senderUserID = bOnline ? TheGenOnlineGame->getUserOfSlot(slot) : -1;
 	return GenOnlineRealtime::DropsIncomingMatchChat(bOnline, bFromLocalPlayer, senderUserID, s_memberChatMutes, UtcNowMs());
+}
+
+namespace
+{
+	GenOnlineChatFilterList::List s_chatFilterList;
+	bool s_bChatFilterListLoaded = false;
+	bool s_bChatFilterCacheRead = false;
+	GenOnlineChatFilterList::FetchState s_chatFilterFetch;
+	std::string s_announcedChatFilterRevision;
+
+	// The test and the live services keep their lists in separate files, like the logins.
+	std::wstring ChatFilterCachePath()
+	{
+		const std::wstring root = GenOnlineClientFile::RootFolder();
+		if (root.empty())
+		{
+			return std::wstring();
+		}
+		return root + (GenOnlineServicesManager::GetEnvironment() == GenOnlineServicesManager::EEnvironment::TEST ? L"\\chat_filter_env_test.json" : L"\\chat_filter.json");
+	}
+
+	// The last good list on disk lets the filter work offline and before the first download.
+	void ReadChatFilterCache()
+	{
+		if (s_bChatFilterCacheRead)
+		{
+			return;
+		}
+		s_bChatFilterCacheRead = true;
+		const std::wstring path = ChatFilterCachePath();
+		if (path.empty())
+		{
+			return;
+		}
+		std::ifstream file(path, std::ios::binary);
+		const std::string body((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+		if (!body.empty() && GenOnlineChatFilterList::Parse(body, s_chatFilterList))
+		{
+			s_bChatFilterListLoaded = true;
+		}
+	}
+
+	void WriteChatFilterCache(const std::string& body)
+	{
+		const std::wstring path = ChatFilterCachePath();
+		if (path.empty())
+		{
+			return;
+		}
+		std::error_code ec;
+		std::filesystem::create_directories(GenOnlineClientFile::RootFolder(), ec);
+		const std::wstring tempPath = path + L".tmp";
+		{
+			std::ofstream file(tempPath, std::ios::binary | std::ios::trunc);
+			file.write(body.data(), static_cast<std::streamsize>(body.size()));
+			if (!file.good())
+			{
+				return;
+			}
+		}
+		if (MoveFileExW(tempPath.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) == 0)
+		{
+			DeleteFileW(tempPath.c_str());
+		}
+	}
+
+	void FetchChatFilterList(bool bBypassCache)
+	{
+		const std::string strOrigin = GenOnlineAuthInterface::ServiceOrigin();
+		if (strOrigin.empty())
+		{
+			return;
+		}
+		unsigned generation = 0;
+		if (!s_chatFilterFetch.Begin(generation))
+		{
+			return;
+		}
+		ReadChatFilterCache();
+		const std::string strURI = strOrigin + "/api/v1/chat/filter";
+		const std::string strIfNoneMatch = s_bChatFilterListLoaded ? GenOnlineChatFilterList::IfNoneMatch(s_chatFilterList.revision) : std::string();
+		GenOnlineRealtimeBridge::SendWithStandbyRetry("GET /api/v1/chat/filter",
+			[strURI, strIfNoneMatch, bBypassCache](GenOnlineRealtimeBridge::HTTPDoneCallback fnAnswer)
+			{
+				GenOnlineServicesManager* pServices = GenOnlineServicesManager::GetInstance();
+				if (pServices == nullptr || pServices->GetHTTPManager() == nullptr)
+				{
+					fnAnswer(false, 0, std::string(), nullptr);
+					return;
+				}
+				// The list is anonymous, so the request carries no session.
+				std::map<std::string, std::string> mapHeaders;
+				if (!strIfNoneMatch.empty())
+				{
+					mapHeaders["If-None-Match"] = strIfNoneMatch;
+				}
+				if (bBypassCache)
+				{
+					// A cache on the way may hold the old list for its max-age of 300 seconds.
+					mapHeaders["Cache-Control"] = "no-cache";
+					mapHeaders["Pragma"] = "no-cache";
+				}
+				pServices->GetHTTPManager()->SendGETRequest(strURI.c_str(), EIPProtocolVersion::DONT_CARE, mapHeaders, fnAnswer);
+			},
+			[generation](bool bSuccess, int statusCode, std::string strBody, HTTPRequest* pReq)
+			{
+				bool bAgain = false;
+				if (!s_chatFilterFetch.Finish(generation, bAgain))
+				{
+					return;
+				}
+				GenOnlineChatFilterList::List list;
+				if (bSuccess && statusCode == 200 && GenOnlineChatFilterList::Parse(strBody, list))
+				{
+					s_chatFilterList = std::move(list);
+					s_bChatFilterListLoaded = true;
+					WriteChatFilterCache(strBody);
+					NetworkLog(ELogVerbosity::LOG_RELEASE, "[MODERATION]: Chat filter list %s loaded", s_chatFilterList.revision.c_str());
+				}
+				else if (!(bSuccess && statusCode == 304))
+				{
+					NetworkLog(ELogVerbosity::LOG_RELEASE, "[MODERATION]: The chat filter list could not be read, status %d, the last good list stays", statusCode);
+				}
+				if (bAgain)
+				{
+					if (GenOnlineChatFilterList::ShouldFetch(s_bChatFilterListLoaded ? s_chatFilterList.revision : std::string(), s_announcedChatFilterRevision, false))
+					{
+						FetchChatFilterList(true);
+					}
+				}
+			});
+	}
+}
+
+void OnChatFilterRevision(const std::string& revision, bool bSessionStart, bool bBypassCache)
+{
+	ReadChatFilterCache();
+	s_announcedChatFilterRevision = revision;
+	if (GenOnlineChatFilterList::ShouldFetch(s_bChatFilterListLoaded ? s_chatFilterList.revision : std::string(), revision, bSessionStart))
+	{
+		FetchChatFilterList(bBypassCache);
+	}
+}
+
+void ResetChatFilterFetch()
+{
+	s_chatFilterFetch.Reset();
+}
+
+void FilterInboundChat(UnicodeString& text, bool bFromLocalPlayer)
+{
+	const GenOnlineChatFilterList::Level level = GenOnlineServicesManager::Settings.Chat_FilterLevel();
+	if (!GenOnlineChatFilter::FiltersLine(level, bFromLocalPlayer))
+	{
+		return;
+	}
+	ReadChatFilterCache();
+	if (s_bChatFilterListLoaded)
+	{
+		std::wstring line(text.str());
+		if (GenOnlineChatFilterList::Mask(s_chatFilterList, line, level))
+		{
+			text = UnicodeString(line.c_str());
+		}
+	}
+	else if (GenOnlineChatFilter::UsesRetailWords(level, s_bChatFilterListLoaded) && TheLanguageFilter != nullptr)
+	{
+		TheLanguageFilter->filterLine(text);
+	}
+}
+
+std::string FilterInboundText(const std::string& utf8Text, int64_t authorUserID)
+{
+	if (GenOnlineServicesManager::Settings.Chat_FilterLevel() == GenOnlineChatFilterList::Level::Off || utf8Text.empty())
+	{
+		return utf8Text;
+	}
+	GenOnlineAuthInterface* pAuth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
+	UnicodeString text(from_utf8(utf8Text).c_str());
+	FilterInboundChat(text, pAuth != nullptr && pAuth->GetUserID() == authorUserID);
+	return to_utf8(text.str());
 }
 
 void MirrorMatchChatLine(const std::wstring& text, GenOnlineRealtime::MatchChatScope scope, int playerMask)

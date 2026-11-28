@@ -51,6 +51,7 @@
 #endif
 #if defined(GENONLINE)
 #include "Common/LocalApiLive.h"
+#include "GameNetwork/GenOnline/GenOnlineModeration.h"
 #endif
 
 LANAPI *TheLAN = nullptr;
@@ -721,6 +722,10 @@ void LANAPI::OnChat( UnicodeString player, UnsignedInt ip, UnicodeString message
 			index =GadgetListBoxAddEntryText(chatWindow, unicodeChat, chatSystemColor, -1, -1);
 			break;
 		case LANAPIInterface::LANCHAT_EMOTE:
+#if defined(GENONLINE)
+			// GenOnline @feature arcticdolphin 28/11/2026 An emote of another player follows the chat filter option.
+			FilterInboundChat(message, ip == m_localIP);
+#endif
 			unicodeChat = player;
 			unicodeChat.concat(L' ');
 			unicodeChat.concat(message);
@@ -733,7 +738,12 @@ void LANAPI::OnChat( UnicodeString player, UnsignedInt ip, UnicodeString message
 		default:
 		{
 			// Do the language filtering.
+#if defined(GENONLINE)
+			// GenOnline @feature arcticdolphin 28/11/2026 The chat filter option decides the filter and own lines stay as written.
+			FilterInboundChat(message, ip == m_localIP);
+#else
 			TheLanguageFilter->filterLine(message);
+#endif
 
 			Color chatColor = GameMakeColor(255, 255, 255, 255);
 			if (m_currentGame)

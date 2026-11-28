@@ -308,6 +308,7 @@ void OnReady(const ReadyEvent& ready, bool bFirstReady)
 	{
 		pLobby->OnRealtimeReady();
 	}
+	OnChatFilterRevision(ready.chat_filter_revision.value_or(std::string()), bFirstReady, false);
 }
 
 void RegisterHandlers(HubSession& session)
@@ -411,6 +412,10 @@ void RegisterHandlers(HubSession& session)
 	session.On<BadgesUpdateEvent>([](const BadgesUpdateEvent& event)
 		{
 			s_badges = event.badges;
+		});
+	session.On<ChatFilterUpdateEvent>([](const ChatFilterUpdateEvent& event)
+		{
+			OnChatFilterRevision(event.revision, false, true);
 		});
 	session.On<FeaturesUpdateEvent>([](const FeaturesUpdateEvent& event)
 		{
@@ -892,6 +897,7 @@ void ShutdownRest()
 {
 	s_restRetries.clear();
 	s_standbyRetries.clear();
+	ResetChatFilterFetch();
 }
 
 void TickRest()

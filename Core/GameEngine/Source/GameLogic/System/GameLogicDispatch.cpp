@@ -54,6 +54,7 @@
 #include "GameLogic/GameLogic.h"
 #if defined(GENONLINE)
 #include "Common/LocalApiLive.h"
+#include "GameNetwork/GenOnline/GenOnlineModeration.h"
 #endif
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Object.h"
@@ -2316,6 +2317,10 @@ bool GameLogic::onSetBeaconText(MAYBE_UNUSED GameMessage *msg, AIGroupPtr &curre
 						s.concat( msg->getArgument(i)->wChar );
 					}
 
+#if defined(GENONLINE)
+					// GenOnline @feature arcticdolphin 28/11/2026 Beacon text of another player follows the chat filter option and the own beacon stays as written.
+					FilterInboundChat(s, ThePlayerList->getNthPlayer(msg->getPlayerIndex()) == ThePlayerList->getLocalPlayer());
+#endif
 					if (s.isEmpty())
 						beaconDrawable->clearCaptionText();
 					else

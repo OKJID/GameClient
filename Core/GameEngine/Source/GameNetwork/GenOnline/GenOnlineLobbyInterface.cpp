@@ -241,7 +241,7 @@ static LobbyEntry LobbyEntryFromSummary(const GenOnlineRealtime::LobbySummary& s
 	LobbyEntry lobbyEntry;
 	lobbyEntry.lobbyID = summary.id;
 	lobbyEntry.owner = summary.host.id;
-	lobbyEntry.name = summary.name;
+	lobbyEntry.name = FilterInboundText(summary.name, summary.host.id);
 	lobbyEntry.map_name = summary.map.name;
 	// The list has no map path. The lobby state carries it after the join.
 	// A service that lists the path lets the join say whether this client has the map.
@@ -287,7 +287,7 @@ static void LobbyEntryFromState(const GenOnlineRealtime::LobbyState& lobby, Lobb
 {
 	lobbyEntry.lobbyID = lobby.id;
 	lobbyEntry.owner = lobby.host_id;
-	lobbyEntry.name = lobby.name;
+	lobbyEntry.name = FilterInboundText(lobby.name, lobby.host_id);
 	lobbyEntry.map_name = lobby.map.name;
 	lobbyEntry.map_path = utf8_to_local(lobby.map.path); // local file path from here on
 	lobbyEntry.map_official = lobby.map.official;
@@ -2248,7 +2248,7 @@ void GenOnlineLobbyInterface::ShowLobbyChatLine(const GenOnlineRealtime::Channel
 	}
 	else
 	{
-		unicodeStr.format(bAction ? L"%s %s" : L"%s: %s", from_utf8(message.author.name).c_str(), from_utf8(message.content).c_str());
+		unicodeStr.format(bAction ? L"%s %s" : L"%s: %s", from_utf8(message.author.name).c_str(), from_utf8(FilterInboundText(message.content, message.author.id)).c_str());
 	}
 
 	Color color = bAnnouncement

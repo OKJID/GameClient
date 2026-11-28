@@ -1800,6 +1800,10 @@ void ConnectionManager::processDisconnectChat(NetDisconnectChatCommandMsg *msg)
 		name = m_connections[playerID]->getUser()->GetName();
 	}
 	unitext.format(L"[%ls] %ls", name.str(), msg->getText().str());
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 A line of another player follows the chat filter option.
+	FilterInboundChat(unitext, playerID == m_localSlot);
+#endif
 //	DEBUG_LOG(("ConnectionManager::processDisconnectChat - got message from player %d, message is %ls", playerID, unitext.str()));
 	TheDisconnectMenu->showChat(unitext); // <-- need to implement this
 }
@@ -1827,6 +1831,10 @@ void ConnectionManager::processChat(NetChatCommandMsg *msg)
 		//DEBUG_LOG(("connection is non-null, using %ls", name.str()));
 	}
 	unitext.format(L"[%ls] %ls", name.str(), msg->getText().str());
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 A line of another player follows the chat filter option.
+	FilterInboundChat(unitext, playerID == m_localSlot);
+#endif
 //	DEBUG_LOG(("ConnectionManager::processChat - got message from player %d (mask %8.8X), message is %ls", playerID, msg->getPlayerMask(), unitext.str()));
 
 	const Player *player = ThePlayerList->getPlayerFromSlotIndex(playerID);

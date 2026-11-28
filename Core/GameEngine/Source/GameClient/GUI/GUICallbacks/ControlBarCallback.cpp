@@ -464,7 +464,11 @@ WindowMsgHandledType ControlBarSystem( GameWindow *window, UnsignedInt msg,
 				{
 					GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_SET_BEACON_TEXT );
 					UnicodeString newText = GadgetTextEntryGetText( control );
+#if !defined(GENONLINE)
 					TheLanguageFilter->filterLine(newText);
+#else
+					// GenOnline @feature arcticdolphin 28/11/2026 Beacon text goes out as written and each receiver decides the filter.
+#endif
 					const WideChar * c = newText.str();
 					while ( c && *c )
 					{

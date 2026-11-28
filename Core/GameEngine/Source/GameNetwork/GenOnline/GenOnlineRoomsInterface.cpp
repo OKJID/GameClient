@@ -1704,7 +1704,9 @@ void GenOnlineRoomsInterface::OnRealtimeMentionCreate(const GenOnlineRealtime::M
 	{
 		return;
 	}
-	const UnicodeString text(from_utf8(GenOnlineRealtime::MentionNoticeText(event, m_vecRealtimeChannels)).c_str());
+	// A mention always comes from another player.
+	UnicodeString text(from_utf8(GenOnlineRealtime::MentionNoticeText(event, m_vecRealtimeChannels)).c_str());
+	FilterInboundChat(text, false);
 	GenOnlineLobbyInterface* pLobby = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
 	const bool bChatShown = ShellChatShown();
 	if (bChatShown && pLobby != nullptr && pLobby->IsInLobby() && pLobby->m_OnChatCallback != nullptr)
@@ -1772,7 +1774,7 @@ void GenOnlineRoomsInterface::ShowRoomChatLine(const GenOnlineRealtime::ChannelC
 	}
 	UnicodeString unicodeStr;
 	unicodeStr.format(bAction ? L"[%2.2d:%2.2d] %s %s" : L"[%2.2d:%2.2d] %s: %s", systemTime.wHour, systemTime.wMinute,
-		from_utf8(message.author.name).c_str(), from_utf8(message.content).c_str());
+		from_utf8(message.author.name).c_str(), from_utf8(FilterInboundText(message.content, message.author.id)).c_str());
 	// An action keeps the emote colour, otherwise the first badge of the author colours the line.
 	Color color = DetermineColorForChatMessage(EChatMessageType::CHAT_MESSAGE_TYPE_NETWORK_ROOM, true, bAction, false, false);
 	int badgeColor = 0;

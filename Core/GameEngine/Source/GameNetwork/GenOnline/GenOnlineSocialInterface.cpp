@@ -2,6 +2,7 @@
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
 #include "GameNetwork/GenOnline/GenOnlinePresence.h"
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
+#include "GameNetwork/GenOnline/GenOnlineModeration.h"
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
 #include "GameNetwork/RankPointValue.h"
 #include "../GenOnlineInit.h"
@@ -734,7 +735,7 @@ UnicodeString GenOnlineSocialInterface::GetChatLineText(const GenOnlineRealtime:
 	{
 		return UnicodeString(line.note.c_str());
 	}
-	const std::wstring text = from_utf8(line.message.author.name) + (line.message.type == "action" ? L" " : L": ") + from_utf8(line.message.content);
+	const std::wstring text = from_utf8(line.message.author.name) + (line.message.type == "action" ? L" " : L": ") + from_utf8(FilterInboundText(line.message.content, line.message.author.id));
 	return UnicodeString(text.c_str());
 }
 
@@ -899,7 +900,7 @@ void GenOnlineSocialInterface::OnRealtimeLobbyInvite(const GenOnlineRealtime::Lo
 	{
 		return;
 	}
-	std::wstring text = from_utf8(event.from_name) + L" invited you to " + from_utf8(event.lobby_name);
+	std::wstring text = from_utf8(event.from_name) + L" invited you to " + from_utf8(FilterInboundText(event.lobby_name, event.from_user_id));
 	const std::wstring details = from_utf8(event.map_name) + L" · " + std::to_wstring(event.players) + L"/" + std::to_wstring(event.max_players);
 	if (!event.from_name.empty() && !m_mapConversationNames.contains(event.from_user_id))
 	{

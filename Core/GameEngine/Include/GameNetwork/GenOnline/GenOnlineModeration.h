@@ -6,6 +6,8 @@
 #include <optional>
 #include <string>
 
+class UnicodeString;
+
 // The ban of a ModerationNotice, a refused session registration or a refused realtime upgrade.
 struct OnlineBanDetails
 {
@@ -37,6 +39,16 @@ bool IsOnlineMatch();
 std::wstring OwnMatchChatBlockedText();
 // True when an in-game line from the player in slot is dropped because that player is muted.
 bool DropsIncomingMatchChatFromSlot(int slot, bool bFromLocalPlayer);
+// The chat filter revision of ready or of ChatFilterUpdate. Fetches the service list when the revision differs from the one loaded,
+// or at the session start when the service announces none. bBypassCache skips any HTTP cache on the way.
+void OnChatFilterRevision(const std::string& revision, bool bSessionStart, bool bBypassCache);
+// A teardown drops the running list download without its answer, so the next sign in can fetch again.
+void ResetChatFilterFetch();
+// Filters text another player wrote at the level of chat.filter_level, with the service list once one was loaded and the retail
+// langdata.dat list before that at standard and strict. Text of the local player stays as written.
+void FilterInboundChat(UnicodeString& text, bool bFromLocalPlayer);
+// The same for UTF-8 text of a service user, where the signed in user counts as the local player.
+std::string FilterInboundText(const std::string& utf8Text, int64_t authorUserID);
 // Mirrors a sent in-game line to the service for moderation. It never delays the line and drops every failure.
 void MirrorMatchChatLine(const std::wstring& text, GenOnlineRealtime::MatchChatScope scope, int playerMask);
 // True when the diplomacy menu offers to report the player in slot.

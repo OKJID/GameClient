@@ -4261,7 +4261,11 @@ void Drawable::setCaptionText( const UnicodeString& captionText )
 	}
 
 	UnicodeString sanitizedString = captionText;
+#if !defined(GENONLINE)
 	TheLanguageFilter->filterLine(sanitizedString);
+#else
+	// GenOnline @feature arcticdolphin 28/11/2026 The beacon message applies the chat filter option before it sets the caption.
+#endif
 
 	if( m_captionDisplayString == nullptr )
 	{

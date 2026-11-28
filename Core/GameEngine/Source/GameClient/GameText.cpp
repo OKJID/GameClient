@@ -49,6 +49,9 @@
 #include "Common/Language.h"
 #include "Common/Registry.h"
 #include "GameClient/LanguageFilter.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineModeration.h"
+#endif
 #include "Common/Debug.h"
 #include "Common/UnicodeString.h"
 #include "Common/AsciiString.h"
@@ -1213,8 +1216,13 @@ Bool GameTextManager::parseMapStringFile( const char *filename )
 					stripSpaces ( m_tbuffer );
 
 					UnicodeString text = UnicodeString(m_tbuffer);
+#if defined(GENONLINE)
+					// GenOnline @feature arcticdolphin 28/11/2026 Map strings follow the chat filter option of the player.
+					FilterInboundChat(text, false);
+#else
 					if (TheLanguageFilter)
 						TheLanguageFilter->filterLine(text);
+#endif
 
 					m_mapStringInfo[listCount].text = text;
 					m_mapStringInfo[listCount].speech = m_buffer3;

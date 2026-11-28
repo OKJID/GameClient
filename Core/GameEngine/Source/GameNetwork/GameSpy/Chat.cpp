@@ -31,6 +31,7 @@
 #include "Common/AudioEventRTS.h"
 #if defined(GENONLINE)
 #include "Common/GOUIColors.h"
+#include "GameNetwork/GenOnline/GenOnlineModeration.h"
 #endif
 #include "Common/INI.h"
 #include "GameClient/GameText.h"
@@ -319,7 +320,12 @@ void GameSpyInfo::addChat( PlayerInfo p, UnicodeString msg, Bool isPublic, Bool 
 	// filters language
 //  if( TheGlobalData->m_languageFilterPref )
 //  {
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 The chat filter option decides the filter and own lines stay as written.
+	FilterInboundChat(msg, isMe);
+#else
     TheLanguageFilter->filterLine(msg);
+#endif
 //  }
 
 	UnicodeString fullMsg;
