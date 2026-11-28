@@ -78,3 +78,15 @@ TEST(GenOnlineMatchReport, ResultLinesAreReadable)
 	EXPECT_STREQ(MatchReportSentText(), "Report sent. Staff will review it.");
 	EXPECT_EQ(RuleFailureText("report.duplicate", nlohmann::json::object(), TimeTextFormatter()), "You already reported that.");
 }
+
+TEST(GenOnlineMatchReport, BlockShowsForOtherHumansAlsoAfterAReport)
+{
+	EXPECT_TRUE(ShowsMatchBlock(true, false, true, false, 7));
+	EXPECT_FALSE(ShowsMatchBlock(false, false, true, false, 7));
+	EXPECT_FALSE(ShowsMatchBlock(true, true, true, false, 7));
+	EXPECT_FALSE(ShowsMatchBlock(true, false, false, false, 7));
+	EXPECT_FALSE(ShowsMatchBlock(true, false, true, true, 7));
+	EXPECT_FALSE(ShowsMatchBlock(true, false, true, false, 0));
+	EXPECT_STREQ(MatchBlockLabel(false), L"Block");
+	EXPECT_STREQ(MatchBlockLabel(true), L"Unblock");
+}

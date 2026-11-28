@@ -2247,13 +2247,51 @@ def generals_community_panel(text):
     return text
 
 
+# The score screen stat columns as (header, row, cameo) name parts, in their order from the left.
+SCORE_STAT_COLUMNS = (
+    ("UnitsBuilt", "UnitsBuilt", "UnitsCreated"), ("UnitsLost", "UnitsLost", "UnitsLost"),
+    ("UnitsDestroyed", "UnitsDestroyed", "UnitsDestroyed"), ("BuildingsConstructed", "BuildingsBuilt", "BuildingCreated"),
+    ("BuildingsLost", "BuildingsLost", "BuildingLost"), ("BuildingsDestroyed", "BuildingsDestroyed", "BuildingDestroyed"),
+    ("SuppliesCollected", "Resources", "SuppliesCollected"))
+
+
+def score_screen_rects(player_left, stats_left, stat_width, stats_right, header, cameo, rows, buttons):
+    """The score screen rects with the seven stat columns narrowed evenly, so each player row ends with its Report and Block buttons.
+
+    header and cameo are (top, bottom) and the cameo width, rows is (first top, row height), buttons is (report left, report right,
+    block left, block right)."""
+    edges = [stats_left + stat_width * i for i in range(7)] + [stats_right]
+    rects = {"StaticTextPlayerName": (player_left, header[0], stats_left, header[1])}
+    for i, (head, row, picture) in enumerate(SCORE_STAT_COLUMNS):
+        left, right = edges[i], edges[i + 1]
+        rects["StaticText" + head] = (left, header[0], right, header[1])
+        cameo_left = left + (right - left - cameo[2]) // 2
+        rects["Cameo" + picture] = (cameo_left, cameo[0], cameo_left + cameo[2], cameo[1])
+        for n in range(8):
+            top = rows[0] + rows[1] * n
+            rects[f"StaticText{row}{n}"] = (left, top, right, top + rows[1])
+    for n in range(8):
+        top = rows[0] + rows[1] * n
+        rects[f"StaticTextPlayer{n}"] = (player_left, top, stats_left, top + rows[1])
+        rects[f"StaticTextObserver{n}"] = (stats_left + 4, top, stats_right, top + rows[1])
+        rects[f"ButtonReport{n}"] = (buttons[0], top + 4, buttons[1], top + rows[1] - 4)
+        rects[f"ButtonBlock{n}"] = (buttons[2], top + 4, buttons[3], top + rows[1] - 4)
+    return rects
+
+
+SCORE_RECTS_GENERALS = score_screen_rects(65, 171, 68, 647, (33, 65), (72, 120, 60), (124, 32), (651, 701, 705, 756))
+
+
 # Controls the shared GenOnline menu code looks up in both games although the Generals retail layouts do not have them. The code hides
 # the Zero Hour only ones for Generals and uses CheckBoxUseStats, so a missing window would be a null pointer. The Generals build takes
 # the windows from the Zero Hour GenOnline layout: retail layout -> (that layout file under Window, the parent window, {control: rect or None to keep}).
-# The diplomacy Report controls go in the column the wider Generals panel of GENERALS_RECTS makes after the status column.
+# The diplomacy Report and Block controls go in the columns the wider Generals panel of GENERALS_RECTS makes after the status column.
 GENERALS_CONTROLS = {
     "window/diplomacy.wnd": ("Diplomacy.wnd", "InGameParent", {
-        f"ButtonReport{row}": (420, 94 + 32 * row, 490, 118 + 32 * row) for row in range(8)}),
+        **{f"ButtonReport{row}": (420, 94 + 32 * row, 490, 118 + 32 * row) for row in range(8)},
+        **{f"ButtonBlock{row}": (494, 94 + 32 * row, 564, 118 + 32 * row) for row in range(8)}}),
+    "window/menus/scorescreen.wnd": ("Menus/ScoreScreen.wnd", "GadgetParent", {
+        name: rect for name, rect in SCORE_RECTS_GENERALS.items() if name.startswith(("ButtonReport", "ButtonBlock"))}),
     "window/menus/gamespygameoptionsmenu.wnd": ("Menus/GenOnlineGameOptionsMenu.wnd", "FadeParent", {
         "CheckBoxUseStats": _setup_rects(False)["GameSpyGameOptionsMenu.wnd:CheckBoxUseStats"], "CheckboxLimitSuperweapons": None,
         "CheckBoxLimitArmies": None, "ComboBoxStartingCash": None, "StartingCashLabel": None,
@@ -2270,9 +2308,11 @@ GENERALS_CONTROLS = {
 # TEXT key. Children stay where they are.
 GENERALS_RECTS = {
     "window/diplomacy.wnd": {
-        "Parent": (4, 4, 502, 401), "ButtonHide": (402, 370, 494, 397), "SoloParent": (8, 34, 494, 366),
-        "BuddiesParent": (8, 34, 494, 366), "InGameParent": (8, 34, 494, 362), "ListboxSolo": (16, 42, 486, 362),
-        "ListboxBuddyChat": (16, 226, 486, 336), "ListboxBuddies": (16, 42, 486, 222), "TextEntryChat": (16, 338, 486, 363)},
+        "Parent": (4, 4, 576, 401), "ButtonHide": (476, 370, 568, 397), "SoloParent": (8, 34, 568, 366),
+        "BuddiesParent": (8, 34, 568, 366), "InGameParent": (8, 34, 568, 362), "ListboxSolo": (16, 42, 560, 362),
+        "ListboxBuddyChat": (16, 226, 560, 336), "ListboxBuddies": (16, 42, 560, 222), "TextEntryChat": (16, 338, 560, 363)},
+    "window/menus/scorescreen.wnd": {
+        name: rect for name, rect in SCORE_RECTS_GENERALS.items() if not name.startswith(("ButtonReport", "ButtonBlock"))},
     "window/menus/popuphostgame.wnd": {
         "ParentHostPopUp": (225, 124, 575, 372), "ButtonCreateGame": (238, 324, 391, 356), "ButtonCancel": (409, 324, 562, 356),
         "TextEntryGamePassword": (259, 240, 393, 264), "GUI:Password": (259, 216, 393, 240)},

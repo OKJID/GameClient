@@ -104,6 +104,7 @@
 #if defined(GENONLINE)
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
 #include "GameClient/GenOnlineUserSection.h"
+#include "GameClient/GenOnlineScoreScreenActions.h"
 #endif
 
 
@@ -278,6 +279,10 @@ void ScoreScreenInit( WindowLayout *layout, void *userData )
 
 	parent = TheWindowManager->winGetWindowFromId( nullptr, parentID );
 #if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 28/11/2026 The Report and Block buttons of the player rows stay hidden until an online match fills its rows.
+	GenOnlineScoreActionsReset(parent);
+#endif
+#if defined(GENONLINE)
 	if (parent != nullptr && parent->winGetDrawFunc() != scoreScreenParentDraw)
 	{
 		s_parentImageDraw = parent->winGetDrawFunc();
@@ -421,6 +426,11 @@ void ScoreScreenShutdown( WindowLayout *layout, void *userData )
 
 #endif
 #if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 The row buttons forget their players with the score screen.
+	GenOnlineScoreActionsReset(nullptr);
+
+#endif
+#if defined(GENONLINE)
 	// GenOnline @feature arcticdolphin 21/11/2026 The notification callback must not outlive the window it updates.
 	GenOnlineSocialInterface* pSocialInterface = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
 	if (pSocialInterface != nullptr)
@@ -446,6 +456,10 @@ void ScoreScreenShutdown( WindowLayout *layout, void *userData )
 //-------------------------------------------------------------------------------------------------
 void ScoreScreenUpdate( WindowLayout * layout, void *userData)
 {
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 28/11/2026 The Block labels and the Report buttons follow the block list and the reports sent from the screen.
+	GenOnlineScoreActionsUpdate();
+#endif
 	WindowLayout *popupReplayLayout = TheShell->getPopupReplayLayout();
 	if (popupReplayLayout != nullptr) {
 		if (popupReplayLayout->isHidden() == FALSE) {
@@ -577,6 +591,11 @@ WindowMsgHandledType ScoreScreenSystem( GameWindow *window, UnsignedInt msg,
 		// --------------------------------------------------------------------------------------------
 		case GBM_SELECTED:
 		{
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 28/11/2026 A row button acts on its player and leaves the screen as it is.
+			if (GenOnlineScoreActionsSelected((GameWindow *)mData1))
+				break;
+#endif
 			TheTransitionHandler->remove("ScoreScreenShow", TRUE);
 			ReplayWasPressed = FALSE;
 
@@ -1991,6 +2010,10 @@ void grabMultiPlayerInfo()
 			setObserverWindows( p, count );
 		else
 			populatePlayerInfo( p, count);
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 28/11/2026 Each row keeps its user before the match data is cleared.
+		GenOnlineScoreActionsSetRow(count, p, screenType == SCORESCREEN_INTERNET);
+#endif
 		count ++;
 	}
 

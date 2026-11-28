@@ -4,6 +4,7 @@
 #include "GameNetwork/GenOnline/Realtime/RealtimeMatchReport.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeStaffActions.h"
 
+#include <functional>
 #include <optional>
 #include <string>
 
@@ -54,9 +55,22 @@ std::string FilterInboundText(const std::string& utf8Text, int64_t authorUserID)
 void MirrorMatchChatLine(const std::wstring& text, GenOnlineRealtime::MatchChatScope scope, int playerMask);
 // True when the diplomacy menu offers to report the player in slot.
 bool ShowsMatchReportForSlot(int slot);
+// True when the diplomacy menu and the score screen offer to block the player in slot.
+bool ShowsMatchBlockForSlot(int slot);
+// True when the local player blocked the player in slot.
+bool IsMatchSlotBlocked(int slot);
+// Blocks the player in slot, or unblocks a blocked one, with the same calls as the communicator.
+void ToggleMatchSlotBlock(int slot);
 // The staff actions the diplomacy menu offers on the player in slot of an online match.
 GenOnlineRealtime::StaffMenu StaffActionsForSlot(int slot);
 // The service user of the player in slot, 0 when the slot has none.
 int64_t UserOfMatchSlot(int slot);
 // Reports the player in slot for the current match with a category of MatchReportCategoryAt and shows the result as an in-game line.
 void ReportMatchPlayer(int slot, int categoryIndex);
+// True while the user has no report for the current match, which the score screen asks after the match data is gone.
+bool CanReportMatchUser(int64_t userID);
+// Reports the user for the current match with a category of MatchReportCategoryAt and passes the result text to notify.
+void ReportMatchUser(int64_t userID, int categoryIndex, std::function<void(const std::wstring&)> notify);
+// Blocks the user, or unblocks a blocked one, with the same calls as the communicator.
+void ToggleUserBlock(int64_t userID);
+bool IsUserBlocked(int64_t userID);

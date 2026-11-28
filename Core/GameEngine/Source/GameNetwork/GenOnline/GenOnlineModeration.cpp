@@ -5,6 +5,7 @@
 #include "GameNetwork/GenOnline/GenOnlineLobbyInterface.h"
 #include "GameNetwork/GenOnline/GenOnlineAuth.h"
 #include "GameNetwork/GenOnline/GenOnlineRoomsInterface.h"
+#include "GameNetwork/GenOnline/GenOnlineSocialInterface.h"
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/GameSpy/MainMenuUtils.h"
 #include "GameNetwork/GenOnline/GenOnlineMainMenuUtils.h"
@@ -532,6 +533,54 @@ bool ShowsMatchReportForSlot(int slot)
 	return GenOnlineRealtime::ShowsMatchReport(bOnline, bReplay, pSlot->isHuman(), slot == TheGenOnlineGame->getLocalSlotNum(), userID, s_matchReports.Has(CurrentMatchID(), userID));
 }
 
+bool ShowsMatchBlockForSlot(int slot)
+{
+	const bool bOnline = IsOnlineMatch();
+	const GameSlot* pSlot = bOnline ? TheGenOnlineGame->getConstSlot(slot) : nullptr;
+	if (pSlot == nullptr)
+	{
+		return false;
+	}
+	const bool bReplay = TheGameLogic != nullptr && TheGameLogic->isInReplayGame();
+	return GenOnlineRealtime::ShowsMatchBlock(bOnline, bReplay, pSlot->isHuman(), slot == TheGenOnlineGame->getLocalSlotNum(), TheGenOnlineGame->getUserOfSlot(slot));
+}
+
+bool IsUserBlocked(int64_t userID)
+{
+	GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
+	return pSocial != nullptr && userID > 0 && pSocial->IsUserIgnored(userID);
+}
+
+bool IsMatchSlotBlocked(int slot)
+{
+	return IsUserBlocked(UserOfMatchSlot(slot));
+}
+
+void ToggleMatchSlotBlock(int slot)
+{
+	if (ShowsMatchBlockForSlot(slot))
+	{
+		ToggleUserBlock(UserOfMatchSlot(slot));
+	}
+}
+
+void ToggleUserBlock(int64_t userID)
+{
+	GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
+	if (pSocial == nullptr || userID <= 0)
+	{
+		return;
+	}
+	if (pSocial->IsUserIgnored(userID))
+	{
+		pSocial->UnignoreUser(userID);
+	}
+	else
+	{
+		pSocial->IgnoreUser(userID);
+	}
+}
+
 GenOnlineRealtime::StaffMenu StaffActionsForSlot(int slot)
 {
 	const GameSlot* pSlot = IsOnlineMatch() ? TheGenOnlineGame->getConstSlot(slot) : nullptr;
@@ -556,20 +605,32 @@ void ReportMatchPlayer(int slot, int categoryIndex)
 	{
 		return;
 	}
+	ReportMatchUser(TheGenOnlineGame->getUserOfSlot(slot), categoryIndex, ShowMatchLine);
+}
+
+bool CanReportMatchUser(int64_t userID)
+{
+	return userID > 0 && !s_matchReports.Has(CurrentMatchID(), userID);
+}
+
+void ReportMatchUser(int64_t userID, int categoryIndex, std::function<void(const std::wstring&)> notify)
+{
 	const int64_t matchID = CurrentMatchID();
-	const int64_t userID = TheGenOnlineGame->getUserOfSlot(slot);
 	GenOnlineRealtime::ReportBody body;
 	if (!GenOnlineRealtime::BuildMatchReportBody(userID, categoryIndex, matchID, body) || !s_matchReports.Claim(matchID, userID))
 	{
 		return;
 	}
-	GenOnlineRealtimeBridge::CallRest(GenOnlineRealtimeBridge::RestMethod::Post, GenOnlineRealtime::RestReportsPath(), nlohmann::json(body).dump(), [matchID, userID](const GenOnlineRealtime::RestOutcome& outcome)
+	GenOnlineRealtimeBridge::CallRest(GenOnlineRealtimeBridge::RestMethod::Post, GenOnlineRealtime::RestReportsPath(), nlohmann::json(body).dump(), [matchID, userID, notify](const GenOnlineRealtime::RestOutcome& outcome)
 		{
 			if (!GenOnlineRealtime::KeepsMatchReportClaim(outcome))
 			{
 				s_matchReports.Release(matchID, userID);
 			}
-			ShowMatchLine(outcome.Succeeded() ? from_utf8(GenOnlineRealtime::MatchReportSentText()) : GenOnlineRealtimeBridge::FailureText(outcome));
+			if (notify)
+			{
+				notify(outcome.Succeeded() ? from_utf8(GenOnlineRealtime::MatchReportSentText()) : GenOnlineRealtimeBridge::FailureText(outcome));
+			}
 			// The Report control hides for a reported player and comes back after a failure.
 			GenOnlineRefreshDiplomacyReport();
 		});

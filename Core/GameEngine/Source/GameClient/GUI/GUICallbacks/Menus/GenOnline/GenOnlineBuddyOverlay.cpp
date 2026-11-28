@@ -873,8 +873,9 @@ void GenOnlineOpenPlayerMenu(int64_t userID, const UnicodeString& name, Int mous
 }
 
 static GameWindow *reportMenu = nullptr;
-static Int reportMenuSlot = -1;
+static int64_t reportMenuUser = 0;
 static UnicodeString reportMenuName;
+static std::function<void(const std::wstring &)> reportMenuNotify;
 
 static const struct { const char *window; GenOnlineRealtime::SanctionType type; } s_staffButtons[] = {
 	{ "RCReportMenu.wnd:ButtonKick", GenOnlineRealtime::SanctionType::Kick },
@@ -900,20 +901,15 @@ static WindowMsgHandledType GenOnlineMatchReportMenuSystem( GameWindow *window, 
 		case GBM_SELECTED:
 		{
 			const Int controlID = ((GameWindow *)mData1)->winGetWindowId();
-			const Int slot = reportMenuSlot;
+			const int64_t userID = reportMenuUser;
 			const UnicodeString playerName = reportMenuName;
+			const std::function<void(const std::wstring &)> notify = reportMenuNotify;
 			GenOnlineCloseMatchReportMenu();
 			for (const auto &staffButton : s_staffButtons)
 			{
 				if (controlID == (Int)NAMEKEY(staffButton.window))
 				{
-					GenOnlineOpenSanctionDialog(staffButton.type, UserOfMatchSlot(slot), playerName, [](const std::wstring &text)
-						{
-							if (TheInGameUI != nullptr)
-							{
-								TheInGameUI->message(L"%ls", text.c_str());
-							}
-						});
+					GenOnlineOpenSanctionDialog(staffButton.type, userID, playerName, notify);
 					return MSG_HANDLED;
 				}
 			}
@@ -923,7 +919,7 @@ static WindowMsgHandledType GenOnlineMatchReportMenuSystem( GameWindow *window, 
 				name.format("RCReportMenu.wnd:ButtonCategory%d", i);
 				if (controlID == (Int)NAMEKEY(name))
 				{
-					ReportMatchPlayer(slot, i);
+					ReportMatchUser(userID, i, notify);
 					break;
 				}
 			}
@@ -938,10 +934,20 @@ static WindowMsgHandledType GenOnlineMatchReportMenuSystem( GameWindow *window, 
 
 void GenOnlineOpenMatchReportMenu( Int slot, const UnicodeString &playerName, Int x, Int y )
 {
+	GenOnlineOpenPlayerReportMenu(UserOfMatchSlot(slot), ShowsMatchReportForSlot(slot), StaffActionsForSlot(slot), playerName, x, y, [](const std::wstring &text)
+		{
+			if (TheInGameUI != nullptr)
+			{
+				TheInGameUI->message(L"%ls", text.c_str());
+			}
+		});
+}
+
+void GenOnlineOpenPlayerReportMenu( int64_t userID, Bool report, const GenOnlineRealtime::StaffMenu &staff, const UnicodeString &playerName, Int x, Int y,
+	std::function<void(const std::wstring &)> notify )
+{
 	GenOnlineCloseMatchReportMenu();
-	const Bool report = ShowsMatchReportForSlot(slot);
-	const GenOnlineRealtime::StaffMenu staff = StaffActionsForSlot(slot);
-	if (!report && !staff.Any())
+	if (userID <= 0 || (!report && !staff.Any()))
 	{
 		return;
 	}
@@ -999,8 +1005,9 @@ void GenOnlineOpenMatchReportMenu( Int slot, const UnicodeString &playerName, In
 	menuWindow->winHide(FALSE);
 
 	reportMenu = menuWindow;
-	reportMenuSlot = slot;
+	reportMenuUser = userID;
 	reportMenuName = playerName;
+	reportMenuNotify = std::move(notify);
 	TheWindowManager->winSetLoneWindow(menuWindow);
 }
 
@@ -1012,5 +1019,6 @@ void GenOnlineCloseMatchReportMenu()
 		reportMenu = nullptr;
 		closeRightClickMenu(menu);
 	}
-	reportMenuSlot = -1;
+	reportMenuUser = 0;
+	reportMenuNotify = nullptr;
 }

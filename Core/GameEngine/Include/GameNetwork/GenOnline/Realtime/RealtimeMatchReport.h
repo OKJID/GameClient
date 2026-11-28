@@ -65,6 +65,17 @@ inline bool ShowsMatchReport(bool bOnlineGame, bool bReplay, bool bHuman, bool b
 	return bOnlineGame && !bReplay && bHuman && !bLocalPlayer && userID > 0 && !bAlreadyReported;
 }
 
+// Block shows for the same players as Report, also after a report.
+inline bool ShowsMatchBlock(bool bOnlineGame, bool bReplay, bool bHuman, bool bLocalPlayer, int64_t userID)
+{
+	return ShowsMatchReport(bOnlineGame, bReplay, bHuman, bLocalPlayer, userID, false);
+}
+
+inline const wchar_t* MatchBlockLabel(bool bBlocked)
+{
+	return bBlocked ? L"Unblock" : L"Block";
+}
+
 inline bool BuildMatchReportBody(int64_t userID, int categoryIndex, int64_t matchID, ReportBody& body)
 {
 	if (userID <= 0 || categoryIndex < 0 || categoryIndex >= MATCH_REPORT_CATEGORY_COUNT)

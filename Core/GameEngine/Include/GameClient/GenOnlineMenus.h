@@ -22,6 +22,11 @@
 
 #include "GameClient/GameWindow.h"
 
+#include <functional>
+#include <string>
+
+namespace GenOnlineRealtime { struct StaffMenu; }
+
 class WindowLayout;
 class PSPlayerStats;
 class Image;
@@ -86,6 +91,9 @@ extern void GenOnlineOpenMessageMenu( GameWindow *listbox, Int row, Int mouseX, 
 extern void GenOnlineCloseRightClickMenus();
 /// Opens the report category menu for the player in slot at x, y. Nothing opens when the player cannot be reported.
 extern void GenOnlineOpenMatchReportMenu( Int slot, const UnicodeString &playerName, Int x, Int y );
+/// Opens the report menu for a user the caller checked, with the staff rows of staff. notify shows the result.
+extern void GenOnlineOpenPlayerReportMenu( int64_t userID, Bool report, const GenOnlineRealtime::StaffMenu &staff, const UnicodeString &playerName, Int x, Int y,
+	std::function<void(const std::wstring &)> notify );
 extern void GenOnlineCloseMatchReportMenu();
 /// Updates the Report controls of the diplomacy menu while it shows.
 extern void GenOnlineRefreshDiplomacyReport();
