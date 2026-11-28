@@ -130,6 +130,8 @@ class NetworkRoomMember : public NetworkMemberBase
 {
 public:
 	bool IsValid() const { return user_id != -1; }
+	// "online", "idle" or "do_not_disturb", empty while the service sends no status.
+	std::string presence_status;
 };
 
 class GenOnlineRoomsInterface

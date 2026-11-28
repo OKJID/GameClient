@@ -1527,6 +1527,7 @@ static NetworkRoomMember ToRoomMember(const GenOnlineRealtime::Member& member)
 	NetworkRoomMember roomMember;
 	roomMember.user_id = member.id;
 	roomMember.display_name = member.name;
+	roomMember.presence_status = member.status.value_or("");
 	// A badge lists the member with the staff, the local user counts as staff with a moderation permission.
 	GenOnlineAuthInterface* pAuth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
 	int badgeColor = 0;

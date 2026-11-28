@@ -1803,6 +1803,11 @@ void GenOnlineDrawPresenceDot(const char *status, Int x, Int y, Int size)
 	drawStatusDot(status != nullptr ? status : "offline", x, y, size);
 }
 
+Color GenOnlinePresenceColor(const char *status)
+{
+	return statusColor(status != nullptr ? status : "offline");
+}
+
 void GenOnlineDrawDockIcon(const char *name, Bool lit, Int left, Int top, Int size)
 {
 	AsciiString imageName;

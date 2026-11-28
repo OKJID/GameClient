@@ -256,6 +256,8 @@ struct Member : WireObject
 	std::vector<std::string> badges;
 	// "game", "launcher" or "chat". Member lists carry it, chat messages leave it out.
 	std::optional<std::string> client;
+	// "online", "idle" or "do_not_disturb". Friend entries and room member lists carry it, an older service leaves it out.
+	std::optional<std::string> status;
 
 	template <class V> void Fields(V& v)
 	{
@@ -263,6 +265,7 @@ struct Member : WireObject
 		v("name", name);
 		v("badges", badges);
 		v("client", client);
+		v("status", status);
 	}
 };
 
@@ -1867,16 +1870,14 @@ struct FriendEntry : Member
 	bool online = false;
 	std::string activity;
 	Nullable<int64_t> channel_id;
-	// "online", "idle" or "do_not_disturb" for an online friend. An older service leaves it out, which reads as online.
-	std::optional<std::string> status;
 
+	// The status of an online friend comes in Member::status, a missing one reads as online.
 	template <class V> void Fields(V& v)
 	{
 		Member::Fields(v);
 		v("online", online);
 		v("activity", activity);
 		v("channel_id", channel_id);
-		v("status", status);
 	}
 };
 

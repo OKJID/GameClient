@@ -34,6 +34,7 @@
 #include "GameClient/GenOnlineContextMenu.h"
 #include "GameClient/GenOnlineMenus.h"
 #include "GameClient/GenOnlineMiniProfile.h"
+#include "GameNetwork/GenOnline/GenOnlinePresence.h"
 #include "GameClient/GenOnlineUserSection.h"
 
 #include "Common/GameEngine.h"
@@ -113,7 +114,7 @@ static const time_t playerListRefreshInterval = 4000;
 void GenOnlineSetPlayerMenuText( WindowLayout *layout, AsciiString nick, GPProfile id);
 static void doSliderTrack(GameWindow *control, Int val);
 extern Bool DontShowMainMenu;
-enum { COLUMN_PLAYERNAME = 1 };
+enum { COLUMN_STATUS = 1, COLUMN_PLAYERNAME = 2 };
 
 // window ids ------------------------------------------------------------------------------
 static NameKeyType parentWOLLobbyID = NAMEKEY_INVALID;
@@ -851,6 +852,7 @@ struct LobbyPlayerRow
 	Bool        iconResolved = FALSE; // icon painted from fresh stats
 	std::string displayName;
 	std::string sortKey; // lowercase display name
+	std::string status;  // presence of the room member, empty while the service sends none
 };
 
 static std::vector<LobbyPlayerRow> s_lobbyPlayerRows;   // index == row
@@ -1055,6 +1057,7 @@ static void CollectLobbyPlayerRows(std::vector<LobbyPlayerRow>& outRows)
 		row.isAdmin = member.m_bIsAdmin ? TRUE : FALSE;
 		row.isFriend = (pSocialInterface != nullptr && pSocialInterface->IsUserFriend(member.user_id)) ? TRUE : FALSE;
 		row.isIgnored = (pSocialInterface != nullptr && pSocialInterface->IsUserIgnored(member.user_id)) ? TRUE : FALSE;
+		row.status = member.presence_status;
 
 		row.sortKey.resize(row.displayName.size());
 		std::transform(row.displayName.begin(), row.displayName.end(), row.sortKey.begin(),
@@ -1071,6 +1074,10 @@ static void CollectLobbyPlayerRows(std::vector<LobbyPlayerRow>& outRows)
 
 	std::stable_partition(afterAdmins, outRows.end(),
 		[](const LobbyPlayerRow& x) { return x.isFriend != FALSE; });
+
+	// Do not disturb and idle players follow the online ones, each group keeps the order above.
+	std::stable_sort(outRows.begin(), outRows.end(),
+		[](const LobbyPlayerRow& a, const LobbyPlayerRow& b) { return GenOnlinePresence::RoomListRank(a.status) < GenOnlinePresence::RoomListRank(b.status); });
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1086,6 +1093,8 @@ static std::string BuildLobbyRosterSignature(const std::vector<LobbyPlayerRow>& 
 		sig += std::to_string(flags);
 		sig += '/';
 		sig += row.displayName;
+		sig += '/';
+		sig += row.status;
 		sig += ';';
 	}
 	return sig;
@@ -1132,8 +1141,14 @@ static void RebuildLobbyPlayerList(const std::vector<LobbyPlayerRow>& rows)
 
 			const Image* rankImg = ResolveRankIconForUser(row.userID, pStatsInterface);
 
+			// An idle player reads dimmed, the dot shows the status once the service sends one.
+			if (row.status == "idle")
+				colorToUse = GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255));
+
 			Int index = GadgetListBoxAddEntryImage(listboxLobbyPlayers, rankImg, -1, 0, iconExtent, iconExtent);
-			GadgetListBoxAddEntryText(listboxLobbyPlayers, UnicodeString(from_utf8(row.displayName).c_str()), colorToUse, index, 1);
+			GadgetListBoxAddEntryText(listboxLobbyPlayers, row.status.empty() ? UnicodeString::TheEmptyString : UnicodeString(L"\u25CF"),
+				GenOnlinePresenceColor(row.status.c_str()), index, COLUMN_STATUS);
+			GadgetListBoxAddEntryText(listboxLobbyPlayers, UnicodeString(from_utf8(row.displayName).c_str()), colorToUse, index, COLUMN_PLAYERNAME);
 			GadgetListBoxSetItemData(listboxLobbyPlayers, (void*)(Int)row.userID, index);
 
 			if (selectedUserID != 0 && row.userID == selectedUserID)
