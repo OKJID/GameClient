@@ -3138,8 +3138,14 @@ void Drawable::drawUIText()
 		if ( ! obj->getHealthBoxDimensions(healthBoxHeight, healthBoxWidth))
 			return;
 
+#if defined(GENONLINE)
+		// GenOnline @tweak arcticdolphin 28/11/2026 The formation letter follows the unit information scale so it stays beside the health bar at every camera height.
+		const Real scale = 1.3f * TheInGameUI->getUnitInfoScaleFactor();
+		screenCenter.x += REAL_TO_INT((healthBoxWidth * scale * 0.5f) + (10.0f * TheInGameUI->getUnitInfoScaleFactor()));
+#else
 		Real scale = 1.3f/CLAMP_ICON_ZOOM_FACTOR( TheTacticalView->getZoom() );
 		screenCenter.x += (healthBoxWidth * scale * 0.5f) + 10 ;
+#endif
 
 
 		DisplayString *formationMarker = TheDisplayStringManager->getFormationLetterString();
@@ -3225,6 +3231,11 @@ void Drawable::drawHealing(const IRegion2D* healthBarRegion)
 
 				Int frameWidth = getIconInfo()->m_icon[ typeIndex ]->getCurrentFrameWidth() * TheInGameUI->getUnitInfoScaleFactor();
 				Int frameHeight = getIconInfo()->m_icon[ typeIndex ]->getCurrentFrameHeight() * TheInGameUI->getUnitInfoScaleFactor();
+#if defined(GENONLINE)
+				// GenOnline @tweak arcticdolphin 28/11/2026 The healing icon takes the width ratio of the health bar so it stays in proportion to the bar it sits on.
+				frameWidth = REAL_TO_INT(frameWidth * 0.74f);
+				frameHeight = REAL_TO_INT(frameHeight * 0.74f);
+#endif
 
 #ifdef SCALE_ICONS_WITH_ZOOM_ML
 				// adjust the width to be a % of the health bar region size
