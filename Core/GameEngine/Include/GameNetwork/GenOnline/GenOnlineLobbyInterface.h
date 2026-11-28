@@ -128,6 +128,10 @@ enum class EJoinLobbyResult
 };
 
 std::string GenOnlineLastCreateLobbyError();
+// The player text of the last refused create, empty after a transport failure or a success.
+std::wstring GenOnlineLastCreateLobbyFailureText();
+// The player text of the last refused join, cleared by the read so a later failure never shows it again.
+std::wstring GenOnlineTakeJoinLobbyFailureText();
 
 struct LobbyMemberEntry;
 struct LobbyEntry;

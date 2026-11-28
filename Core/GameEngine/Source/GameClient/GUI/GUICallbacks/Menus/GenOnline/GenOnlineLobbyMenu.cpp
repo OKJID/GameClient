@@ -1370,6 +1370,8 @@ void GenOnlineLobbyMenuCreateLobbyCallback(bool bSuccess)
 			s = TheGameText->fetchOrSubstitute("GUI:GOCreateFailedAnticheatRequired", L"Anti-cheat is not running. Start the game through the Generals Online launcher.");
 		else if (code == "lobby.easy_anticheat_unavailable")
 			s = TheGameText->fetchOrSubstitute("GUI:GOCreateFailedEacUnavailable", L"Easy Anti-Cheat must be running to require it.");
+		else if (!GenOnlineLastCreateLobbyFailureText().empty())
+			s = UnicodeString(GenOnlineLastCreateLobbyFailureText().c_str());
 		else
 			s = TheGameText->fetchOrSubstitute("GUI:GOCreateFailedDefault", L"The game could not be created. Try again.");
 		GSMessageBoxOk(TheGameText->fetch("GUI:GSErrorTitle"), s);
@@ -1481,6 +1483,7 @@ void GenOnlineLobbyMenuJoinLobbyCallback(EJoinLobbyResult result)
 	else
 	{
 		UnicodeString s;
+		const std::wstring refusalText = GenOnlineTakeJoinLobbyFailureText();
 
 		switch (result)
 		{
@@ -1504,7 +1507,7 @@ void GenOnlineLobbyMenuJoinLobbyCallback(EJoinLobbyResult result)
 			s = TheGameText->fetch("GUI:JoinFailedBadPassword");
 			break;
 		default:
-			s = TheGameText->fetch("GUI:JoinFailedDefault");
+			s = refusalText.empty() ? TheGameText->fetch("GUI:JoinFailedDefault") : UnicodeString(refusalText.c_str());
 			break;
 		}
 

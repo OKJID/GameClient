@@ -41,6 +41,8 @@ namespace GenOnlineRealtimeBridge
 namespace
 {
 
+const wchar_t* const GENERIC_FAILURE_TEXT = L"Something went wrong. Please try again.";
+
 std::wstring Wide(const std::string& text)
 {
 	return from_utf8(text);
@@ -165,10 +167,161 @@ std::wstring FailureText(const RestOutcome& outcome)
 	}
 	if (outcome.error.code.empty())
 	{
-		return std::format(L"The request failed (HTTP {}).", outcome.status);
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] Request failed with HTTP %d and no error code", outcome.status);
+		return GENERIC_FAILURE_TEXT;
 	}
 	return FailureText(outcome.error.code, outcome.error.params);
 }
+
+namespace
+{
+
+// The phrase of a text rule category, or an empty string for a category without its own phrase.
+const wchar_t* RuleCategoryPhrase(const std::string& category)
+{
+	if (category == "slur")
+		return L"a slur";
+	if (category == "sexual")
+		return L"sexual content";
+	if (category == "insult")
+		return L"an insult";
+	if (category == "profanity")
+		return L"profanity";
+	return L"";
+}
+
+std::wstring WaitText(const nlohmann::json& params)
+{
+	const int64_t waitMs = ParamInt(params, "retry_after_ms", 0);
+	if (waitMs <= 0)
+	{
+		return L"Please wait a moment.";
+	}
+	const int64_t seconds = (waitMs + 999) / 1000;
+	return seconds == 1 ? std::wstring(L"Please wait 1 second.") : std::format(L"Please wait {} seconds.", seconds);
+}
+
+// A refusal of a text rule never carries the matched word, only its category and an optional staff message.
+std::wstring ChatBlockedText(const nlohmann::json& params)
+{
+	const std::string message = ParamText(params, "message");
+	if (!message.empty())
+	{
+		return L"Your message was not sent. " + Wide(message);
+	}
+	// The service refuses chat only for extreme words and staff rules, the categories extreme and custom.
+	if (ParamText(params, "category") == "extreme")
+	{
+		return L"Your message was not sent because it contains a word that is never allowed in chat.";
+	}
+	return L"Your message was not sent because it breaks the chat rules.";
+}
+
+std::wstring NameReservedText(const nlohmann::json& params)
+{
+	const std::string message = ParamText(params, "message");
+	if (!message.empty())
+	{
+		return L"That name is not allowed. " + Wide(message);
+	}
+	const std::string category = ParamText(params, "category");
+	if (category == "reserved")
+	{
+		return L"That name is reserved. Please choose another name.";
+	}
+	if (category == "impersonation")
+	{
+		return L"That name is not allowed because it could be mistaken for staff or another known player. Please choose another name.";
+	}
+	const std::wstring phrase = RuleCategoryPhrase(category);
+	if (phrase.empty())
+	{
+		return L"That name is not allowed. Please choose another name.";
+	}
+	return L"That name is not allowed because it contains " + phrase + L". Please choose another name.";
+}
+
+std::wstring NotFoundText(const nlohmann::json& params)
+{
+	const std::string what = ParamText(params, "what");
+	if (what.empty() || what == "user")
+	{
+		return L"That player could not be found.";
+	}
+	if (what == "match")
+	{
+		return L"That match could not be found.";
+	}
+	if (what == "lobby")
+	{
+		return L"That game could not be found. It may have closed.";
+	}
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] Request failed with not_found for %s", what.c_str());
+	return GENERIC_FAILURE_TEXT;
+}
+
+std::wstring NotReadyText(const nlohmann::json& params)
+{
+	auto it = params.find("missing");
+	if (it == params.end() || !it->is_array() || it->empty())
+	{
+		return L"Not all players are ready yet.";
+	}
+	return it->size() == 1 ? std::wstring(L"1 player is not ready yet.") : std::format(L"{} players are not ready yet.", it->size());
+}
+
+// The texts of codes without params.
+const std::map<std::string, const wchar_t*>& FixedFailureTexts()
+{
+	static const std::map<std::string, const wchar_t*> texts = {
+		{ "session.not_registered", L"Your online session is not ready yet. Please wait a moment and try again." },
+		{ "lobby.army_selection_disabled", L"This playlist plays random armies, so the army cannot be changed." },
+		{ "lobby.invite_pending", L"This player already has an invite to your game." },
+		{ "lobby.invite_offline", L"This player is not in the game right now." },
+		{ "lobby.not_in_setup", L"Friends can only be invited while the game is in setup." },
+		{ "lobby.already_member", L"This player is already in your game." },
+		{ "lobby.not_host", L"Only the host can change this." },
+		{ "lobby.already_started", L"The game has already started." },
+		{ "lobby.full", L"This game is full." },
+		{ "lobby.wrong_password", L"The password is wrong. Please check it and try again." },
+		{ "lobby.not_member", L"You are not in that game." },
+		{ "lobby.blocked", L"You cannot join this game because of a block between you and a player in it." },
+		{ "lobby.banned", L"The host has kept you out of this game." },
+		{ "lobby.friends_only", L"Only friends of the host can join this game." },
+		{ "lobby.not_matched", L"Only matched players can join this quick match game." },
+		{ "lobby.anticheat_mismatch", L"This game requires Easy Anti-Cheat." },
+		{ "lobby.anticheat_required", L"Anti-cheat is not running. Start the game through the Generals Online launcher." },
+		{ "lobby.easy_anticheat_unavailable", L"Easy Anti-Cheat is not running. Start the game through the Generals Online launcher." },
+		{ "lobby.build_mismatch", L"This game runs a different game version." },
+		{ "lobby.slot_occupied", L"That slot is already taken." },
+		{ "lobby.mesh_incomplete", L"Not all players could connect to each other. Please try again." },
+		{ "chat.not_friends", L"You can only send messages to your friends." },
+		{ "chat.recipient_offline", L"That player is offline." },
+		{ "agreements.owed", L"Please accept the current Generals Online agreements first. Sign in again to see them." },
+		{ "match.result_closed", L"The time to report the result of this match is over." },
+		{ "name.invalid_characters", L"Your new name contains characters that are not allowed." },
+		{ "name.whitespace", L"Your new name cannot start or end with a space or contain double spaces." },
+		{ "name.taken", L"That name is already taken." },
+		{ "name.managed", L"Your name is managed by Generals Online and cannot be changed here." },
+		{ "name.unavailable", L"Names cannot be changed right now. Please try again later." },
+		{ "social.blocked", L"That player cannot be added." },
+		{ "moderation.target_offline", L"That player is not online." },
+		{ "forbidden", L"You are not allowed to do that." },
+		{ "session.game_required", L"This needs a game session. Please sign in again." },
+		{ "service.unavailable", L"The online service is busy right now. Please try again in a moment." },
+		{ "conflict", L"Something changed at the same time. Please try again." },
+		{ "linked_account.invalid_proof", L"The linked account could not be verified. Please try again." },
+		{ "linked_account.mismatch", L"That linked account belongs to another Generals Online account." },
+		{ "linked_account.in_use", L"Another player has already linked that account." },
+		{ "linked_account.locked", L"This linked account is locked and cannot be changed." },
+		{ "appeal.not_allowed", L"This sanction cannot be appealed." },
+		{ "appeal.exists", L"You have already appealed this sanction." },
+		{ "appeal.decided", L"This appeal has already been decided." },
+	};
+	return texts;
+}
+
+} // namespace
 
 std::wstring FailureText(const std::string& code, const nlohmann::json& params)
 {
@@ -182,96 +335,81 @@ std::wstring FailureText(const std::string& code, const nlohmann::json& params)
 	{
 		return Wide(ruleText);
 	}
-	if (code == "chat.rate_limited" || code == "rate_limited")
+	if (code == "chat.blocked")
 	{
-		return L"You are sending messages too quickly. Please wait a moment.";
+		return ChatBlockedText(params);
 	}
-	if (code == "lobby.army_selection_disabled")
+	if (code == "name.reserved")
 	{
-		return L"This playlist plays random armies, so the army cannot be changed.";
+		return NameReservedText(params);
+	}
+	if (code == "chat.rate_limited")
+	{
+		return L"You are sending messages too quickly. " + WaitText(params);
+	}
+	if (code == "rate_limited")
+	{
+		return L"You are sending reports too quickly. " + WaitText(params);
 	}
 	if (code == "chat.too_long")
 	{
-		return std::format(L"Your message is too long. Messages can have up to {} characters.", ParamInt(params, "max", 512));
-	}
-	if (code == "lobby.invite_pending")
-	{
-		return L"This player already has an invite to your game.";
-	}
-	if (code == "lobby.invite_offline")
-	{
-		return L"This player is not in the game right now.";
-	}
-	if (code == "lobby.not_in_setup")
-	{
-		return L"Friends can only be invited while the game is in setup.";
-	}
-	if (code == "lobby.already_member")
-	{
-		return L"This player is already in your game.";
-	}
-	if (code == "lobby.not_host")
-	{
-		return L"Only the host can change this.";
-	}
-	if (code == "lobby.already_started")
-	{
-		return L"The game has already started.";
+		return std::format(L"Your message is too long. Messages can have up to {} characters.", ParamInt(params, "max", 140));
 	}
 	if (code == "invalid_argument")
 	{
-		const std::string field = params.contains("field") && params["field"].is_string() ? params["field"].get<std::string>() : std::string();
+		const std::string field = ParamText(params, "field");
 		if (field == "color" || field == "slots.color")
 		{
 			return L"That colour is already taken.";
 		}
+		if (field == "name")
+		{
+			return L"That name is not accepted.";
+		}
+		if (field == "text")
+		{
+			return L"That message cannot be sent.";
+		}
 		return L"That value is not accepted.";
-	}
-	if (code == "chat.not_friends")
-	{
-		return L"You can only send messages to your friends.";
-	}
-	if (code == "chat.recipient_offline")
-	{
-		return L"That player is offline.";
 	}
 	if (code == "name.length")
 	{
 		return std::format(L"Your new name must be between {} and {} characters.", ParamInt(params, "min", 3), ParamInt(params, "max", 16));
 	}
-	if (code == "name.invalid_characters")
-	{
-		return L"Your new name contains characters that are not allowed.";
-	}
-	if (code == "name.whitespace")
-	{
-		return L"Your new name cannot start or end with a space or contain double spaces.";
-	}
-	if (code == "name.reserved")
-	{
-		return L"Your new name contains a reserved word.";
-	}
-	if (code == "name.taken")
-	{
-		return L"That name is already taken.";
-	}
 	if (code == "social.friend_list_full")
 	{
+		const int64_t maximum = ParamInt(params, "max", 0);
+		if (maximum > 0)
+		{
+			return std::format(L"Cannot send the friend request. A friends list is full. Lists can have up to {} friends.", maximum);
+		}
 		return L"Cannot send the friend request. A friends list is full.";
 	}
-	if (code == "social.blocked")
+	if (code == "moderation.reason_too_long")
 	{
-		return L"That player cannot be added.";
+		const int64_t maximum = ParamInt(params, "max", 0);
+		if (maximum > 0)
+		{
+			return std::format(L"The reason is too long. It can have up to {} characters.", maximum);
+		}
+		return L"The reason is too long. Please shorten it.";
+	}
+	if (code == "lobby.not_ready")
+	{
+		return NotReadyText(params);
 	}
 	if (code == "not_found")
 	{
-		return L"That player could not be found.";
+		return NotFoundText(params);
 	}
-	if (code == "forbidden")
+	auto fixed = FixedFailureTexts().find(code);
+	if (fixed != FixedFailureTexts().end())
 	{
-		return L"You are not allowed to do that.";
+		return fixed->second;
 	}
-	return L"The request failed (" + Wide(code) + L").";
+	// The code stays in the log because a player cannot act on it.
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] Request failed with unknown code %s", code.c_str());
+	return GENERIC_FAILURE_TEXT;
 }
 
 void ShowRoomNotice(const std::wstring& text, bool bError)

@@ -107,7 +107,7 @@ inline std::string MatchmakingStatusText(const std::string& code, const nlohmann
 	return "Matchmaking: " + code;
 }
 
-// The text of a refused matchmaking method. Returns an empty string for a code outside matchmaking.
+// The text of a refused matchmaking method. Returns an empty string for any other code, the caller logs an unknown one.
 inline std::string MatchmakingFailureText(const std::string& code, const nlohmann::json& params)
 {
 	if (code.compare(0, 12, "matchmaking.") != 0)
@@ -135,7 +135,7 @@ inline std::string MatchmakingFailureText(const std::string& code, const nlohman
 	{
 		return "You are not searching for a match.";
 	}
-	return "Matchmaking failed (" + code + ").";
+	return std::string();
 }
 
 inline std::string MatchRequeueText(const std::string& reason)

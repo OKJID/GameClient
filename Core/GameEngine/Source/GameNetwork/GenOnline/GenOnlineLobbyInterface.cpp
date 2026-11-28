@@ -8,6 +8,7 @@
 #include "GameNetwork/GenOnline/LobbyConnectionPolicy.h"
 #include "Lib/PathUtil.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeMatchmaking.h"
+#include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
 #include "Common/LocalApiLive.h"
 
 #include <algorithm>
@@ -43,9 +44,20 @@ static void InvokeLobbyHub(const R& request, std::function<void(const GenOnlineR
 	InvokeRealtimeHub(request, callback);
 }
 
+// The player text of the last join the service refused, empty after a transport failure or a success.
+static std::wstring s_lastJoinLobbyFailureText;
+
+std::wstring GenOnlineTakeJoinLobbyFailureText()
+{
+	std::wstring text;
+	text.swap(s_lastJoinLobbyFailureText);
+	return text;
+}
+
 static void JoinResponseFromOutcome(const GenOnlineRealtime::InvokeOutcome& outcome, int& statusCode, std::string& strBody)
 {
 	strBody.clear();
+	s_lastJoinLobbyFailureText.clear();
 	if (outcome.Succeeded())
 	{
 		GenOnlineRealtime::JoinLobbyResult result;
@@ -61,6 +73,10 @@ static void JoinResponseFromOutcome(const GenOnlineRealtime::InvokeOutcome& outc
 
 	const std::string code = outcome.Code();
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] JoinLobby failed: %s", outcome.delivered ? code.c_str() : outcome.transportError.c_str());
+	if (outcome.delivered)
+	{
+		s_lastJoinLobbyFailureText = GenOnlineRealtimeBridge::FailureText(outcome);
+	}
 	if (!outcome.delivered)
 	{
 		statusCode = 0;
@@ -97,15 +113,22 @@ static void JoinResponseFromOutcome(const GenOnlineRealtime::InvokeOutcome& outc
 
 // The refusal code of the last failed lobby create, empty after a transport failure or a success.
 static std::string s_lastCreateLobbyError;
+static std::wstring s_lastCreateLobbyFailureText;
 
 std::string GenOnlineLastCreateLobbyError()
 {
 	return s_lastCreateLobbyError;
 }
 
+std::wstring GenOnlineLastCreateLobbyFailureText()
+{
+	return s_lastCreateLobbyFailureText;
+}
+
 static std::string CreateResponseFromOutcome(const GenOnlineRealtime::InvokeOutcome& outcome)
 {
 	s_lastCreateLobbyError.clear();
+	s_lastCreateLobbyFailureText.clear();
 	nlohmann::json j;
 	j["result"] = 0;
 	j["lobby_id"] = -1;
@@ -126,6 +149,7 @@ static std::string CreateResponseFromOutcome(const GenOnlineRealtime::InvokeOutc
 		if (outcome.delivered)
 		{
 			s_lastCreateLobbyError = outcome.Code();
+			s_lastCreateLobbyFailureText = GenOnlineRealtimeBridge::FailureText(outcome);
 		}
 	}
 	return j.dump();
