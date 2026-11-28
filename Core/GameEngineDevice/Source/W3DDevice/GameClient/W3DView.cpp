@@ -166,6 +166,7 @@ W3DView::W3DView()
 	m_2DCamera = nullptr;
 #if defined(GENONLINE)
 	m_defaultMaxHeightAboveGround = 0.0f;
+	m_scrollStartHeight = 0.0f;
 #endif
 
 #if PRESERVE_RETAIL_SCRIPTED_CAMERA
@@ -2299,6 +2300,8 @@ void W3DView::setDefaultView(Real pitch, Real angle, Real maxHeight)
     Real aspectWidthScale = fabs((1 + (currentAspectRatio - baseAspectRatio)));
 
     m_maxHeightAboveGround = TheGlobalData->m_maxCameraHeight * maxHeight * aspectWidthScale;
+    // GenOnline @tweak arcticdolphin 28/11/2026 The scroll start height leaves out the height factor of map scripts.
+    m_scrollStartHeight = TheGlobalData->m_maxCameraHeight * aspectWidthScale;
 #else
     m_maxHeightAboveGround = TheGlobalData->m_maxCameraHeight * maxHeight;
 #endif

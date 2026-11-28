@@ -218,6 +218,10 @@ public:
 	virtual Real getZoom() { return m_zoom; }
 	virtual void setZoom(Real z) { m_zoom = z; }
 	virtual Real getHeightAboveGround() { return m_heightAboveGround; }
+#if defined(GENONLINE)
+	// GenOnline @tweak arcticdolphin 28/11/2026 The scroll speed scale needs the start height of the view.
+	virtual Real getScrollStartHeight() const { return 0.0f; }
+#endif
 	virtual void setHeightAboveGround(Real z);
 	virtual void zoom( Real height ); ///< Zoom in/out, closer to the ground, limit to min, or farther away from the ground, limit to max
 	virtual void setZoomToDefault() { m_zoom  = 1.0f; } ///< Set zoom to default value

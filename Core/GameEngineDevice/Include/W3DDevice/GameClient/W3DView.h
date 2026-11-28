@@ -218,6 +218,10 @@ public:
 	virtual void pitchCamera( Real finalPitch, Int milliseconds, Real easeIn, Real easeOut ) override;
 
 	virtual void setHeightAboveGround(Real z) override;
+#if defined(GENONLINE)
+	// GenOnline @tweak arcticdolphin 28/11/2026 The start height of the view sets the scroll speed scale.
+	virtual Real getScrollStartHeight() const override { return m_scrollStartHeight; }
+#endif
 	virtual void setZoom(Real z) override;
 	virtual void setZoomToDefault() override;									///< Set zoom to default value
 
@@ -295,6 +299,7 @@ private:
 #if defined(GENONLINE)
 	// Stable reset target; m_maxHeightAboveGround itself is widened live for observer free-zoom.
 	Real m_defaultMaxHeightAboveGround;
+	Real m_scrollStartHeight;
 
 #endif
 #if PRESERVE_RETAIL_SCRIPTED_CAMERA
