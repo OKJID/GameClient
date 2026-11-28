@@ -319,8 +319,9 @@ Bool GameWindowManager::isHandCursorWindow(GameWindow* window, Int mouseX, Int m
 		if (list == NULL || list->listData == NULL || list->endPos <= 0)
 			return FALSE;
 
-		// chat lists only show text, all of them have Chat in their window name
-		if (strstr(window->winGetInstanceData()->m_decoratedNameString.str(), "Chat") != NULL)
+		// chat and info lists only show text, all of them have Chat or Info in their window name
+		const char* name = window->winGetInstanceData()->m_decoratedNameString.str();
+		if (strstr(name, "Chat") != NULL || strstr(name, "Info") != NULL)
 			return FALSE;
 
 		Int row = -1;

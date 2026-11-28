@@ -52,6 +52,7 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GadgetComboBox.h"
 #include "GameClient/GadgetListBox.h"
+#include "GameClient/Image.h"
 #endif
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/IMEManager.h"
@@ -433,11 +434,23 @@ void W3DGadgetTextEntryImageDraw( GameWindow *window, WinInstanceData *instData 
 		smallCenterImage	= GadgetTextEntryGetHiliteImageSmallCenter( window );
 
 #if defined(GENONLINE)
-		// GenOnline @tweak arcticdolphin 08/11/2026 A lit kit combo field keeps its enabled text colours, only its outline lights.
-		if( kitField )
+		// GenOnline @tweak arcticdolphin 27/11/2026 A kit combo that is only clicked takes the filled ComboFieldHilite art under the mouse like a button, one that is typed in keeps its text colours like a text field.
+		if( kitField && BitIsSet( window->winGetStatus(), WIN_STATUS_NO_INPUT ) == FALSE )
 		{
 			textColor				= window->winGetEnabledTextColor();
 			textBorder			= window->winGetEnabledTextBorderColor();
+		}
+		else if( kitField )
+		{
+			const Image *fieldLeft = TheMappedImageCollection->findImageByName( "ComboFieldHiliteLeftEnd" );
+			const Image *fieldCenter = TheMappedImageCollection->findImageByName( "ComboFieldHiliteRepeatingCenter" );
+			const Image *fieldSmallCenter = TheMappedImageCollection->findImageByName( "ComboFieldHiliteSmallRepeatingCenter" );
+			if( fieldLeft != nullptr && fieldCenter != nullptr && fieldSmallCenter != nullptr )
+			{
+				leftImage = fieldLeft;
+				centerImage = fieldCenter;
+				smallCenterImage = fieldSmallCenter;
+			}
 		}
 
 #endif

@@ -2923,12 +2923,12 @@ Bool GadgetListBoxGetKitFrameColor( Color layoutBorder, Color *frameColor )
 	if( alpha == 0 )
 		return FALSE;
 
-	// the kit line and hilite colours keep their own colour, unless the colour table of a theme sets them
-	if( (red == 47 && green == 75 && blue == 255) || (red == 106 && green == 123 && blue == 255) )
+	// GenOnline @tweak arcticdolphin 27/11/2026 A layout border in the control edge or the accent colour of the kit takes that colour of the theme.
+	const Bool isEdge = red == 98 && green == 109 && blue == 250;
+	if( isEdge || (red == 186 && green == 255 && blue == 12) )
 	{
 		Color themed;
-		const Bool isLine = (red == 47);
-		if( GOUIColorFind( isLine ? GOUICOLOR_LINE : GOUICOLOR_LINE_HILITE, &themed ) )
+		if( GOUIColorFind( isEdge ? GOUICOLOR_LINE_HILITE : GOUICOLOR_HILITE, &themed ) )
 		{
 			*frameColor = (themed & 0x00FFFFFF) | (layoutBorder & 0xFF000000);
 			return TRUE;
@@ -2946,7 +2946,7 @@ Bool GadgetListBoxGetKitFrameColor( Color layoutBorder, Color *frameColor )
 			*frameColor = (themed & 0x00FFFFFF) | (layoutBorder & 0xFF000000);
 			return TRUE;
 		}
-		*frameColor = GameMakeColor( 30, 110, 255, alpha );
+		*frameColor = GameMakeColor( 47, 55, 168, alpha );
 		return TRUE;
 	}
 

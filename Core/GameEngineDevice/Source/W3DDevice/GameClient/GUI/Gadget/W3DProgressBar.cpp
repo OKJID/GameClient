@@ -50,6 +50,10 @@
 #include "GameClient/GameWindowGlobal.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GadgetProgressBar.h"
+#if defined(GENONLINE)
+#include "Common/GOUIColors.h"
+#include "GameClient/GadgetListBox.h"
+#endif
 #include "W3DDevice/GameClient/W3DGadget.h"
 #include "W3DDevice/GameClient/W3DDisplay.h"
 
@@ -105,6 +109,16 @@ void W3DGadgetProgressBarDraw( GameWindow *window, WinInstanceData *instData )
 		barBorder		= GadgetProgressBarGetEnabledBarBorderColor( window );
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @tweak arcticdolphin 27/11/2026 A bar in the control edge colour of the kit takes that colour of the theme and draws flat, without the retail bevel lines.
+	const Bool kitBar = barColor != WIN_COLOR_UNDEFINED && (barColor & 0x00FFFFFF) == (GameMakeColor( 98, 109, 250, 255 ) & 0x00FFFFFF);
+	if( kitBar )
+	{
+		barColor = (GOUIColor( GOUICOLOR_LINE_HILITE, barColor ) & 0x00FFFFFF) | (barColor & 0xFF000000);
+		GadgetListBoxGetKitFrameColor( backBorder, &backBorder );
+	}
+
+#endif
 	// draw background border
 	if( backBorder != WIN_COLOR_UNDEFINED )
 	{
@@ -167,8 +181,15 @@ void W3DGadgetProgressBarDraw( GameWindow *window, WinInstanceData *instData )
 				TheWindowManager->winFillRect( barColor,WIN_DRAW_LINE_WIDTH,
 																		 start.x, start.y, end.x, end.y );
 
+#if defined(GENONLINE)
+				if( kitBar == FALSE )
+				{
+#endif
 				TheWindowManager->winDrawLine(GameMakeColor(255,255,255,255),WIN_DRAW_LINE_WIDTH, start.x, start.y, end.x, start.y);
 				TheWindowManager->winDrawLine(GameMakeColor(200,200,200,255),WIN_DRAW_LINE_WIDTH, start.x, start.y, start.x, end.y);
+#if defined(GENONLINE)
+				}
+#endif
 			}
 
 		}

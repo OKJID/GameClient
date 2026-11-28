@@ -79,6 +79,18 @@ void W3DGadgetPushButtonImageDrawOne(GameWindow *window, WinInstanceData *instDa
 
 // PRIVATE FUNCTIONS //////////////////////////////////////////////////////////
 
+#if defined(GENONLINE)
+// GenOnline @tweak arcticdolphin 28/11/2026 A chosen check like button whose chosen art is the open tab art is an open tab.
+static Bool isOpenKitTab( GameWindow *window, WinInstanceData *instData )
+{
+	if( BitIsSet( window->winGetStatus(), WIN_STATUS_CHECK_LIKE ) == FALSE || BitIsSet( instData->getState(), WIN_STATE_SELECTED ) == FALSE )
+		return FALSE;
+
+	const Image *chosen = GadgetButtonGetHiliteSelectedImage( window );
+	return chosen != nullptr && chosen == TheMappedImageCollection->findImageByName( "RadioButtonHilightedLeft" );
+}
+
+#endif
 // drawButtonText =============================================================
 /** Draw button text to the screen */
 //=============================================================================
@@ -106,7 +118,12 @@ static void drawButtonText( GameWindow *window, WinInstanceData *instData )
 		textColor = window->winGetDisabledTextColor();
 		dropColor = window->winGetDisabledTextBorderColor();
 	}
+#if defined(GENONLINE)
+	// GenOnline @tweak arcticdolphin 28/11/2026 A chosen check like button that draws the open tab art keeps its text colour under the mouse, like an open tab.
+	else if( BitIsSet( instData->getState(), WIN_STATE_HILITED ) && isOpenKitTab( window, instData ) == FALSE )
+#else
 	else if( BitIsSet( instData->getState(), WIN_STATE_HILITED ) )
+#endif
 	{
 		textColor = window->winGetHiliteTextColor();
 		dropColor = window->winGetHiliteTextBorderColor();
