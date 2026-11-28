@@ -107,7 +107,18 @@ def _communicator_rects():
     return {"WOLBuddyOverlay.wnd:BuddyMenuParent": (331, 36, 759, 356)}
 
 
+def _staff_rows(menu, left, right, top, frame):
+    """The Kick, Mute and Ban rows the generator adds under the retail rows of a player menu, and the menu frame grown to hold them."""
+    p = menu + ".wnd:"
+    rects = {p + "ParentRightClick": (frame[0], frame[1], frame[2], top + 3 * 24 + 4)}
+    for i, button in enumerate(("ButtonKick", "ButtonMute", "ButtonBan")):
+        rects[p + button] = (left, top + i * 24, right, top + i * 24 + 20)
+    return rects
+
+
 FIXES = {
+    "Window/Menus/RCBuddiesMenu.wnd": _staff_rows("RCBuddiesMenu", 324, 412, 228, (320, 148, 416)),
+    "Window/Menus/RCNonBuddiesMenu.wnd": _staff_rows("RCNonBuddiesMenu", 332, 420, 236, (328, 156, 424)),
     # the game speed slider rect reached 10 units below its row, centred on the row, its label and value box follow it
     "Window/Menus/SkirmishGameOptionsMenu.wnd": {
         "SkirmishGameOptionsMenu.wnd:SliderGameSpeed": (175, 335, 265, 362),

@@ -918,31 +918,6 @@ void inviteFriend(int64_t user)
 		});
 }
 
-// The lobby or room the local player shares with the user, where the service posts the notice of a staff action.
-std::optional<GenOnlineRealtime::SanctionContext> sanctionContext(int64_t user)
-{
-	int64_t lobbyID = -1;
-	bool inLobby = false;
-	GenOnlineLobbyInterface *lobbies = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
-	if (lobbies != nullptr && lobbies->IsInLobby())
-	{
-		lobbyID = lobbies->GetCurrentLobby().lobbyID;
-		for (const LobbyMemberEntry &member : lobbies->GetCurrentLobby().members)
-		{
-			inLobby = inLobby || member.user_id == user;
-		}
-	}
-	int roomID = -1;
-	bool inRoom = false;
-	GenOnlineRoomsInterface *rooms = GenOnlineServicesManager::GetInterface<GenOnlineRoomsInterface>();
-	if (rooms != nullptr && rooms->GetEffectiveRoomID().has_value())
-	{
-		roomID = *rooms->GetEffectiveRoomID();
-		inRoom = rooms->GetMembersListForCurrentRoom().count((uint64_t)user) > 0;
-	}
-	return GenOnlineRealtime::PlaceSanctionContext(lobbyID, inLobby, roomID, inRoom);
-}
-
 void runButton(ButtonAction action, int64_t user, int64_t lobby)
 {
 	GenOnlineSocialInterface *social = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
@@ -1018,10 +993,7 @@ void runButton(ButtonAction action, int64_t user, int64_t lobby)
 	{
 		const GenOnlineRealtime::SanctionType type = action == BUTTON_KICK ? GenOnlineRealtime::SanctionType::Kick
 			: action == BUTTON_MUTE ? GenOnlineRealtime::SanctionType::Mute : GenOnlineRealtime::SanctionType::Ban;
-		GenOnlineOpenSanctionDialog(type, user, UnicodeString(playerName(user).c_str()), sanctionContext(user), [](const std::wstring &text)
-			{
-				GenOnlineShowNotificationBox(AsciiString::TheEmptyString, UnicodeString(text.c_str()), false);
-			});
+		GenOnlineOpenPlaceSanctionDialog(type, user, UnicodeString(playerName(user).c_str()));
 		return;
 	}
 	default:

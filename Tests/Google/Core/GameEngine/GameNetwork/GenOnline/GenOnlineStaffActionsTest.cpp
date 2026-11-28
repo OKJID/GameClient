@@ -84,7 +84,16 @@ TEST(GenOnlineStaffActions, ContextNamesWhereTheActionWasTaken)
 	ASSERT_EQ(BuildSanctionBody(SanctionType::Kick, -1, "", PlaceSanctionContext(9, true, 2, true), body), SanctionInput::Ok);
 	EXPECT_EQ(nlohmann::json(body).dump(), "{\"context\":{\"lobby_id\":9},\"type\":\"kick\"}");
 	ASSERT_EQ(BuildSanctionBody(SanctionType::Kick, -1, "", PlaceSanctionContext(9, false, 2, true), body), SanctionInput::Ok);
-	EXPECT_EQ(nlohmann::json(body).dump(), "{\"context\":{\"channel_id\":\"channel:2\"},\"type\":\"kick\"}");
+	EXPECT_EQ(nlohmann::json(body).dump(), "{\"context\":{\"channel_id\":2},\"type\":\"kick\"}");
 	EXPECT_FALSE(PlaceSanctionContext(-1, false, 2, false).has_value());
 	EXPECT_FALSE(PlaceSanctionContext(-1, true, -1, true).has_value());
+}
+
+TEST(GenOnlineStaffActions, RoomContextSendsTheChannelIdAsANumber)
+{
+	SanctionBody body;
+	ASSERT_EQ(BuildSanctionBody(SanctionType::Mute, 0, "", PlaceSanctionContext(-1, false, 7, true), body), SanctionInput::Ok);
+	const nlohmann::json json = body;
+	ASSERT_TRUE(json["context"]["channel_id"].is_number_integer());
+	EXPECT_EQ(json["context"]["channel_id"].get<int64_t>(), 7);
 }

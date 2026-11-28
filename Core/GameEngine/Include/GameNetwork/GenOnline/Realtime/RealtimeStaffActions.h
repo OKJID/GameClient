@@ -165,7 +165,7 @@ inline std::optional<SanctionContext> PlaceSanctionContext(int64_t lobbyID, bool
 	}
 	if (roomID >= 0 && targetInRoom)
 	{
-		context.channel_id = "channel:" + std::to_string(roomID);
+		context.channel_id = roomID;
 		return context;
 	}
 	return std::nullopt;

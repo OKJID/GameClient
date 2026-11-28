@@ -32,6 +32,8 @@
 #include "GameNetwork/GenOnline/GenOnlineInclude.h"
 #include "GameNetwork/GenOnline/GenOnlineAuth.h"
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
+#include "GameNetwork/GenOnline/GenOnlineLobbyInterface.h"
+#include "GameNetwork/GenOnline/GenOnlineRoomsInterface.h"
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
 
 using namespace GenOnlineRealtime;
@@ -333,4 +335,90 @@ void GenOnlineOpenSanctionDialog(SanctionType type, int64_t userID, const Unicod
 	s_dialog.root->winBringToTop();
 	TheWindowManager->winSetModal(s_dialog.root);
 	TheWindowManager->winSetFocus(s_dialog.reason);
+}
+
+std::optional<SanctionContext> GenOnlinePlaceSanctionContext(int64_t userID)
+{
+	int64_t lobbyID = -1;
+	bool inLobby = false;
+	GenOnlineLobbyInterface *lobbies = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+	if (lobbies != nullptr && lobbies->IsInLobby())
+	{
+		lobbyID = lobbies->GetCurrentLobby().lobbyID;
+		for (const LobbyMemberEntry &member : lobbies->GetCurrentLobby().members)
+		{
+			inLobby = inLobby || member.user_id == userID;
+		}
+	}
+	int roomID = -1;
+	bool inRoom = false;
+	GenOnlineRoomsInterface *rooms = GenOnlineServicesManager::GetInterface<GenOnlineRoomsInterface>();
+	if (rooms != nullptr && rooms->GetEffectiveRoomID().has_value())
+	{
+		roomID = *rooms->GetEffectiveRoomID();
+		inRoom = rooms->GetMembersListForCurrentRoom().count((uint64_t)userID) > 0;
+	}
+	return PlaceSanctionContext(lobbyID, inLobby, roomID, inRoom);
+}
+
+void GenOnlineOpenPlaceSanctionDialog(SanctionType type, int64_t userID, const UnicodeString &name)
+{
+	GenOnlineOpenSanctionDialog(type, userID, name, GenOnlinePlaceSanctionContext(userID), [](const std::wstring &text)
+		{
+			GenOnlineShowNotificationBox(AsciiString::TheEmptyString, UnicodeString(text.c_str()), false);
+		});
+}
+
+namespace
+{
+const struct
+{
+	const char *button;
+	SanctionType type;
+} STAFF_MENU_BUTTONS[] = { { "ButtonKick", SanctionType::Kick }, { "ButtonMute", SanctionType::Mute }, { "ButtonBan", SanctionType::Ban } };
+}
+
+void GenOnlineShowStaffMenuButtons(GameWindow *menu, const AsciiString &windowFile, int64_t userID)
+{
+	if (menu == nullptr)
+	{
+		return;
+	}
+	const StaffMenu staff = GenOnlineStaffMenuFor(userID);
+	const bool shown[] = { staff.kick, staff.mute, staff.ban };
+	const UnicodeString labels[] = { TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOKick", L"Kick"), TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOMute", L"Mute"),
+		TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOBan", L"Ban") };
+	for (int i = 0; i < 3; ++i)
+	{
+		AsciiString name;
+		name.format("%s:%s", windowFile.str(), STAFF_MENU_BUTTONS[i].button);
+		GameWindow *button = TheWindowManager->winGetWindowFromId(menu, NAMEKEY(name));
+		if (button != nullptr)
+		{
+			GadgetButtonSetText(button, labels[i]);
+			button->winHide(!shown[i]);
+		}
+	}
+}
+
+std::optional<SanctionType> GenOnlineStaffMenuButtonType(GameWindow *control)
+{
+	if (control == nullptr)
+	{
+		return std::nullopt;
+	}
+	const AsciiString &name = control->winGetInstanceData()->m_decoratedNameString;
+	const char *colon = strrchr(name.str(), ':');
+	if (colon == nullptr)
+	{
+		return std::nullopt;
+	}
+	for (const auto &entry : STAFF_MENU_BUTTONS)
+	{
+		if (strcmp(colon + 1, entry.button) == 0)
+		{
+			return entry.type;
+		}
+	}
+	return std::nullopt;
 }

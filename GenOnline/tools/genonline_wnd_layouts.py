@@ -384,6 +384,10 @@ SETUP_ADDED_WINDOWS = {
           (r"SCROLLBAR: 1", "SCROLLBAR: 0"),
           (r"COLUMNS: 1,", "COLUMNS: 3,\n                    COLUMNSWIDTH: 38,\n                    COLUMNSWIDTH: 9,\n                    COLUMNSWIDTH: 53,")]),
     ),
+    # the staff rows of the player menus, the menu code shows each for the permissions of the local player
+    **{f"Window/Menus/{menu}.wnd": tuple((button, "ButtonStats", "ENABLED+IMAGE+HIDDEN", [(r'^([ \t]*TEXT[ \t]*=[ \t]*)"GUI:Stats";', r'\g<1>"";')])
+                                       for button in ("ButtonKick", "ButtonMute", "ButtonBan"))
+       for menu in ("RCBuddiesMenu", "RCNonBuddiesMenu")},
 }
 
 # kit colours of the menu colour fixes (kit_colors), the colours of the kit art (GenOnline/tools/genonline_ui_kit.py BUTTON_STATES)

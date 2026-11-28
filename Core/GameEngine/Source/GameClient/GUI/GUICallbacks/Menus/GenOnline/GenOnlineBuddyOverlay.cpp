@@ -497,6 +497,7 @@ void GenOnlineOpenMessageMenu( GameWindow *listbox, Int row, Int mouseX, Int mou
 		GadgetButtonSetText(buttonBlock, UnicodeString(pSocial->IsUserIgnored(authorID) ? L"Unblock" : L"Block"));
 	if (buttonReport != nullptr)
 		GadgetButtonSetText(buttonReport, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOReportMessage", L"Report"));
+	GenOnlineShowStaffMenuButtons(menuWindow, "RCMessageMenu.wnd", authorEntries ? authorID : 0);
 
 	// The shown entries stack from the first row in layout order, and the menu shrinks by the rows left over.
 	Int firstX = 0, firstY = 0, rowStep = 0, shownCount = 0, entryCount = 0;
@@ -581,10 +582,16 @@ WindowMsgHandledType GenOnlineMessageRCMenuSystem( GameWindow *window, UnsignedI
 			const std::string id = messageMenuID;
 			const int64_t authorID = messageMenuAuthorID;
 			const AsciiString authorName = messageMenuAuthorName;
+			const std::optional<GenOnlineRealtime::SanctionType> staffAction = GenOnlineStaffMenuButtonType((GameWindow *)mData1);
 			closeRightClickMenu(window);
 			GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
 			if (authorID > 0 && pSocial != nullptr)
 			{
+				if (staffAction.has_value())
+				{
+					GenOnlineOpenPlaceSanctionDialog(*staffAction, authorID, UnicodeString(from_utf8(authorName.str()).c_str()));
+					break;
+				}
 				if (controlID == buttonProfileMessageID)
 				{
 					GenOnlineSetLookAtPlayer(authorID, UnicodeString(from_utf8(authorName.str()).c_str()));
@@ -788,6 +795,10 @@ WindowMsgHandledType GenOnlineBuddyOverlayRCMenuSystem( GameWindow *window, Unsi
 					GenOnlineSetLookAtPlayer(profileID, UnicodeString(from_utf8(nick.str()).c_str()));
 					GameSpyOpenOverlay(GSOVERLAY_PLAYERINFO);
 				}
+				else if (const std::optional<GenOnlineRealtime::SanctionType> staffAction = GenOnlineStaffMenuButtonType(control))
+				{
+					GenOnlineOpenPlaceSanctionDialog(*staffAction, profileID, UnicodeString(from_utf8(nick.str()).c_str()));
+				}
 				closeRightClickMenu(window);
 				break;
 			}
@@ -813,6 +824,7 @@ static void GenOnlinePlayerMenuSetText( WindowLayout *layout, const char *button
 
 void GenOnlineSetPlayerMenuText( WindowLayout *layout, AsciiString nick, GPProfile id)
 {
+	GenOnlineShowStaffMenuButtons(layout->getFirstWindow(), rcWindowFile(layout), id);
 	GenOnlineSocialInterface* pSocialInterface = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
 	if (pSocialInterface == nullptr)
 	{

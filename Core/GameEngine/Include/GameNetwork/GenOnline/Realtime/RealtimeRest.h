@@ -561,7 +561,8 @@ struct ReasonBody : WireObject
 // Where a sanction was taken, with one field set, so the service posts the public notice there.
 struct SanctionContext : WireObject
 {
-	std::optional<std::string> channel_id;
+	// The room number, unlike the "channel:<id>" strings of chat events.
+	std::optional<int64_t> channel_id;
 	std::optional<int64_t> lobby_id;
 	// The match id as a decimal string.
 	std::optional<std::string> match_id;
