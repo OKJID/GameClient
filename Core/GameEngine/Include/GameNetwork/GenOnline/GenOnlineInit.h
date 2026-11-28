@@ -50,6 +50,7 @@ struct S3ScreenshotEntry
 	std::chrono::system_clock::time_point expiresAt; // when the signed URL stops working, the epoch when unknown
 	UploadFormFields formFields;
 	uint64_t matchID = 0;
+	int attempts = 0; // retries of the same URL after a storage or network failure
 
     bool operator==(const S3ScreenshotEntry& other) const
 	{
@@ -64,6 +65,7 @@ struct S3ScreenshotEntry
 #include <sentry.h>
 #include <chrono>
 #include "GenOnlineSettings.h"
+#include "GenOnlineMatchUploads.h"
 #include "GameClient/DisplayStringManager.h"
 #include "Common/GameEngine.h"
 
@@ -750,8 +752,6 @@ public:
 	void SetResultUploadExpiry(uint64_t matchID, std::chrono::system_clock::time_point expiresAt);
 	void SetResultUploadForms(uint64_t matchID, UploadFormFields screenshot, UploadFormFields replay, UploadFormFields stats);
 
-	/// An upload timed out or was refused, so the result is asked for again to get fresh URLs. FALSE when it already tried enough.
-	bool RequestFreshUploadURLs(uint64_t matchID);
 	void NoteUploadURLsAnswered() { m_uploadRetryInFlight = false; }
 
 private:
@@ -769,12 +769,22 @@ private:
 		std::string signedURI;
 		std::chrono::system_clock::time_point expiresAt;	// when the signed URL stops working, the epoch when unknown
 		UploadFormFields formFields;
+		int attempts = 0;	// retries of the same URL after a storage or network failure
+		std::chrono::steady_clock::time_point notBefore;	// a retry waits until this time
 	};
 
-	void StartResultUpload(CachedMatchUpload& upload, const char* label, const char* contentType);
+	// Puts the bytes back with the same URL, to be sent again after the backoff of the given attempt.
+	void RequeueResultUpload(CachedMatchUpload& upload, uint64_t matchID, std::vector<uint8_t> bytes, std::string uri, UploadFormFields fields, std::chrono::system_clock::time_point expiresAt, int attempts);
+
+	/// An upload timed out or was refused, so the result is asked for again to get fresh URLs. FALSE when the file already used its refreshes.
+	bool RequestFreshUploadURLs(uint64_t matchID, GenOnlineMatchUploads::RefreshBudget& budget);
+
+	void StartResultUpload(CachedMatchUpload& upload, GenOnlineMatchUploads::RefreshBudget& budget, const char* label, const char* contentType);
 	uint64_t m_uploadRetryMatchID = 0;
-	int m_uploadRetries = 0;
 	bool m_uploadRetryInFlight = false;
+	GenOnlineMatchUploads::RefreshBudget m_screenshotRefresh;
+	GenOnlineMatchUploads::RefreshBudget m_replayRefresh;
+	GenOnlineMatchUploads::RefreshBudget m_statsRefresh;
 
 	void CacheMatchUploadBytes(CachedMatchUpload& upload, uint64_t matchID, std::vector<uint8_t> data);
 	void CacheMatchUploadURI(CachedMatchUpload& upload, uint64_t matchID, std::string uri);

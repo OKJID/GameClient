@@ -75,4 +75,64 @@ namespace GenOnlineMatchUploads
 		}
 		return rgb;
 	}
+
+	enum class UploadRetry
+	{
+		None,
+		Backoff,	// the storage or the network failed, the same URL is tried again after a wait
+		FreshURL,	// the storage refused the signature, only fresh URLs from the service can work
+	};
+
+	// A form upload that the storage refused with a 400 has an expired or bad policy.
+	inline UploadRetry ClassifyUploadStatus(int statusCode, bool isForm)
+	{
+		if (statusCode == 403 || (isForm && statusCode == 400))
+		{
+			return UploadRetry::FreshURL;
+		}
+		if (statusCode <= 0 || statusCode == 408 || statusCode >= 500)
+		{
+			return UploadRetry::Backoff;
+		}
+		return UploadRetry::None;
+	}
+
+	constexpr int MaxBackoffAttempts = 3;
+
+	// The wait before the given retry of the same URL, starting at 1.
+	inline int BackoffDelayMS(int attempt)
+	{
+		const int doublings = attempt <= 1 ? 0 : (attempt - 1 > 4 ? 4 : attempt - 1);
+		return 2000 << doublings;
+	}
+
+	// A URL that expires before an upload at 64 KB/s and a margin of 30 s could finish is renewed before the upload starts.
+	inline bool ShouldRefreshBeforeUpload(int64_t msLeft, size_t bytes)
+	{
+		return msLeft < 30000 + (int64_t)(bytes / 64);
+	}
+
+	constexpr int MaxURLRefreshesPerFile = 2;
+
+	// The fresh URLs one file of a match has asked for, so one failing file cannot use up the refreshes of the others.
+	struct RefreshBudget
+	{
+		uint64_t matchID = 0;
+		int used = 0;
+
+		bool TryUse(uint64_t forMatchID, int maxRefreshes)
+		{
+			if (matchID != forMatchID)
+			{
+				matchID = forMatchID;
+				used = 0;
+			}
+			if (used >= maxRefreshes)
+			{
+				return false;
+			}
+			++used;
+			return true;
+		}
+	};
 }

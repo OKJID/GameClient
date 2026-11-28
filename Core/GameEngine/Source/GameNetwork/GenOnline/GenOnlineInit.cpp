@@ -229,12 +229,6 @@ static int GetUploadTimeoutMS(std::chrono::system_clock::time_point expiresAt)
 	return leftMS <= 0 ? 0 : static_cast<int>(std::min<int64_t>(leftMS, HTTP_UPLOAD_TIMEOUT));
 }
 
-// A form upload that the storage refused with a 4xx has an expired or bad policy, so fresh forms are asked for.
-static bool IsUploadStatusRetryable(int statusCode, bool isForm)
-{
-	return statusCode <= 0 || statusCode == 403 || (isForm && statusCode == 400);
-}
-
 static std::string NewFormBoundary()
 {
 	std::random_device random;
@@ -850,49 +844,65 @@ void GenOnlineServicesManager::SetResultUploadForms(uint64_t matchID, UploadForm
 	}
 }
 
-bool GenOnlineServicesManager::RequestFreshUploadURLs(uint64_t matchID)
+bool GenOnlineServicesManager::RequestFreshUploadURLs(uint64_t matchID, GenOnlineMatchUploads::RefreshBudget& budget)
 {
-	constexpr int maxRetries = 2;
 	if (m_uploadRetryMatchID != matchID)
 	{
 		m_uploadRetryMatchID = matchID;
-		m_uploadRetries = 0;
 		m_uploadRetryInFlight = false;
 	}
+	GenOnlineStatsInterface* pStatsInterface = GetInterface<GenOnlineStatsInterface>();
+	if (pStatsInterface == nullptr || !budget.TryUse(matchID, GenOnlineMatchUploads::MaxURLRefreshesPerFile))
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] A file of match %llu used its URL refreshes, so none is asked for again", matchID);
+		return false;
+	}
+	// The answer already asked for brings fresh URLs for every file of the match.
 	if (m_uploadRetryInFlight)
 	{
 		return true;
 	}
-	GenOnlineStatsInterface* pStatsInterface = GetInterface<GenOnlineStatsInterface>();
-	if (pStatsInterface == nullptr || m_uploadRetries >= maxRetries)
-	{
-		NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The upload URLs of match %llu expired and are not asked for again", matchID);
-		return false;
-	}
-	++m_uploadRetries;
 	m_uploadRetryInFlight = true;
-	NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] Asking for fresh upload URLs for match %llu, attempt %d", matchID, m_uploadRetries);
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] Asking for fresh upload URLs for match %llu, refresh %d of this file", matchID, budget.used);
 	pStatsInterface->RetryMatchResult(matchID);
 	return true;
 }
 
+// The time left until a signed URL stops working, the maximum when the expiry is unknown.
+static int64_t MillisecondsLeft(std::chrono::system_clock::time_point expiresAt)
+{
+	if (expiresAt == std::chrono::system_clock::time_point())
+	{
+		return INT64_MAX;
+	}
+	return std::chrono::duration_cast<std::chrono::milliseconds>(expiresAt - std::chrono::system_clock::now()).count();
+}
+
 // The caller holds m_ScreenshotMutex. The bytes go back into the cache when the upload fails, so fresh URLs can pick them up.
-void GenOnlineServicesManager::StartResultUpload(CachedMatchUpload& upload, const char* label, const char* contentType)
+void GenOnlineServicesManager::StartResultUpload(CachedMatchUpload& upload, GenOnlineMatchUploads::RefreshBudget& budget, const char* label, const char* contentType)
 {
 	const uint64_t matchID = upload.dataMatchID;
 	const int timeoutMS = GetUploadTimeoutMS(upload.expiresAt);
-	if (timeoutMS == 0)
+	// The bytes of a replay are ready long after the URLs arrived, so a URL close to its expiry is renewed first.
+	if (GenOnlineMatchUploads::ShouldRefreshBeforeUpload(MillisecondsLeft(upload.expiresAt), upload.bytes.size()))
 	{
-		NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The %s upload URL has expired, so it is not started", label);
-		upload.uriMatchID = 0;
-		upload.signedURI.clear();
-		upload.formFields.clear();
-		upload.expiresAt = std::chrono::system_clock::time_point();
-		if (!RequestFreshUploadURLs(matchID))
+		if (RequestFreshUploadURLs(matchID, budget))
 		{
-			upload = {};
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The %s upload URL expires too soon, so fresh URLs are asked for", label);
+			upload.uriMatchID = 0;
+			upload.signedURI.clear();
+			upload.formFields.clear();
+			upload.expiresAt = std::chrono::system_clock::time_point();
+			upload.attempts = 0;
+			upload.notBefore = std::chrono::steady_clock::time_point();
+			return;
 		}
-		return;
+		if (timeoutMS == 0)
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The %s upload URL has expired, so it is not started", label);
+			upload = {};
+			return;
+		}
 	}
 
 	CachedMatchUpload* pUpload = &upload;
@@ -901,19 +911,39 @@ void GenOnlineServicesManager::StartResultUpload(CachedMatchUpload& upload, cons
 	const std::string key = UploadObjectKey(upload.signedURI, upload.formFields);
 	const auto expiresAt = upload.expiresAt;
 	const auto startedAt = std::chrono::steady_clock::now();
-	SendUploadBytes(GetHTTPManager(), upload.signedURI, upload.formFields, contentType, std::vector<uint8_t>(*data), [this, pUpload, data, matchID, label, isForm, key, expiresAt, startedAt, timeoutMS](bool bSuccess, int statusCode, std::string strBody, HTTPRequest* pReq)
+	const std::string uri = upload.signedURI;
+	const UploadFormFields fields = upload.formFields;
+	const int attempts = upload.attempts;
+	GenOnlineMatchUploads::RefreshBudget* pBudget = &budget;
+	SendUploadBytes(GetHTTPManager(), upload.signedURI, upload.formFields, contentType, std::vector<uint8_t>(*data), [this, pUpload, pBudget, data, matchID, label, isForm, key, expiresAt, startedAt, timeoutMS, uri, fields, attempts](bool bSuccess, int statusCode, std::string strBody, HTTPRequest* pReq)
 		{
 			NetworkLog(ELogVerbosity::LOG_RELEASE, "%s upload, result: %d", label, statusCode);
 			ReportUploadEnd(matchID, key, statusCode, expiresAt, startedAt, timeoutMS);
-			if (IsUploadStatusRetryable(statusCode, isForm))
+			const GenOnlineMatchUploads::UploadRetry retry = GenOnlineMatchUploads::ClassifyUploadStatus(statusCode, isForm);
+			if (retry == GenOnlineMatchUploads::UploadRetry::Backoff && attempts < GenOnlineMatchUploads::MaxBackoffAttempts)
 			{
-				if (RequestFreshUploadURLs(matchID))
-				{
-					CacheMatchUploadBytes(*pUpload, matchID, std::move(*data));
-				}
+				RequeueResultUpload(*pUpload, matchID, std::move(*data), uri, fields, expiresAt, attempts + 1);
+			}
+			else if (retry != GenOnlineMatchUploads::UploadRetry::None && RequestFreshUploadURLs(matchID, *pBudget))
+			{
+				CacheMatchUploadBytes(*pUpload, matchID, std::move(*data));
 			}
 		}, timeoutMS, 0);
 	upload = {};
+}
+
+void GenOnlineServicesManager::RequeueResultUpload(CachedMatchUpload& upload, uint64_t matchID, std::vector<uint8_t> bytes, std::string uri, UploadFormFields fields, std::chrono::system_clock::time_point expiresAt, int attempts)
+{
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] Retrying an upload of match %llu, attempt %d", matchID, attempts);
+	std::scoped_lock<std::mutex> ssLock(m_ScreenshotMutex);
+	upload.dataMatchID = matchID;
+	upload.uriMatchID = matchID;
+	upload.bytes = std::move(bytes);
+	upload.signedURI = std::move(uri);
+	upload.formFields = std::move(fields);
+	upload.expiresAt = expiresAt;
+	upload.attempts = attempts;
+	upload.notBefore = std::chrono::steady_clock::now() + std::chrono::milliseconds(GenOnlineMatchUploads::BackoffDelayMS(attempts));
 }
 
 void GenOnlineServicesManager::SetScreenshotS3URI_EndMatch(uint64_t matchID, std::string uri)
@@ -1315,7 +1345,7 @@ void GenOnlineServicesManager::Tick()
 			S3ScreenshotEntry& screenshotEntry = *it;
 			const bool bUnthrottled = bMatchOver || screenshotEntry.screenshotType == EScreenshotType::SCREENSHOT_TYPE_SCORESCREEN;
 
-			if (!bUnthrottled && (screenshotEntry.notBefore > now || m_nextThrottledUploadTime > now))
+			if (screenshotEntry.notBefore > now || (!bUnthrottled && m_nextThrottledUploadTime > now))
 			{
 				++it;
 				continue;
@@ -1331,17 +1361,24 @@ void GenOnlineServicesManager::Tick()
 			else // we have the data we need, send away
 			{
 				const int uploadTimeoutMS = GetUploadTimeoutMS(screenshotEntry.expiresAt);
-				if (uploadTimeoutMS == 0)
+				const bool bScoreScreen = screenshotEntry.screenshotType == EScreenshotType::SCREENSHOT_TYPE_SCORESCREEN;
+				if (uploadTimeoutMS == 0 || (bScoreScreen && GenOnlineMatchUploads::ShouldRefreshBeforeUpload(MillisecondsLeft(screenshotEntry.expiresAt), screenshotEntry.vecBytes.size())))
 				{
-					NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The screenshot upload URL has expired, so it is not started");
-					if (screenshotEntry.screenshotType == EScreenshotType::SCREENSHOT_TYPE_SCORESCREEN && RequestFreshUploadURLs(screenshotEntry.matchID))
+					if (bScoreScreen && RequestFreshUploadURLs(screenshotEntry.matchID, m_screenshotRefresh))
 					{
+						NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The screenshot upload URL expires too soon, so fresh URLs are asked for");
 						m_cachedMatchEndUpload = {};
 						m_cachedMatchEndUpload.dataMatchID = screenshotEntry.matchID;
 						m_cachedMatchEndUpload.bytes = std::move(screenshotEntry.vecBytes);
+						it = m_vecGuardedSSData.erase(it);
+						continue;
 					}
-					it = m_vecGuardedSSData.erase(it);
-					continue;
+					if (uploadTimeoutMS == 0)
+					{
+						NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The screenshot upload URL has expired, so it is not started");
+						it = m_vecGuardedSSData.erase(it);
+						continue;
+					}
 				}
 
 				if (!bUnthrottled)
@@ -1365,9 +1402,22 @@ void GenOnlineServicesManager::Tick()
                         {
                             ReportUploadEnd(screenshotEntry.matchID, UploadObjectKey(screenshotEntry.strSignedURI, screenshotEntry.formFields), statusCode, screenshotEntry.expiresAt, startedAt, uploadTimeoutMS);
                         }
-                        if (screenshotEntry.screenshotType == EScreenshotType::SCREENSHOT_TYPE_SCORESCREEN && IsUploadStatusRetryable(statusCode, !screenshotEntry.formFields.empty()) && RequestFreshUploadURLs(screenshotEntry.matchID))
+                        if (screenshotEntry.screenshotType == EScreenshotType::SCREENSHOT_TYPE_SCORESCREEN)
                         {
-                            CacheMatchUploadBytes(m_cachedMatchEndUpload, screenshotEntry.matchID, *sentBytes);
+                            const GenOnlineMatchUploads::UploadRetry retry = GenOnlineMatchUploads::ClassifyUploadStatus(statusCode, !screenshotEntry.formFields.empty());
+                            if (retry == GenOnlineMatchUploads::UploadRetry::Backoff && screenshotEntry.attempts < GenOnlineMatchUploads::MaxBackoffAttempts)
+                            {
+                                S3ScreenshotEntry again = screenshotEntry;
+                                again.vecBytes = *sentBytes;
+                                again.attempts = screenshotEntry.attempts + 1;
+                                again.notBefore = std::chrono::steady_clock::now() + std::chrono::milliseconds(GenOnlineMatchUploads::BackoffDelayMS(again.attempts));
+                                std::scoped_lock<std::mutex> retryLock(m_ScreenshotMutex);
+                                m_vecGuardedSSData.push_back(std::move(again));
+                            }
+                            else if (retry != GenOnlineMatchUploads::UploadRetry::None && RequestFreshUploadURLs(screenshotEntry.matchID, m_screenshotRefresh))
+                            {
+                                CacheMatchUploadBytes(m_cachedMatchEndUpload, screenshotEntry.matchID, *sentBytes);
+                            }
                         }
                         if (bHoldsController && TheNetwork != nullptr && TheNetwork->GetConnectionManager() != nullptr)
                         {
@@ -1420,18 +1470,18 @@ void GenOnlineServicesManager::Tick()
 
         if (!m_cachedReplayUpload.bytes.empty()) // we have data waiting
         {
-            if (m_cachedReplayUpload.dataMatchID == m_cachedReplayUpload.uriMatchID && !m_cachedReplayUpload.signedURI.empty()) // and we have a matching URL
+            if (m_cachedReplayUpload.dataMatchID == m_cachedReplayUpload.uriMatchID && !m_cachedReplayUpload.signedURI.empty() && m_cachedReplayUpload.notBefore <= now) // and we have a matching URL
             {
-				StartResultUpload(m_cachedReplayUpload, "Replay", "application/octet-stream");
+				StartResultUpload(m_cachedReplayUpload, m_replayRefresh, "Replay", "application/octet-stream");
             }
         }
 
         // Stats file upload, same pairing rule as the replay
         if (!m_cachedStatsUpload.bytes.empty())
         {
-            if (m_cachedStatsUpload.dataMatchID == m_cachedStatsUpload.uriMatchID && !m_cachedStatsUpload.signedURI.empty())
+            if (m_cachedStatsUpload.dataMatchID == m_cachedStatsUpload.uriMatchID && !m_cachedStatsUpload.signedURI.empty() && m_cachedStatsUpload.notBefore <= now)
             {
-                StartResultUpload(m_cachedStatsUpload, "Stats", "application/gzip");
+                StartResultUpload(m_cachedStatsUpload, m_statsRefresh, "Stats", "application/gzip");
             }
         }
 	}

@@ -54,3 +54,61 @@ TEST(GenOnlineMatchUploads, RefusesASurfaceThatIsTooSmallOrUnsupported)
 	const std::vector<uint8_t> tight(12 + 8, 0);
 	EXPECT_EQ(SurfaceToRGB(tight.data(), tight.size(), 2, 2, 12, SurfacePixelFormat::BGRX8888).size(), 12u);
 }
+
+TEST(GenOnlineMatchUploads, RetriesStorageErrorsAndTimeoutsWithTheSameURL)
+{
+	EXPECT_EQ(ClassifyUploadStatus(500, false), UploadRetry::Backoff);
+	EXPECT_EQ(ClassifyUploadStatus(503, true), UploadRetry::Backoff);
+	EXPECT_EQ(ClassifyUploadStatus(408, false), UploadRetry::Backoff);
+	EXPECT_EQ(ClassifyUploadStatus(0, false), UploadRetry::Backoff);
+	EXPECT_EQ(ClassifyUploadStatus(-1, true), UploadRetry::Backoff);
+}
+
+TEST(GenOnlineMatchUploads, AsksForAFreshURLWhenTheStorageRefusesTheSignature)
+{
+	EXPECT_EQ(ClassifyUploadStatus(403, false), UploadRetry::FreshURL);
+	EXPECT_EQ(ClassifyUploadStatus(403, true), UploadRetry::FreshURL);
+	EXPECT_EQ(ClassifyUploadStatus(400, true), UploadRetry::FreshURL);
+}
+
+TEST(GenOnlineMatchUploads, DoesNotRetrySuccessOrOtherRefusals)
+{
+	EXPECT_EQ(ClassifyUploadStatus(200, false), UploadRetry::None);
+	EXPECT_EQ(ClassifyUploadStatus(204, true), UploadRetry::None);
+	EXPECT_EQ(ClassifyUploadStatus(400, false), UploadRetry::None);
+	EXPECT_EQ(ClassifyUploadStatus(404, false), UploadRetry::None);
+	EXPECT_EQ(ClassifyUploadStatus(413, true), UploadRetry::None);
+}
+
+TEST(GenOnlineMatchUploads, DoublesTheBackoffForEachAttempt)
+{
+	EXPECT_EQ(BackoffDelayMS(1), 2000);
+	EXPECT_EQ(BackoffDelayMS(2), 4000);
+	EXPECT_EQ(BackoffDelayMS(3), 8000);
+	EXPECT_EQ(BackoffDelayMS(0), 2000);
+	EXPECT_EQ(BackoffDelayMS(40), 32000);
+}
+
+TEST(GenOnlineMatchUploads, RefreshesAURLThatExpiresBeforeTheUploadCanFinish)
+{
+	EXPECT_TRUE(ShouldRefreshBeforeUpload(10000, 1000));
+	EXPECT_TRUE(ShouldRefreshBeforeUpload(60000, 8 * 1024 * 1024));
+	EXPECT_FALSE(ShouldRefreshBeforeUpload(120000, 1024 * 1024));
+	EXPECT_FALSE(ShouldRefreshBeforeUpload(INT64_MAX, 8 * 1024 * 1024));
+}
+
+TEST(GenOnlineMatchUploads, GivesEachFileItsOwnRefreshBudgetPerMatch)
+{
+	RefreshBudget replay;
+	RefreshBudget stats;
+	EXPECT_TRUE(replay.TryUse(7, 2));
+	EXPECT_TRUE(replay.TryUse(7, 2));
+	EXPECT_FALSE(replay.TryUse(7, 2));
+
+	EXPECT_TRUE(stats.TryUse(7, 2));
+
+	// A new match starts with the whole budget again.
+	EXPECT_TRUE(replay.TryUse(8, 2));
+	EXPECT_TRUE(replay.TryUse(8, 2));
+	EXPECT_FALSE(replay.TryUse(8, 2));
+}
