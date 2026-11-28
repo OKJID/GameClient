@@ -216,3 +216,11 @@ TEST(GenOnlineMatchUploads, TellsTheServiceWhetherTheResultHasAStatsFile)
 	body.stats_file = true;
 	EXPECT_TRUE(nlohmann::json(body).at("stats_file").get<bool>());
 }
+
+TEST(GenOnlineMatchUploads, SendsTheMatchIDOfMatchLoadedAsADecimalString)
+{
+	GenOnlineRealtime::MatchLoadedRequest request;
+	request.match_id = std::to_string(18446744073709551000ull);
+	EXPECT_STREQ(GenOnlineRealtime::MatchLoadedRequest::METHOD, "MatchLoaded");
+	EXPECT_EQ(nlohmann::json(request).dump(), R"({"match_id":"18446744073709551000"})");
+}

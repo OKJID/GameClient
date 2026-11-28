@@ -1812,6 +1812,21 @@ void GenOnlineServicesManager::Tick()
 		m_pSocialInterface->TickAutoAway();
 	}
 
+	if (m_matchLoadedPendingID != 0 && TheGameLogic != nullptr && TheGameLogic->isInInternetGame() && !TheGameLogic->isLoadingMap())
+	{
+		const uint64_t matchID = m_matchLoadedPendingID;
+		m_matchLoadedPendingID = 0;
+		GenOnlineRealtime::MatchLoadedRequest request;
+		request.match_id = std::to_string(matchID);
+		InvokeRealtimeHub(request, [matchID](const GenOnlineRealtime::InvokeOutcome& outcome)
+			{
+				if (!outcome.Succeeded())
+				{
+					NetworkLog(ELogVerbosity::LOG_RELEASE, "[LOBBY] MatchLoaded for match %llu failed", matchID);
+				}
+			});
+	}
+
 	NetworkMeshLibrary::Tick();
 }
 

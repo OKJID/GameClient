@@ -770,6 +770,8 @@ public:
 	void NoteNoReplayURL(uint64_t matchID);
 	/// TRUE when a stats file of the match is uploaded, so the result asks the service for its URL.
 	bool HasStatsFile(uint64_t matchID);
+	/// The match tells the service once that its map is loaded, at the first tick after the load.
+	void NoteMatchStarted(uint64_t matchID) { m_matchLoadedPendingID = matchID; }
 
 private:
 	// NOTE: Accessed from multiple threads, dont access directly, use helpers above to lock
@@ -810,6 +812,7 @@ private:
 	uint64_t m_noStatsURLMatchID = 0;
 	uint64_t m_noReplayURLMatchID = 0;
 	bool m_bResumedPendingUploads = false;
+	uint64_t m_matchLoadedPendingID = 0;
 	int m_uploadsInFlight = 0;	// score screen, replay and stats uploads sent and not yet answered
 	GenOnlineMatchUploads::RefreshBudget m_screenshotRefresh;
 	GenOnlineMatchUploads::RefreshBudget m_replayRefresh;

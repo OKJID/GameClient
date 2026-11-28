@@ -1055,6 +1055,20 @@ struct StartGameRequest : EmptyObject
 	static constexpr bool EXPECTS_RESULT = true;
 };
 
+// The service starts the gameplay checks of a match once every member has finished loading its map.
+struct MatchLoadedRequest : WireObject
+{
+	static constexpr const char* METHOD = "MatchLoaded";
+	static constexpr bool EXPECTS_RESULT = true;
+
+	std::string match_id;
+
+	template <class V> void Fields(V& v)
+	{
+		v("match_id", match_id);
+	}
+};
+
 struct MatchStats : WireObject
 {
 	int buildings_built = 0;
