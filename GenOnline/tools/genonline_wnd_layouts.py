@@ -140,7 +140,7 @@ ZERO_HOUR_DATA = DATA / "zerohour"
 # rects, images and callbacks in Zero Hour and Generals. Every other layout is a Zero Hour retail layout or a GenOnline copy of
 # a retail layout that differs between the games, so it belongs to the Zero Hour folder and has a Generals version.
 CORE_LAYOUTS = {
-    "GenOnlineRCMessageMenu.wnd", "MainMenuVersion.wnd", "ProxyLogin.wnd",
+    "GenOnlineRCMessageMenu.wnd", "GenOnlineRCReportMenu.wnd", "MainMenuVersion.wnd", "ProxyLogin.wnd",
     "GenOnlineMapSelectMenu.wnd",
     "GenOnlineCustomLobby.wnd",
     "GenOnlineLoginProfile.wnd",
@@ -168,6 +168,7 @@ GENERALS_LAYOUTS = {
     "LanMapSelectMenu.wnd",
     "MapSelectMenu.wnd",
     "ScoreScreen.wnd",
+    "Diplomacy.wnd",
 }
 SOURCES = Path(__file__).resolve().parent / "wnd_sources"
 REVIEW = Path(__file__).resolve().parent / "wnd_review.md"
@@ -2047,7 +2048,7 @@ def build(retail, game="zerohour"):
     compiled = {}
     if game == "generals":
         wanted = {k.lower() for k in GENONLINE_LAYOUTS} | {v.lower() for v in SHELL_COPIES.values()}
-        wanted |= {f"window/menus/{k.lower()}" for k in GENERALS_LAYOUTS}
+        wanted |= {f"window/menus/{k.lower()}" for k in GENERALS_LAYOUTS} | {"window/diplomacy.wnd"}
         inputs = {name: raw for name, raw in inputs.items() if name.lower() in wanted}
         for rel in GENERALS_SOURCES:
             inputs[rel] = (SOURCES / rel).read_bytes().replace(b"IMAGE: Alpha,", b"IMAGE: NoImage,")
@@ -2249,14 +2250,17 @@ def generals_community_panel(text):
 
 # Controls the shared GenOnline menu code looks up in both games although the Generals retail layouts do not have them. The code hides
 # the Zero Hour only ones for Generals and uses CheckBoxUseStats, so a missing window would be a null pointer. The Generals build takes
-# the windows from the Zero Hour GenOnline layout: retail layout -> (that layout file, the parent window, {control: rect or None to keep}).
+# the windows from the Zero Hour GenOnline layout: retail layout -> (that layout file under Window, the parent window, {control: rect or None to keep}).
+# The diplomacy Report controls go in the column the wider Generals panel of GENERALS_RECTS makes after the status column.
 GENERALS_CONTROLS = {
-    "window/menus/gamespygameoptionsmenu.wnd": ("GenOnlineGameOptionsMenu.wnd", "FadeParent", {
+    "window/diplomacy.wnd": ("Diplomacy.wnd", "InGameParent", {
+        f"ButtonReport{row}": (420, 94 + 32 * row, 490, 118 + 32 * row) for row in range(8)}),
+    "window/menus/gamespygameoptionsmenu.wnd": ("Menus/GenOnlineGameOptionsMenu.wnd", "FadeParent", {
         "CheckBoxUseStats": _setup_rects(False)["GameSpyGameOptionsMenu.wnd:CheckBoxUseStats"], "CheckboxLimitSuperweapons": None,
         "CheckBoxLimitArmies": None, "ComboBoxStartingCash": None, "StartingCashLabel": None,
         **{name: _setup_rects(False)["GameSpyGameOptionsMenu.wnd:" + name]
            for name in ("MaxCameraHeightLabel", "ComboBoxMaxCameraHeight")}}),
-    "window/menus/popuphostgame.wnd": ("GenOnlinePopupHostGame.wnd", "ParentHostPopUp", {
+    "window/menus/popuphostgame.wnd": ("Menus/GenOnlinePopupHostGame.wnd", "ParentHostPopUp", {
         "CheckBoxUseStats": (238, 272, 398, 296), "CheckBoxLimitArmies": None, "CheckBoxRequireEac": (404, 272, 560, 296),
         "CheckBoxRemovePassword": (238, 298, 398, 322),
         "TitleLabel": (259, 134, 538, 160), "LobbyAccessLabel": (398, 216, 537, 240), "ComboBoxLobbyAccess": (398, 241, 537, 261)}),
@@ -2266,6 +2270,10 @@ GENERALS_CONTROLS = {
 # Retail Generals windows the host game popup moves to make room for the title and the lobby access, per layout by window NAME suffix or
 # TEXT key. Children stay where they are.
 GENERALS_RECTS = {
+    "window/diplomacy.wnd": {
+        "Parent": (4, 4, 502, 401), "ButtonHide": (402, 370, 494, 397), "SoloParent": (8, 34, 494, 366),
+        "BuddiesParent": (8, 34, 494, 366), "InGameParent": (8, 34, 494, 362), "ListboxSolo": (16, 42, 486, 362),
+        "ListboxBuddyChat": (16, 226, 486, 336), "ListboxBuddies": (16, 42, 486, 222), "TextEntryChat": (16, 338, 486, 363)},
     "window/menus/popuphostgame.wnd": {
         "ParentHostPopUp": (225, 124, 575, 372), "ButtonCreateGame": (238, 324, 391, 356), "ButtonCancel": (409, 324, 562, 356),
         "TextEntryGamePassword": (259, 240, 393, 264), "GUI:Password": (259, 216, 393, 240)},
@@ -2290,7 +2298,7 @@ def generals_moved_windows(text, retail_name):
 def generals_missing_controls(text, retail_name):
     """The Generals layout with the controls of GENERALS_CONTROLS added as the last children of their parent window."""
     zero_hour_file, parent_name, controls = GENERALS_CONTROLS[retail_name.lower()]
-    zero_hour = (ZERO_HOUR_DATA / "Window" / "Menus" / zero_hour_file).read_bytes().decode("latin-1")
+    zero_hour = (ZERO_HOUR_DATA / "Window" / zero_hour_file).read_bytes().decode("latin-1")
     zero_windows = {w.name.split(":")[-1]: w for w in parse_windows(zero_hour).walk()}
     root = parse_windows(text)
     parent = next((w for w in root.walk() if w.name.split(":")[-1] == parent_name), None)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GameNetwork/GenOnline/Realtime/RealtimeChatMute.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeMatchReport.h"
 
 #include <optional>
 #include <string>
@@ -38,3 +39,7 @@ std::wstring OwnMatchChatBlockedText();
 bool DropsIncomingMatchChatFromSlot(int slot, bool bFromLocalPlayer);
 // Mirrors a sent in-game line to the service for moderation. It never delays the line and drops every failure.
 void MirrorMatchChatLine(const std::wstring& text, GenOnlineRealtime::MatchChatScope scope, int playerMask);
+// True when the diplomacy menu offers to report the player in slot.
+bool ShowsMatchReportForSlot(int slot);
+// Reports the player in slot for the current match with a category of MatchReportCategoryAt and shows the result as an in-game line.
+void ReportMatchPlayer(int slot, int categoryIndex);

@@ -84,6 +84,11 @@ extern WindowMsgHandledType GenOnlineMessageRCMenuSystem( GameWindow *window, Un
 /// Selects the row of a chat message and opens its context menu at the mouse. Nothing opens for a line without a stored message.
 extern void GenOnlineOpenMessageMenu( GameWindow *listbox, Int row, Int mouseX, Int mouseY, const char *messageID, int64_t authorID, const char *authorName );
 extern void GenOnlineCloseRightClickMenus();
+/// Opens the report category menu for the player in slot at x, y. Nothing opens when the player cannot be reported.
+extern void GenOnlineOpenMatchReportMenu( Int slot, const UnicodeString &playerName, Int x, Int y );
+extern void GenOnlineCloseMatchReportMenu();
+/// Updates the Report controls of the diplomacy menu while it shows.
+extern void GenOnlineRefreshDiplomacyReport();
 
 extern void GenOnlinePlayerInfoOverlayInit( WindowLayout *layout, void *userData );
 extern void GenOnlinePlayerInfoOverlayShutdown( WindowLayout *layout, void *userData );

@@ -10,6 +10,7 @@
 #include "GameNetwork/GenOnline/GenOnlineMainMenuUtils.h"
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/GenOnlineMenus.h"
+#include "GameClient/InGameUI.h"
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeNoticeText.h"
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
@@ -203,6 +204,7 @@ namespace
 {
 	GenOnlineRealtime::ChatMute s_ownChatMute;
 	GenOnlineRealtime::ChatMuteList s_memberChatMutes;
+	GenOnlineRealtime::MatchReportLedger s_matchReports;
 	GenOnlineRealtime::MatchChatMirrorLimit s_mirrorLimit;
 
 	int64_t UtcNowMs()
@@ -308,5 +310,60 @@ void MirrorMatchChatLine(const std::wstring& text, GenOnlineRealtime::MatchChatS
 			{
 				NetworkLog(ELogVerbosity::LOG_RELEASE, "[MODERATION]: In-game chat mirror dropped: %s", GenOnlineRealtime::MatchChatFailureText(outcome).c_str());
 			}
+		});
+}
+
+namespace
+{
+	int64_t CurrentMatchID()
+	{
+		GenOnlineLobbyInterface* pLobby = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+		return pLobby != nullptr ? (int64_t)pLobby->GetCurrentMatchID() : 0;
+	}
+
+	void ShowMatchLine(const std::wstring& text)
+	{
+		if (TheInGameUI != nullptr)
+		{
+			TheInGameUI->message(L"%ls", text.c_str());
+		}
+	}
+}
+
+bool ShowsMatchReportForSlot(int slot)
+{
+	const bool bOnline = IsOnlineMatch();
+	const GameSlot* pSlot = bOnline ? TheGenOnlineGame->getConstSlot(slot) : nullptr;
+	if (pSlot == nullptr)
+	{
+		return false;
+	}
+	const int64_t userID = TheGenOnlineGame->getUserOfSlot(slot);
+	const bool bReplay = TheGameLogic != nullptr && TheGameLogic->isInReplayGame();
+	return GenOnlineRealtime::ShowsMatchReport(bOnline, bReplay, pSlot->isHuman(), slot == TheGenOnlineGame->getLocalSlotNum(), userID, s_matchReports.Has(CurrentMatchID(), userID));
+}
+
+void ReportMatchPlayer(int slot, int categoryIndex)
+{
+	if (!ShowsMatchReportForSlot(slot))
+	{
+		return;
+	}
+	const int64_t matchID = CurrentMatchID();
+	const int64_t userID = TheGenOnlineGame->getUserOfSlot(slot);
+	GenOnlineRealtime::ReportBody body;
+	if (!GenOnlineRealtime::BuildMatchReportBody(userID, categoryIndex, matchID, body) || !s_matchReports.Claim(matchID, userID))
+	{
+		return;
+	}
+	GenOnlineRealtimeBridge::CallRest(GenOnlineRealtimeBridge::RestMethod::Post, GenOnlineRealtime::RestReportsPath(), nlohmann::json(body).dump(), [matchID, userID](const GenOnlineRealtime::RestOutcome& outcome)
+		{
+			if (!GenOnlineRealtime::KeepsMatchReportClaim(outcome))
+			{
+				s_matchReports.Release(matchID, userID);
+			}
+			ShowMatchLine(outcome.Succeeded() ? from_utf8(GenOnlineRealtime::MatchReportSentText()) : GenOnlineRealtimeBridge::FailureText(outcome));
+			// The Report control hides for a reported player and comes back after a failure.
+			GenOnlineRefreshDiplomacyReport();
 		});
 }

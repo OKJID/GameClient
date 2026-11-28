@@ -66,6 +66,7 @@
 #include "GameNetwork/GenOnline/GenOnlineLobbyInterface.h"
 #include "GameNetwork/GenOnline/GenOnlineAuth.h"
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
+#include "GameNetwork/GenOnline/GenOnlineModeration.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeMessageActions.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeRest.h"
 #include "GameClient/DisplayString.h"
@@ -867,4 +868,102 @@ void GenOnlineOpenPlayerMenu(int64_t userID, const UnicodeString& name, Int mous
 	rcMenu->winSetPosition(rcPos.x, rcPos.y);
 	rcMenu->winSetUserData((void *)rcData);
 	TheWindowManager->winSetLoneWindow(rcMenu);
+}
+
+static GameWindow *reportMenu = nullptr;
+static Int reportMenuSlot = -1;
+
+static WindowMsgHandledType GenOnlineMatchReportMenuSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
+{
+	switch (msg)
+	{
+		case GWM_DESTROY:
+			if (reportMenu == window)
+			{
+				reportMenu = nullptr;
+			}
+			break;
+
+		case GGM_CLOSE:
+			GenOnlineCloseMatchReportMenu();
+			break;
+
+		case GBM_SELECTED:
+		{
+			const Int controlID = ((GameWindow *)mData1)->winGetWindowId();
+			const Int slot = reportMenuSlot;
+			GenOnlineCloseMatchReportMenu();
+			for (Int i = 0; i < GenOnlineRealtime::MATCH_REPORT_CATEGORY_COUNT; ++i)
+			{
+				AsciiString name;
+				name.format("RCReportMenu.wnd:ButtonCategory%d", i);
+				if (controlID == (Int)NAMEKEY(name))
+				{
+					ReportMatchPlayer(slot, i);
+					break;
+				}
+			}
+			break;
+		}
+
+		default:
+			return MSG_IGNORED;
+	}
+	return MSG_HANDLED;
+}
+
+void GenOnlineOpenMatchReportMenu( Int slot, const UnicodeString &playerName, Int x, Int y )
+{
+	GenOnlineCloseMatchReportMenu();
+	if (!ShowsMatchReportForSlot(slot))
+	{
+		return;
+	}
+	WindowLayout *layout = TheWindowManager->winCreateLayout("Menus/GenOnlineRCReportMenu.wnd");
+	if (layout == nullptr)
+	{
+		return;
+	}
+	GameWindow *menuWindow = layout->getFirstWindow();
+	if (menuWindow == nullptr)
+	{
+		layout->destroyWindows();
+		deleteInstance(layout);
+		return;
+	}
+	menuWindow->winSetSystemFunc(GenOnlineMatchReportMenuSystem);
+	for (Int i = 0; i < GenOnlineRealtime::MATCH_REPORT_CATEGORY_COUNT; ++i)
+	{
+		AsciiString name;
+		name.format("RCReportMenu.wnd:ButtonCategory%d", i);
+		GameWindow *button = TheWindowManager->winGetWindowFromId(menuWindow, NAMEKEY(name));
+		if (button != nullptr)
+		{
+			GadgetButtonSetText(button, UnicodeString(from_utf8(GenOnlineRealtime::MatchReportCategoryAt(i).label).c_str()));
+		}
+	}
+	UnicodeString title;
+	title = TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GUI:GOReportPlayerTitle", L"Report %ls", playerName.str());
+	GenOnlineStyleContextMenu(menuWindow, title);
+
+	Int width, height;
+	menuWindow->winGetSize(&width, &height);
+	menuWindow->winSetPosition((std::min)(x, (Int)TheDisplay->getWidth() - width), (std::min)(y, (Int)TheDisplay->getHeight() - height));
+	menuWindow->winBringToTop();
+	menuWindow->winHide(FALSE);
+
+	reportMenu = menuWindow;
+	reportMenuSlot = slot;
+	TheWindowManager->winSetLoneWindow(menuWindow);
+}
+
+void GenOnlineCloseMatchReportMenu()
+{
+	if (reportMenu != nullptr)
+	{
+		GameWindow *menu = reportMenu;
+		reportMenu = nullptr;
+		closeRightClickMenu(menu);
+	}
+	reportMenuSlot = -1;
 }

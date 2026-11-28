@@ -56,6 +56,12 @@
 #include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/GameSpy/BuddyDefs.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 28/11/2026 The Report menu and the moderation helpers are only part of online builds.
+#include "GameClient/GadgetPushButton.h"
+#include "GameClient/GenOnlineMenus.h"
+#include "GameNetwork/GenOnline/GenOnlineModeration.h"
+#endif
 
 
 //-------------------------------------------------------------------------------------------------
@@ -83,6 +89,11 @@ static GameWindow *staticTextStatus[MAX_SLOTS] = {nullptr, nullptr, nullptr, nul
 static GameWindow *buttonMute[MAX_SLOTS] = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
 static GameWindow *buttonUnMute[MAX_SLOTS] = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
 static Int slotNumInRow[MAX_SLOTS];
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 28/11/2026 A Report control per row reports that player of an online game, retail layouts have none.
+static NameKeyType buttonReportID[MAX_SLOTS];
+static GameWindow *buttonReport[MAX_SLOTS] = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+#endif
 
 //-------------------------------------------------------------------------------------------------
 
@@ -117,6 +128,14 @@ static void grabWindowPointers()
 		staticTextStatus[i] = TheWindowManager->winGetWindowFromId(theWindow, staticTextStatusID[i]);
 		buttonMute[i] = TheWindowManager->winGetWindowFromId(theWindow, buttonMuteID[i]);
 		buttonUnMute[i] = TheWindowManager->winGetWindowFromId(theWindow, buttonUnMuteID[i]);
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 28/11/2026 The Report button of each row is looked up when the retail layout has one.
+		temp.format("Diplomacy.wnd:ButtonReport%d", i);
+		buttonReportID[i] = NAMEKEY(temp);
+		buttonReport[i] = TheWindowManager->winGetWindowFromId(theWindow, buttonReportID[i]);
+		if (buttonReport[i])
+			GadgetButtonSetText(buttonReport[i], TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOReportPlayer", L"Report"));
+#endif
 
 		slotNumInRow[i] = -1;
 	}
@@ -132,6 +151,10 @@ static void releaseWindowPointers()
 		staticTextStatus[i] = nullptr;
 		buttonMute[i] = nullptr;
 		buttonUnMute[i] = nullptr;
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 28/11/2026 The Report button pointer is dropped with the other row windows.
+		buttonReport[i] = nullptr;
+#endif
 
 		slotNumInRow[i] = -1;
 	}
@@ -290,6 +313,10 @@ void ResetDiplomacy()
 		theLayout = nullptr;
 	}
 	theWindow = nullptr;
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 28/11/2026 A reset closes the Report menu that belongs to the old rows.
+	GenOnlineCloseMatchReportMenu();
+#endif
 
 	delete theAnimateWindowManager;
 	theAnimateWindowManager = nullptr;
@@ -299,6 +326,10 @@ void ResetDiplomacy()
 // ------------------------------------------------------------------------------------------------
 void HideDiplomacy( Bool immediate )
 {
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 28/11/2026 Hiding the diplomacy popup closes its Report menu.
+	GenOnlineCloseMatchReportMenu();
+#endif
 	releaseWindowPointers();
 	if (theWindow)
 	{
@@ -439,6 +470,17 @@ WindowMsgHandledType DiplomacySystem( GameWindow *window, UnsignedInt msg,
 					PopulateInGameDiplomacyPopup();
 					break;
 				}
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 28/11/2026 A click on the Report button opens the category menu under it.
+				if (controlID == buttonReportID[i] && slotNumInRow[i] >= 0)
+				{
+					Int x, y, width, height;
+					control->winGetScreenPosition(&x, &y);
+					control->winGetSize(&width, &height);
+					GenOnlineOpenMatchReportMenu(slotNumInRow[i], TheGameInfo->getConstSlot(slotNumInRow[i])->getName(), x, y + height);
+					break;
+				}
+#endif
 			}
 			break;
 
@@ -499,6 +541,11 @@ void PopulateInGameDiplomacyPopup()
 				if (buttonUnMute[rowNum])
 					buttonUnMute[rowNum]->winHide(TRUE);
 			}
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 28/11/2026 The Report button shows only for a player the local player can report.
+			if (buttonReport[rowNum])
+				buttonReport[rowNum]->winHide(!ShowsMatchReportForSlot(slotNum));
+#endif
 
 			Color playerColor = TheMultiplayerSettings->getColor(slot->getApparentColor())->getColor();
 			Color backColor = GameMakeColor(0, 0, 0, 255);
@@ -598,10 +645,24 @@ void PopulateInGameDiplomacyPopup()
 			buttonMute[rowNum]->winHide(TRUE);
 		if (buttonUnMute[rowNum])
 			buttonUnMute[rowNum]->winHide(TRUE);
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 28/11/2026 An unused row hides its Report button.
+		if (buttonReport[rowNum])
+			buttonReport[rowNum]->winHide(TRUE);
+#endif
 
 		++rowNum;
 	}
 }
+
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 28/11/2026 The report refresh repopulates the popup when a report changes it.
+void GenOnlineRefreshDiplomacyReport()
+{
+	if (theWindow && !theWindow->winIsHidden())
+		PopulateInGameDiplomacyPopup();
+}
+#endif
 
 
 
