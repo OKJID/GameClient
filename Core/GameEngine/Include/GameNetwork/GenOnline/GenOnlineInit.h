@@ -752,7 +752,22 @@ public:
 	void SetResultUploadExpiry(uint64_t matchID, std::chrono::system_clock::time_point expiresAt);
 	void SetResultUploadForms(uint64_t matchID, UploadFormFields screenshot, UploadFormFields replay, UploadFormFields stats);
 
-	void NoteUploadURLsAnswered() { m_uploadRetryInFlight = false; }
+	void NoteResultSent() { m_resultAnswerPending = true; }
+	void NoteUploadURLsAnswered()
+	{
+		m_uploadRetryInFlight = false;
+		m_resultAnswerPending = false;
+	}
+
+	/// TRUE while a result answer, a score screen screenshot, a replay or a stats file of a match still has to go out.
+	bool HasPendingMatchUploads();
+
+	/// Sends the newest pending upload record of the signed in player again, once per sign-in, and deletes the expired ones.
+	void ResumePendingUploads();
+	/// The result answer of the match has no stats URL, so its stats file is not waited for.
+	void NoteNoStatsURL(uint64_t matchID);
+	/// The result answer of the match has no replay URL, so its replay is not waited for.
+	void NoteNoReplayURL(uint64_t matchID);
 
 private:
 	// NOTE: Accessed from multiple threads, dont access directly, use helpers above to lock
@@ -782,6 +797,18 @@ private:
 	void StartResultUpload(CachedMatchUpload& upload, GenOnlineMatchUploads::RefreshBudget& budget, const char* label, const char* contentType);
 	uint64_t m_uploadRetryMatchID = 0;
 	bool m_uploadRetryInFlight = false;
+	bool m_resultAnswerPending = false;
+
+	// The match whose pending upload record is on disk, and which of its files still have to upload.
+	void WritePendingUploadRecord(uint64_t matchID, const std::string& replayPath, const std::string& statsPath);
+	void NotePendingUploadDone(uint64_t matchID, bool bReplay);
+	uint64_t m_pendingRecordMatchID = 0;
+	bool m_pendingRecordReplay = false;
+	bool m_pendingRecordStats = false;
+	uint64_t m_noStatsURLMatchID = 0;
+	uint64_t m_noReplayURLMatchID = 0;
+	bool m_bResumedPendingUploads = false;
+	int m_uploadsInFlight = 0;	// score screen, replay and stats uploads sent and not yet answered
 	GenOnlineMatchUploads::RefreshBudget m_screenshotRefresh;
 	GenOnlineMatchUploads::RefreshBudget m_replayRefresh;
 	GenOnlineMatchUploads::RefreshBudget m_statsRefresh;

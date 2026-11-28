@@ -67,6 +67,10 @@ public:
 	void CommitMyOutcome(ScoreKeeper* pScoreKeeper, bool bWon);
 	/// Sends the last match result again, for fresh upload URLs after the first ones expired.
 	void RetryMatchResult(uint64_t matchID);
+	/// The body of the last match result when it belongs to the match, else empty.
+	std::string GetMatchResultBody(uint64_t matchID) const;
+	/// Sends a result kept on disk again after a restart, for fresh upload URLs.
+	void ResendStoredMatchResult(uint64_t matchID, const std::string& body);
 	/// Tells the service how the upload of one file of a match ended. A null failureReason means it was stored.
 	void ReportUpload(uint64_t matchID, const std::string& key, const char* failureReason, int httpStatus);
 

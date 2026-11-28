@@ -451,6 +451,10 @@ static std::chrono::system_clock::time_point ParseUploadExpiry(const std::option
 // The result is safe to send again, so a lost answer or a server error retries.
 static void SendMatchResult(uint64_t currentMatchID, bool bRetry)
 {
+	if (GenOnlineServicesManager::GetInstance() != nullptr)
+	{
+		GenOnlineServicesManager::GetInstance()->NoteResultSent();
+	}
 	GenOnlineRealtimeBridge::CallRestWithRetry(GenOnlineRealtimeBridge::RestMethod::Put, s_resultPath, s_resultBody,
 		[currentMatchID, bRetry](const GenOnlineRealtime::RestOutcome& outcome)
 		{
@@ -471,10 +475,18 @@ static void SendMatchResult(uint64_t currentMatchID, bool bRetry)
 			}
 			pManager->SetScreenshotS3URI_EndMatch(currentMatchID, result.screenshot_url);
 			pManager->SetScreenshotS3URI_Replay(currentMatchID, result.replay_url);
+			if (result.replay_url.empty())
+			{
+				pManager->NoteNoReplayURL(currentMatchID);
+			}
 			// The service may leave out the stats URL
 			if (result.stats_url.has_value())
 			{
 				pManager->SetStatsS3URI(currentMatchID, *result.stats_url);
+			}
+			else
+			{
+				pManager->NoteNoStatsURL(currentMatchID);
 			}
 			pManager->SetResultUploadExpiry(currentMatchID, ParseUploadExpiry(result.expires_at));
 			pManager->SetResultUploadForms(currentMatchID, result.screenshot_fields.value_or(UploadFormFields()), result.replay_fields.value_or(UploadFormFields()), result.stats_fields.value_or(UploadFormFields()));
@@ -502,6 +514,19 @@ void GenOnlineStatsInterface::RetryMatchResult(uint64_t matchID)
 	{
 		SendMatchResult(matchID, true);
 	}
+}
+
+std::string GenOnlineStatsInterface::GetMatchResultBody(uint64_t matchID) const
+{
+	return matchID != 0 && matchID == s_resultMatchID ? s_resultBody : std::string();
+}
+
+void GenOnlineStatsInterface::ResendStoredMatchResult(uint64_t matchID, const std::string& body)
+{
+	s_resultMatchID = matchID;
+	s_resultPath = GenOnlineRealtime::RestMatchResultPath((int64_t)matchID);
+	s_resultBody = body;
+	SendMatchResult(matchID, true);
 }
 
 void GenOnlineStatsInterface::ReportUpload(uint64_t matchID, const std::string& key, const char* failureReason, int httpStatus)

@@ -39,6 +39,10 @@
 #include "GameNetwork/GenOnline/ProxyLogin.h"
 #include "GameNetwork/GenOnline/GenOnlineMainMenuUtils.h"
 #include "GameClient/GenOnlineMenus.h"
+#include "GameClient/Gadget.h"
+#include "GameClient/GadgetPushButton.h"
+#include "GameClient/GameWindowManager.h"
+#include "GameNetwork/GenOnline/GenOnlineMatchUploads.h"
 #include <steam/isteamnetworkingsockets.h>
 
 static bool g_bTearDownGenOnlineRequested = false;
@@ -48,6 +52,66 @@ static bool g_bLogoutBoxShown = false;
 static int64_t g_logoutBoxDeadline = 0;
 static UnicodeString g_logoutResultTitle;
 static UnicodeString g_logoutResultBody;
+
+// A logout or quit with match uploads still going out waits for them in a box the player can skip.
+static bool g_bUploadDrainActive = false;
+static bool g_bUploadDrainSkipped = false;
+static int64_t g_uploadDrainStart = 0;
+static bool g_bQuitAfterUploadDrain = false;
+static bool g_bQuitUploadDrainDone = false;
+
+static bool HasPendingMatchUploads()
+{
+	GenOnlineServicesManager* manager = GenOnlineServicesManager::GetInstance();
+	return manager != nullptr && manager->HasPendingMatchUploads();
+}
+
+static void OnUploadDrainSkipped()
+{
+	g_bUploadDrainSkipped = true;
+}
+
+static void StartUploadDrain()
+{
+	g_bUploadDrainActive = true;
+	g_bUploadDrainSkipped = false;
+	g_uploadDrainStart = NowMs();
+	GSMessageBoxOk(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOUploadingMatchData", L"Uploading match data"), TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOUploadingMatchDataText", L"The replay and stats of your last match are still uploading."), OnUploadDrainSkipped);
+	GameWindow* button = TheWindowManager->winGetWindowFromId(nullptr, TheNameKeyGenerator->nameToKey("MessageBox.wnd:ButtonOk"));
+	if (button != nullptr)
+	{
+		GadgetButtonSetText(button, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOSkip", L"Skip"));
+	}
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] Waiting up to %lld ms for the match uploads", (long long)GenOnlineMatchUploads::DrainLimitMS);
+}
+
+// Returns TRUE while the drain still waits, and closes its box once it ends.
+static bool UploadDrainWaits()
+{
+	if (!g_bUploadDrainActive)
+	{
+		return false;
+	}
+	const bool bPending = HasPendingMatchUploads();
+	if (GenOnlineMatchUploads::KeepDraining(bPending, g_bUploadDrainSkipped, g_uploadDrainStart, NowMs()))
+	{
+		return true;
+	}
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The wait for the match uploads ended, skipped %d, still pending %d", g_bUploadDrainSkipped ? 1 : 0, bPending ? 1 : 0);
+	g_bUploadDrainActive = false;
+	if (!g_bUploadDrainSkipped)
+	{
+		ClearGSMessageBoxes();
+	}
+	return false;
+}
+
+static void ShowLoggingOutBox()
+{
+	GSMessageBoxNoButtons(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOLoggingOut", L"Logging Out"), TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOLoggingOutText", L"Logging out of Generals Online..."), false);
+	g_bLogoutBoxShown = true;
+	g_logoutBoxDeadline = NowMs() + LOGOUT_BOX_MAX_MS;
+}
 
 static void CloseLogoutBox()
 {
@@ -112,9 +176,12 @@ void TearDownGenOnline()
 	}
 
 	GameSpyCloseAllOverlays();
-	GSMessageBoxNoButtons(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOLoggingOut", L"Logging Out"), TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOLoggingOutText", L"Logging out of Generals Online..."), false);
-	g_bLogoutBoxShown = true;
-	g_logoutBoxDeadline = NowMs() + LOGOUT_BOX_MAX_MS;
+	if (HasPendingMatchUploads())
+	{
+		StartUploadDrain();
+		return;
+	}
+	ShowLoggingOutBox();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -158,10 +225,34 @@ void GenOnlineGameHooks::onEngineUpdate()
 {
 	if (g_bTearDownGenOnlineRequested) // delayed tear down
 	{
-		g_bTearDownGenOnlineRequested = false;
+		const bool bWasDraining = g_bUploadDrainActive;
+		if (!UploadDrainWaits())
+		{
+			g_bTearDownGenOnlineRequested = false;
+			if (bWasDraining)
+			{
+				ShowLoggingOutBox();
+			}
 
-		// The sockets and threads close on a worker thread so the game keeps drawing.
-		GenOnlineServicesManager::BeginDestroyInstance();
+			// The sockets and threads close on a worker thread so the game keeps drawing.
+			GenOnlineServicesManager::BeginDestroyInstance();
+		}
+	}
+	else if (g_bQuitAfterUploadDrain)
+	{
+		if (!UploadDrainWaits())
+		{
+			g_bQuitAfterUploadDrain = false;
+			TheGameEngine->setQuitting(TRUE);
+		}
+	}
+	else if (!g_bQuitUploadDrainDone && TheGameEngine != nullptr && TheGameEngine->getQuitting() && HasPendingMatchUploads())
+	{
+		// A quit asked for from a menu lands before this update, so the engine loop has not ended yet.
+		g_bQuitUploadDrainDone = true;
+		g_bQuitAfterUploadDrain = true;
+		TheGameEngine->setQuitting(FALSE);
+		StartUploadDrain();
 	}
 
 	if (GenOnlineServicesManager::PollDestroyInstance() || (g_bLogoutBoxShown && !GenOnlineServicesManager::IsDestroyPending()))

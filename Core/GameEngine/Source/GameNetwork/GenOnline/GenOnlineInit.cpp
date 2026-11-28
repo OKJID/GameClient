@@ -21,6 +21,9 @@
 #include "WW3D2/dx8wrapper.h"
 #include <algorithm>
 #include <climits>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <mutex>
 #include <random>
 #include <utility>
@@ -715,6 +718,8 @@ void GenOnlineServicesManager::CommitReplay(AsciiString absoluteReplayPath)
 				NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] Cannot cache replay: match ID is unavailable");
 				return;
 			}
+			std::string replayPath;
+			std::string uploadedStatsPath;
 			if (serviceConf.telemetry.replay_upload)
 			{
 				FILE* pFile = fopen(absoluteReplayPath.str(), "rb");
@@ -734,6 +739,10 @@ void GenOnlineServicesManager::CommitReplay(AsciiString absoluteReplayPath)
 				}
 
 				// cache the data until we get an S3 URL from server
+				if (!replayData.empty())
+				{
+					replayPath = absoluteReplayPath.str();
+				}
 				GenOnlineServicesManager::GetInstance()->CacheReplayBytes(matchID, std::move(replayData));
 			}
 
@@ -764,11 +773,237 @@ void GenOnlineServicesManager::CommitReplay(AsciiString absoluteReplayPath)
 				}
 				if (!statsData.empty())
 				{
+					uploadedStatsPath = statsPath.str();
 					GenOnlineServicesManager::GetInstance()->CacheStatsBytes(matchID, std::move(statsData));
 				}
 			}
+
+			if (!replayPath.empty() || !uploadedStatsPath.empty())
+			{
+				WritePendingUploadRecord(matchID, replayPath, uploadedStatsPath);
+			}
 		}
 	}
+}
+
+static std::wstring PendingUploadFolder()
+{
+	const std::wstring root = GenOnlineClientFile::RootFolder();
+	return root.empty() ? root : root + L"\\pending_uploads";
+}
+
+static std::wstring PendingUploadPath(uint64_t matchID)
+{
+	const std::wstring folder = PendingUploadFolder();
+	return folder.empty() ? folder : folder + L"\\" + std::to_wstring(matchID) + L".json";
+}
+
+// The size and write time of a file, empty when it cannot be read.
+static std::string FileStamp(const std::string& path)
+{
+	std::error_code error;
+	const std::filesystem::path filePath(path);
+	const uintmax_t size = std::filesystem::file_size(filePath, error);
+	if (error)
+	{
+		return std::string();
+	}
+	const auto writeTime = std::filesystem::last_write_time(filePath, error);
+	if (error)
+	{
+		return std::string();
+	}
+	return std::to_string(size) + ":" + std::to_string(writeTime.time_since_epoch().count());
+}
+
+// The bytes of a file of a pending record, empty when it is gone, was overwritten by a later match or is over the upload limit.
+static std::vector<uint8_t> ReadStampedFile(const std::string& path, const std::string& stamp)
+{
+	if (path.empty() || stamp.empty() || FileStamp(path) != stamp)
+	{
+		return std::vector<uint8_t>();
+	}
+	std::ifstream file(std::filesystem::path(path), std::ios::binary);
+	std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	if (!file.good() && !file.eof())
+	{
+		return std::vector<uint8_t>();
+	}
+	return IsWithinUploadLimit(bytes.size(), "pending file") ? bytes : std::vector<uint8_t>();
+}
+
+// The delete runs on a thread because the upload that ends the record can finish during the next match.
+static void DeletePendingUploadRecord(uint64_t matchID)
+{
+	const std::wstring path = PendingUploadPath(matchID);
+	if (!path.empty())
+	{
+		std::thread([path]() { DeleteFileW(path.c_str()); }).detach();
+	}
+}
+
+void GenOnlineServicesManager::WritePendingUploadRecord(uint64_t matchID, const std::string& replayPath, const std::string& statsPath)
+{
+	GenOnlineAuthInterface* pAuthInterface = GetInterface<GenOnlineAuthInterface>();
+	GenOnlineStatsInterface* pStatsInterface = GetInterface<GenOnlineStatsInterface>();
+	const std::wstring folder = PendingUploadFolder();
+	if (pAuthInterface == nullptr || pStatsInterface == nullptr || folder.empty())
+	{
+		return;
+	}
+
+	GenOnlineMatchUploads::PendingUploadRecord record;
+	record.matchID = matchID;
+	record.userID = pAuthInterface->GetUserID();
+	record.environment = EnvironmentName();
+	record.createdAt = (int64_t)time(nullptr);
+	record.resultBody = pStatsInterface->GetMatchResultBody(matchID);
+	if (record.resultBody.empty())
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] Match %llu has no result to keep, so no pending upload record is written", matchID);
+		return;
+	}
+	// A result answer without a URL for a file that came before the replay leaves nothing to upload for that file.
+	if (m_noReplayURLMatchID != matchID)
+	{
+		record.replayPath = replayPath;
+		record.replayStamp = replayPath.empty() ? std::string() : FileStamp(replayPath);
+	}
+	if (m_noStatsURLMatchID != matchID)
+	{
+		record.statsPath = statsPath;
+		record.statsStamp = statsPath.empty() ? std::string() : FileStamp(statsPath);
+	}
+
+	std::string text;
+	try
+	{
+		text = GenOnlineMatchUploads::PendingRecordToText(record);
+	}
+	catch (const std::exception& e)
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The pending upload record of match %llu could not be built: %s", matchID, e.what());
+		return;
+	}
+
+	CreateDirectoryW(GenOnlineClientFile::RootFolder().c_str(), nullptr);
+	CreateDirectoryW(folder.c_str(), nullptr);
+	std::ofstream file(std::filesystem::path(PendingUploadPath(matchID)), std::ios::binary | std::ios::trunc);
+	file << text;
+	if (!file.good())
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The pending upload record of match %llu could not be written", matchID);
+		return;
+	}
+	m_pendingRecordMatchID = matchID;
+	m_pendingRecordReplay = !record.replayPath.empty();
+	m_pendingRecordStats = !record.statsPath.empty();
+}
+
+void GenOnlineServicesManager::NotePendingUploadDone(uint64_t matchID, bool bReplay)
+{
+	if (matchID == 0 || matchID != m_pendingRecordMatchID)
+	{
+		return;
+	}
+	(bReplay ? m_pendingRecordReplay : m_pendingRecordStats) = false;
+	if (!m_pendingRecordReplay && !m_pendingRecordStats)
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The uploads of match %llu finished, so its pending upload record is deleted", matchID);
+		m_pendingRecordMatchID = 0;
+		DeletePendingUploadRecord(matchID);
+	}
+}
+
+void GenOnlineServicesManager::NoteNoStatsURL(uint64_t matchID)
+{
+	m_noStatsURLMatchID = matchID;
+	NotePendingUploadDone(matchID, false);
+}
+
+void GenOnlineServicesManager::NoteNoReplayURL(uint64_t matchID)
+{
+	m_noReplayURLMatchID = matchID;
+	NotePendingUploadDone(matchID, true);
+}
+
+void GenOnlineServicesManager::ResumePendingUploads()
+{
+	if (m_bResumedPendingUploads)
+	{
+		return;
+	}
+	m_bResumedPendingUploads = true;
+
+	GenOnlineAuthInterface* pAuthInterface = GetInterface<GenOnlineAuthInterface>();
+	GenOnlineStatsInterface* pStatsInterface = GetInterface<GenOnlineStatsInterface>();
+	const std::wstring folder = PendingUploadFolder();
+	if (pAuthInterface == nullptr || pStatsInterface == nullptr || folder.empty())
+	{
+		return;
+	}
+
+	const int64_t now = (int64_t)time(nullptr);
+	std::vector<GenOnlineMatchUploads::PendingUploadRecord> records;
+	std::vector<std::filesystem::path> paths;
+	std::error_code error;
+	for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(std::filesystem::path(folder), error))
+	{
+		if (!entry.is_regular_file(error) || entry.path().extension() != L".json")
+		{
+			continue;
+		}
+		std::ifstream file(entry.path(), std::ios::binary);
+		const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+		GenOnlineMatchUploads::PendingUploadRecord record;
+		bool bRead = false;
+		try
+		{
+			bRead = GenOnlineMatchUploads::PendingRecordFromText(text, record);
+		}
+		catch (const std::exception& e)
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] A pending upload record could not be read: %s", e.what());
+		}
+		if (!bRead || GenOnlineMatchUploads::IsPendingRecordExpired(record, now))
+		{
+			file.close();
+			std::filesystem::remove(entry.path(), error);
+			continue;
+		}
+		records.push_back(std::move(record));
+		paths.push_back(entry.path());
+	}
+
+	// shortcut: one record is resumed per sign-in because the upload caches hold one match, queue them if players often have several
+	const int index = GenOnlineMatchUploads::NewestResumableRecord(records, pAuthInterface->GetUserID(), EnvironmentName(), now);
+	if (index < 0)
+	{
+		return;
+	}
+	const GenOnlineMatchUploads::PendingUploadRecord& record = records[index];
+	std::vector<uint8_t> replay = ReadStampedFile(record.replayPath, record.replayStamp);
+	std::vector<uint8_t> stats = ReadStampedFile(record.statsPath, record.statsStamp);
+	if (replay.empty() && stats.empty())
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The files of pending match %llu are gone or changed, so its record is deleted", record.matchID);
+		std::filesystem::remove(paths[index], error);
+		return;
+	}
+
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] Sending the result of match %llu again to upload its replay %d and stats %d", record.matchID, replay.empty() ? 0 : 1, stats.empty() ? 0 : 1);
+	m_pendingRecordMatchID = record.matchID;
+	m_pendingRecordReplay = !replay.empty();
+	m_pendingRecordStats = !stats.empty();
+	if (!replay.empty())
+	{
+		CacheReplayBytes(record.matchID, std::move(replay));
+	}
+	if (!stats.empty())
+	{
+		CacheStatsBytes(record.matchID, std::move(stats));
+	}
+	pStatsInterface->ResendStoredMatchResult(record.matchID, record.resultBody);
 }
 
 void GenOnlineServicesManager::CacheMatchUploadBytes(CachedMatchUpload& upload, uint64_t matchID, std::vector<uint8_t> data)
@@ -915,10 +1150,16 @@ void GenOnlineServicesManager::StartResultUpload(CachedMatchUpload& upload, GenO
 	const UploadFormFields fields = upload.formFields;
 	const int attempts = upload.attempts;
 	GenOnlineMatchUploads::RefreshBudget* pBudget = &budget;
+	++m_uploadsInFlight;
 	SendUploadBytes(GetHTTPManager(), upload.signedURI, upload.formFields, contentType, std::vector<uint8_t>(*data), [this, pUpload, pBudget, data, matchID, label, isForm, key, expiresAt, startedAt, timeoutMS, uri, fields, attempts](bool bSuccess, int statusCode, std::string strBody, HTTPRequest* pReq)
 		{
 			NetworkLog(ELogVerbosity::LOG_RELEASE, "%s upload, result: %d", label, statusCode);
+			--m_uploadsInFlight;
 			ReportUploadEnd(matchID, key, statusCode, expiresAt, startedAt, timeoutMS);
+			if (statusCode / 100 == 2)
+			{
+				NotePendingUploadDone(matchID, pUpload == &m_cachedReplayUpload);
+			}
 			const GenOnlineMatchUploads::UploadRetry retry = GenOnlineMatchUploads::ClassifyUploadStatus(statusCode, isForm);
 			if (retry == GenOnlineMatchUploads::UploadRetry::Backoff && attempts < GenOnlineMatchUploads::MaxBackoffAttempts)
 			{
@@ -930,6 +1171,30 @@ void GenOnlineServicesManager::StartResultUpload(CachedMatchUpload& upload, GenO
 			}
 		}, timeoutMS, 0);
 	upload = {};
+}
+
+bool GenOnlineServicesManager::HasPendingMatchUploads()
+{
+	std::scoped_lock<std::mutex> ssLock(m_ScreenshotMutex);
+	if (m_uploadsInFlight > 0 || m_resultAnswerPending || m_uploadRetryInFlight)
+	{
+		return true;
+	}
+	for (const CachedMatchUpload* upload : { &m_cachedMatchEndUpload, &m_cachedReplayUpload, &m_cachedStatsUpload })
+	{
+		if (!upload->bytes.empty() && upload->dataMatchID == upload->uriMatchID && !upload->signedURI.empty())
+		{
+			return true;
+		}
+	}
+	for (const S3ScreenshotEntry& entry : m_vecGuardedSSData)
+	{
+		if (entry.screenshotType == EScreenshotType::SCREENSHOT_TYPE_SCORESCREEN)
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 void GenOnlineServicesManager::RequeueResultUpload(CachedMatchUpload& upload, uint64_t matchID, std::vector<uint8_t> bytes, std::string uri, UploadFormFields fields, std::chrono::system_clock::time_point expiresAt, int attempts)
@@ -1286,6 +1551,11 @@ void GenOnlineServicesManager::OnLogin(ELoginResult loginResult, const char* szW
                 pSocialInterface->GetFriendsList(false, nullptr);
                 pSocialInterface->GetBlockList(nullptr);
 
+                if (GenOnlineServicesManager::GetInstance() != nullptr)
+                {
+                    GenOnlineServicesManager::GetInstance()->ResumePendingUploads();
+                }
+
                 // and invoke callback
                 fnWebsocketConnectedCallback();
             });
@@ -1395,9 +1665,17 @@ void GenOnlineServicesManager::Tick()
                 }
                 const std::shared_ptr<std::vector<uint8_t>> sentBytes = std::make_shared<std::vector<uint8_t>>(std::move(screenshotEntry.vecBytes));
                 const auto startedAt = std::chrono::steady_clock::now();
+                if (bScoreScreen)
+                {
+                    ++m_uploadsInFlight;
+                }
                 SendUploadBytes(GenOnlineServicesManager::GetInstance()->GetHTTPManager(), screenshotEntry.strSignedURI, screenshotEntry.formFields, "image/jpeg", std::vector<uint8_t>(*sentBytes), [=](bool bSuccess, int statusCode, std::string strBody, HTTPRequest* pReq)
                     {
                         NetworkLog(ELogVerbosity::LOG_RELEASE, "Screenshot upload, result: %d", statusCode);
+                        if (bScoreScreen)
+                        {
+                            --m_uploadsInFlight;
+                        }
                         if (screenshotEntry.screenshotType == EScreenshotType::SCREENSHOT_TYPE_SCORESCREEN)
                         {
                             ReportUploadEnd(screenshotEntry.matchID, UploadObjectKey(screenshotEntry.strSignedURI, screenshotEntry.formFields), statusCode, screenshotEntry.expiresAt, startedAt, uploadTimeoutMS);

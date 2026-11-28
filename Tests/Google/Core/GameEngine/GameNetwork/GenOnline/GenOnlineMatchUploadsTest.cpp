@@ -112,3 +112,98 @@ TEST(GenOnlineMatchUploads, GivesEachFileItsOwnRefreshBudgetPerMatch)
 	EXPECT_TRUE(replay.TryUse(8, 2));
 	EXPECT_FALSE(replay.TryUse(8, 2));
 }
+
+TEST(GenOnlineMatchUploads, WaitsForPendingUploadsUpToTheDrainLimit)
+{
+	EXPECT_TRUE(KeepDraining(true, false, 1000, 1000));
+	EXPECT_TRUE(KeepDraining(true, false, 1000, 1000 + DrainLimitMS - 1));
+	EXPECT_FALSE(KeepDraining(true, false, 1000, 1000 + DrainLimitMS));
+}
+
+TEST(GenOnlineMatchUploads, StopsDrainingWhenTheUploadsEndOrThePlayerSkips)
+{
+	EXPECT_FALSE(KeepDraining(false, false, 1000, 1001));
+	EXPECT_FALSE(KeepDraining(true, true, 1000, 1001));
+}
+
+static PendingUploadRecord MakeRecord(uint64_t matchID, int64_t createdAt)
+{
+	PendingUploadRecord record;
+	record.matchID = matchID;
+	record.userID = 42;
+	record.environment = "live";
+	record.createdAt = createdAt;
+	record.resultBody = R"({"won":true,"duration_s":600})";
+	record.replayPath = R"(C:\Replays\Last Replay.rep)";
+	record.statsPath = R"(C:\Replays\Last Replay.stats.json.gz)";
+	record.replayStamp = "1024:133000000000000000";
+	record.statsStamp = "512:133000000000000001";
+	return record;
+}
+
+TEST(GenOnlineMatchUploads, KeepsEveryFieldOfAPendingRecordThroughTheFile)
+{
+	const PendingUploadRecord record = MakeRecord(18446744073709551000ull, 1795850000);
+	PendingUploadRecord read;
+	ASSERT_TRUE(PendingRecordFromText(PendingRecordToText(record), read));
+	EXPECT_EQ(read.matchID, record.matchID);
+	EXPECT_EQ(read.userID, record.userID);
+	EXPECT_EQ(read.environment, record.environment);
+	EXPECT_EQ(read.createdAt, record.createdAt);
+	EXPECT_EQ(read.resultBody, record.resultBody);
+	EXPECT_EQ(read.replayPath, record.replayPath);
+	EXPECT_EQ(read.statsPath, record.statsPath);
+	EXPECT_EQ(read.replayStamp, record.replayStamp);
+	EXPECT_EQ(read.statsStamp, record.statsStamp);
+}
+
+TEST(GenOnlineMatchUploads, KeepsAPendingRecordPathWithNonASCIIBytes)
+{
+	PendingUploadRecord record = MakeRecord(7, 1795850000);
+	// 0xE9 is a letter in the ANSI code pages and an invalid lone byte in UTF-8.
+	record.replayPath = "C:\\Users\\Ren\xE9\\Replays\\Last Replay.rep";
+	record.statsPath = "C:\\Users\\Ren\xE9\\Replays\\Last Replay.stats.json.gz";
+	std::string text;
+	ASSERT_NO_THROW(text = PendingRecordToText(record));
+	PendingUploadRecord read;
+	ASSERT_TRUE(PendingRecordFromText(text, read));
+	EXPECT_EQ(read.replayPath, record.replayPath);
+	EXPECT_EQ(read.statsPath, record.statsPath);
+}
+
+TEST(GenOnlineMatchUploads, RefusesAPendingRecordThatIsMalformed)
+{
+	PendingUploadRecord read;
+	EXPECT_FALSE(PendingRecordFromText("", read));
+	EXPECT_FALSE(PendingRecordFromText("{not json", read));
+	EXPECT_FALSE(PendingRecordFromText("[]", read));
+	EXPECT_FALSE(PendingRecordFromText(R"({"match_id":0,"user_id":42,"environment":"live","created_at":1,"result":"{}"})", read));
+	EXPECT_FALSE(PendingRecordFromText(R"({"match_id":7,"user_id":42,"environment":"live","created_at":1})", read));
+	EXPECT_FALSE(PendingRecordFromText(R"({"match_id":"7","user_id":42,"environment":"live","created_at":1,"result":"{}"})", read));
+
+	EXPECT_TRUE(PendingRecordFromText(R"({"match_id":7,"user_id":42,"environment":"live","created_at":1,"result":"{}"})", read));
+	EXPECT_TRUE(read.replayPath.empty());
+	EXPECT_TRUE(read.statsPath.empty());
+}
+
+TEST(GenOnlineMatchUploads, ExpiresAPendingRecordAfterADay)
+{
+	const int64_t createdAt = 1795850000;
+	EXPECT_FALSE(IsPendingRecordExpired(MakeRecord(7, createdAt), createdAt));
+	EXPECT_FALSE(IsPendingRecordExpired(MakeRecord(7, createdAt), createdAt + PendingRecordLifetimeSeconds - 1));
+	EXPECT_TRUE(IsPendingRecordExpired(MakeRecord(7, createdAt), createdAt + PendingRecordLifetimeSeconds));
+	EXPECT_TRUE(IsPendingRecordExpired(MakeRecord(7, createdAt), createdAt - 1));
+}
+
+TEST(GenOnlineMatchUploads, ResumesTheNewestRecordOfThePlayerAndEnvironment)
+{
+	const int64_t now = 1795850000;
+	std::vector<PendingUploadRecord> records = { MakeRecord(1, now - 600), MakeRecord(2, now - 60), MakeRecord(3, now - 30), MakeRecord(4, now - PendingRecordLifetimeSeconds) };
+	records[2].userID = 43;
+	EXPECT_EQ(NewestResumableRecord(records, 42, "live", now), 1);
+
+	records[1].environment = "test";
+	EXPECT_EQ(NewestResumableRecord(records, 42, "live", now), 0);
+	EXPECT_EQ(NewestResumableRecord(records, 42, "dev", now), -1);
+	EXPECT_EQ(NewestResumableRecord(std::vector<PendingUploadRecord>(), 42, "live", now), -1);
+}

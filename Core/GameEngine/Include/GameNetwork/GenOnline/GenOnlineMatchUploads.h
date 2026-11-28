@@ -1,8 +1,13 @@
 #pragma once
 
+#include <windows.h>
+
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
+
+#include "GameNetwork/GenOnline/json.hpp"
 
 // The rules of the match uploads that need no engine, kept here so they can be tested.
 namespace GenOnlineMatchUploads
@@ -135,4 +140,126 @@ namespace GenOnlineMatchUploads
 			return true;
 		}
 	};
+
+	// A quit or logout waits at most this long for the match uploads, so the player is never held for long.
+	constexpr int64_t DrainLimitMS = 15000;
+
+	inline bool KeepDraining(bool uploadsPending, bool skipped, int64_t startedMS, int64_t nowMS)
+	{
+		return uploadsPending && !skipped && nowMS - startedMS < DrainLimitMS;
+	}
+
+	// The result and files of a match whose uploads have not finished, kept on disk so the next sign-in can send them.
+	struct PendingUploadRecord
+	{
+		uint64_t matchID = 0;
+		int64_t userID = 0;
+		std::string environment;
+		int64_t createdAt = 0;	// Unix seconds
+		std::string resultBody;
+		std::string replayPath;	// empty when the replay is not uploaded
+		std::string statsPath;	// empty when the stats file is not uploaded
+		std::string replayStamp;	// the size and write time of the replay, a later match that overwrote it has another one
+		std::string statsStamp;
+	};
+
+	// Text in one code page converted to another, empty when the conversion fails.
+	inline std::string ConvertCodePage(const std::string& text, UINT fromCodePage, UINT toCodePage)
+	{
+		if (text.empty())
+		{
+			return std::string();
+		}
+		const int wideLength = MultiByteToWideChar(fromCodePage, 0, text.data(), (int)text.size(), nullptr, 0);
+		if (wideLength <= 0)
+		{
+			return std::string();
+		}
+		std::wstring wide(wideLength, L'\0');
+		MultiByteToWideChar(fromCodePage, 0, text.data(), (int)text.size(), &wide[0], wideLength);
+		const int length = WideCharToMultiByte(toCodePage, 0, wide.data(), wideLength, nullptr, 0, nullptr, nullptr);
+		if (length <= 0)
+		{
+			return std::string();
+		}
+		std::string converted(length, '\0');
+		WideCharToMultiByte(toCodePage, 0, wide.data(), wideLength, &converted[0], length, nullptr, nullptr);
+		return converted;
+	}
+
+	// The service accepts the result of a match again for 24 hours.
+	constexpr int64_t PendingRecordLifetimeSeconds = 24 * 60 * 60;
+
+	inline std::string PendingRecordToText(const PendingUploadRecord& record)
+	{
+		nlohmann::json json;
+		json["match_id"] = record.matchID;
+		json["user_id"] = record.userID;
+		json["environment"] = record.environment;
+		json["created_at"] = record.createdAt;
+		json["result"] = record.resultBody;
+		// The paths are ANSI in memory and UTF-8 in the file because the JSON writer throws on bytes that are not UTF-8.
+		json["replay_path"] = ConvertCodePage(record.replayPath, CP_ACP, CP_UTF8);
+		json["stats_path"] = ConvertCodePage(record.statsPath, CP_ACP, CP_UTF8);
+		json["replay_stamp"] = record.replayStamp;
+		json["stats_stamp"] = record.statsStamp;
+		return json.dump();
+	}
+
+	inline bool PendingRecordFromText(const std::string& text, PendingUploadRecord& record)
+	{
+		const nlohmann::json json = nlohmann::json::parse(text, nullptr, false);
+		if (!json.is_object() || !json.contains("match_id") || !json["match_id"].is_number_unsigned() || !json.contains("user_id") || !json["user_id"].is_number_integer()
+			|| !json.contains("environment") || !json["environment"].is_string() || !json.contains("created_at") || !json["created_at"].is_number_integer()
+			|| !json.contains("result") || !json["result"].is_string())
+		{
+			return false;
+		}
+		record = PendingUploadRecord();
+		record.matchID = json["match_id"].get<uint64_t>();
+		record.userID = json["user_id"].get<int64_t>();
+		record.environment = json["environment"].get<std::string>();
+		record.createdAt = json["created_at"].get<int64_t>();
+		record.resultBody = json["result"].get<std::string>();
+		if (json.contains("replay_path") && json["replay_path"].is_string())
+		{
+			record.replayPath = ConvertCodePage(json["replay_path"].get<std::string>(), CP_UTF8, CP_ACP);
+		}
+		if (json.contains("stats_path") && json["stats_path"].is_string())
+		{
+			record.statsPath = ConvertCodePage(json["stats_path"].get<std::string>(), CP_UTF8, CP_ACP);
+		}
+		if (json.contains("replay_stamp") && json["replay_stamp"].is_string())
+		{
+			record.replayStamp = json["replay_stamp"].get<std::string>();
+		}
+		if (json.contains("stats_stamp") && json["stats_stamp"].is_string())
+		{
+			record.statsStamp = json["stats_stamp"].get<std::string>();
+		}
+		return record.matchID != 0 && !record.resultBody.empty();
+	}
+
+	// A record from the future comes from a clock that was set back, so it is not trusted either.
+	inline bool IsPendingRecordExpired(const PendingUploadRecord& record, int64_t nowSeconds)
+	{
+		const int64_t age = nowSeconds - record.createdAt;
+		return age < 0 || age >= PendingRecordLifetimeSeconds;
+	}
+
+	// The index of the newest record the signed in player can still send in this environment, -1 when there is none.
+	inline int NewestResumableRecord(const std::vector<PendingUploadRecord>& records, int64_t userID, const std::string& environment, int64_t nowSeconds)
+	{
+		int newest = -1;
+		for (size_t i = 0; i < records.size(); ++i)
+		{
+			const PendingUploadRecord& record = records[i];
+			if (record.userID == userID && record.environment == environment && !IsPendingRecordExpired(record, nowSeconds)
+				&& (newest < 0 || record.createdAt > records[newest].createdAt))
+			{
+				newest = (int)i;
+			}
+		}
+		return newest;
+	}
 }
