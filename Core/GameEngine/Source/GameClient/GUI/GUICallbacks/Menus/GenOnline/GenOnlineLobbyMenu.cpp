@@ -2260,7 +2260,9 @@ WindowMsgHandledType GenOnlineLobbyMenuSystem( GameWindow *window, UnsignedInt m
 								rcMenu->winBringToTop();
 								rcMenu->winHide(FALSE);
 								GenOnlineSetPlayerMenuText(rcLayout, aName, profileID);
-								GenOnlineStyleContextMenu(rcMenu, UnicodeString(from_utf8(roomMember->display_name).c_str()));
+								UnicodeString title(from_utf8(roomMember->display_name).c_str());
+								title.concat(GenOnlineTagText(roomMember->user_id));
+								GenOnlineStyleContextMenu(rcMenu, title);
 								ICoord2D rcSize, rcPos;
 								rcMenu->winGetSize(&rcSize.x, &rcSize.y);
 								rcPos.x = rc->mouseX;

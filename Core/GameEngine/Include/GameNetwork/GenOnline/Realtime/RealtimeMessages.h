@@ -253,6 +253,8 @@ struct Member : WireObject
 {
 	int64_t id = 0;
 	std::string name;
+	// Four digits such as "0042" that make Name#tag unique where the name alone is not, left out of friend list entries.
+	std::optional<std::string> tag;
 	std::vector<std::string> badges;
 	// "game", "launcher" or "chat". Member lists carry it, chat messages leave it out.
 	std::optional<std::string> client;
@@ -263,6 +265,7 @@ struct Member : WireObject
 	{
 		v("id", id);
 		v("name", name);
+		v("tag", tag);
 		v("badges", badges);
 		v("client", client);
 		v("status", status);

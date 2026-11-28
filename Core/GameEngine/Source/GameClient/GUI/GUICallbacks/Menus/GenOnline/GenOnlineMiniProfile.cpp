@@ -287,6 +287,11 @@ Int drawCardAt(Int left, Int top, Bool paint)
 	const Int row = persona / 3;
 	Int lineTop = top + pad;
 	drawText(s_textName, s_info.name, textLeft, lineTop, lineTop + row, right - pad, WHITE);
+	const UnicodeString tag = GenOnlineTagText(s_info.user);
+	if (!tag.isEmpty())
+	{
+		drawText(s_textName, tag, textLeft + textWidth(s_textName, s_info.name), lineTop, lineTop + row, right - pad, GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255)));
+	}
 	lineTop += row;
 	Int x = textLeft;
 	if (!s_info.presence.empty())

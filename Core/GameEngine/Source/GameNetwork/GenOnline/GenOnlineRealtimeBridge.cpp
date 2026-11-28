@@ -32,6 +32,7 @@
 #include <chrono>
 #include <format>
 #include <map>
+#include <mutex>
 #include <algorithm>
 
 using namespace GenOnlineRealtime;
@@ -121,6 +122,29 @@ bool HasClientFeature(const char* szFeature)
 bool HasPermission(const char* szPermission)
 {
 	return szPermission != nullptr && std::find(s_permissions.begin(), s_permissions.end(), szPermission) != s_permissions.end();
+}
+
+namespace
+{
+	std::mutex s_tagsMutex;
+	std::map<int64_t, std::string> s_tags;
+}
+
+void RememberTag(const GenOnlineRealtime::Member& member)
+{
+	if (member.id <= 0 || !member.tag.has_value() || member.tag->empty())
+	{
+		return;
+	}
+	std::scoped_lock<std::mutex> lock(s_tagsMutex);
+	s_tags[member.id] = *member.tag;
+}
+
+std::string TagOf(int64_t userID)
+{
+	std::scoped_lock<std::mutex> lock(s_tagsMutex);
+	auto it = s_tags.find(userID);
+	return it != s_tags.end() ? it->second : std::string();
 }
 
 bool HasModerationPermission()
@@ -436,6 +460,7 @@ void OnReady(const ReadyEvent& ready, bool bFirstReady)
 	if (pAuth != nullptr)
 	{
 		pAuth->OnDisplayNameChanged(ready.user.name);
+		RememberTag(ready.user);
 	}
 	GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
 	if (pSocial != nullptr && bFirstReady)

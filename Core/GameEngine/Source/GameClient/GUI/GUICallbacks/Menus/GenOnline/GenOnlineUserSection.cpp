@@ -7,6 +7,7 @@
 #include "GameClient/GenOnlineDockChat.h"
 
 #include "Common/GOUIColors.h"
+#include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
 #include "GameClient/Display.h"
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
@@ -572,8 +573,14 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 	}
 	else
 	{
-		const Int nameRight = (std::min)(nameLeft + textWidth(s_textRegular, name), textRight - iconSize - scaleX(4));
+		GenOnlineAuthInterface *self = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
+		const UnicodeString tag = GenOnlineTagText(self != nullptr ? self->GetUserID() : -1);
+		const Int nameRight = (std::min)(nameLeft + textWidth(s_textRegular, name) + textWidth(s_textRegular, tag), textRight - iconSize - scaleX(4));
 		drawText(s_textRegular, name, nameLeft, y + (half - regularHeight) / 2, nameRight, white);
+		if (!tag.isEmpty())
+		{
+			drawText(s_textRegular, tag, nameLeft + textWidth(s_textRegular, name), y + (half - regularHeight) / 2, nameRight, muted);
+		}
 		edit.left = nameRight + scaleX(4);
 		edit.right = edit.left + iconSize;
 	}
@@ -1245,7 +1252,14 @@ void drawChat(GameWindow *window, WinInstanceData *)
 	drawStatusDot(conversation->presence, x, top + (titleHeight - dot) / 2, dot);
 	x += dot + scaleX(5);
 	drawText(s_textRegular, conversation->name, x, top + (titleHeight - regularHeight) / 2, buttonRight - pad, white);
-	const Int statusLeft = x + textWidth(s_textRegular, conversation->name) + scaleX(8);
+	const UnicodeString tag = GenOnlineTagText(conversation->peer);
+	x += textWidth(s_textRegular, conversation->name);
+	if (!tag.isEmpty())
+	{
+		drawText(s_textRegular, tag, x, top + (titleHeight - regularHeight) / 2, buttonRight - pad, muted);
+		x += textWidth(s_textRegular, tag);
+	}
+	const Int statusLeft = x + scaleX(8);
 	if (statusLeft < buttonRight - pad)
 	{
 		drawText(s_textSmall, conversation->status, statusLeft, top + (titleHeight - smallHeight) / 2, buttonRight - pad, muted);
@@ -1802,6 +1816,12 @@ WindowMsgHandledType inputUserSection(GameWindow *window, UnsignedInt msg, Windo
 void GenOnlineDrawPresenceDot(const char *status, Int x, Int y, Int size)
 {
 	drawStatusDot(status != nullptr ? status : "offline", x, y, size);
+}
+
+UnicodeString GenOnlineTagText(int64_t userID)
+{
+	const std::string tag = GenOnlineRealtimeBridge::TagOf(userID);
+	return tag.empty() ? UnicodeString::TheEmptyString : UnicodeString((L"#" + from_utf8(tag)).c_str());
 }
 
 Color GenOnlinePresenceColor(const char *status)

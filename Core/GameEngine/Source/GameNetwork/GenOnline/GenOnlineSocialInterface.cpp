@@ -2,6 +2,7 @@
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
 #include "GameNetwork/GenOnline/GenOnlinePresence.h"
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeNameTag.h"
 #include "GameNetwork/GenOnline/GenOnlineModeration.h"
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
 #include "GameNetwork/RankPointValue.h"
@@ -462,6 +463,7 @@ static FriendsEntry ToFriendsEntry(const GenOnlineRealtime::Member& member, bool
 	entry.user_id = member.id;
 	entry.display_name = member.name;
 	entry.online = bOnline;
+	GenOnlineRealtimeBridge::RememberTag(member);
 	return entry;
 }
 
@@ -618,6 +620,7 @@ void GenOnlineSocialInterface::OnRealtimeMemberUpdate(const GenOnlineRealtime::M
 		std::scoped_lock<std::mutex> lock(m_friendsMapMutex);
 		for (auto* pMap : { &m_mapFriends, &m_mapPendingRequests, &m_mapBlocked })
 		{
+			GenOnlineRealtimeBridge::RememberTag(member);
 			auto it = pMap->find(member.id);
 			if (it != pMap->end() && it->second.display_name != member.name)
 			{
@@ -694,7 +697,9 @@ std::vector<std::pair<int64_t, std::string>> GenOnlineSocialInterface::GetNonFri
 
 void GenOnlineSocialInterface::FindPlayers(const std::string& strName)
 {
-	const std::string term = GenOnlineRealtime::PlayerSearchTerm(strName);
+	// The service searches names only, so a typed Name#tag searches the name and keeps the players with that tag.
+	const GenOnlineRealtime::NameAndTag typed = GenOnlineRealtime::SplitNameTag(GenOnlineRealtime::PlayerSearchTerm(strName));
+	const std::string term = GenOnlineRealtime::PlayerSearchTerm(typed.name);
 	if (term.empty())
 	{
 		{
@@ -704,7 +709,7 @@ void GenOnlineSocialInterface::FindPlayers(const std::string& strName)
 		RefreshCommunicator();
 		return;
 	}
-	GenOnlineRealtimeBridge::CallRest(GenOnlineRealtimeBridge::RestMethod::Get, GenOnlineRealtime::RestPlayerSearchPath(term), std::string(), [](const GenOnlineRealtime::RestOutcome& outcome)
+	GenOnlineRealtimeBridge::CallRest(GenOnlineRealtimeBridge::RestMethod::Get, GenOnlineRealtime::RestPlayerSearchPath(term), std::string(), [typedTag = typed.tag](const GenOnlineRealtime::RestOutcome& outcome)
 		{
 			GenOnlineSocialInterface* pThis = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
 			if (pThis == nullptr)
@@ -716,6 +721,14 @@ void GenOnlineSocialInterface::FindPlayers(const std::string& strName)
 			{
 				GenOnlineShowNotificationBox(AsciiString::TheEmptyString, UnicodeString(GenOnlineRealtimeBridge::FailureText(outcome).c_str()), false);
 				return;
+			}
+			std::erase_if(found.players, [&typedTag](const GenOnlineRealtime::Member& player)
+				{
+					return !GenOnlineRealtime::MatchesTypedTag(player.tag, typedTag);
+				});
+			for (const GenOnlineRealtime::Member& player : found.players)
+			{
+				GenOnlineRealtimeBridge::RememberTag(player);
 			}
 			if (found.players.empty())
 			{
@@ -752,6 +765,7 @@ void GenOnlineSocialInterface::OnRealtimeConversations(const GenOnlineRealtime::
 		if (peer >= 0 && conversation.peer.has_value() && conversation.peer->id == peer && !conversation.peer->name.empty())
 		{
 			m_mapConversationNames[peer] = conversation.peer->name;
+			GenOnlineRealtimeBridge::RememberTag(*conversation.peer);
 		}
 		else if (peer >= 0 && !conversation.last.isNull && conversation.last.value.author.id == peer && !conversation.last.value.author.name.empty())
 		{

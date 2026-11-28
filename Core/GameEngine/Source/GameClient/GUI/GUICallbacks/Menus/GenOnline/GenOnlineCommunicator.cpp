@@ -52,6 +52,7 @@
 #include "GameNetwork/GenOnline/GenOnlineLobbyInterface.h"
 #include "GameNetwork/GenOnline/GenOnlineRoomsInterface.h"
 #include "GameNetwork/GenOnline/GenOnlineSocialInterface.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeNameTag.h"
 
 #include <algorithm>
 #include <chrono>
@@ -1028,7 +1029,7 @@ void runButton(ButtonAction action, int64_t user, int64_t lobby)
 	}
 }
 
-// The Add friend button adds a found player of exactly the typed name, else it searches for the name.
+// The Add friend button adds a found player of exactly the typed name, or Name#tag, else it searches for the name.
 void addTypedPlayer()
 {
 	GenOnlineSocialInterface *social = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
@@ -1042,9 +1043,11 @@ void addTypedPlayer()
 		TheWindowManager->winSetFocus(s_search);
 		return;
 	}
+	const GenOnlineRealtime::NameAndTag typed = GenOnlineRealtime::SplitNameTag(to_utf8(text));
 	for (const GenOnlineRealtime::Member &member : social->GetFoundPlayers())
 	{
-		if (lowered(from_utf8(member.name)) == lowered(text) && !social->IsUserFriend(member.id) && !social->IsUserIgnored(member.id))
+		if (lowered(from_utf8(member.name)) == lowered(from_utf8(typed.name)) && GenOnlineRealtime::MatchesTypedTag(member.tag, typed.tag)
+			&& !social->IsUserFriend(member.id) && !social->IsUserIgnored(member.id))
 		{
 			GenOnlineRequestBuddyAdd((Int)member.id, AsciiString(member.name.c_str()));
 			GadgetTextEntrySetText(s_search, UnicodeString::TheEmptyString);
@@ -1208,6 +1211,11 @@ void drawRow(const Item &item, const Rect &row, Int mouseX, Int mouseY)
 	const Int gap = scaleY(1);
 	const Int blockTop = row.top + (row.bottom - row.top - nameHeight - gap - activityHeight) / 2;
 	drawText(s_textName, UnicodeString(item.name.c_str()), textLeft, blockTop, blockTop + nameHeight, right, hot ? GenOnlineKitTextColor(TRUE) : item.dot == "offline" ? muted() : WHITE);
+	const UnicodeString tag = GenOnlineTagText(item.user);
+	if (!tag.isEmpty())
+	{
+		drawText(s_textName, tag, textLeft + textWidth(s_textName, UnicodeString(item.name.c_str())), blockTop, blockTop + nameHeight, right, muted());
+	}
 	drawText(s_textSmall, UnicodeString(item.activity.c_str()), textLeft, blockTop + nameHeight + gap, blockTop + nameHeight + gap + activityHeight, right, hot ? GenOnlineKitTextColor(TRUE) : muted());
 }
 

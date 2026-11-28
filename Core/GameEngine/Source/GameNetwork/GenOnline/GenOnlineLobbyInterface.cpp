@@ -346,6 +346,7 @@ static void LobbyEntryFromState(const GenOnlineRealtime::LobbyState& lobby, Lobb
 		{
 			memberEntry.user_id = slot.member->id;
 			memberEntry.display_name = slot.member->name;
+			GenOnlineRealtimeBridge::RememberTag(*slot.member);
 			memberEntry.has_map = slot.has_map;
 		}
 		else

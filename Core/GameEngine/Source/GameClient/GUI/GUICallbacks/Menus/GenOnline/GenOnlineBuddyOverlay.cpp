@@ -863,7 +863,9 @@ void GenOnlineOpenPlayerMenu(int64_t userID, const UnicodeString& name, Int mous
 	rcData->m_nick = AsciiString(to_utf8(name.str()).c_str());
 	rcData->m_itemType = isBuddy ? ITEM_BUDDY : isRequest ? ITEM_REQUEST : ITEM_NONBUDDY;
 	GenOnlineSetPlayerMenuText(rcLayout, rcData->m_nick, rcData->m_id);
-	GenOnlineStyleContextMenu(rcMenu, name);
+	UnicodeString title = name;
+	title.concat(GenOnlineTagText(userID));
+	GenOnlineStyleContextMenu(rcMenu, title);
 	rcMenu->winGetSize(&rcSize.x, &rcSize.y);
 	rcPos.x = (std::min)(mouseX, (Int)TheDisplay->getWidth() - rcSize.x);
 	rcPos.y = (std::min)(mouseY, (Int)TheDisplay->getHeight() - rcSize.y);
