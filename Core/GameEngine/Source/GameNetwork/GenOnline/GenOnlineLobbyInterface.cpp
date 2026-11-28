@@ -1078,9 +1078,8 @@ bool GenOnlineLobbyInterface::JoinLobby(LobbyEntry lobbyInfo, std::string strPas
 
 			NetworkLog(ELogVerbosity::LOG_RELEASE, "[GenOnline] Joining lobby with id %d", lobbyInfo.lobbyID);
 
-			// A custom lobby from the list carries the path the host sent, a quick match carries its playlist path as is.
-			const bool bListedPath = lobbyInfo.lobby_type != ELobbyType::QuickMatch && !lobbyInfo.map_path.empty();
-			const std::string strJoinMapPath = bListedPath ? GameMapPath(lobbyInfo.map_path, lobbyInfo.map_official) : lobbyInfo.map_path;
+			// A lobby from the list and a found quick match both carry the map file name the host or the service sent.
+			const std::string strJoinMapPath = lobbyInfo.map_path.empty() ? lobbyInfo.map_path : GameMapPath(lobbyInfo.map_path, lobbyInfo.map_official);
 			bool bHasMap = TheMapCache->findMap(AsciiString(strJoinMapPath.c_str()));
 
 			// create our mesh
@@ -2042,7 +2041,7 @@ void GenOnlineLobbyInterface::StartMatchFromService(const GenOnlineRealtime::Gam
 	}
 }
 
-void GenOnlineLobbyInterface::HandleMatchFound(int64_t lobbyID, const std::string& mapPath)
+void GenOnlineLobbyInterface::HandleMatchFound(int64_t lobbyID, const std::string& mapPath, bool bMapOfficial)
 {
 	InvokeMatchmakingMatchFoundCallback();
 
@@ -2053,6 +2052,7 @@ void GenOnlineLobbyInterface::HandleMatchFound(int64_t lobbyID, const std::strin
 	LobbyEntry lobbyEntry;
 	lobbyEntry.lobbyID = lobbyID;
 	lobbyEntry.map_path = mapPath;
+	lobbyEntry.map_official = bMapOfficial;
 	// A found match always joins a quick match lobby, so the lobby type is known before the first lobby state.
 	lobbyEntry.lobby_type = ELobbyType::QuickMatch;
 

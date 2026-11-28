@@ -381,7 +381,7 @@ void RegisterHandlers(HubSession& session)
 			GenOnlineLobbyInterface* pLobby = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
 			if (pLobby != nullptr)
 			{
-				pLobby->HandleMatchFound(event.lobby_id, utf8_to_local(event.map.path));
+				pLobby->HandleMatchFound(event.lobby_id, utf8_to_local(event.map.path), event.map.official);
 			}
 		});
 	session.On<MatchSetupProgressEvent>([](const MatchSetupProgressEvent& event)
