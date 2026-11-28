@@ -256,7 +256,7 @@ public:
 	int SendGamePacket(void* pBuffer, uint32_t totalDataSize, int64_t userID);
 
 	// Sends the anti-cheat message over the pair connection, or holds it until the pair connects.
-	void SendACPacket(uint32_t userID, const void* pData, uint32_t dataLen);
+	void SendACPacket(int64_t userID, const void* pData, uint32_t dataLen);
 	// Sends the held anti-cheat messages of the connection in order, call when the pair connects.
 	void SendHeldACMessages(PlayerConnection& connection);
 	void ClearHeldACMessages(int64_t userID);

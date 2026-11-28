@@ -127,9 +127,9 @@ public:
 	public:
 		static void BeginSession();
 		static void EndSession();
-		static bool RegisterPeer(const std::string& platformUserID, uint32_t userID);
-		static bool DeregisterPeer(const std::string& platformUserID, uint32_t userID);
-		static void MessageArrived(uint32_t userID, const void* pData, uint32_t dataLen);
+		static bool RegisterPeer(const std::string& platformUserID, int64_t userID);
+		static bool DeregisterPeer(const std::string& platformUserID, int64_t userID);
+		static void MessageArrived(int64_t userID, const void* pData, uint32_t dataLen);
 	};
 
 	class Transport

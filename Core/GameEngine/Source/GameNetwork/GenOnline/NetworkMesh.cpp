@@ -502,17 +502,17 @@ int NetworkMesh::SendGamePacket(void* pBuffer, uint32_t totalDataSize, int64_t u
 }
 
 
-void NetworkMesh::SendACPacket(uint32_t userID, const void* pData, uint32_t dataLen)
+void NetworkMesh::SendACPacket(int64_t userID, const void* pData, uint32_t dataLen)
 {
     if (dataLen == 0)
     {
-        NetworkLog(ELogVerbosity::LOG_RELEASE, "[AC] Cannot send empty AC packet to user %u", userID);
+        NetworkLog(ELogVerbosity::LOG_RELEASE, "[AC] Cannot send empty AC packet to user %lld", static_cast<long long>(userID));
         return;
     }
 
     if (pData == nullptr)
     {
-        NetworkLog(ELogVerbosity::LOG_RELEASE, "[AC] Cannot send AC packet with null data to user %u", userID);
+        NetworkLog(ELogVerbosity::LOG_RELEASE, "[AC] Cannot send AC packet with null data to user %lld", static_cast<long long>(userID));
         return;
     }
 
@@ -531,10 +531,10 @@ void NetworkMesh::SendACPacket(uint32_t userID, const void* pData, uint32_t data
 	const uint8_t* pBytes = static_cast<const uint8_t*>(pData);
 	if (m_heldACMessages.Push(userID, std::vector<uint8_t>(pBytes, pBytes + dataLen), NowSteadyMs()))
 	{
-		NetworkLog(ELogVerbosity::LOG_RELEASE, "[AC] Dropped a new AC message for user %u, %u messages are already waiting", userID,
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[AC] Dropped a new AC message for user %lld, %u messages are already waiting", static_cast<long long>(userID),
 			static_cast<uint32_t>(GenOnlineRealtime::AnticheatHoldQueue::MAX_MESSAGES));
 	}
-	NetworkLog(ELogVerbosity::LOG_DEBUG, "[AC] Holding an AC message of %u bytes for user %u until the pair connects", dataLen, userID);
+	NetworkLog(ELogVerbosity::LOG_DEBUG, "[AC] Holding an AC message of %u bytes for user %lld until the pair connects", dataLen, static_cast<long long>(userID));
 }
 
 void NetworkMesh::SendHeldACMessages(PlayerConnection& connection)
@@ -1968,7 +1968,7 @@ bool PlayerConnection::DispatchControlFrame(ENetworkChannel channel, const uint8
 	if (channel == ENetworkChannel::NETWORK_CHANNEL_AC)
 	{
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "[AC PACKET] Received AC message of size %u from user %lld", static_cast<unsigned>(len), static_cast<long long>(m_userID));
-		GenOnlinePluginHost::Anticheat::MessageArrived(static_cast<uint32_t>(m_userID), payload, static_cast<uint32_t>(len));
+		GenOnlinePluginHost::Anticheat::MessageArrived(m_userID, payload, static_cast<uint32_t>(len));
 		return true;
 	}
 

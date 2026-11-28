@@ -31,12 +31,14 @@
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
 #include "GameNetwork/GenOnline/GenOnlinePluginRoles.h"
 #include "GameNetwork/GenOnline/NetworkMesh.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeAnticheatReport.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeMessages.h"
 #include "GameNetwork/PeerTransport/PeerRouteLabel.h"
 
 #include <chrono>
 #include <cstddef>
 #include <cstring>
+#include <mutex>
 #include <vector>
 
 extern HWND ApplicationHWnd;
@@ -295,14 +297,54 @@ void GENONLINE_PLUGIN_CALL Host_ConnectionStateChanged(void* /*userData*/, const
 	}
 }
 
-void GENONLINE_PLUGIN_CALL Host_ActionRequired(void* /*userData*/, uint64_t userID64, const char* szReason, int32_t /*actionType*/, int32_t /*actionReason*/)
+// The plugin calls the anticheat callbacks from any thread, so they hand their reports to the main thread here.
+std::mutex s_anticheatReportsMutex;
+std::vector<GenOnlineRealtime::ReportAnticheatEventRequest> s_anticheatReportsFromPlugin;
+GenOnlineRealtime::AnticheatReportOutbox s_anticheatReportOutbox;
+
+void QueueAnticheatReport(const GenOnlineRealtime::ReportAnticheatEventRequest& request)
 {
+	std::lock_guard<std::mutex> lock(s_anticheatReportsMutex);
+	s_anticheatReportsFromPlugin.push_back(request);
+}
+
+// The lobby and match are read on the main thread before the pending lobby exit runs in the menu update.
+void SendAnticheatReports()
+{
+	std::vector<GenOnlineRealtime::ReportAnticheatEventRequest> reports;
+	{
+		std::lock_guard<std::mutex> lock(s_anticheatReportsMutex);
+		reports.swap(s_anticheatReportsFromPlugin);
+	}
+	GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+	const int64_t now = UtcNowMs();
+	for (GenOnlineRealtime::ReportAnticheatEventRequest& report : reports)
+	{
+		if (pLobbyInterface != nullptr && pLobbyInterface->IsInLobby())
+		{
+			GenOnlineRealtime::SetAnticheatReportPlace(report, pLobbyInterface->GetCurrentLobby().lobbyID, static_cast<int64_t>(pLobbyInterface->GetCurrentMatchID()));
+		}
+		if (!s_anticheatReportOutbox.Add(report, now))
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[AC] Not reporting %s again, it is a repeat or the queue is full", report.kind.c_str());
+		}
+	}
+	std::shared_ptr<WebSocket> pWS = GenOnlineServicesManager::GetWebSocket();
+	if (pWS != nullptr)
+	{
+		s_anticheatReportOutbox.Flush([&pWS](const GenOnlineRealtime::ReportAnticheatEventRequest& report) { return pWS->FireHub(report); });
+	}
+}
+
+void GENONLINE_PLUGIN_CALL Host_ActionRequired(void* /*userData*/, uint64_t userID64, const char* szReason, int32_t actionType, int32_t actionReason)
+{
+	const int64_t userID = static_cast<int64_t>(userID64);
+	QueueAnticheatReport(GenOnlineRealtime::BuildActionRequiredReport(userID, actionType, actionReason, szReason));
+
 	if (szReason == nullptr)
 	{
 		szReason = "(null reason)";
 	}
-
-	const uint32_t userID = static_cast<uint32_t>(userID64);
 
 	GenOnlineAuthInterface* pAuthInterface = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
 
@@ -317,7 +359,7 @@ void GENONLINE_PLUGIN_CALL Host_ActionRequired(void* /*userData*/, uint64_t user
 	}
 
 	// If it's us, leave, if its someone else, d/c them
-	uint32_t localUserID = pAuthInterface->GetUserID();
+	int64_t localUserID = pAuthInterface->GetUserID();
 	if (localUserID == userID)
 	{
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "[AC] Leaving lobby, lobby isn't secure, action was requested against local user.");
@@ -325,13 +367,13 @@ void GENONLINE_PLUGIN_CALL Host_ActionRequired(void* /*userData*/, uint64_t user
 	}
 	else
 	{
-		NetworkLog(ELogVerbosity::LOG_RELEASE, "[AC] Disconnecting remote user, lobby isn't secure, action was requested against remote user %u.", userID);
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[AC] Disconnecting remote user, lobby isn't secure, action was requested against remote user %lld.", static_cast<long long>(userID));
 
 		NetworkMesh* pMesh = GenOnlineServicesManager::GetNetworkMesh();
 		if (pMesh != nullptr)
 		{
 			pMesh->DisconnectUser(userID);
-			NetworkLog(ELogVerbosity::LOG_RELEASE, "[AC] Disconnected: %u.", userID);
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[AC] Disconnected: %lld.", static_cast<long long>(userID));
 		}
 		else // no mesh, just back out
 		{
@@ -343,6 +385,8 @@ void GENONLINE_PLUGIN_CALL Host_ActionRequired(void* /*userData*/, uint64_t user
 
 void GENONLINE_PLUGIN_CALL Host_IntegrityViolation(void* /*userData*/, const char* szReason, int32_t violationType)
 {
+	QueueAnticheatReport(GenOnlineRealtime::BuildIntegrityViolationReport(violationType, szReason));
+
 	if (szReason == nullptr)
 	{
 		szReason = "(null reason)";
@@ -360,7 +404,7 @@ void GENONLINE_PLUGIN_CALL Host_SendMessageViaTransport(void* /*userData*/, uint
 		return;
 	}
 
-	const uint32_t goUserID = static_cast<uint32_t>(userID64);
+	const int64_t goUserID = static_cast<int64_t>(userID64);
 
 	// Anti-cheat messages travel over the pair connection only, the mesh holds them until the pair connects.
 	NetworkMesh* pMesh = GenOnlineServicesManager::GetNetworkMesh();
@@ -377,8 +421,8 @@ void GENONLINE_PLUGIN_CALL Host_SendMessageViaTransport(void* /*userData*/, uint
 // A plugin that loads for its transport only is not the anticheat, so its anticheat requests do not act on the lobby.
 void GENONLINE_PLUGIN_CALL Host_IgnoreActionRequired(void* /*userData*/, uint64_t userID64, const char* szReason, int32_t /*actionType*/, int32_t /*actionReason*/)
 {
-	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Plugin] Ignoring an anticheat action for user %u from a plugin that is not the anticheat: %s",
-		static_cast<uint32_t>(userID64), szReason != nullptr ? szReason : "(null reason)");
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Plugin] Ignoring an anticheat action for user %lld from a plugin that is not the anticheat: %s",
+		static_cast<long long>(userID64), szReason != nullptr ? szReason : "(null reason)");
 }
 
 void GENONLINE_PLUGIN_CALL Host_IgnoreIntegrityViolation(void* /*userData*/, const char* szReason, int32_t violationType)
@@ -389,8 +433,8 @@ void GENONLINE_PLUGIN_CALL Host_IgnoreIntegrityViolation(void* /*userData*/, con
 
 void GENONLINE_PLUGIN_CALL Host_IgnoreMessageViaTransport(void* /*userData*/, uint64_t userID64, const void* /*pData*/, uint32_t dataLen)
 {
-	NetworkLog(ELogVerbosity::LOG_DEBUG, "[Plugin] Dropping an anticheat message of %u bytes for user %u from a plugin that is not the anticheat",
-		dataLen, static_cast<uint32_t>(userID64));
+	NetworkLog(ELogVerbosity::LOG_DEBUG, "[Plugin] Dropping an anticheat message of %u bytes for user %lld from a plugin that is not the anticheat",
+		dataLen, static_cast<long long>(userID64));
 }
 
 void FillHostApi()
@@ -876,6 +920,7 @@ void GenOnlinePluginHost::Tick()
 	}
 
 	s_pluginApi.Tick();
+	SendAnticheatReports();
 
 	// Do we need to refresh our token?
 	if (s_pLinkedAccount != nullptr && s_pLinkedAccount->IsSignedIn() != GENONLINE_PLUGIN_FALSE)
@@ -1050,7 +1095,7 @@ void GenOnlinePluginHost::Anticheat::EndSession()
 	}
 }
 
-bool GenOnlinePluginHost::Anticheat::RegisterPeer(const std::string& platformUserID, uint32_t userID)
+bool GenOnlinePluginHost::Anticheat::RegisterPeer(const std::string& platformUserID, int64_t userID)
 {
 	if (!s_bSessionStarted) // TODO_AC: This is hacky, it's because on lobby join, the server can send AC_REGISTER_PLAYER before we join the lobby, so we didnt actually start the session yet. We should buffer these messages until session start or something instead of relying on this hacky global
 	{
@@ -1060,8 +1105,8 @@ bool GenOnlinePluginHost::Anticheat::RegisterPeer(const std::string& platformUse
 	// The transport only plugin learns the peer for its transport. Its result is not the anticheat result.
 	if (s_pPeerTracking != nullptr)
 	{
-		const bool bTracked = s_pPeerTracking->RegisterPeer(platformUserID.c_str(), userID, GENONLINE_PLUGIN_CLIENT_PROTECTED) != GENONLINE_PLUGIN_FALSE;
-		NetworkLog(ELogVerbosity::LOG_RELEASE, "[Plugin] Transport peer %s for user %" PRIu32 " added: %d", platformUserID.c_str(), userID, bTracked);
+		const bool bTracked = s_pPeerTracking->RegisterPeer(platformUserID.c_str(), static_cast<uint64_t>(userID), GENONLINE_PLUGIN_CLIENT_PROTECTED) != GENONLINE_PLUGIN_FALSE;
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[Plugin] Transport peer %s for user %" PRId64 " added: %d", platformUserID.c_str(), userID, bTracked);
 	}
 
 	const GenOnlinePluginAnticheatApi* pAnticheat = GetActiveAnticheat();
@@ -1070,19 +1115,19 @@ bool GenOnlinePluginHost::Anticheat::RegisterPeer(const std::string& platformUse
 		return false;
 	}
 
-	NetworkLog(ELogVerbosity::LOG_RELEASE, "RegisterPlayer: %s to %" PRIu32, platformUserID.c_str(), userID);
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "RegisterPlayer: %s to %" PRId64, platformUserID.c_str(), userID);
 
-	const bool bReg = pAnticheat->RegisterPeer(platformUserID.c_str(), userID, GENONLINE_PLUGIN_CLIENT_PROTECTED) != GENONLINE_PLUGIN_FALSE;
+	const bool bReg = pAnticheat->RegisterPeer(platformUserID.c_str(), static_cast<uint64_t>(userID), GENONLINE_PLUGIN_CLIENT_PROTECTED) != GENONLINE_PLUGIN_FALSE;
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "RegisterPlayerFunc result: %d", bReg);
 	return bReg;
 }
 
-bool GenOnlinePluginHost::Anticheat::DeregisterPeer(const std::string& platformUserID, uint32_t userID)
+bool GenOnlinePluginHost::Anticheat::DeregisterPeer(const std::string& platformUserID, int64_t userID)
 {
 	if (s_pPeerTracking != nullptr)
 	{
-		const bool bUntracked = s_pPeerTracking->DeregisterPeer(platformUserID.c_str(), userID) != GENONLINE_PLUGIN_FALSE;
-		NetworkLog(ELogVerbosity::LOG_RELEASE, "[Plugin] Transport peer %s for user %" PRIu32 " removed: %d", platformUserID.c_str(), userID, bUntracked);
+		const bool bUntracked = s_pPeerTracking->DeregisterPeer(platformUserID.c_str(), static_cast<uint64_t>(userID)) != GENONLINE_PLUGIN_FALSE;
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[Plugin] Transport peer %s for user %" PRId64 " removed: %d", platformUserID.c_str(), userID, bUntracked);
 	}
 
 	const GenOnlinePluginAnticheatApi* pAnticheat = GetActiveAnticheat();
@@ -1091,14 +1136,14 @@ bool GenOnlinePluginHost::Anticheat::DeregisterPeer(const std::string& platformU
 		return false;
 	}
 
-	NetworkLog(ELogVerbosity::LOG_RELEASE, "DeregisterPlayer: %s to %" PRIu32, platformUserID.c_str(), userID);
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "DeregisterPlayer: %s to %" PRId64, platformUserID.c_str(), userID);
 
-	const bool bReg = pAnticheat->DeregisterPeer(platformUserID.c_str(), userID) != GENONLINE_PLUGIN_FALSE;
+	const bool bReg = pAnticheat->DeregisterPeer(platformUserID.c_str(), static_cast<uint64_t>(userID)) != GENONLINE_PLUGIN_FALSE;
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "DeregisterPlayerFunc result: %d", bReg);
 	return bReg;
 }
 
-void GenOnlinePluginHost::Anticheat::MessageArrived(uint32_t userID, const void* pData, uint32_t dataLen)
+void GenOnlinePluginHost::Anticheat::MessageArrived(int64_t userID, const void* pData, uint32_t dataLen)
 {
 	if (pData == nullptr || dataLen == 0)
 	{
@@ -1109,7 +1154,7 @@ void GenOnlinePluginHost::Anticheat::MessageArrived(uint32_t userID, const void*
 	const GenOnlinePluginAnticheatApi* pAnticheat = GetActiveAnticheat();
 	if (pAnticheat != nullptr)
 	{
-		pAnticheat->MessageArrived(userID, pData, dataLen);
+		pAnticheat->MessageArrived(static_cast<uint64_t>(userID), pData, dataLen);
 	}
 }
 
