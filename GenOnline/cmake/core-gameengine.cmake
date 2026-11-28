@@ -135,6 +135,7 @@ list(APPEND GAMEENGINE_SRC
     Include/GameNetwork/GenOnline/GenOnlineInit.h
     Include/GameNetwork/GenOnline/GenOnlineLobbyInterface.h
     Include/GameNetwork/GenOnline/GenOnlineMainMenuUtils.h
+    Include/GameNetwork/GenOnline/GenOnlineChatFilterList.h
     Include/GameNetwork/GenOnline/GenOnlineModeration.h
     Include/GameNetwork/GenOnline/GenOnlineRoomsInterface.h
     Include/GameNetwork/GenOnline/GenOnlineStatsInterface.h
@@ -174,6 +175,7 @@ list(APPEND GAMEENGINE_SRC
     Source/GameNetwork/GenOnline/ServiceEndpointPolicy.cpp
     Source/GameNetwork/GenOnline/GenOnlineClientDescription.cpp
     Source/GameNetwork/GenOnline/GenOnlineClientFile.cpp
+    Source/GameNetwork/GenOnline/GenOnlineChatFilterList.cpp
     Source/GameNetwork/GenOnline/GenOnlinePluginRoles.cpp
     Source/GameNetwork/GenOnline/GenOnlineSettings.cpp
     Source/GameNetwork/GenOnline/HTTP/HTTPManager.cpp
