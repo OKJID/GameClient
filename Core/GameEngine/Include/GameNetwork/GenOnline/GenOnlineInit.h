@@ -658,6 +658,7 @@ public:
 
 	void ProcessMOTD(const char* szMOTD)
 	{
+		++m_MOTDRevision;
 		m_strMOTD = std::string(szMOTD);
 		// the welcome screen shows which custom server this is, ahead of anything the server says
 		const ServiceConnectionSettings settings = Settings.Network_GetConnectionSettings();
@@ -668,6 +669,8 @@ public:
 	}
 
 	std::string& GetMOTD() { return m_strMOTD; }
+	// Changes with every MOTD, so a screen that shows it knows to redraw.
+	int GetMOTDRevision() const { return m_MOTDRevision; }
 
 	void SetPendingFullTeardown(EGOTearDownReason reason)
 	{
@@ -804,6 +807,7 @@ private:
 	std::shared_ptr<WebSocket> m_pWebSocket;
 
 	std::string m_strMOTD;
+	int m_MOTDRevision = 0;
 
 	EGOTearDownReason m_teardownReason = EGOTearDownReason::UNKNOWN;
 	bool m_bPendingFullTeardown = false;

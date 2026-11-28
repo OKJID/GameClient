@@ -1563,6 +1563,50 @@ void GenOnlineRoomsInterface::SetRealtimeRooms(const std::vector<GenOnlineRealti
 	}
 }
 
+void GenOnlineRoomsInterface::OnRealtimeChannelsUpdate(const std::vector<GenOnlineRealtime::ChannelInfo>& rooms)
+{
+	SetRealtimeRooms(rooms);
+	// Only a room menu holds a room list.
+	if (m_vecRooms.empty())
+	{
+		return;
+	}
+	const int selectedRoomID = m_CurrentRoomIndex >= 0 && m_CurrentRoomIndex < (int)m_vecRooms.size() ? m_vecRooms[m_CurrentRoomIndex].GetRoomID() : -1;
+	m_vecRooms = m_vecRealtimeRooms;
+	m_CurrentRoomIndex = selectedRoomID < 0 ? -1 : GenOnlineRealtime::ChannelIndex(rooms, selectedRoomID);
+	if (m_PendingRoomChange.has_value())
+	{
+		m_PendingRoomChange->roomIndex = GenOnlineRealtime::ChannelIndex(rooms, m_PendingRoomChange->roomID);
+		if (m_PendingRoomChange->roomIndex < 0)
+		{
+			m_PendingRoomChange.reset();
+		}
+	}
+	m_bFetchHistoryOnNextMembers = m_EffectiveRoomID.has_value() && GenOnlineRealtime::ChannelIndex(rooms, *m_EffectiveRoomID) < 0;
+	if (m_RoomListChangedCallback != nullptr)
+	{
+		m_RoomListChangedCallback();
+	}
+}
+
+void GenOnlineRoomsInterface::FetchChannelHistory(const std::string& channelID)
+{
+	GenOnlineRealtime::GetHistoryRequest request;
+	request.channel_id = channelID;
+	request.limit = GenOnlineRealtime::CHANNEL_HISTORY_LIMIT;
+	InvokeRealtimeHub(request, [channelID](const GenOnlineRealtime::InvokeOutcome& outcome)
+		{
+			GenOnlineRoomsInterface* pRooms = GenOnlineServicesManager::GetInterface<GenOnlineRoomsInterface>();
+			GenOnlineRealtime::GetHistoryResult result;
+			// Without a history the deadline of the chat releases the live messages.
+			if (pRooms == nullptr || !outcome.Data(result))
+			{
+				return;
+			}
+			pRooms->OnRealtimeChannelHistory(GenOnlineRealtime::HistoryOf(channelID, result));
+		});
+}
+
 void GenOnlineRoomsInterface::RefreshRoster()
 {
 	std::scoped_lock<std::mutex> lock(m_rosterCallbackMutex);
@@ -1597,6 +1641,11 @@ void GenOnlineRoomsInterface::OnRealtimeChannelMembers(const GenOnlineRealtime::
 	// ChannelHistory follows for the channel actually joined, which a parent room resolves to.
 	m_ChannelChat.Start("channel:" + std::to_string(event.channel_id));
 	m_ChannelHistoryDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+	if (m_bFetchHistoryOnNextMembers)
+	{
+		m_bFetchHistoryOnNextMembers = false;
+		FetchChannelHistory(m_ChannelChat.ChannelID());
+	}
 	// Joining a parent room lands in its default child room, which completes the change too.
 	// A parent room stays the selected room while its chat runs in the default child room.
 	int selectedRoomIndex = roomIndex;

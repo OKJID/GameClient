@@ -555,6 +555,21 @@ void RegisterHandlers(HubSession& session)
 		{
 			OnChatFilterRevision(event.revision, false, true);
 		});
+	session.On<MotdUpdateEvent>([](const MotdUpdateEvent& event)
+		{
+			if (GenOnlineServicesManager::GetInstance() != nullptr)
+			{
+				GenOnlineServicesManager::GetInstance()->ProcessMOTD(event.motd.value_or(std::string()).c_str());
+			}
+		});
+	session.On<ChannelsUpdateEvent>([](const ChannelsUpdateEvent& event)
+		{
+			GenOnlineRoomsInterface* pRooms = GenOnlineServicesManager::GetInterface<GenOnlineRoomsInterface>();
+			if (pRooms != nullptr)
+			{
+				pRooms->OnRealtimeChannelsUpdate(event.channels);
+			}
+		});
 	session.On<FeaturesUpdateEvent>([](const FeaturesUpdateEvent& event)
 		{
 			s_features = event.features;

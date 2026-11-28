@@ -1421,6 +1421,33 @@ struct FeaturesUpdateEvent : WireObject
 	}
 };
 
+// Staff changed the message of the day. The text is formatted as GET /api/v1/config serves it, absent for an empty message.
+struct MotdUpdateEvent : WireObject
+{
+	static constexpr const char* EVENT = "MotdUpdate";
+
+	std::optional<std::string> motd;
+
+	template <class V> void Fields(V& v)
+	{
+		v("motd", motd);
+	}
+};
+
+// Staff changed the rooms. The list and its order are those of Ready.
+// A session in a disabled room then gets ChannelMembers of its new room without ChannelHistory.
+struct ChannelsUpdateEvent : WireObject
+{
+	static constexpr const char* EVENT = "ChannelsUpdate";
+
+	std::vector<ChannelInfo> channels;
+
+	template <class V> void Fields(V& v)
+	{
+		v("channels", channels);
+	}
+};
+
 // A close record follows for kick and ban.
 struct ModerationNoticeEvent : WireObject
 {

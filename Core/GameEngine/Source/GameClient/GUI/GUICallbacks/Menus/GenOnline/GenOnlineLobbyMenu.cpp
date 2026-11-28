@@ -1636,6 +1636,10 @@ void GenOnlineLobbyMenuInit( WindowLayout *layout, void *userData )
 			});
 
 		pRoomsInterface->RegisterForRoomChangedCallback(HandleNetworkRoomChanged);
+		pRoomsInterface->RegisterForRoomListChangedCallback([]()
+			{
+				PopulateLobbyFilterComboBox(comboLobbyGroupRooms);
+			});
 	}
 
 	GrabWindowInfo();
@@ -1763,6 +1767,7 @@ void GenOnlineLobbyMenuShutdown( WindowLayout *layout, void *userData )
 		pRoomsInterface->DeregisterForChatCallback();
 		pRoomsInterface->DeregisterForRosterNeedsRefreshCallback();
 		pRoomsInterface->DeregisterForRoomChangedCallback();
+		pRoomsInterface->DeregisterForRoomListChangedCallback();
 	}
 
 	GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();

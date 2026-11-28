@@ -160,6 +160,7 @@ static void shutdownComplete( WindowLayout *layout )
 //-------------------------------------------------------------------------------------------------
 
 static Int lastNumPlayersOnline = 0;
+static Int s_shownMOTDRevision = -1;
 
 static UnsignedByte grabUByte(const char *s)
 {
@@ -172,6 +173,7 @@ static UnsignedByte grabUByte(const char *s)
 
 static void updateNumPlayersOnline()
 {
+	s_shownMOTDRevision = GenOnlineServicesManager::GetInstance() == nullptr ? -1 : GenOnlineServicesManager::GetInstance()->GetMOTDRevision();
 	GameWindow *playersOnlineWindow = TheWindowManager->winGetWindowFromId(
 		nullptr, NAMEKEY("WOLWelcomeMenu.wnd:StaticTextNumPlayersOnline") );
 
@@ -586,7 +588,11 @@ void GenOnlineWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 
 	GenOnlineHandleBuddyResponses();
 
-
+	// A MotdUpdate of the service replaces the message while the screen shows.
+	if (s_welcomeOpen && GenOnlineServicesManager::GetInstance() != nullptr && GenOnlineServicesManager::GetInstance()->GetMOTDRevision() != s_shownMOTDRevision)
+	{
+		updateNumPlayersOnline();
+	}
 }
 
 //-------------------------------------------------------------------------------------------------
