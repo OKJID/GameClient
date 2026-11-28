@@ -817,6 +817,7 @@ void GenOnlineServicesManager::CommitReplay(AsciiString absoluteReplayPath)
 					}
 					fclose(pStatsFile);
 				}
+				NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The stats file of match %llu is %zu bytes", matchID, statsData.size());
 				if (!statsData.empty())
 				{
 					uploadedStatsPath = statsPath.str();
@@ -1230,7 +1231,7 @@ void GenOnlineServicesManager::StartResultUpload(CachedMatchUpload& upload, GenO
 	++m_uploadsInFlight;
 	SendUploadBytes(GetHTTPManager(), upload.signedURI, upload.formFields, contentType, std::vector<uint8_t>(*data), [this, pUpload, pBudget, data, matchID, label, isForm, key, expiresAt, startedAt, timeoutMS, uri, fields, attempts](bool bSuccess, int statusCode, std::string strBody, HTTPRequest* pReq)
 		{
-			NetworkLog(ELogVerbosity::LOG_RELEASE, "%s upload, result: %d", label, statusCode);
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] %s upload of match %llu, result: %d", label, matchID, statusCode);
 			--m_uploadsInFlight;
 			ReportUploadEnd(matchID, key, statusCode, expiresAt, startedAt, timeoutMS);
 			if (statusCode / 100 == 2)

@@ -1058,6 +1058,11 @@ void initInternetMultiPlayer()
 			}
 		}
 	}
+	// GenOnline @bugfix arcticdolphin 28/11/2026 Close the replay while the lobby still holds the match ID, so the replay and the stats file are cached for the upload.
+	if (TheRecorder && TheRecorder->getMode() == RECORDERMODETYPE_RECORD)
+	{
+		TheRecorder->stopRecording();
+	}
 
 	// GenOnline @feature arcticdolphin 22/11/2026 The user section in the ruler strip replaces the communicator button.
 	GenOnlineUserSectionShow(parent);

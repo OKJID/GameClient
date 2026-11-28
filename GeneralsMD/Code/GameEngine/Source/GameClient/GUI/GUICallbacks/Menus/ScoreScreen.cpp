@@ -1350,6 +1350,11 @@ void initInternetMultiPlayer()
             }
         }
     }
+	// GenOnline @bugfix arcticdolphin 28/11/2026 Close the replay while the lobby still holds the match ID, so the replay and the stats file are cached for the upload.
+	if (TheRecorder && TheRecorder->getMode() == RECORDERMODETYPE_RECORD)
+	{
+		TheRecorder->stopRecording();
+	}
 
 	// Leave the lobby
 #if defined(GENONLINE)
