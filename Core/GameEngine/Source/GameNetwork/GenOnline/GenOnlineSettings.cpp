@@ -1,5 +1,6 @@
 #include "GameNetwork/GenOnline/GenOnlineSettings.h"
 #include "GameNetwork/GenOnline/GenOnlineClientFile.h"
+#include "GameNetwork/GenOnline/GenOnlineChatFilter.h"
 #include "Common/CommandLine.h"
 #include "../json.hpp"
 #include "../GenOnlineLobbyInterface.h"
@@ -37,6 +38,7 @@
 
 #define SETTINGS_KEY_CHAT "chat"
 #define SETTINGS_KEY_CHAT_LIFE_SECONDS "duration_seconds_until_fade_out"
+#define SETTINGS_KEY_CHAT_FILTER_LEVEL GENONLINE_CHAT_FILTER_LEVEL_KEY
 
 #define SETTINGS_KEY_SOCIAL "social"
 #define SETTINGS_KEY_SOCIAL_NOTIFICATIONS_FRIEND_COMES_ONLINE_MENUS "notification_friend_comes_online_menus"
@@ -146,6 +148,7 @@ static const std::vector<GenOnlineClientFile::KnownKey>& ClientFileKeys()
 		{ SETTINGS_KEY_UI "." SETTINGS_KEY_UI_STYLE, ValueType::String },
 		{ SETTINGS_KEY_CHAT, ValueType::Object },
 		{ SETTINGS_KEY_CHAT "." SETTINGS_KEY_CHAT_LIFE_SECONDS, ValueType::Number },
+		{ SETTINGS_KEY_CHAT "." SETTINGS_KEY_CHAT_FILTER_LEVEL, ValueType::String },
 		{ SETTINGS_KEY_SOCIAL, ValueType::Object },
 		{ SETTINGS_KEY_SOCIAL "." SETTINGS_KEY_SOCIAL_NOTIFICATIONS_FRIEND_COMES_ONLINE_MENUS, ValueType::Boolean },
 		{ SETTINGS_KEY_SOCIAL "." SETTINGS_KEY_SOCIAL_NOTIFICATIONS_FRIEND_COMES_ONLINE_GAMEPLAY, ValueType::Boolean },
@@ -495,6 +498,7 @@ void GenOnlineSettings::Load(void)
 					m_Chat_LifeSeconds = chatSettings[SETTINGS_KEY_CHAT_LIFE_SECONDS];
 				}
 			}
+			m_Chat_FilterLevel = GenOnlineChatFilter::LevelFromSettings(jsonSettings);
 
             if (jsonSettings.contains(SETTINGS_KEY_SOCIAL))
             {
@@ -798,7 +802,8 @@ bool GenOnlineSettings::Save()
 		{
 			SETTINGS_KEY_CHAT,
 				{
-					{SETTINGS_KEY_CHAT_LIFE_SECONDS, m_Chat_LifeSeconds}
+					{SETTINGS_KEY_CHAT_LIFE_SECONDS, m_Chat_LifeSeconds},
+					{SETTINGS_KEY_CHAT_FILTER_LEVEL, GenOnlineChatFilterList::LevelName(m_Chat_FilterLevel)}
 				}
 		},
 

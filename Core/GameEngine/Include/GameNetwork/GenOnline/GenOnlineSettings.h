@@ -3,6 +3,7 @@
 #include <set>
 #include <string>
 #include <vector>
+#include "GameNetwork/GenOnline/GenOnlineChatFilterList.h"
 #include "GameNetwork/GenOnline/ServiceEndpointPolicy.h"
 #include "GameNetwork/GenOnline/GenOnlineClientOptions.h"
 #include "GameNetwork/GenOnline/GenOnlinePluginRoles.h"
@@ -87,6 +88,16 @@ public:
 	bool GetLocalApiEnabled() const { return m_bLocalApiEnabled; }
 
 	int GetChatLifeSeconds() const { return std::max<int>(m_Chat_LifeSeconds, 10); }
+	// chat.filter_level of settings.client.json, standard when the key is missing or invalid.
+	GenOnlineChatFilterList::Level Chat_FilterLevel() const { return m_Chat_FilterLevel; }
+	void Chat_SetFilterLevel(GenOnlineChatFilterList::Level level)
+	{
+		if (level != m_Chat_FilterLevel)
+		{
+			m_Chat_FilterLevel = level;
+			Save();
+		}
+	}
 
 	void Initialize()
 	{
@@ -144,6 +155,7 @@ private:
 	int m_Render_FramerateLimit_FPSVal = 60;
 	std::string m_UI_Style = "refit";
 	int m_Chat_LifeSeconds = 30;
+	GenOnlineChatFilterList::Level m_Chat_FilterLevel = GenOnlineChatFilterList::Level::Standard;
 
 	bool m_Social_Notification_FriendComesOnline_Menus = true;
 	bool m_Social_Notification_FriendComesOnline_Gameplay = true;
