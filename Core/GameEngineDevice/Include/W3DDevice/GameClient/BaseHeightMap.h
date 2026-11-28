@@ -219,6 +219,9 @@ public:
 	void setViewImpassableAreaSlope(Real viewSlope) { m_curImpassableSlope = viewSlope; }
 
 	Bool doesNeedFullUpdate() {return m_needFullUpdate;}
+#if defined(GENONLINE)
+	Bool hasPendingCenterUpdate() const { return m_doXNextTime; } ///< True if updateCenter deferred the x scroll to its next call.
+#endif
 
 
 	virtual int updateBlock(Int x0, Int y0, Int x1, Int y1, WorldHeightMap *pMap, RefRenderObjListIterator *pLightsIterator) = 0;

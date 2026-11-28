@@ -1709,6 +1709,14 @@ void W3DView::update()
 		updateCameraAreaConstraints();
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 28/11/2026 The terrain defers part of a large recenter to its next update, so a single camera jump such as a reset needs one more pass to fill the edge.
+	if (TheTerrainRenderObject && TheTerrainRenderObject->hasPendingCenterUpdate())
+	{
+		m_recalcCamera = true;
+	}
+#endif
+
 	// (gth) C&C3 if m_isCameraSlaved then force the camera to update each frame
 	if (m_recalcCamera || m_isCameraSlaved)
 	{
