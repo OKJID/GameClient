@@ -26,6 +26,8 @@
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GameText.h"
 #include "GameClient/GameWindowManager.h"
+#include "GameClient/Image.h"
+#include "GameClient/Mouse.h"
 #include "GameClient/GenOnlineMenus.h"
 #include "GameClient/GenOnlineSanctionDialog.h"
 #include "GameNetwork/GameInfo.h"
@@ -46,6 +48,7 @@ struct Row
 };
 
 Row s_rows[MAX_SLOTS];
+GameWinDrawFunc s_textDraw = nullptr;
 
 GameWindow *rowButton(GameWindow *parent, const char *kind, Int row)
 {
@@ -66,6 +69,36 @@ void showNotice(const std::wstring &text)
 {
 	GenOnlineShowNotificationBox(AsciiString::TheEmptyString, UnicodeString(text.c_str()), false);
 }
+
+// The buttons keep their label as text, which shows as the tooltip and as the button when the kit art is missing.
+void iconTooltip(GameWindow *window, WinInstanceData *, UnsignedInt)
+{
+	TheMouse->setCursorTooltip(window->winGetText(), -1, nullptr);
+}
+
+void iconDraw(GameWindow *window, WinInstanceData *instData)
+{
+	Bool isReport = FALSE;
+	for (const Row &row : s_rows)
+	{
+		isReport = isReport || row.report == window;
+	}
+	const Bool hovered = BitIsSet(instData->getState(), WIN_STATE_HILITED);
+	const char *imageName = isReport ? (hovered ? "GOReportHilite" : "GOReportEnabled") : (hovered ? "GOKeepOutHilite" : "GOKeepOutEnabled");
+	const Image *image = TheMappedImageCollection->findImageByName(imageName);
+	if (image == nullptr)
+	{
+		if (s_textDraw != nullptr)
+		{
+			s_textDraw(window, instData);
+		}
+		return;
+	}
+	Int x, y, width, height;
+	window->winGetScreenPosition(&x, &y);
+	window->winGetSize(&width, &height);
+	TheWindowManager->winDrawImage(image, x, y, x + width, y + height);
+}
 }
 
 void GenOnlineScoreActionsReset(GameWindow *parent)
@@ -85,6 +118,12 @@ void GenOnlineScoreActionsReset(GameWindow *parent)
 			if (button != nullptr)
 			{
 				button->winHide(TRUE);
+				if (button->winGetDrawFunc() != iconDraw)
+				{
+					s_textDraw = button->winGetDrawFunc();
+				}
+				button->winSetDrawFunc(iconDraw);
+				button->winSetTooltipFunc(iconTooltip);
 			}
 		}
 	}

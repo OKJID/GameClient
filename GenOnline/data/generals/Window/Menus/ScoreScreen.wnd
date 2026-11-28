@@ -4990,7 +4990,7 @@ WINDOW
 CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 651 128,
+      SCREENRECT = UPPERLEFT: 677 128,
                    BOTTOMRIGHT: 701 152,
                    CREATIONRESOLUTION: 800 600;
       NAME = "ScoreScreen.wnd:ButtonReport0";
@@ -5038,7 +5038,7 @@ CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
       SCREENRECT = UPPERLEFT: 705 128,
-                   BOTTOMRIGHT: 756 152,
+                   BOTTOMRIGHT: 729 152,
                    CREATIONRESOLUTION: 800 600;
       NAME = "ScoreScreen.wnd:ButtonBlock0";
       STATUS = ENABLED+IMAGE+HIDDEN;
@@ -5084,7 +5084,7 @@ CHILD
 CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 651 160,
+      SCREENRECT = UPPERLEFT: 677 160,
                    BOTTOMRIGHT: 701 184,
                    CREATIONRESOLUTION: 800 600;
       NAME = "ScoreScreen.wnd:ButtonReport1";
@@ -5132,7 +5132,7 @@ CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
       SCREENRECT = UPPERLEFT: 705 160,
-                   BOTTOMRIGHT: 756 184,
+                   BOTTOMRIGHT: 729 184,
                    CREATIONRESOLUTION: 800 600;
       NAME = "ScoreScreen.wnd:ButtonBlock1";
       STATUS = ENABLED+IMAGE+HIDDEN;
@@ -5178,7 +5178,7 @@ CHILD
 CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 651 192,
+      SCREENRECT = UPPERLEFT: 677 192,
                    BOTTOMRIGHT: 701 216,
                    CREATIONRESOLUTION: 800 600;
       NAME = "ScoreScreen.wnd:ButtonReport2";
@@ -5226,7 +5226,7 @@ CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
       SCREENRECT = UPPERLEFT: 705 192,
-                   BOTTOMRIGHT: 756 216,
+                   BOTTOMRIGHT: 729 216,
                    CREATIONRESOLUTION: 800 600;
       NAME = "ScoreScreen.wnd:ButtonBlock2";
       STATUS = ENABLED+IMAGE+HIDDEN;
@@ -5272,7 +5272,7 @@ CHILD
 CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 651 224,
+      SCREENRECT = UPPERLEFT: 677 224,
                    BOTTOMRIGHT: 701 248,
                    CREATIONRESOLUTION: 800 600;
       NAME = "ScoreScreen.wnd:ButtonReport3";
@@ -5320,7 +5320,7 @@ CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
       SCREENRECT = UPPERLEFT: 705 224,
-                   BOTTOMRIGHT: 756 248,
+                   BOTTOMRIGHT: 729 248,
                    CREATIONRESOLUTION: 800 600;
       NAME = "ScoreScreen.wnd:ButtonBlock3";
       STATUS = ENABLED+IMAGE+HIDDEN;
@@ -5366,7 +5366,7 @@ CHILD
 CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 651 256,
+      SCREENRECT = UPPERLEFT: 677 256,
                    BOTTOMRIGHT: 701 280,
                    CREATIONRESOLUTION: 800 600;
       NAME = "ScoreScreen.wnd:ButtonReport4";
@@ -5414,7 +5414,7 @@ CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
       SCREENRECT = UPPERLEFT: 705 256,
-                   BOTTOMRIGHT: 756 280,
+                   BOTTOMRIGHT: 729 280,
                    CREATIONRESOLUTION: 800 600;
       NAME = "ScoreScreen.wnd:ButtonBlock4";
       STATUS = ENABLED+IMAGE+HIDDEN;
@@ -5460,7 +5460,7 @@ CHILD
 CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 651 288,
+      SCREENRECT = UPPERLEFT: 677 288,
                    BOTTOMRIGHT: 701 312,
                    CREATIONRESOLUTION: 800 600;
       NAME = "ScoreScreen.wnd:ButtonReport5";
@@ -5508,7 +5508,7 @@ CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
       SCREENRECT = UPPERLEFT: 705 288,
-                   BOTTOMRIGHT: 756 312,
+                   BOTTOMRIGHT: 729 312,
                    CREATIONRESOLUTION: 800 600;
       NAME = "ScoreScreen.wnd:ButtonBlock5";
       STATUS = ENABLED+IMAGE+HIDDEN;
@@ -5554,7 +5554,7 @@ CHILD
 CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 651 320,
+      SCREENRECT = UPPERLEFT: 677 320,
                    BOTTOMRIGHT: 701 344,
                    CREATIONRESOLUTION: 800 600;
       NAME = "ScoreScreen.wnd:ButtonReport6";
@@ -5602,7 +5602,7 @@ CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
       SCREENRECT = UPPERLEFT: 705 320,
-                   BOTTOMRIGHT: 756 344,
+                   BOTTOMRIGHT: 729 344,
                    CREATIONRESOLUTION: 800 600;
       NAME = "ScoreScreen.wnd:ButtonBlock6";
       STATUS = ENABLED+IMAGE+HIDDEN;
@@ -5648,7 +5648,7 @@ CHILD
 CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 651 352,
+      SCREENRECT = UPPERLEFT: 677 352,
                    BOTTOMRIGHT: 701 376,
                    CREATIONRESOLUTION: 800 600;
       NAME = "ScoreScreen.wnd:ButtonReport7";
@@ -5696,7 +5696,7 @@ CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
       SCREENRECT = UPPERLEFT: 705 352,
-                   BOTTOMRIGHT: 756 376,
+                   BOTTOMRIGHT: 729 376,
                    CREATIONRESOLUTION: 800 600;
       NAME = "ScoreScreen.wnd:ButtonBlock7";
       STATUS = ENABLED+IMAGE+HIDDEN;

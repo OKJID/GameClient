@@ -2260,7 +2260,7 @@ SCORE_STAT_COLUMNS = (
 
 
 def score_screen_rects(player_left, stats_left, stat_width, stats_right, header, cameo, rows, buttons):
-    """The score screen rects with the seven stat columns narrowed evenly, so each player row ends with its Report and Block buttons.
+    """The score screen rects with the seven stat columns narrowed evenly, so each player row ends with its square Report and Block icon buttons.
 
     header and cameo are (top, bottom) and the cameo width, rows is (first top, row height), buttons is (report left, report right,
     block left, block right)."""
@@ -2283,7 +2283,7 @@ def score_screen_rects(player_left, stats_left, stat_width, stats_right, header,
     return rects
 
 
-SCORE_RECTS_GENERALS = score_screen_rects(65, 171, 68, 647, (33, 65), (72, 120, 60), (124, 32), (651, 701, 705, 756))
+SCORE_RECTS_GENERALS = score_screen_rects(65, 171, 68, 647, (33, 65), (72, 120, 60), (124, 32), (677, 701, 705, 729))
 
 
 # Controls the shared GenOnline menu code looks up in both games although the Generals retail layouts do not have them. The code hides

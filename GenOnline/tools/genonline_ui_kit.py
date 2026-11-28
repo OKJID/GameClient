@@ -56,7 +56,7 @@ ACCENT_LINE = 2.0
 # ceil(Border * H / 600) px, whatever size they are drawn at (three-piece bars, single images as a nine-slice).
 # The row art has no edge, its Border keeps the end caps and with them the accent bar at one width on every row height
 BORDER_PREFIXES = ("Buttons-", "GOEditLobby", "RadioButton", "TextEntry", "ComboField", "VSliderUpButton", "VSliderDownButton",
-                   "ReturnButton", "Xbutton", "GOKeepOut", "LobbyRefresh", "Active-", "Disabled-", "ListBoxHilite")
+                   "ReturnButton", "Xbutton", "GOKeepOut", "GOReport", "LobbyRefresh", "Active-", "Disabled-", "ListBoxHilite")
 # single images whose Border tells the engine the kit line thickness, and the load screen bar frame (a three-piece bar)
 BORDER_NAMES = ("WarSchoolWindow", "GOScrollLine", "LoadingBar_L", "LoadingBar_C", "LoadingBar_R", "GORoadL", "GORoadC", "GORoadR")
 # the open tab carries the accent line as its Border,
@@ -169,6 +169,8 @@ CLOSE_BUTTONS = {"XbuttonEnabled": "Enabled", "XbuttonHilite": "Hilite", "Xbutto
 REFRESH_BUTTONS = {"LobbyRefresh": "Enabled", "LobbyRefreshMouseOver": "Hilite", "LobbyRefreshMouseDown": "Pushed"}
 # the keep out button of a game setup player row, beside the kick button that uses the Xbutton art
 KEEP_OUT_BUTTONS = {"GOKeepOutEnabled": "Enabled", "GOKeepOutHilite": "Hilite"}
+# the report button of a score screen player row, beside the block button that uses the keep out art
+REPORT_BUTTONS = {"GOReportEnabled": "Enabled", "GOReportHilite": "Hilite"}
 # the edit button in the game setup screen header that opens the lobby name, access and password popup
 EDIT_LOBBY_BUTTONS = {"GOEditLobbyEnabled": "Enabled", "GOEditLobbyHilite": "Hilite", "GOEditLobbyPushed": "Pushed", "GOEditLobbyDisabled": "Disabled"}
 # map start positions: a ring. Like a tab, the chosen one takes the accent and the one under the mouse the hover fill
@@ -703,6 +705,8 @@ def pieces2():
     out.append(("GOMapFavouriteOff", STAR_SIZE, STAR_SIZE, map_star_piece(STAR_SIZE, None, STAR_OFF, 1.25)))
     for name, state in KEEP_OUT_BUTTONS.items():
         out.append((name, 21, 21, symbol_piece(21, 21, state, keep_out_glyph(21, 21))))
+    for name, state in REPORT_BUTTONS.items():
+        out.append((name, 21, 21, symbol_piece(21, 21, state, warning_glyph(21, 21))))
     for name, state in EDIT_LOBBY_BUTTONS.items():
         out.append((name, 24, 24, symbol_piece(24, 24, state, edit_glyph(24, 24))))
     # white, so the game setup slot cell tints it with the notice colour of the theme
