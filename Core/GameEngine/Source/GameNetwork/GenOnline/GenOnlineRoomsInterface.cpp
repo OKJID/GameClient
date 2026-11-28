@@ -401,6 +401,11 @@ void WebSocket::OnHubReady()
 	// A new session has no transport list yet, so a failed send repeats on the next tick.
 	m_lastPeerTransports.reset();
 	SendPeerTransports(true);
+	// The transport list goes first because the hub picks the step of a pair from it.
+	for (const MeshReconnectPolicy::PendingSignallingRequests::Request& request : m_pendingSignallingRequests.Take())
+	{
+		FireRequestSignalling(request.first, request.second);
+	}
 	// Later connections restore their state from the snapshot events, so only the first one completes the login.
 	if (!m_bHubReadyOnce)
 	{

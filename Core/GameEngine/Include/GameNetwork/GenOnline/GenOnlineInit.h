@@ -6,6 +6,7 @@
 #include "GameNetwork/GenOnline/Realtime/RealtimeHubSession.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeRest.h"
 #include "MeshConnectionTimeoutPolicy.h"
+#include "MeshReconnectPolicy.h"
 #include "GameNetwork/PeerTransport/PeerSignalChannel.h"
 
 #include <algorithm>
@@ -187,10 +188,11 @@ public:
 		m_pendingSignals.Push(senderUserID, std::move(payload));
 	}
 
-	// Drops queued signals so they never reach the next lobby.
+	// Drops queued signals and signalling requests so they never reach the next lobby.
 	void ClearPendingSignals()
 	{
 		m_pendingSignals.Clear();
+		m_pendingSignallingRequests.Clear();
 	}
 
 	std::deque<PendingSignal> DrainPendingSignals()
@@ -210,6 +212,8 @@ private:
 	// Tells the hub which plugin transports this client can use for peers, after every Ready and whenever the answer changes.
 	void SendPeerTransports(bool bForce);
 	void DisconnectPeer(int64_t lobbyID, int64_t userID);
+	// Queues the request while the hub is not ready, OnHubReady sends it.
+	void FireRequestSignalling(int64_t targetUserID, std::optional<int> failedAttempt);
 	void CollectMeshConnectivity(std::vector<int64_t>& connected, std::vector<int64_t>& connecting);
 	void RegisterPeerHandlers();
 
@@ -224,6 +228,8 @@ private:
 	// Hub calls that got a standby Result. Touched on the main thread only.
 	GenOnlineRealtime::StandbyHubCalls m_standbyHubCalls;
 	mutable GenOnlineRealtime::ReconnectPolicy m_hubReconnectPolicy;
+	// Touched on the main thread only.
+	MeshReconnectPolicy::PendingSignallingRequests m_pendingSignallingRequests;
 	bool m_bHubReadyOnce = false;
 	// One token refresh and session registration per connection that never reached Ready.
 	bool m_bHubSessionRecoveryTried = false;

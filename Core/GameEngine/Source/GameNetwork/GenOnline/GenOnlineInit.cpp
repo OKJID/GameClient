@@ -2362,22 +2362,23 @@ void WebSocket::SendData_LeaveNetworkRoom()
 
 void WebSocket::SendData_RequestSignalling(int64_t targetUserID)
 {
-	GenOnlineRealtime::RequestSignallingRequest request;
-	request.target_user_id = targetUserID;
-	if (!FireHub(request))
-	{
-		NetworkLog(ELogVerbosity::LOG_RELEASE, "[SIGNAL] RequestSignalling for %lld dropped, the hub is not ready", targetUserID);
-	}
+	FireRequestSignalling(targetUserID, std::nullopt);
 }
 
 void WebSocket::SendData_RequestSignalling(int64_t targetUserID, int failedAttempt)
+{
+	FireRequestSignalling(targetUserID, failedAttempt);
+}
+
+void WebSocket::FireRequestSignalling(int64_t targetUserID, std::optional<int> failedAttempt)
 {
 	GenOnlineRealtime::RequestSignallingRequest request;
 	request.target_user_id = targetUserID;
 	request.failed_attempt = failedAttempt;
 	if (!FireHub(request))
 	{
-		NetworkLog(ELogVerbosity::LOG_RELEASE, "[SIGNAL] RequestSignalling for %lld with failed attempt %d dropped, the hub is not ready", targetUserID, failedAttempt);
+		m_pendingSignallingRequests.Put(targetUserID, failedAttempt);
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[SIGNAL] RequestSignalling for %lld with failed attempt %d queued, the hub is not ready", targetUserID, failedAttempt.value_or(0));
 	}
 }
 
