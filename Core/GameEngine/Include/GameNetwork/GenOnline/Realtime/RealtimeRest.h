@@ -278,7 +278,7 @@ inline std::string RestPlayerSearchPath(const std::string& search)
 	return "/api/v1/players?search=" + UrlEncode(search);
 }
 
-// PATCH changes the display name.
+// GET reads the profile of the caller, PATCH changes the display name.
 inline std::string RestMePath()
 {
 	return "/api/v1/me";
@@ -310,6 +310,12 @@ inline std::string RestMatchResultPath(int64_t matchID)
 inline std::string RestMatchFileReportPath(int64_t matchID)
 {
 	return "/api/v1/matches/" + std::to_string(matchID) + "/files/me/report";
+}
+
+// POST mirrors an in-game line of the caller for moderation (MatchChatBody).
+inline std::string RestMatchChatPath(int64_t matchID)
+{
+	return "/api/v1/matches/" + std::to_string(matchID) + "/chat";
 }
 
 inline std::string RestPlaylistsPath()
@@ -432,6 +438,44 @@ struct MatchResultResponse : WireObject
 		v("screenshot_fields", screenshot_fields);
 		v("replay_fields", replay_fields);
 		v("stats_fields", stats_fields);
+	}
+};
+
+// POST /api/v1/matches/:id/chat. text has 1 to 140 characters after a trim, and recipient_user_ids are players of the match.
+struct MatchChatBody : WireObject
+{
+	std::string text;
+	// "everyone", "allies" or "self".
+	std::string scope;
+	std::vector<int64_t> recipient_user_ids;
+
+	template <class V> void Fields(V& v)
+	{
+		v("text", text);
+		v("scope", scope);
+		v("recipient_user_ids", recipient_user_ids);
+	}
+};
+
+struct MatchChatResponse : WireObject
+{
+	// A decimal string, since the id does not fit a JSON number.
+	std::string message_id;
+
+	template <class V> void Fields(V& v)
+	{
+		v("message_id", message_id);
+	}
+};
+
+// The chat mute of GET /api/v1/me. muted_until is the UTC ISO 8601 end, absent when the caller is not muted.
+struct MeChatMuteResponse : WireObject
+{
+	std::optional<std::string> muted_until;
+
+	template <class V> void Fields(V& v)
+	{
+		v("muted_until", muted_until);
 	}
 };
 
@@ -650,18 +694,22 @@ struct ReportCloseBody : WireObject
 	}
 };
 
-// POST /api/v1/reports. Exactly one of message_id and user_id.
+// POST /api/v1/reports. Exactly one of message_id and user_id. category and match_id belong to a player report only.
 struct ReportBody : WireObject
 {
 	std::optional<std::string> message_id;
 	std::optional<int64_t> user_id;
 	std::optional<std::string> reason;
+	std::optional<std::string> category;
+	std::optional<int64_t> match_id;
 
 	template <class V> void Fields(V& v)
 	{
 		v("message_id", message_id);
 		v("user_id", user_id);
 		v("reason", reason);
+		v("category", category);
+		v("match_id", match_id);
 	}
 };
 

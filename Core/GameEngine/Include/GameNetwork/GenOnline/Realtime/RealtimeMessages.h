@@ -483,6 +483,8 @@ struct LobbySlot : WireObject
 	int color = -1;
 	Nullable<int> team;
 	int start_position = -1;
+	// UTC ISO 8601 end of a moderator chat mute, absent when the player is not muted.
+	std::optional<std::string> muted_until;
 
 	template <class V> void Fields(V& v)
 	{
@@ -495,6 +497,7 @@ struct LobbySlot : WireObject
 		v("color", color);
 		v("team", team);
 		v("start_position", start_position);
+		v("muted_until", muted_until);
 	}
 };
 
@@ -1407,7 +1410,7 @@ struct ModerationNoticeEvent : WireObject
 {
 	static constexpr const char* EVENT = "ModerationNotice";
 
-	// "kick", "ban" or "mute".
+	// "kick", "ban", "mute" or "unmute". An unmute lifts a mute early, a natural expiry sends nothing.
 	std::string action;
 	// Absent when staff gave no reason.
 	std::optional<std::string> reason;
@@ -1658,6 +1661,24 @@ struct LobbyLeftEvent : WireObject
 	{
 		v("lobby_id", lobby_id);
 		v("reason", reason);
+	}
+};
+
+// A moderator muted or unmuted a member of the lobby, also during its match.
+struct LobbyMemberMuteEvent : WireObject
+{
+	static constexpr const char* EVENT = "LobbyMemberMute";
+
+	int64_t lobby_id = 0;
+	int64_t user_id = 0;
+	// Absent when the member is not muted.
+	std::optional<std::string> muted_until;
+
+	template <class V> void Fields(V& v)
+	{
+		v("lobby_id", lobby_id);
+		v("user_id", user_id);
+		v("muted_until", muted_until);
 	}
 };
 
