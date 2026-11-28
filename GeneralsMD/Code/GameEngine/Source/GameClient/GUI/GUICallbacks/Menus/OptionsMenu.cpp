@@ -236,7 +236,10 @@ static void setDefaults()
 
 	//-------------------------------------------------------------------------------------------------
 	// language filter
+	// GenOnline @tweak arcticdolphin 28/11/2026 The chat filter selector of settings.client.json replaces the language filter check box.
+#if !defined(GENONLINE)
 	GadgetCheckBoxSetChecked( checkLanguageFilter, TRUE );
+#endif
 
 	if constexpr (ModifyDisplaySettings)
 	{
@@ -392,6 +395,8 @@ static void saveOptions()
 	//
 	//-------------------------------------------------------------------------------------------------
 	// language filter
+	// GenOnline @tweak arcticdolphin 28/11/2026 The chat filter selector of settings.client.json replaces the language filter check box.
+#if !defined(GENONLINE)
 	if( GadgetCheckBoxIsChecked( checkLanguageFilter ) )
 	{
 			//GadgetCheckBoxSetChecked( checkLanguageFilter, true);
@@ -404,6 +409,7 @@ static void saveOptions()
 			TheWritableGlobalData->m_languageFilterPref = false;
 			(*pref)["LanguageFilter"] = "false";
 	}
+#endif
 
 
 	//-------------------------------------------------------------------------------------------------
@@ -1399,6 +1405,8 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	GadgetSliderSetPosition( sliderParticleCap, TheGlobalData->m_maxParticleCount );
 
 	//set language filter
+	// GenOnline @tweak arcticdolphin 28/11/2026 The chat filter selector of settings.client.json replaces the language filter check box.
+#if !defined(GENONLINE)
 	AsciiString languageFilter = (*pref)["LanguageFilter"];
 	if (languageFilter == "true" )
 	{
@@ -1410,6 +1418,7 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 		GadgetCheckBoxSetChecked( checkLanguageFilter, false);
 		TheWritableGlobalData->m_languageFilterPref = false;
 	}
+#endif
 
 	//set replay camera
 	if (pref->saveCameraInReplays())

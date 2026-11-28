@@ -80,7 +80,7 @@ windows:
             # file order is draw order: the lines and the two audio sliders below are emitted after the panels
             # they lie on, so they draw on top and the sliders get the clicks
             order: [RadioMedium, RadioHigh, RadioLow, ButtonBack, ButtonAccept, ButtonDefaults, NetworkParent,
-                    mouse_type_label, VideoParent, ScrollParent, CheckLanguageFilter, AudioParent, SliderMusicVolume,
+                    mouse_type_label, VideoParent, ScrollParent, AudioParent, SliderMusicVolume,
                     SliderSFXVolume, ButtonKeyboardOptions, CheckBoxSaveCamera, CheckBoxUseCamera, CheckBoxDrawAnchor,
                     CheckBoxMoveAnchor, Line, options_title, Line2, Line3, Line4, Line1, WinAdvancedDisplayOptions]
             column:
@@ -175,7 +175,7 @@ windows:
                       - component: panel
                         name: ScrollParent
                         order: [control_title, CheckAlternateMouse, ScrollSpeedLabel, SliderScrollSpeed,
-                                CheckDoubleClickAttackMove, Retaliation]
+                                CheckDoubleClickAttackMove, Retaliation, StaticTextChatFilter, ComboBoxChatFilter]
                         column:
                           pad: [0, 0, panel_pad, 0]
                           items:
@@ -191,7 +191,11 @@ windows:
                                      tooltip: "TOOLTIP:DoubleClickAttackMove"}
                                   - {component: checkbox, name: Retaliation, text: "GUI:RetaliationTitle",
                                      tooltip: "GUI:Retaliation"}
-                                  - ~
+                                  # the GO options code fills in the text and the choices and binds them to chat.filter_level of settings.client.json
+                                  - row:
+                                      items:
+                                        - {component: label, name: StaticTextChatFilter, w: 60}
+                                        - {component: combo, name: ComboBoxChatFilter, w: fill, left: 0}
                                   - {component: retail_label, name: ScrollSpeedLabel, text: "GUI:ScrollSpeed", w: 360, span: 2}
                                   - {component: silent_slider, name: SliderScrollSpeed, tooltip: "ToolTip:ScrollSpeed",
                                      params: {min: 10, max: 1000}, span: 2}
@@ -352,8 +356,6 @@ windows:
                 rect: [731, 59, 883, 87]
                 text: "GUI:MouseType"
                 params: {font: Times New Roman, font_size: 14, header: "[NONE]", text_color: "254 254 254 255", centered: 1}
-              - {component: retail_checkbox, name: CheckLanguageFilter, rect: [723, 155, 935, 191], text: "GUI:LanguageFilter",
-                 tooltip: "GUI:LanguageFilter"}
               - {component: button, name: ButtonKeyboardOptions, rect: [747, 127, 923, 167], text: "GUI:KeyboardOptions",
                  params: {font: Times New Roman, font_size: 14, header: "[NONE]"}}
               - {component: retail_checkbox, name: CheckBoxSaveCamera, rect: [647, 487, 919, 511], text: "GUI:SaveCamera",

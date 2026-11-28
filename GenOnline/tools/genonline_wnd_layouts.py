@@ -2320,7 +2320,7 @@ def generals_missing_controls(text, retail_name):
 # The Options menu of the Generals build is the Zero Hour GenOnline source without the options that only Zero Hour has. The Generals
 # options code does not handle them and the Generals string file has no labels for them. The GenOnline network tab stays.
 GENERALS_OPTIONS_CUTS = (
-    (r",\s*CheckDoubleClickAttackMove, Retaliation\]", "]"),
+    (r",\s*CheckDoubleClickAttackMove, Retaliation,", ","),
     (r"\n\s*- \{component: checkbox, name: CheckDoubleClickAttackMove,[^}]*\}", ""),
     (r"\n\s*- \{component: checkbox, name: Retaliation,[^}]*\}", ""),
     (r"CheckHeatEffects, ", ""),
