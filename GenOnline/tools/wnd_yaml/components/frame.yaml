@@ -2,10 +2,10 @@
 extends: user
 params:
   fill: "2 2 2 175"
-  border: "30 110 255 255"
+  border: "47 55 168 255"
   disabled_fill: "64 64 64 255"
   disabled_border: "254 254 254 255"
-  hilite_fill: "74 156 255 255"
+  hilite_fill: "98 109 250 255"
   hilite_border: "254 254 254 255"
   spare: "255 255 255 255"
 callbacks: {system: PassMessagesToParentSystem}

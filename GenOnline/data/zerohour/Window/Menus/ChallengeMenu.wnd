@@ -31,7 +31,7 @@ WINDOW
                     IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
                     IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
                     IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255;
-  DISABLEDDRAWDATA = IMAGE: NoImage, COLOR: 10 10 16 255, BORDERCOLOR: 74 78 110 0,
+  DISABLEDDRAWDATA = IMAGE: NoImage, COLOR: 7 10 24 255, BORDERCOLOR: 78 80 115 0,
                      IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
                      IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
                      IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
@@ -40,7 +40,7 @@ WINDOW
                      IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
                      IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
                      IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255;
-  HILITEDRAWDATA = IMAGE: NoImage, COLOR: 21 32 120 255, BORDERCOLOR: 74 156 255 255,
+  HILITEDRAWDATA = IMAGE: NoImage, COLOR: 43 52 184 255, BORDERCOLOR: 98 109 250 255,
                    IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
                    IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
                    IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
@@ -77,7 +77,7 @@ WINDOW
                       IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                       IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                       IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
-    DISABLEDDRAWDATA = IMAGE: NoImage, COLOR: 10 10 16 255, BORDERCOLOR: 74 78 110 255,
+    DISABLEDDRAWDATA = IMAGE: NoImage, COLOR: 7 10 24 255, BORDERCOLOR: 78 80 115 255,
                        IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                        IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                        IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -86,7 +86,7 @@ WINDOW
                        IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                        IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                        IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
-    HILITEDRAWDATA = IMAGE: NoImage, COLOR: 21 32 120 255, BORDERCOLOR: 74 156 255 255,
+    HILITEDRAWDATA = IMAGE: NoImage, COLOR: 43 52 184 255, BORDERCOLOR: 98 109 250 255,
                      IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                      IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                      IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -132,7 +132,7 @@ WINDOW
                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
-      HILITEDRAWDATA = IMAGE: NoImage, COLOR: 74 156 255 255, BORDERCOLOR: 254 254 254 255,
+      HILITEDRAWDATA = IMAGE: NoImage, COLOR: 47 55 168 255, BORDERCOLOR: 254 254 254 255,
                        IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                        IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                        IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -160,7 +160,7 @@ WINDOW
         TEXTCOLOR = ENABLED:  255 255 255 0, ENABLEDBORDER:  255 255 255 0,
                     DISABLED: 255 255 255 0, DISABLEDBORDER: 255 255 255 0,
                     HILITE:   255 255 255 0, HILITEBORDER:   255 255 255 0;
-        ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 0 0 0 0, BORDERCOLOR: 30 110 255 255,
+        ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 0 0 0 0, BORDERCOLOR: 47 55 168 255,
                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -169,7 +169,7 @@ WINDOW
                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
-        DISABLEDDRAWDATA = IMAGE: NoImage, COLOR: 10 10 16 255, BORDERCOLOR: 74 78 110 255,
+        DISABLEDDRAWDATA = IMAGE: NoImage, COLOR: 7 10 24 255, BORDERCOLOR: 78 80 115 255,
                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -178,7 +178,7 @@ WINDOW
                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
-        HILITEDRAWDATA = IMAGE: NoImage, COLOR: 21 32 120 255, BORDERCOLOR: 74 156 255 255,
+        HILITEDRAWDATA = IMAGE: NoImage, COLOR: 43 52 184 255, BORDERCOLOR: 98 109 250 255,
                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -251,10 +251,10 @@ WINDOW
             TOOLTIPDELAY = -1;
             TEXT = "GUI:BACK";
             TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
-                        DISABLED: 138 143 176 255, DISABLEDBORDER: 31 32 47 255,
+                        DISABLED: 133 137 197 255, DISABLEDBORDER: 31 32 47 255,
                         HILITE:   186 255 12 255, HILITEBORDER:   0 2 0 255;
             ENABLEDDRAWDATA = IMAGE: Buttons-Left, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
-                              IMAGE: NoImage, COLOR: 30 110 255 255, BORDERCOLOR: 254 254 254 255,
+                              IMAGE: NoImage, COLOR: 47 55 168 255, BORDERCOLOR: 254 254 254 255,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -272,7 +272,7 @@ WINDOW
                                IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                                IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
             HILITEDRAWDATA = IMAGE: Buttons-HiLite-Left, COLOR: 209 253 4 255, BORDERCOLOR: 59 60 52 255,
-                             IMAGE: Buttons-Pushed-Left, COLOR: 30 110 255 255, BORDERCOLOR: 254 254 254 255,
+                             IMAGE: Buttons-Pushed-Left, COLOR: 47 55 168 255, BORDERCOLOR: 254 254 254 255,
                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                              IMAGE: Buttons-Pushed-Middle, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                              IMAGE: Buttons-Pushed-Right, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -299,10 +299,10 @@ WINDOW
             TOOLTIPDELAY = -1;
             TEXT = "GUI:Start";
             TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
-                        DISABLED: 138 143 176 255, DISABLEDBORDER: 31 32 47 255,
+                        DISABLED: 133 137 197 255, DISABLEDBORDER: 31 32 47 255,
                         HILITE:   186 255 12 255, HILITEBORDER:   0 2 0 255;
             ENABLEDDRAWDATA = IMAGE: Buttons-Left, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
-                              IMAGE: NoImage, COLOR: 30 110 255 255, BORDERCOLOR: 254 254 254 255,
+                              IMAGE: NoImage, COLOR: 47 55 168 255, BORDERCOLOR: 254 254 254 255,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -320,7 +320,7 @@ WINDOW
                                IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                                IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
             HILITEDRAWDATA = IMAGE: Buttons-HiLite-Left, COLOR: 209 253 4 255, BORDERCOLOR: 59 60 52 255,
-                             IMAGE: Buttons-Pushed-Left, COLOR: 30 110 255 255, BORDERCOLOR: 254 254 254 255,
+                             IMAGE: Buttons-Pushed-Left, COLOR: 47 55 168 255, BORDERCOLOR: 254 254 254 255,
                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                              IMAGE: Buttons-Pushed-Middle, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                              IMAGE: Buttons-Pushed-Right, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -348,7 +348,7 @@ WINDOW
             TEXTCOLOR = ENABLED:  255 255 255 0, ENABLEDBORDER:  255 255 255 0,
                         DISABLED: 255 255 255 0, DISABLEDBORDER: 255 255 255 0,
                         HILITE:   255 255 255 0, HILITEBORDER:   255 255 255 0;
-            ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 0 0 0 0, BORDERCOLOR: 30 110 255 255,
+            ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 0 0 0 0, BORDERCOLOR: 47 55 168 255,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -366,7 +366,7 @@ WINDOW
                                IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                                IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                                IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
-            HILITEDRAWDATA = IMAGE: NoImage, COLOR: 21 32 120 255, BORDERCOLOR: 74 156 255 255,
+            HILITEDRAWDATA = IMAGE: NoImage, COLOR: 43 52 184 255, BORDERCOLOR: 98 109 250 255,
                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -392,9 +392,9 @@ WINDOW
             FONT = NAME: "Arial", SIZE: 8, BOLD: 0;
             HEADERTEMPLATE = "GOLabelSmall";
             TOOLTIPDELAY = -1;
-            TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
-                        DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
-                        HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
+            TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
+                        DISABLED: 133 137 197 255, DISABLEDBORDER: 64 64 64 255,
+                        HILITE:   186 255 12 255, HILITEBORDER:   0 66 4 255;
             ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
                               IMAGE: NoImage, COLOR: 255 255 0 255, BORDERCOLOR: 254 254 254 255,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -442,7 +442,7 @@ WINDOW
             TEXTCOLOR = ENABLED:  255 255 255 0, ENABLEDBORDER:  255 255 255 0,
                         DISABLED: 255 255 255 0, DISABLEDBORDER: 255 255 255 0,
                         HILITE:   255 255 255 0, HILITEBORDER:   255 255 255 0;
-            ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 0 0 50 173, BORDERCOLOR: 30 110 255 255,
+            ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 0 0 50 173, BORDERCOLOR: 47 55 168 255,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -451,7 +451,7 @@ WINDOW
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
-            DISABLEDDRAWDATA = IMAGE: NoImage, COLOR: 10 10 16 255, BORDERCOLOR: 74 78 110 255,
+            DISABLEDDRAWDATA = IMAGE: NoImage, COLOR: 7 10 24 255, BORDERCOLOR: 78 80 115 255,
                                IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                                IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                                IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -460,7 +460,7 @@ WINDOW
                                IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                                IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                                IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
-            HILITEDRAWDATA = IMAGE: NoImage, COLOR: 21 32 120 255, BORDERCOLOR: 74 156 255 255,
+            HILITEDRAWDATA = IMAGE: NoImage, COLOR: 43 52 184 255, BORDERCOLOR: 98 109 250 255,
                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -506,7 +506,7 @@ WINDOW
                                  IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                                  IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                                  IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
-              HILITEDRAWDATA = IMAGE: NoImage, COLOR: 74 156 255 255, BORDERCOLOR: 254 254 254 255,
+              HILITEDRAWDATA = IMAGE: NoImage, COLOR: 47 55 168 255, BORDERCOLOR: 254 254 254 255,
                                IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                                IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                                IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -975,9 +975,9 @@ WINDOW
             FONT = NAME: "Arial", SIZE: 8, BOLD: 0;
             HEADERTEMPLATE = "GOLabelSmall";
             TOOLTIPDELAY = -1;
-            TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
-                        DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
-                        HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
+            TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
+                        DISABLED: 133 137 197 255, DISABLEDBORDER: 64 64 64 255,
+                        HILITE:   186 255 12 255, HILITEBORDER:   0 66 4 255;
             ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
                               IMAGE: NoImage, COLOR: 255 255 0 255, BORDERCOLOR: 254 254 254 255,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1022,9 +1022,9 @@ WINDOW
             FONT = NAME: "Arial", SIZE: 8, BOLD: 0;
             HEADERTEMPLATE = "GOLabelSmall";
             TOOLTIPDELAY = -1;
-            TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
-                        DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
-                        HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
+            TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
+                        DISABLED: 133 137 197 255, DISABLEDBORDER: 64 64 64 255,
+                        HILITE:   186 255 12 255, HILITEBORDER:   0 66 4 255;
             ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
                               IMAGE: NoImage, COLOR: 255 255 0 255, BORDERCOLOR: 254 254 254 255,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1069,9 +1069,9 @@ WINDOW
             FONT = NAME: "Arial", SIZE: 8, BOLD: 0;
             HEADERTEMPLATE = "GOLabelSmall";
             TOOLTIPDELAY = -1;
-            TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
-                        DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
-                        HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
+            TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
+                        DISABLED: 133 137 197 255, DISABLEDBORDER: 64 64 64 255,
+                        HILITE:   186 255 12 255, HILITEBORDER:   0 66 4 255;
             ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
                               IMAGE: NoImage, COLOR: 255 255 0 255, BORDERCOLOR: 254 254 254 255,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1116,9 +1116,9 @@ WINDOW
             FONT = NAME: "Arial", SIZE: 8, BOLD: 0;
             HEADERTEMPLATE = "GOLabelSmall";
             TOOLTIPDELAY = -1;
-            TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
-                        DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
-                        HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
+            TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
+                        DISABLED: 133 137 197 255, DISABLEDBORDER: 64 64 64 255,
+                        HILITE:   186 255 12 255, HILITEBORDER:   0 66 4 255;
             ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
                               IMAGE: NoImage, COLOR: 255 255 0 255, BORDERCOLOR: 254 254 254 255,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1163,9 +1163,9 @@ WINDOW
             FONT = NAME: "Arial", SIZE: 8, BOLD: 0;
             HEADERTEMPLATE = "GOLabelSmall";
             TOOLTIPDELAY = -1;
-            TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
-                        DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
-                        HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
+            TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
+                        DISABLED: 133 137 197 255, DISABLEDBORDER: 64 64 64 255,
+                        HILITE:   186 255 12 255, HILITEBORDER:   0 66 4 255;
             ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
                               IMAGE: NoImage, COLOR: 255 255 0 255, BORDERCOLOR: 254 254 254 255,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1210,9 +1210,9 @@ WINDOW
             FONT = NAME: "Arial", SIZE: 8, BOLD: 0;
             HEADERTEMPLATE = "GOLabelSmall";
             TOOLTIPDELAY = -1;
-            TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
-                        DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
-                        HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
+            TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
+                        DISABLED: 133 137 197 255, DISABLEDBORDER: 64 64 64 255,
+                        HILITE:   186 255 12 255, HILITEBORDER:   0 66 4 255;
             ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
                               IMAGE: NoImage, COLOR: 255 255 0 255, BORDERCOLOR: 254 254 254 255,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1257,9 +1257,9 @@ WINDOW
             FONT = NAME: "Arial", SIZE: 8, BOLD: 0;
             HEADERTEMPLATE = "GOLabelSmall";
             TOOLTIPDELAY = -1;
-            TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
-                        DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
-                        HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
+            TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
+                        DISABLED: 133 137 197 255, DISABLEDBORDER: 64 64 64 255,
+                        HILITE:   186 255 12 255, HILITEBORDER:   0 66 4 255;
             ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
                               IMAGE: NoImage, COLOR: 255 255 0 255, BORDERCOLOR: 254 254 254 255,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1304,9 +1304,9 @@ WINDOW
             FONT = NAME: "Arial", SIZE: 8, BOLD: 0;
             HEADERTEMPLATE = "GOLabelSmall";
             TOOLTIPDELAY = -1;
-            TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
-                        DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
-                        HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
+            TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
+                        DISABLED: 133 137 197 255, DISABLEDBORDER: 64 64 64 255,
+                        HILITE:   186 255 12 255, HILITEBORDER:   0 66 4 255;
             ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
                               IMAGE: NoImage, COLOR: 255 255 0 255, BORDERCOLOR: 254 254 254 255,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1351,9 +1351,9 @@ WINDOW
             FONT = NAME: "Arial", SIZE: 8, BOLD: 0;
             HEADERTEMPLATE = "GOLabelSmall";
             TOOLTIPDELAY = -1;
-            TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
-                        DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
-                        HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
+            TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
+                        DISABLED: 133 137 197 255, DISABLEDBORDER: 64 64 64 255,
+                        HILITE:   186 255 12 255, HILITEBORDER:   0 66 4 255;
             ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
                               IMAGE: NoImage, COLOR: 255 255 0 255, BORDERCOLOR: 254 254 254 255,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1398,9 +1398,9 @@ WINDOW
             FONT = NAME: "Arial", SIZE: 8, BOLD: 0;
             HEADERTEMPLATE = "GOLabelSmall";
             TOOLTIPDELAY = -1;
-            TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
-                        DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
-                        HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
+            TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
+                        DISABLED: 133 137 197 255, DISABLEDBORDER: 64 64 64 255,
+                        HILITE:   186 255 12 255, HILITEBORDER:   0 66 4 255;
             ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
                               IMAGE: NoImage, COLOR: 255 255 0 255, BORDERCOLOR: 254 254 254 255,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1445,9 +1445,9 @@ WINDOW
             FONT = NAME: "Arial", SIZE: 8, BOLD: 0;
             HEADERTEMPLATE = "GOLabelSmall";
             TOOLTIPDELAY = -1;
-            TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
-                        DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
-                        HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
+            TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
+                        DISABLED: 133 137 197 255, DISABLEDBORDER: 64 64 64 255,
+                        HILITE:   186 255 12 255, HILITEBORDER:   0 66 4 255;
             ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
                               IMAGE: NoImage, COLOR: 255 255 0 255, BORDERCOLOR: 254 254 254 255,
                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,

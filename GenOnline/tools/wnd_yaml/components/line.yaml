@@ -2,5 +2,5 @@
 extends: user
 params:
   fill: "0 0 0 0"
-  border: "30 110 255 255"
+  border: "47 55 168 255"
 place: {h: 1}

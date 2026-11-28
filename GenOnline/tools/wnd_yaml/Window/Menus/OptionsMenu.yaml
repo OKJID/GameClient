@@ -56,7 +56,7 @@ components:
   # the retail advanced display dialog and its boxes
   dialog:
     extends: user
-    params: {border: "30 110 255 255"}
+    params: {border: "47 55 168 255"}
     callbacks: {system: PassMessagesToParentSystem}
   toggle:
     extends: retail_checkbox

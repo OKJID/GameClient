@@ -9,7 +9,10 @@ kit colours, GO header templates and hover images, so only the combo heights bel
 in 800x600 units.
 
 - Kit colours: the retail blue line colours in draw data and TEXTCOLOR border entries become the
-  UI kit line and hilite colours; each value keeps its alpha.
+  frame line of the UI kit; each value keeps its alpha.
+- Control text: a push button, check box, radio button, combo box and entry field of a menu gets one set of
+  text colours, white, the kit disabled grey and the hover green of the retail text buttons. Retail gives the
+  same control four hover colours. An entry field keeps white under the mouse, its text is typed.
 - Frame on the ruler art: a window drawing the MainMenuRuler image becomes full screen and its content
   frame (about 41,41-759,559) snaps onto the box drawn in the ruler art, 41,41-759,559. The frame, its
   descendants and the ruler's other children inside the old frame box map linearly; sizes that
@@ -62,7 +65,7 @@ in 800x600 units.
   or double their edges: its first enabled border colour gets alpha 0 (every layout that gets the fixes).
 - Kit colours: on menu layouts (not in-game nor in-match, YAML-built ones included) a default drawn USER window with a
   white enabled border (every channel at least WHITE_MIN) on a clear or dark fill takes the kit line as that border; the
-  editor default disabled (64 64 64) and hover fills (0 128 0, pure blue, the kit hilite, white) of default drawn USER
+  editor default disabled (64 64 64) and hover fills (0 128 0, pure blue, the frame line, the control edge, white) of default drawn USER
   and colour drawn STATICTEXT windows take the kit disabled and hover fill and line; a colour drawn push button with a
   visible dark fill takes the kit button fill and line of each state and its pushed slots; and the retail disabled text
   of buttons and combos (62 64 92, 122 48 1) takes KIT_DISABLED_TEXT. Alpha stays.
@@ -319,7 +322,14 @@ RETAIL_TEMPLATES = {
 }
 # a checked box keeps the enabled image on hover in retail, the kit has a hover version
 HILITE_DRAW_RE = re.compile(r"HILITEDRAWDATA[^;]*;")
-HILITE_IMAGES = {"IMAGE: Active-Checked,": "IMAGE: Active-HiLighted-Checked,"}
+HILITE_IMAGES = {
+    "IMAGE: Active-Checked,": "IMAGE: Active-HiLighted-Checked,",
+    "IMAGE: Active-Unchecked,": "IMAGE: Active-HiLighted,",
+    # a radio button has no hover art in retail, the kit has
+    "IMAGE: RadioButtonEnabledLeft,": "IMAGE: RadioButtonHoverLeft,",
+    "IMAGE: RadioButtonEnabledMiddle,": "IMAGE: RadioButtonHoverMiddle,",
+    "IMAGE: RadioButtonEnabledRight,": "IMAGE: RadioButtonHoverRight,",
+}
 HEADER_RE = re.compile(r'(?m)^(?P<lead>[ \t]*HEADERTEMPLATE[ \t]*=[ \t]*")(?P<header>[^"]*)(?=")')
 GEOMETRY_KEPT = {
     "window/menus/mainmenu.wnd",  # laid out around the logo and side panels by hand
@@ -329,16 +339,19 @@ MENU_RULES = ("frame", "edges", "labels", "spacing", "insets", "gaps", "columns"
 IN_GAME_RULES = ("edges", "labels", "spacing")
 KEPT_RULES = ("rows",)     # equal rows within STRICT only
 
-# retail blue family -> kit line colour #1E6EFF and kit hilite #4A9CFF
+# retail blue family and the retail Generals frame gold -> the frame line #2F37A8, which the engine shows in the colour of the theme
 COLOR_REMAP = {
-    (47, 55, 168): (30, 110, 255),
-    (49, 55, 168): (30, 110, 255),
-    (46, 54, 165): (30, 110, 255),
-    (128, 128, 255): (74, 156, 255),
-    (47, 75, 255): (30, 110, 255),
-    (106, 123, 255): (74, 156, 255),
+    (47, 55, 168): (47, 55, 168),
+    (49, 55, 168): (47, 55, 168),
+    (46, 54, 165): (47, 55, 168),
+    (128, 128, 255): (47, 55, 168),
+    (47, 75, 255): (47, 55, 168),
+    (106, 123, 255): (47, 55, 168),
+    (255, 190, 0): (47, 55, 168),
+    (255, 190, 1): (47, 55, 168),
+    (255, 190, 2): (47, 55, 168),
 }
-KIT_LINE = (30, 110, 255)
+KIT_LINE = (47, 55, 168)
 # windows the online setup screen adds as copies of its own windows: (new name, template, STATUS flags, [(pattern, replacement)]);
 # the rects come from FIXES. The info list gets its rows from the menu code
 # added windows that load before every sibling, because the engine hit tests the last loaded child first and a frame on top takes the clicks of the controls inside it
@@ -373,22 +386,22 @@ SETUP_ADDED_WINDOWS = {
 }
 
 # kit colours of the menu colour fixes (kit_colors), the colours of the kit art (GenOnline/tools/genonline_ui_kit.py BUTTON_STATES)
-KIT_HILITE = (74, 156, 255)
-KIT_DISABLED_LINE = (74, 78, 110)
+KIT_HILITE = (98, 109, 250)          # the control edge
+KIT_ACCENT = (186, 255, 12)          # the edge of a control under the mouse
+KIT_DISABLED_LINE = (78, 80, 115)
 KIT_BUTTON_FILL = (7, 10, 24)
-KIT_HILITE_FILL = (21, 32, 120)
-KIT_PUSHED_FILL = (43, 52, 184)
-KIT_PUSHED_LINE = (127, 176, 255)
-KIT_DISABLED_FILL = (10, 10, 16)
-KIT_DISABLED_TEXT = (138, 143, 176)  # #8A8FB0: 6.2:1 on the kit disabled fill
+KIT_HILITE_FILL = (43, 52, 184)
+KIT_PUSHED_FILL = (64, 73, 205)
+KIT_DISABLED_FILL = (7, 10, 24)
+KIT_DISABLED_TEXT = (133, 137, 197)  # #8589C5, the disabled content of the kit art; the engine shows that colour of the theme
 DIM_DISABLED_TEXT = {(62, 64, 92), (122, 48, 1)}  # retail disabled button and combo text, 2.0:1 and 2.2:1 on it
 WHITE_MIN = 240            # a border whose channels are all at least this is a retail white frame
 RARE_DISABLED_FILLS = {(64, 64, 64)}  # the editor default disabled fill of panels and static text
-RARE_HILITE_FILLS = {(0, 128, 0), (0, 0, 255), (74, 156, 255), (255, 255, 255)}  # their hover fills
+RARE_HILITE_FILLS = {(0, 128, 0), (0, 0, 255), (47, 55, 168), (98, 109, 250), (255, 255, 255)}  # their hover fills
 # state -> (fill, line) of the normal and the selected slot of a colour drawn push button, hover selected is pushed
 KIT_BUTTON_SLOTS = {
-    "ENABLED": ((KIT_BUTTON_FILL, KIT_LINE), (KIT_PUSHED_FILL, KIT_PUSHED_LINE)),
-    "HILITE": ((KIT_HILITE_FILL, KIT_HILITE), (KIT_PUSHED_FILL, KIT_PUSHED_LINE)),
+    "ENABLED": ((KIT_BUTTON_FILL, KIT_HILITE), (KIT_PUSHED_FILL, KIT_ACCENT)),
+    "HILITE": ((KIT_HILITE_FILL, KIT_ACCENT), (KIT_PUSHED_FILL, KIT_ACCENT)),
     "DISABLED": ((KIT_DISABLED_FILL, KIT_DISABLED_LINE), (KIT_DISABLED_FILL, KIT_DISABLED_LINE)),
 }
 KIT_DRAW_RE = re.compile(r"^[ \t]*(?P<state>ENABLED|DISABLED|HILITE)DRAWDATA[ \t]*=(?P<body>[^;]*);", re.M)
@@ -399,6 +412,14 @@ KIT_SLOT_RE = re.compile(
 DEFAULT_DRAWS = {"", "[None]", "W3DGameWinDefaultDraw"}  # USER draw callbacks that draw the colour slots
 DRAW_CALLBACK_RE = re.compile(r'^[ \t]*DRAWCALLBACK[ \t]*=[ \t]*"(?P<callback>[^"]*)"', re.M)
 DISABLED_TEXT_RE = re.compile(r"(?<![A-Z])DISABLED:[ \t]*(?P<rgb>\d+[ \t]+\d+[ \t]+\d+)(?=[ \t]+\d+)")
+ENABLED_TEXT_RE = re.compile(r"TEXTCOLOR[ \t]*=[ \t]*ENABLED:[ \t]*(?P<rgb>\d+[ \t]+\d+[ \t]+\d+)(?=[ \t]+\d+)")
+HILITE_TEXT_RE = re.compile(r"(?<![A-Z])HILITE:[ \t]*(?P<rgb>\d+[ \t]+\d+[ \t]+\d+)(?=[ \t]+\d+)")
+# the controls a player clicks or types in, and the one set of text colours they take in a menu. The hover green is
+# the retail text button hover, the engine shows the accent of the theme in its place (parseTextColor)
+CONTROL_TEXT_KINDS = ("PUSHBUTTON", "CHECKBOX", "RADIOBUTTON", "COMBOBOX", "ENTRYFIELD")
+KIT_TEXT = (255, 255, 255)
+KIT_HOVER_TEXT = (186, 255, 12)
+CONTROL_TEXT = ((ENABLED_TEXT_RE, KIT_TEXT), (DISABLED_TEXT_RE, KIT_DISABLED_TEXT), (HILITE_TEXT_RE, KIT_HOVER_TEXT))
 
 # map preview windows: their first enabled border colour is the frame colour W3DDrawMapPreview draws
 MAP_PREVIEW_CALLBACK = "W3DDrawMapPreview"
@@ -1509,6 +1530,10 @@ def hilite_images(text):
         block = m.group(0)
         for old, new in HILITE_IMAGES.items():
             block = block.replace(old, new)
+        if "IMAGE: RadioButtonPushedLeft," in block:
+            # retail gives these radio buttons the Hilighted art for hover, their chosen slots hold the Pushed art
+            for side in ("Left", "Middle", "Right"):
+                block = block.replace(f"IMAGE: RadioButtonHilighted{side},", f"IMAGE: RadioButtonHover{side},")
         return block
 
     return HILITE_DRAW_RE.sub(swap, text)
@@ -1598,8 +1623,10 @@ def _near_white(rgb):
 
 def kit_colors(text, name):
     """Give a menu layout the kit colours where retail left white frames, editor default slots, colour drawn buttons
-    and dim disabled text; in-game layouts and the menus shown in a match are returned unchanged."""
-    if not _uses_go_templates(name):
+    and dim disabled text, and its controls the control text colours. A menu shown in a match only takes the control
+    text colours; in-game layouts are returned unchanged."""
+    full_pass = _uses_go_templates(name)
+    if not full_pass and not (name or "").replace("\\", "/").lower().startswith("window/menus/"):
         return text
     edits = []
 
@@ -1611,10 +1638,20 @@ def kit_colors(text, name):
     for win in parse_windows(text).walk():
         if win.block is None:
             continue
-        for m in DISABLED_TEXT_RE.finditer(text, win.block[0], _own_end(win)):
-            rgb = _rgb(m, "rgb")
-            if rgb in DIM_DISABLED_TEXT:
-                edits.append((m.start("rgb"), m.end("rgb"), _renumbered(m["rgb"], KIT_DISABLED_TEXT)))
+        if win.kind in CONTROL_TEXT_KINDS:
+            for pattern, colour in CONTROL_TEXT:
+                # typed text keeps its colour under the mouse and with focus
+                if win.kind == "ENTRYFIELD" and pattern is HILITE_TEXT_RE:
+                    colour = KIT_TEXT
+                for m in pattern.finditer(text, win.block[0], _own_end(win)):
+                    if _rgb(m, "rgb") != colour:
+                        edits.append((m.start("rgb"), m.end("rgb"), _renumbered(m["rgb"], colour)))
+        elif full_pass:
+            for m in DISABLED_TEXT_RE.finditer(text, win.block[0], _own_end(win)):
+                if _rgb(m, "rgb") in DIM_DISABLED_TEXT:
+                    edits.append((m.start("rgb"), m.end("rgb"), _renumbered(m["rgb"], KIT_DISABLED_TEXT)))
+        if not full_pass:
+            continue
         callback = DRAW_CALLBACK_RE.search(text, win.block[0], _own_end(win))
         if "IMAGE" in win.status or (win.kind == "USER" and callback and callback["callback"] not in DEFAULT_DRAWS):
             continue  # image drawn windows and USER windows with their own draw draw no colour slots
@@ -1633,6 +1670,13 @@ def kit_colors(text, name):
                 if first is not None and _rgb(first, "color") in fills:
                     paint(first, *kit)
         visible = enabled and enabled[0]["ca"] != "0" and not _near_white(_rgb(enabled[0], "color"))
+        if win.kind == "PROGRESSBAR":
+            # the track is a frame and the bar takes the control edge, which W3DProgressBar draws flat in the colour of the theme
+            for state, state_slots in slots.items():
+                if state_slots:
+                    paint(state_slots[0], KIT_BUTTON_FILL, KIT_LINE)
+                if len(state_slots) > 4:
+                    paint(state_slots[4], KIT_DISABLED_LINE if state == "DISABLED" else KIT_HILITE)
         if win.kind == "PUSHBUTTON" and visible:
             for state, kit in KIT_BUTTON_SLOTS.items():
                 for m, (fill, line) in zip(slots.get(state, []), kit):
