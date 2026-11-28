@@ -599,8 +599,17 @@ void RegisterHandlers(HubSession& session)
 			}
 			else if (notice.action == "mute")
 			{
+				ApplyModerationNoticeToChatMute(notice);
 				ShowRoomNotice(Wide(ModerationNoticeText(notice, GenOnlineLocalTimeText)), false);
 			}
+			else if (notice.action == "unmute")
+			{
+				ApplyModerationNoticeToChatMute(notice);
+			}
+		});
+	session.On<LobbyMemberMuteEvent>([](const LobbyMemberMuteEvent& event)
+		{
+			SetMemberChatMute(event.user_id, event.muted_until);
 		});
 	session.On<FriendsEvent>([](const FriendsEvent& event)
 		{

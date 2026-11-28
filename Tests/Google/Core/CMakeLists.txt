@@ -17,6 +17,7 @@ set(COREI_GOOGLETEST_SRC
     GameEngine/GameNetwork/GenOnline/GenOnlineClientFileOverlayTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlinePresenceTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineModerationKickTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineChatMuteTest.cpp
     GameEngine/GameNetwork/NetCommandWrapperListTest.cpp
     GameEngineDevice/StdDevice/Common/StdLocalFileSystemTest.cpp
     Libraries/Compression/CompressionManagerTest.cpp

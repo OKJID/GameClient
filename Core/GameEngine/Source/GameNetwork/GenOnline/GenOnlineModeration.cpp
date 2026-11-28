@@ -3,13 +3,18 @@
 #include "GameNetwork/GenOnline/GenOnlineInclude.h"
 #include "GameNetwork/GenOnline/GenOnlineInit.h"
 #include "GameNetwork/GenOnline/GenOnlineLobbyInterface.h"
+#include "GameNetwork/GenOnline/GenOnlineAuth.h"
 #include "GameNetwork/GenOnline/GenOnlineRoomsInterface.h"
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/GameSpy/MainMenuUtils.h"
 #include "GameNetwork/GenOnline/GenOnlineMainMenuUtils.h"
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/GenOnlineMenus.h"
+#include "GameLogic/GameLogic.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeNoticeText.h"
+#include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
+#include "GameNetwork/GenOnline/GenOnlineGame.h"
+#include "GameNetwork/LANAPICallbacks.h"
 
 #include <chrono>
 #include <map>
@@ -192,4 +197,116 @@ void HandleModerationKick(const std::string& reason)
 		from_utf8(GenOnlineRealtime::KickDialogText()),
 		reason,
 		EModerationDialogContext::ACTIVE_SESSION);
+}
+
+namespace
+{
+	GenOnlineRealtime::ChatMute s_ownChatMute;
+	GenOnlineRealtime::ChatMuteList s_memberChatMutes;
+	GenOnlineRealtime::MatchChatMirrorLimit s_mirrorLimit;
+
+	int64_t UtcNowMs()
+	{
+		using namespace std::chrono;
+		return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+	}
+}
+
+void RefreshOwnChatMute()
+{
+	GenOnlineAuthInterface* pAuth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
+	const int64_t requestedUserID = pAuth != nullptr ? pAuth->GetUserID() : -1;
+	GenOnlineRealtimeBridge::CallRest(GenOnlineRealtimeBridge::RestMethod::Get, GenOnlineRealtime::RestMePath(), std::string(), [requestedUserID](const GenOnlineRealtime::RestOutcome& outcome)
+		{
+			// A sign-out or another sign-in while the call ran must not leave the mute of the earlier user behind.
+			GenOnlineAuthInterface* pCurrentAuth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
+			if (requestedUserID <= 0 || pCurrentAuth == nullptr || pCurrentAuth->GetUserID() != requestedUserID)
+			{
+				return;
+			}
+			GenOnlineRealtime::MeChatMuteResponse me;
+			if (!outcome.Data(me))
+			{
+				NetworkLog(ELogVerbosity::LOG_RELEASE, "[MODERATION]: The chat mute could not be read, status %d", outcome.status);
+				return;
+			}
+			s_ownChatMute = GenOnlineRealtime::ChatMuteFromField(me.muted_until);
+		});
+}
+
+void ApplyModerationNoticeToChatMute(const GenOnlineRealtime::ModerationNoticeEvent& notice)
+{
+	s_ownChatMute = GenOnlineRealtime::OwnChatMuteAfterNotice(s_ownChatMute, notice);
+}
+
+void SetMemberChatMute(int64_t userID, const std::optional<std::string>& mutedUntil)
+{
+	s_memberChatMutes.Set(userID, GenOnlineRealtime::ChatMuteFromField(mutedUntil));
+}
+
+void ClearChatMutes()
+{
+	s_ownChatMute = GenOnlineRealtime::ChatMute();
+	s_memberChatMutes.Clear();
+}
+
+bool IsOnlineMatch()
+{
+	return TheGameLogic != nullptr && TheGameLogic->getGameMode() == GAME_INTERNET && TheGenOnlineGame != nullptr;
+}
+
+std::wstring OwnMatchChatBlockedText()
+{
+	if (!GenOnlineRealtime::BlocksOwnMatchChat(IsOnlineMatch(), s_ownChatMute, UtcNowMs()))
+	{
+		return std::wstring();
+	}
+	return from_utf8(GenOnlineRealtime::MutedSendText(s_ownChatMute, GenOnlineLocalTimeText));
+}
+
+bool DropsIncomingMatchChatFromSlot(int slot, bool bFromLocalPlayer)
+{
+	const bool bOnline = IsOnlineMatch();
+	const int64_t senderUserID = bOnline ? TheGenOnlineGame->getUserOfSlot(slot) : -1;
+	return GenOnlineRealtime::DropsIncomingMatchChat(bOnline, bFromLocalPlayer, senderUserID, s_memberChatMutes, UtcNowMs());
+}
+
+void MirrorMatchChatLine(const std::wstring& text, GenOnlineRealtime::MatchChatScope scope, int playerMask)
+{
+	if (!IsOnlineMatch())
+	{
+		return;
+	}
+	GenOnlineLobbyInterface* pLobby = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+	const uint64_t matchID = pLobby != nullptr ? pLobby->GetCurrentMatchID() : 0;
+	if (matchID == 0)
+	{
+		return;
+	}
+	std::vector<int64_t> slotUserIDs;
+	for (Int slot = 0; slot < MAX_SLOTS; ++slot)
+	{
+		slotUserIDs.push_back(TheGenOnlineGame->getUserOfSlot(slot));
+	}
+	GenOnlineRealtime::MatchChatBody body;
+	if (!GenOnlineRealtime::BuildMatchChatBody(scope, to_utf8(text), playerMask, slotUserIDs, TheGenOnlineGame->getLocalSlotNum(), body))
+	{
+		return;
+	}
+	const GenOnlineRealtime::MirrorAdmission admission = s_mirrorLimit.Admit(UtcNowMs());
+	if (admission != GenOnlineRealtime::MirrorAdmission::Allowed)
+	{
+		if (admission == GenOnlineRealtime::MirrorAdmission::StartsDropping)
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[MODERATION]: In-game chat mirror over 20 lines per 10 seconds, dropping lines until it recovers");
+		}
+		return;
+	}
+	GenOnlineRealtimeBridge::CallRest(GenOnlineRealtimeBridge::RestMethod::Post, GenOnlineRealtime::RestMatchChatPath((int64_t)matchID), nlohmann::json(body).dump(), [](const GenOnlineRealtime::RestOutcome& outcome)
+		{
+			if (!outcome.Succeeded())
+			{
+				NetworkLog(ELogVerbosity::LOG_RELEASE, "[MODERATION]: In-game chat mirror dropped: %s", GenOnlineRealtime::MatchChatFailureText(outcome).c_str());
+			}
+		});
 }

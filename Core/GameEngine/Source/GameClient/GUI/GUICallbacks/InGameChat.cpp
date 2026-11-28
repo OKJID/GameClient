@@ -60,6 +60,7 @@ static ChatTabCycler s_inGameChatCycler;
 
 #include "../GenOnlineGame.h"
 extern GenOnlineGame* TheGenOnlineGame;
+#include "GameNetwork/GenOnline/GenOnlineModeration.h"
 
 #endif
 // ------------------------------------------------------------------------------------------------
@@ -206,6 +207,14 @@ Bool handleInGameSlashCommands(UnicodeString uText)
 // ------------------------------------------------------------------------------------------------
 static void SendInGameChatLine( UnicodeString msg, InGameChatType chatType )
 {
+	// GenOnline @feature arcticdolphin 28/11/2026 A moderator mute holds back the in-game lines of an online game.
+	const std::wstring blockedText = OwnMatchChatBlockedText();
+	if (!blockedText.empty())
+	{
+		TheInGameUI->message(L"%ls", blockedText.c_str());
+		return;
+	}
+
 	const Player *localPlayer = ThePlayerList->getLocalPlayer();
 	Int playerMask = 0;
 
@@ -234,6 +243,14 @@ static void SendInGameChatLine( UnicodeString msg, InGameChatType chatType )
 	}
 	TheLanguageFilter->filterLine(msg);
 	TheNetwork->sendChat(msg, playerMask);
+
+	// GenOnline @feature arcticdolphin 28/11/2026 The service gets a copy of each sent line for moderation after the line went out.
+	GenOnlineRealtime::MatchChatScope scope = GenOnlineRealtime::MatchChatScope::Everyone;
+	if (chatType == INGAME_CHAT_ALLIES)
+		scope = GenOnlineRealtime::MatchChatScope::Allies;
+	else if (chatType == INGAME_CHAT_PLAYERS)
+		scope = GenOnlineRealtime::MatchChatScope::Self;
+	MirrorMatchChatLine(msg.str(), scope, playerMask);
 }
 
 // ------------------------------------------------------------------------------------------------

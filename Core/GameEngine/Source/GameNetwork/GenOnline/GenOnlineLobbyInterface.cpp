@@ -2,6 +2,7 @@
 #include "GameNetwork/GenOnline/json.hpp"
 #include "GameNetwork/GenOnline/HTTP/HTTPManager.h"
 #include "GameNetwork/GenOnline/GenOnlineInit.h"
+#include "GameNetwork/GenOnline/GenOnlineModeration.h"
 #include "GameClient/MapUtil.h"
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/GenOnline/LobbyConnectionPolicy.h"
@@ -1865,6 +1866,13 @@ void GenOnlineLobbyInterface::ApplyRealtimeLobbyState(const GenOnlineRealtime::L
 	LobbyEntry lobbyEntry;
 	std::vector<LobbyMemberEntry> members;
 	LobbyEntryFromState(lobby, lobbyEntry, members);
+	for (const GenOnlineRealtime::LobbySlot& slot : lobby.slots)
+	{
+		if (slot.member.has_value())
+		{
+			SetMemberChatMute(slot.member->id, slot.muted_until);
+		}
+	}
 
 	// The service never sends the password, and the seed arrives with the game start.
 	lobbyEntry.password = lobbyEntry.passworded ? m_CurrentLobby.password : std::string();

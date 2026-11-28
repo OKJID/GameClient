@@ -410,6 +410,11 @@ void WebSocket::OnHubReady()
 			m_fnWebsocketConnectedCallback();
 		}
 	}
+	else
+	{
+		// An appeal lift sends no realtime event, so the mute is read again after a reconnect.
+		RefreshOwnChatMute();
+	}
 }
 
 void WebSocket::SendPeerTransports(bool bForce)

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "GameNetwork/GenOnline/Realtime/RealtimeChatMute.h"
+
 #include <optional>
 #include <string>
 
@@ -19,3 +21,20 @@ void ShowChatRateLimitNotice(const std::string& reason, const std::string& scope
 void HandleModerationBan(const OnlineBanDetails& ban);
 // Ends the online session for a kick and shows the kick dialog, once per session.
 void HandleModerationKick(const std::string& reason);
+
+// Reads the chat mute of the local player from GET /api/v1/me, after a sign-in and a session renewal.
+void RefreshOwnChatMute();
+// A mute notice mutes the local player until its expires_at and an unmute notice lifts it.
+void ApplyModerationNoticeToChatMute(const GenOnlineRealtime::ModerationNoticeEvent& notice);
+// muted_until of a lobby slot or of LobbyMemberMute, absent when the member is not muted.
+void SetMemberChatMute(int64_t userID, const std::optional<std::string>& mutedUntil);
+// Sign-out forgets every chat mute.
+void ClearChatMutes();
+// True during a game started through the service, as opposed to an offline or LAN game.
+bool IsOnlineMatch();
+// The local line when the mute of the local player holds back an in-game line, else an empty text.
+std::wstring OwnMatchChatBlockedText();
+// True when an in-game line from the player in slot is dropped because that player is muted.
+bool DropsIncomingMatchChatFromSlot(int slot, bool bFromLocalPlayer);
+// Mirrors a sent in-game line to the service for moderation. It never delays the line and drops every failure.
+void MirrorMatchChatLine(const std::wstring& text, GenOnlineRealtime::MatchChatScope scope, int playerMask);

@@ -235,6 +235,7 @@ void GenOnlineAuthInterface::OnLoginComplete(ELoginResult loginResult, const cha
 	{
 		GenOnlineServicesManager::UpdateSentryUser();
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "LOGIN: Logged in as user %lld", GetUserID());
+		RefreshOwnChatMute();
 
 		// TODO_AC: Consider chaining this
 		// login to AC
@@ -628,6 +629,7 @@ void GenOnlineAuthInterface::RefreshTokens(std::function<void(bool bRefreshed)> 
 				ApplyTokens(result.tokens);
 				bRefreshed = true;
 				NetworkLog(ELogVerbosity::LOG_RELEASE, "[AUTH]: Token refreshed");
+				RefreshOwnChatMute();
 			}
 			else if (result.outcome == GenOnlineSignIn::Outcome::InvalidGrant)
 			{
@@ -678,6 +680,10 @@ void GenOnlineAuthInterface::RecoverRealtimeSession(bool bRefreshToken, bool bRe
 					{
 						HandleModerationBan(BanDetailsFromError(error));
 					}
+					if (statusCode == 200)
+					{
+						RefreshOwnChatMute();
+					}
 					fnDone(statusCode == 200);
 				});
 		};
@@ -716,6 +722,7 @@ void GenOnlineAuthInterface::ClearSession()
 	m_strToken = std::string();
 	m_strRefreshToken = std::string();
 	m_userID = -1;
+	ClearChatMutes();
 	m_accessTokenExpiry = -1;
 	m_accessTokenRefreshAt = -1;
 	m_nextRefreshRetry = -1;

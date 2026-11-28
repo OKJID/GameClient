@@ -66,6 +66,7 @@
 #endif
 #include "../GenOnlineInterfaces.h"
 #include "GameClient/GUI/ChatMentions.h"
+#include "GameNetwork/GenOnline/GenOnlineModeration.h"
 
 #include <algorithm>
 
@@ -1787,6 +1788,12 @@ void ConnectionManager::processDisconnectChat(NetDisconnectChatCommandMsg *msg)
 	if (playerID >= MAX_SLOTS) {
 		return;
 	}
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 An online game drops the disconnect window lines of a player the service lists as muted.
+	if (DropsIncomingMatchChatFromSlot((Int)playerID, playerID == m_localSlot)) {
+		return;
+	}
+#endif
 	if (playerID == m_localSlot) {
 		name = m_localUser->GetName();
 	} else if (isPlayerConnected(playerID)) {
@@ -1805,6 +1812,12 @@ void ConnectionManager::processChat(NetChatCommandMsg *msg)
 	if (playerID >= MAX_SLOTS) {
 		return;
 	}
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 An online game drops the lines of a player the service lists as muted.
+	if (DropsIncomingMatchChatFromSlot((Int)playerID, playerID == m_localSlot)) {
+		return;
+	}
+#endif
 	//DEBUG_LOG(("processChat(): playerID = %d", playerID));
 	if (playerID == m_localSlot) {
 		name = m_localUser->GetName();
@@ -4134,6 +4147,14 @@ void ConnectionManager::sendChat(UnicodeString text, Int playerMask, UnsignedInt
 }
 
 void ConnectionManager::sendDisconnectChat(UnicodeString text) {
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 A moderator mute holds back the disconnect window lines of an online game.
+	const std::wstring blockedText = OwnMatchChatBlockedText();
+	if (!blockedText.empty()) {
+		TheDisconnectMenu->showChat(UnicodeString(blockedText.c_str()));
+		return;
+	}
+#endif
 	NetDisconnectChatCommandMsg *msg = newInstance(NetDisconnectChatCommandMsg);
 	msg->setPlayerID(m_localSlot);
 	if (DoesCommandRequireACommandID(msg->getNetCommandType())) {
@@ -4145,6 +4166,10 @@ void ConnectionManager::sendDisconnectChat(UnicodeString text) {
 	processDisconnectChat(msg);
 
 	msg->detach();
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 The service gets a copy of each disconnect window line, which goes to every other player.
+	MirrorMatchChatLine(text.str(), GenOnlineRealtime::MatchChatScope::Everyone, 0xff ^ (1 << m_localSlot));
+#endif
 }
 
 UnsignedShort ConnectionManager::sendFileAnnounce(AsciiString path, UnsignedByte playerMask)
