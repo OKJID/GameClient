@@ -692,6 +692,13 @@ static void gameTooltip(GameWindow *window,
 
 	if (col == COLUMN_PING)
 	{
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 28/11/2026 The ping tooltip tells a beacon measurement apart from a location estimate.
+		UnicodeString pingTooltip;
+		pingTooltip.format(L"%ls\n%d ms %ls", TheGameText->fetch("TOOLTIP:PingInfo").str(), lobbyEntry.latency, (lobbyEntry.latency_measured ? TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOPingMeasured", L"(measured)") : TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOPingEstimated", L"(estimated)")).str());
+		TheMouse->setCursorTooltip( pingTooltip, 10, nullptr, 2.0f );
+		return;
+#endif
 #if 0 //def DEBUG_LOGGING
 		UnicodeString s;
 		s.format(L"Ping is %d ms (cutoffs are %d ms and %d ms\n%hs local pings\n%hs remote pings",

@@ -1,5 +1,6 @@
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
+#include "GameNetwork/GenOnline/GenOnlineRegionPing.h"
 #include "GameNetwork/GenOnline/NetworkMesh.h"
 #include "GameNetwork/GenOnline/WifiLowLatency.h"
 #include "GameNetwork/GenOnline/HTTP/HTTPManager.h"
@@ -117,6 +118,7 @@ void GenOnlineServicesManager::BeginDestroyInstance()
 	m_pOnlineServicesManager = nullptr;
 	// Queued retries capture the interfaces of this instance and are ticked on the main thread.
 	GenOnlineRealtimeBridge::ShutdownRest();
+	GenOnlineRegionPing::Shutdown();
 	s_destroyDone = false;
 	GenOnlineServicesManager* manager = s_pDestroying;
 	// The plugin runs on the main thread only, so the user signs out of it here and it keeps running for the next sign in.
@@ -949,6 +951,7 @@ void GenOnlineServicesManager::Shutdown()
 
 	// Queued retries capture the interfaces of this instance, so none of them may run on the next one.
 	GenOnlineRealtimeBridge::ShutdownRest();
+	GenOnlineRegionPing::Shutdown();
 
 	GenOnlinePluginHost::SignOut();
 
@@ -1446,6 +1449,7 @@ void GenOnlineServicesManager::Tick()
 	}
 
 	GenOnlineRealtimeBridge::TickRest();
+	GenOnlineRegionPing::Tick();
 
 	if (m_pAuthInterface != nullptr)
 	{

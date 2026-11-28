@@ -291,6 +291,7 @@ static LobbyEntry LobbyEntryFromSummary(const GenOnlineRealtime::LobbySummary& s
 	lobbyEntry.max_cam_height = (uint16_t)(std::clamp)(summary.settings.max_camera_height.value_or(0), 0, 65535);
 	lobbyEntry.region = summary.region;
 	lobbyEntry.latency = summary.latency_ms;
+	lobbyEntry.latency_measured = summary.latency_source.value_or("geo") == "beacon";
 
 	LobbyMemberEntry host;
 	host.user_id = summary.host.id;

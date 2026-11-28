@@ -114,6 +114,8 @@ struct LobbyEntry
 
 	std::string region;
 	int latency = 0;
+	// The service measured the latency against the region beacons instead of estimating it from the location.
+	bool latency_measured = false;
 };
 
 enum class EJoinLobbyResult

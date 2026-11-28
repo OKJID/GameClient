@@ -447,6 +447,8 @@ struct LobbySummary : WireObject
 	bool has_password = false;
 	std::string region;
 	int latency_ms = 0;
+	// "beacon" when every member pair was measured against the region beacons, else "geo", and an older service leaves it out.
+	std::optional<std::string> latency_source;
 	// "none", "go_integrated" or "easy_anticheat".
 	std::string anticheat;
 	LobbyListSettings settings;
@@ -466,6 +468,7 @@ struct LobbySummary : WireObject
 		v("has_password", has_password);
 		v("region", region);
 		v("latency_ms", latency_ms);
+		v("latency_source", latency_source);
 		v("anticheat", anticheat);
 		v("settings", settings);
 		v("build", build);
@@ -926,6 +929,32 @@ struct SetHasMapRequest : WireObject
 	}
 };
 
+struct RegionLatency : WireObject
+{
+	std::string region;
+	int rtt_ms = 0;
+
+	template <class V> void Fields(V& v)
+	{
+		v("region", region);
+		v("rtt_ms", rtt_ms);
+	}
+};
+
+// The measured round trip per beacon region. The service keeps it in the session only.
+struct ReportRegionLatencyRequest : WireObject
+{
+	static constexpr const char* METHOD = "ReportRegionLatency";
+	static constexpr bool EXPECTS_RESULT = true;
+
+	std::vector<RegionLatency> regions;
+
+	template <class V> void Fields(V& v)
+	{
+		v("regions", regions);
+	}
+};
+
 struct SetReadyRequest : WireObject
 {
 	static constexpr const char* METHOD = "SetReady";
@@ -1353,6 +1382,21 @@ struct SessionLimits : WireObject
 	}
 };
 
+// A UDP echo beacon of a region that the client measures its round trip to.
+struct PingBeacon : WireObject
+{
+	std::string region;
+	std::string host;
+	int port = 0;
+
+	template <class V> void Fields(V& v)
+	{
+		v("region", region);
+		v("host", host);
+		v("port", port);
+	}
+};
+
 // Always the first event of a connection.
 struct ReadyEvent : WireObject
 {
@@ -1367,6 +1411,8 @@ struct ReadyEvent : WireObject
 	std::optional<std::vector<std::string> > features;
 	// The revision of the chat filter list, GET /api/v1/chat/filter.
 	std::optional<std::string> chat_filter_revision;
+	// The beacons the client pings. An empty list or an older service that leaves it out means no measurement.
+	std::optional<std::vector<PingBeacon> > ping_beacons;
 	BadgeMap badges;
 	std::vector<ChannelInfo> channels;
 	SessionLimits limits;
@@ -1379,6 +1425,7 @@ struct ReadyEvent : WireObject
 		v("permissions", permissions);
 		v("features", features);
 		v("chat_filter_revision", chat_filter_revision);
+		v("ping_beacons", ping_beacons);
 		v("badges", badges);
 		v("channels", channels);
 		v("limits", limits);

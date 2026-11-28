@@ -25,6 +25,7 @@
 #include "GameNetwork/GenOnline/Realtime/RealtimeNoticeText.h"
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
 #include "GameNetwork/GenOnline/GenOnlineModeration.h"
+#include "GameNetwork/GenOnline/GenOnlineRegionPing.h"
 #include "GameNetwork/GenOnline/HTTP/HTTPManager.h"
 #include "GameClient/GenOnlineMenus.h"
 
@@ -447,6 +448,7 @@ void OnReady(const ReadyEvent& ready, bool bFirstReady)
 		pLobby->OnRealtimeReady();
 	}
 	OnChatFilterRevision(ready.chat_filter_revision.value_or(std::string()), bFirstReady, false);
+	GenOnlineRegionPing::OnReady(ready.ping_beacons.value_or(std::vector<PingBeacon>()));
 }
 
 void RegisterHandlers(HubSession& session)
