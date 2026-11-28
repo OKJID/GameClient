@@ -25,7 +25,7 @@ tokens:
   button_w: 122
   button_h: 32
   tab_w: 72
-  tab_h: 16
+  tab_h: 24          # the full header row, so the accent line of the open tab sits on the line under the row
 
 components:
   # the Display and Audio panels and several labels and check boxes came from the retail layout and keep the

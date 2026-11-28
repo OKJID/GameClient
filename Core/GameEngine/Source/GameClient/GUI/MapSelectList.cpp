@@ -39,6 +39,7 @@
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/GameText.h"
 #include "GameClient/GameWindowManager.h"
+#include "GameClient/GenOnlineUIKit.h"
 #include "GameClient/Image.h"
 #include "GameClient/MapPreviewIcons.h"
 #include "GameClient/MapSelectList.h"
@@ -473,6 +474,7 @@ void MapSelectList::init( GameWindow *parent, const char *layoutName, const MapS
 
 	m_listbox = findChild("ListboxMap");
 	m_search = findChild("TextEntryMapSearch");
+	GenOnlineMakeKitSearchField(m_search, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOSearchMapsHint", L"Search maps..."));
 	m_players = findChild("ComboBoxMapPlayers");
 	m_count = findChild("StaticTextMapCount");
 	m_legend = findChild("StaticTextMapLegend");

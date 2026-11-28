@@ -86,6 +86,7 @@
 #include "GameNetwork/GenOnline/GenOnlineLobbyInterface.h"
 #include "GameNetwork/GenOnline/GenOnlineAnticheatKind.h"
 #include "GameClient/GenOnlineLobbyGameDetails.h"
+#include "GameClient/GenOnlineUIKit.h"
 #endif
 
 
@@ -212,33 +213,6 @@ static void drawGameListHeaderCell(GameWindow *window, WinInstanceData *instData
 	const GameListHeader *active = activeSortHeader(window);
 	const Int sort = active == nullptr ? 0 : (theGameSortType == active->descending ? 2 : 1);
 	GadgetListBoxDrawHeaderCell(window, instData, 0, sort, window == gameListHeaderWindows[0], window == windowHeaderCorner);
-}
-
-// GenOnline @feature arcticdolphin 22/11/2026 The empty search field shows its hint, kept as the window text that the entry field itself never draws.
-static GameWinDrawFunc s_searchDraw = nullptr;
-static void drawSearchWithHint(GameWindow *window, WinInstanceData *instData)
-{
-	if (s_searchDraw != nullptr)
-		s_searchDraw(window, instData);
-
-	DisplayString *hint = instData->getTextDisplayString();
-	if (hint == nullptr || hint->getTextLength() == 0 || GadgetTextEntryGetText(window).getLength() > 0)
-		return;
-
-	Int x, y, width, height;
-	window->winGetScreenPosition(&x, &y);
-	window->winGetSize(&width, &height);
-	if (hint->getFont() != window->winGetFont())
-		hint->setFont(window->winGetFont());
-	hint->setWordWrap(0);
-	IRegion2D clipRegion;
-	clipRegion.lo.x = x;
-	clipRegion.lo.y = y;
-	clipRegion.hi.x = x + width;
-	clipRegion.hi.y = y + height;
-	hint->setClipRegion(&clipRegion);
-	const Int textY = y + (height - TheWindowManager->winFontHeight(instData->getFont())) / 2;
-	hint->draw(x + GameWindowManager::winScaleLayoutSize(7), textY, GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255)), GameMakeColor(0, 0, 0, 255));
 }
 
 // GenOnline @feature arcticdolphin 08/11/2026 Snap the header cells onto the list columns as the engine sized them.
@@ -1020,12 +994,8 @@ void GrabWindowInfo()
 	windowHeaderArrow = TheWindowManager->winGetWindowFromId(parent, NAMEKEY("WOLCustomLobby.wnd:WindowHeaderArrow"));
 
 	GameWindow *searchEntry = TheWindowManager->winGetWindowFromId(parent, NAMEKEY("WOLCustomLobby.wnd:TextEntrySearch"));
-	if (searchEntry != nullptr)
-	{
-		s_searchDraw = searchEntry->winGetDrawFunc();
-		searchEntry->winSetText(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOSearchGamesHint", L"Search games..."));
-		searchEntry->winSetDrawFunc(drawSearchWithHint);
-	}
+	// GenOnline @feature arcticdolphin 28/11/2026 The search field takes the kit hint and clear button.
+	GenOnlineMakeKitSearchField(searchEntry, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOSearchGamesHint", L"Search games..."));
 
 #endif
 	showSortIcons();
@@ -1057,7 +1027,6 @@ void ReleaseWindowInfo()
 		gameListHeaderWindows[i] = nullptr;
 	windowHeaderArrow = nullptr;
 	windowHeaderCorner = nullptr;
-	s_searchDraw = nullptr;
 #endif
 }
 

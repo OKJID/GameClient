@@ -1367,26 +1367,6 @@ void drawSearchRow(const Rect &window, Int mouseX, Int mouseY)
 	drawButton(add.rect, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOAddFriend", L"Add friend"), STYLE_PLAIN, add.rect.contains(mouseX, mouseY));
 }
 
-// The search field draws after the window, so its grey hint is drawn by the field itself.
-GameWinDrawFunc s_searchDraw = nullptr;
-DisplayString *s_searchHint = nullptr;
-
-void drawSearchField(GameWindow *window, WinInstanceData *instData)
-{
-	if (s_searchDraw != nullptr)
-	{
-		s_searchDraw(window, instData);
-	}
-	if (s_searchHint == nullptr || GadgetTextEntryGetText(window).getLength() > 0)
-	{
-		return;
-	}
-	Int x, y, width, height;
-	window->winGetScreenPosition(&x, &y);
-	window->winGetSize(&width, &height);
-	drawText(s_searchHint, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOFindOrAddPlayer", L"Find or add a player"), x + GameWindowManager::winScaleLayoutSize(7), y, y + height, x + width, muted());
-}
-
 void drawPlayerMenu(Int mouseX, Int mouseY);
 
 void drawCommunicator(GameWindow *window, WinInstanceData *)
@@ -1754,7 +1734,6 @@ void GenOnlineBuddyOverlayInit(WindowLayout *layout, void *userData)
 	s_textName = newString("GOLabelRegular");
 	s_textSmall = newString("GOLabelSmall");
 	s_textTiny = newString("GOLabelTiny");
-	s_searchHint = newString("GOLabelSmall");
 	s_tab = s_openTab;
 	s_openTab = GENONLINE_COMMUNICATOR_FRIENDS;
 	s_menuUser = -1;
@@ -1787,8 +1766,7 @@ void GenOnlineBuddyOverlayInit(WindowLayout *layout, void *userData)
 			s_search->winSetEnabledTextColors(WHITE, BLACK);
 			s_search->winSetHiliteTextColors(WHITE, BLACK);
 			s_search->winSetDisabledTextColors(WHITE, BLACK);
-			s_searchDraw = s_search->winGetDrawFunc();
-			s_search->winSetDrawFunc(drawSearchField);
+			GenOnlineMakeKitSearchField(s_search, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOFindOrAddPlayer", L"Find or add a player"));
 		}
 		const Rect rect = windowRect();
 		s_parent->winSetPosition(rect.left, rect.top);
@@ -1815,9 +1793,7 @@ void GenOnlineBuddyOverlayShutdown(WindowLayout *layout, void *userData)
 	freeString(s_textName);
 	freeString(s_textSmall);
 	freeString(s_textTiny);
-	freeString(s_searchHint);
 	s_search = nullptr;
-	s_searchDraw = nullptr;
 	s_parent = nullptr;
 	s_hits.clear();
 	s_presenceOpen = FALSE;

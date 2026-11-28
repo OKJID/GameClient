@@ -409,8 +409,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = CHECKBOX;
-      SCREENRECT = UPPERLEFT: 457 326,
-                   BOTTOMRIGHT: 610 346,
+      SCREENRECT = UPPERLEFT: 457 324,
+                   BOTTOMRIGHT: 610 348,
                    CREATIONRESOLUTION: 800 600;
       NAME = "LanGameOptionsMenu.wnd:CheckboxLimitSuperweapons";
       STATUS = ENABLED+IMAGE;

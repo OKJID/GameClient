@@ -533,8 +533,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = PUSHBUTTON;
-          SCREENRECT = UPPERLEFT: 427 357,
-                       BOTTOMRIGHT: 499 373,
+          SCREENRECT = UPPERLEFT: 427 353,
+                       BOTTOMRIGHT: 499 377,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:ButtonTabOnline";
           STATUS = ENABLED+IMAGE+CHECK_LIKE;
@@ -580,8 +580,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = PUSHBUTTON;
-          SCREENRECT = UPPERLEFT: 503 357,
-                       BOTTOMRIGHT: 575 373,
+          SCREENRECT = UPPERLEFT: 503 353,
+                       BOTTOMRIGHT: 575 377,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:ButtonTabLan";
           STATUS = ENABLED+IMAGE+CHECK_LIKE;
@@ -3029,8 +3029,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = CHECKBOX;
-          SCREENRECT = UPPERLEFT: 224 284,
-                       BOTTOMRIGHT: 387 304,
+          SCREENRECT = UPPERLEFT: 224 282,
+                       BOTTOMRIGHT: 387 306,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:CheckAlternateMouse";
           STATUS = ENABLED+IMAGE+BORDER;

@@ -533,8 +533,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = PUSHBUTTON;
-          SCREENRECT = UPPERLEFT: 427 381,
-                       BOTTOMRIGHT: 499 397,
+          SCREENRECT = UPPERLEFT: 427 377,
+                       BOTTOMRIGHT: 499 401,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:ButtonTabOnline";
           STATUS = ENABLED+IMAGE+CHECK_LIKE;
@@ -580,8 +580,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = PUSHBUTTON;
-          SCREENRECT = UPPERLEFT: 503 381,
-                       BOTTOMRIGHT: 575 397,
+          SCREENRECT = UPPERLEFT: 503 377,
+                       BOTTOMRIGHT: 575 401,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:ButtonTabLan";
           STATUS = ENABLED+IMAGE+CHECK_LIKE;
@@ -3253,8 +3253,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = CHECKBOX;
-          SCREENRECT = UPPERLEFT: 224 308,
-                       BOTTOMRIGHT: 387 328,
+          SCREENRECT = UPPERLEFT: 224 306,
+                       BOTTOMRIGHT: 387 330,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:Retaliation";
           STATUS = ENABLED+IMAGE+BORDER;
