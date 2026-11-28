@@ -4,6 +4,7 @@
 #include "GameNetwork/GenOnline/NetworkMesh.h"
 #include "GameNetwork/GenOnline/WifiLowLatency.h"
 #include "GameNetwork/GenOnline/HTTP/HTTPManager.h"
+#include "GameNetwork/GenOnline/GenOnlineMatchUploads.h"
 #include "../json.hpp"
 #include "GameClient/MessageBox.h"
 #include "Common/FileSystem.h"
@@ -1061,147 +1062,142 @@ void GenOnlineServicesManager::CaptureScreenshot(bool bResizeForTransmit, std::f
 		return;
 	}
 
-	SurfaceClass* surface = DX8Wrapper::_Get_DX8_Back_Buffer();
-	SurfaceClass* surfaceCopy = nullptr;
-	void* pBits = nullptr;
-	IDirect3DSurface8* pDXsurf = nullptr;
+	IDirect3DDevice8* device = DX8Wrapper::_Get_D3D_Device8();
+	IDirect3DSurface8* backBuffer = nullptr;
+	IDirect3DSurface8* copy = nullptr;
+	D3DSURFACE_DESC surfaceDesc = {};
+	GenOnlineMatchUploads::SurfacePixelFormat pixelFormat = GenOnlineMatchUploads::SurfacePixelFormat::Unsupported;
+	D3DLOCKED_RECT locked = {};
+	bool bLocked = false;
 
-	if (surface != nullptr)
+	// Every step can fail on a lost device or a driver without the format, and a failed step skips the capture.
+	if (device != nullptr && SUCCEEDED(device->GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &backBuffer)) && backBuffer != nullptr
+		&& SUCCEEDED(backBuffer->GetDesc(&surfaceDesc)))
 	{
-		SurfaceClass::SurfaceDescription surfaceDesc;
-		surface->Get_Description(surfaceDesc);
-		
-		pDXsurf = DX8Wrapper::_Create_DX8_Surface(surfaceDesc.Width, surfaceDesc.Height, surfaceDesc.Format);
-		
-		if (pDXsurf != nullptr)
+		switch (surfaceDesc.Format)
 		{
-			surfaceCopy = NEW_REF(SurfaceClass, (pDXsurf));
+		case D3DFMT_A8R8G8B8:
+		case D3DFMT_X8R8G8B8: pixelFormat = GenOnlineMatchUploads::SurfacePixelFormat::BGRX8888; break;
+		case D3DFMT_R8G8B8: pixelFormat = GenOnlineMatchUploads::SurfacePixelFormat::BGR888; break;
+		case D3DFMT_R5G6B5: pixelFormat = GenOnlineMatchUploads::SurfacePixelFormat::RGB565; break;
+		case D3DFMT_X1R5G5B5:
+		case D3DFMT_A1R5G5B5: pixelFormat = GenOnlineMatchUploads::SurfacePixelFormat::XRGB1555; break;
+		default: break;
+		}
 
-			if (surfaceCopy != nullptr)
-			{
-				DX8Wrapper::_Copy_DX8_Rects(surface->Peek_D3D_Surface(), NULL, 0, surfaceCopy->Peek_D3D_Surface(), NULL);
-
-				// gather all our data
-				int pitch = 0;
-				pBits = surfaceCopy->Lock(&pitch);
-
-				if (pBits != nullptr)
-				{
-					int width = surfaceDesc.Width;
-					int height = surfaceDesc.Height;
-
-					// Copy pixel data into an owned buffer before spawning the thread so
-					// the surface can be safely unlocked on the main thread immediately after.
-					const uint8_t* pSurfaceBytes = static_cast<const uint8_t*>(pBits);
-					std::vector<uint8_t> pixelData(pSurfaceBytes, pSurfaceBytes + height * pitch);
-
-					// process on thread - track the thread so we can join it during shutdown
-					std::thread* pNewThread = new std::thread([cbOnDataAvailable, width, height, pixelData = std::move(pixelData), pitch, bResizeForTransmit]() mutable
-						{
-							CHECK_WORKER_THREAD;
-
-							const int channels = 3;
-							int finalWidth = width;
-							int finalHeight = height;
-
-							// Packs BGRA rows to tight RGB in place because the write never passes the read.
-							uint8_t* pixels = pixelData.data();
-							for (int y = 0; y < height; ++y)
-							{
-								const uint8_t* src = pixels + y * pitch;
-								uint8_t* dst = pixels + y * width * channels;
-								for (int x = 0; x < width; ++x, src += 4, dst += channels)
-								{
-									const uint8_t blue = src[0];
-									dst[0] = src[2]; // R
-									dst[1] = src[1]; // G
-									dst[2] = blue;   // B
-								}
-							}
-
-							// resize
-							std::vector<uint8_t> resized;
-							if (bResizeForTransmit)
-							{
-								// A logout detaches the instance before it joins this thread.
-								GenOnlineServicesManager* manager = GenOnlineServicesManager::GetInstance();
-								if (manager == nullptr)
-								{
-									return;
-								}
-								ServiceConfig& serviceConf = manager->GetServiceConfig();
-								finalWidth = serviceConf.telemetry.screenshot_width;
-								finalHeight = serviceConf.telemetry.screenshot_height;
-								resized.resize(finalWidth * finalHeight * channels);
-
-								stbir_resize_uint8(pixels, width, height, 0,
-									resized.data(), finalWidth, finalHeight, 0,
-									channels
-								);
-
-								// Frees the full size capture before the encode.
-								std::vector<uint8_t>().swap(pixelData);
-							}
-							// end resize
-
-							// room for a typical JPEG, so the write callback rarely has to grow it
-							std::vector<unsigned char> vecData;
-							vecData.reserve(64 * 1024);
-
-							stbi_write_jpg_to_func([](void* context, void* data, int size)
-								{
-									std::vector<unsigned char>* buffer = static_cast<std::vector<unsigned char>*>(context);
-									buffer->insert(buffer->end(), (unsigned char*)data, (unsigned char*)data + size);
-								}, &vecData, finalWidth, finalHeight, channels, bResizeForTransmit ? resized.data() : pixelData.data(), bResizeForTransmit ? 0 : 90);
-
-							// invoke cb
-							if (cbOnDataAvailable != nullptr)
-							{
-								cbOnDataAvailable(std::move(vecData));
-							}
-						}
-					);
-
-					// Store the thread so we can join it during shutdown
-					// SECURITY FIX: Capture manager pointer before spawning thread to avoid TOCTOU race
-					GenOnlineServicesManager* pMgr = GenOnlineServicesManager::GetInstance();
-					if (pMgr != nullptr)
-					{
-						std::scoped_lock<std::mutex> lock(pMgr->m_mutexScreenshotThreads);
-						pMgr->m_vecScreenshotThreads.push_back(pNewThread);
-					}
-					else
-					{
-						// Manager was destroyed, cannot store thread. Thread will leak but won't crash.
-						NetworkLog(ELogVerbosity::LOG_RELEASE, "[Screenshot] Manager destroyed before thread could be registered");
-					}
-
-					bSucceeded = true;
-				}
-			}
+		if (pixelFormat == GenOnlineMatchUploads::SurfacePixelFormat::Unsupported)
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Screenshot] The back buffer format %d is not supported, so no screenshot is taken", (int)surfaceDesc.Format);
+		}
+		else if (SUCCEEDED(device->CreateImageSurface(surfaceDesc.Width, surfaceDesc.Height, surfaceDesc.Format, &copy)) && copy != nullptr
+			&& SUCCEEDED(device->CopyRects(backBuffer, nullptr, 0, copy, nullptr))
+			&& SUCCEEDED(copy->LockRect(&locked, nullptr, D3DLOCK_READONLY)) && locked.pBits != nullptr)
+		{
+			bLocked = true;
 		}
 	}
 
+	if (bLocked)
+	{
+		const int width = (int)surfaceDesc.Width;
+		const int height = (int)surfaceDesc.Height;
+		const int pitch = locked.Pitch;
+
+		// Copy pixel data into an owned buffer before spawning the thread so
+		// the surface can be safely unlocked on the main thread immediately after.
+		const uint8_t* pSurfaceBytes = static_cast<const uint8_t*>(locked.pBits);
+		std::vector<uint8_t> pixelData(pSurfaceBytes, pSurfaceBytes + (size_t)(height - 1) * pitch + (size_t)width * GenOnlineMatchUploads::SurfaceBytesPerPixel(pixelFormat));
+
+		// process on thread - track the thread so we can join it during shutdown
+		std::thread* pNewThread = new std::thread([cbOnDataAvailable, width, height, rawData = std::move(pixelData), pitch, pixelFormat, bResizeForTransmit]() mutable
+			{
+				CHECK_WORKER_THREAD;
+
+				const int channels = 3;
+				int finalWidth = width;
+				int finalHeight = height;
+
+				std::vector<uint8_t> pixelData = GenOnlineMatchUploads::SurfaceToRGB(rawData.data(), rawData.size(), width, height, pitch, pixelFormat);
+				std::vector<uint8_t>().swap(rawData);
+				if (pixelData.empty())
+				{
+					cbOnDataAvailable(std::vector<unsigned char>());
+					return;
+				}
+				uint8_t* pixels = pixelData.data();
+
+				// resize
+				std::vector<uint8_t> resized;
+				if (bResizeForTransmit)
+				{
+					// A logout detaches the instance before it joins this thread.
+					GenOnlineServicesManager* manager = GenOnlineServicesManager::GetInstance();
+					if (manager == nullptr)
+					{
+						return;
+					}
+					ServiceConfig& serviceConf = manager->GetServiceConfig();
+					finalWidth = serviceConf.telemetry.screenshot_width;
+					finalHeight = serviceConf.telemetry.screenshot_height;
+					resized.resize(finalWidth * finalHeight * channels);
+
+					stbir_resize_uint8(pixels, width, height, 0,
+						resized.data(), finalWidth, finalHeight, 0,
+						channels
+					);
+
+					// Frees the full size capture before the encode.
+					std::vector<uint8_t>().swap(pixelData);
+				}
+				// end resize
+
+				// room for a typical JPEG, so the write callback rarely has to grow it
+				std::vector<unsigned char> vecData;
+				vecData.reserve(64 * 1024);
+
+				stbi_write_jpg_to_func([](void* context, void* data, int size)
+					{
+						std::vector<unsigned char>* buffer = static_cast<std::vector<unsigned char>*>(context);
+						buffer->insert(buffer->end(), (unsigned char*)data, (unsigned char*)data + size);
+					}, &vecData, finalWidth, finalHeight, channels, bResizeForTransmit ? resized.data() : pixelData.data(), bResizeForTransmit ? 0 : 90);
+
+				// invoke cb
+				if (cbOnDataAvailable != nullptr)
+				{
+					cbOnDataAvailable(std::move(vecData));
+				}
+			}
+		);
+
+		// Store the thread so we can join it during shutdown
+		// SECURITY FIX: Capture manager pointer before spawning thread to avoid TOCTOU race
+		GenOnlineServicesManager* pMgr = GenOnlineServicesManager::GetInstance();
+		if (pMgr != nullptr)
+		{
+			std::scoped_lock<std::mutex> lock(pMgr->m_mutexScreenshotThreads);
+			pMgr->m_vecScreenshotThreads.push_back(pNewThread);
+		}
+		else
+		{
+			// Manager was destroyed, cannot store thread. Thread will leak but won't crash.
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Screenshot] Manager destroyed before thread could be registered");
+		}
+
+		bSucceeded = true;
+	}
+
 	// clean everything up, whether we succeeded or not
-
-	// unlock
-	if (surface != nullptr)
+	if (bLocked)
 	{
-		surface->Release_Ref();
- 		surface = nullptr;
+		copy->UnlockRect();
 	}
-
-	if (surfaceCopy != nullptr)
+	if (copy != nullptr)
 	{
-		surfaceCopy->Unlock();
-		surfaceCopy->Release_Ref();
- 		surfaceCopy = nullptr;
+		copy->Release();
 	}
-
-	if (pDXsurf != nullptr)
+	if (backBuffer != nullptr)
 	{
-		pDXsurf->Release();
-		pDXsurf = nullptr;
+		backBuffer->Release();
 	}
 
 	// callback if failed
@@ -1355,7 +1351,8 @@ void GenOnlineServicesManager::Tick()
 				}
 
                 // the delayed upload starts long after the capture, hold the controller from here
-                if (screenshotEntry.screenshotType == EScreenshotType::SCREENSHOT_TYPE_GAMEPLAY && TheNetwork != nullptr && TheNetwork->GetConnectionManager() != nullptr)
+                const bool bHoldsController = screenshotEntry.screenshotType == EScreenshotType::SCREENSHOT_TYPE_GAMEPLAY || screenshotEntry.screenshotType == EScreenshotType::SCREENSHOT_TYPE_LOADSCREEN;
+                if (bHoldsController && TheNetwork != nullptr && TheNetwork->GetConnectionManager() != nullptr)
                 {
                     TheNetwork->GetConnectionManager()->noteScreenshotCapture(true);
                 }
@@ -1372,7 +1369,7 @@ void GenOnlineServicesManager::Tick()
                         {
                             CacheMatchUploadBytes(m_cachedMatchEndUpload, screenshotEntry.matchID, *sentBytes);
                         }
-                        if (screenshotEntry.screenshotType == EScreenshotType::SCREENSHOT_TYPE_GAMEPLAY && TheNetwork != nullptr && TheNetwork->GetConnectionManager() != nullptr)
+                        if (bHoldsController && TheNetwork != nullptr && TheNetwork->GetConnectionManager() != nullptr)
                         {
                             TheNetwork->GetConnectionManager()->noteScreenshotDone();
                         }
@@ -1383,7 +1380,8 @@ void GenOnlineServicesManager::Tick()
 		}
 
 		// screenshots and replays that are cached and awaiting S3 url, and now have said URL
-		if (!m_vecCachedScreenshotBytes_MatchStart.empty()) // we have data waiting
+		// The load screen upload waits for the end of the load so it never competes with the synced start of the match.
+		if (!m_vecCachedScreenshotBytes_MatchStart.empty() && TheGameLogic != nullptr && !TheGameLogic->isLoadingMap()) // we have data waiting
 		{
 			if (!m_strCachedScreenshot_MatchStart_S3URI.empty()) // and we have a URL
 			{

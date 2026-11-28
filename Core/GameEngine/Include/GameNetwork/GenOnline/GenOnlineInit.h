@@ -730,6 +730,14 @@ public:
 	void CacheScreenshotBytes_EndMatch(uint64_t matchID, std::vector<uint8_t> data);
 	void CacheReplayBytes(uint64_t matchID, std::vector<uint8_t> data);
 	void CacheStatsBytes(uint64_t matchID, std::vector<uint8_t> data);
+    // A new match drops the load screen capture and URL of the last one, so an image never uploads against another match.
+    void ResetScreenshot_StartMatch()
+    {
+        std::scoped_lock<std::mutex> ssLock(m_ScreenshotMutex);
+        m_vecCachedScreenshotBytes_MatchStart.clear();
+        m_strCachedScreenshot_MatchStart_S3URI.clear();
+    }
+
     void SetScreenshotS3URI_StartMatch(const char* szURI)
     {
         std::scoped_lock<std::mutex> ssLock(m_ScreenshotMutex);

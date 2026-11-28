@@ -2053,6 +2053,7 @@ void GenOnlineLobbyInterface::StartMatchFromService(const GenOnlineRealtime::Gam
 	m_CurrentMatchID = m_CurrentLobby.match_id;
 	TheGenOnlineGame->SyncWithLobby(m_CurrentLobby);
 
+	GenOnlineServicesManager::GetInstance()->ResetScreenshot_StartMatch();
 	if (!event.screenshot_url.isNull)
 	{
 		GenOnlineServicesManager::GetInstance()->SetScreenshotS3URI_StartMatch(event.screenshot_url.value.c_str());
