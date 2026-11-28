@@ -559,7 +559,8 @@ static void playerTooltip(GameWindow *window,
 	window->winGetSize(&width, &height);
 	GenOnlinePlayerCardInfo info;
 	info.user = roomMember->user_id;
-	info.name = GadgetListBoxGetText(window, row, COLUMN_PLAYERNAME);
+	// The row text already carries the role tag, which the card adds itself.
+	info.name = UnicodeString(from_utf8(roomMember->display_name).c_str());
 	GenOnlineShowPlayerCard(info, left, top, left + width, top + height);
 }
 
