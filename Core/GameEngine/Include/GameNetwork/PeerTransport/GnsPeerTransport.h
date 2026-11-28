@@ -25,6 +25,7 @@ public:
 	virtual void Forget() override;
 	virtual int SendFramed(const uint8_t* data, size_t len, int sendFlags) override;
 	virtual void Flush() override;
+	virtual int GetPendingReliableBytes() const override;
 	virtual bool ReceivesPerConnection() const override { return true; }
 	virtual int Receive(int maxFrames, const PeerFrameHandler& handler) override;
 	virtual int GetLatency() const override;

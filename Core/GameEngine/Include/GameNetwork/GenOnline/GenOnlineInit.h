@@ -165,6 +165,7 @@ public:
 	void SendData_RequestSignalling(int64_t targetUserID);
 	// Reports the attempt of the pair as failed, which moves the pair to the next step of its connection order.
 	void SendData_RequestSignalling(int64_t targetUserID, int failedAttempt);
+	void SendData_ReportPeerTransport(int64_t targetUserID, const std::string& transport);
 	void SendData_Signalling(int64_t targetUserID, std::vector<uint8_t> vecPayload);
 	void SendData_StartGame();
 

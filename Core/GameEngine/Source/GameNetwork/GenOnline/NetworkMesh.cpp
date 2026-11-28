@@ -112,6 +112,17 @@ public:
 			}
 		}
 
+		for (auto& kvPair : pMesh->GetAllCandidates())
+		{
+			if (kvPair.second.GetSteamConnection() == hConnection)
+			{
+				peer.key = NetworkMesh::CandidateKey(kvPair.first);
+				peer.userID = kvPair.second.m_userID;
+				peer.hConnection = kvPair.second.GetSteamConnection();
+				return true;
+			}
+		}
+
 		return false;
 	}
 
@@ -132,7 +143,7 @@ public:
 			return;
 		}
 
-		PlayerConnection& plrConnection = pMesh->GetAllConnections()[peer.key];
+		PlayerConnection& plrConnection = pMesh->ConnectionForKey(peer.key);
 		switch (state)
 		{
 		case GnsPeerState::Connecting:
@@ -158,8 +169,13 @@ void GenOnlineGnsListener::OnConnectionEnded(const GnsPeerRef& peer, const GnsPe
 		return;
 	}
 
-	std::map<int64_t, PlayerConnection>& connections = pMesh->GetAllConnections();
-	PlayerConnection& plrConnection = connections[peer.key];
+	PlayerConnection& plrConnection = pMesh->ConnectionForKey(peer.key);
+
+	// A link that ends while its pair races leaves the other link to carry the pair.
+	if (pMesh->HandleLinkEndedDuringRace(plrConnection, end.closedOnPurpose))
+	{
+		return;
+	}
 
 	// Capture before SetDisconnected(), which can erase this entry via UpdateState().
 	const int64_t userID = plrConnection.m_userID;
@@ -300,7 +316,7 @@ bool GenOnlineGnsListener::OnIncomingConnection(const GnsPeerRef& peer, HSteamNe
 		return false;
 	}
 
-	PlayerConnection& plrConnection = pMesh->GetAllConnections()[peer.key];
+	PlayerConnection& plrConnection = pMesh->ConnectionForKey(peer.key);
 
 	plrConnection.UpdateState(EConnectionState::CONNECTING_DIRECT, pMesh);
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[STEAM CONNECTION] Updating connection from %u to %u on user %lld", plrConnection.GetSteamConnection(), hConnection, plrConnection.m_userID);
@@ -445,6 +461,16 @@ void NetworkMesh::Flush()
 
 void NetworkMesh::UpdateConnectivity(PlayerConnection* connection)
 {
+	// A race reports its winner once it settles, or its step once every link failed.
+	if (connection->m_isCandidate || IsRaceOpen(connection->m_userID))
+	{
+		return;
+	}
+	ReportConnectivity(connection);
+}
+
+void NetworkMesh::ReportConnectivity(PlayerConnection* connection)
+{
 	// Only the final result of a pair is reported, never the connecting or route finding states.
 	const EConnectionState state = connection->GetState();
 	const bool bConnected = state == EConnectionState::CONNECTED_DIRECT;
@@ -564,15 +590,15 @@ void NetworkMesh::ClearHeldACMessages(int64_t userID)
 GnsIncomingSetup NetworkMesh::GetIncomingSetup(int64_t userID)
 {
 	GnsIncomingSetup setup;
-	auto it = m_mapConnections.find(userID);
-	setup.retryTimeouts = (it != m_mapConnections.end() && it->second.m_retryTimeout)
+	const PlayerConnection* pLink = FindLink(userID, MeshReconnectPolicy::LinkKind::Gns);
+	setup.retryTimeouts = (pLink != nullptr && pLink->m_retryTimeout)
 		|| (TheGameLogic != nullptr && TheGameLogic->isInInternetGame());
 
 	// A direct step of the pair takes the TURN servers of the listen socket away, unless relay only makes it a relayed step.
-	if (it != m_mapConnections.end() && it->second.m_step.IsValid() && !m_gns.GetConfig().StepUsesTurn(it->second.m_step.relay))
+	if (pLink != nullptr && pLink->m_step.IsValid() && !m_gns.GetConfig().StepUsesTurn(pLink->m_step.relay))
 	{
 		setup.directOnly = true;
-		setup.stepAttempt = it->second.m_step.attempt;
+		setup.stepAttempt = pLink->m_step.attempt;
 	}
 
 	return setup;
@@ -584,15 +610,71 @@ void NetworkMesh::StartConnectionSignalling(const char* szMiddlewareID, int64_t 
 	std::lock_guard<std::recursive_mutex> lock(m_mapConnectionsMutex);
 
 	// The service numbers the attempts of a pair upwards, an older attempt changes nothing.
+	int currentAttempt = m_agreements[remoteUserID].Attempt();
 	auto current = m_mapConnections.find(remoteUserID);
-	if (current != m_mapConnections.end() && current->second.m_step.attempt > step.attempt)
+	if (current != m_mapConnections.end())
 	{
-		NetworkLog(ELogVerbosity::LOG_RELEASE, "[SIGNAL] Ignoring attempt %d with %lld, attempt %d is current", step.attempt, remoteUserID, current->second.m_step.attempt);
+		currentAttempt = (std::max)(currentAttempt, current->second.m_step.attempt);
+	}
+	auto currentCandidate = m_mapCandidates.find(remoteUserID);
+	if (currentCandidate != m_mapCandidates.end())
+	{
+		currentAttempt = (std::max)(currentAttempt, currentCandidate->second.m_step.attempt);
+	}
+	if (currentAttempt > step.attempt)
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[SIGNAL] Ignoring attempt %d with %lld, attempt %d is current", step.attempt, remoteUserID, currentAttempt);
 		return;
 	}
 
 	DropPendingStateUpdates(remoteUserID);
+	const std::string ownTransport = GenOnlinePluginHost::Transport::GetName();
 
+	// A match keeps a working link and builds the new links beside it, the first link that delivers wins.
+	const bool bInMatch = TheGameLogic != nullptr && TheGameLogic->isInInternetGame();
+	if (bInMatch && current != m_mapConnections.end() && current->second.GetState() == EConnectionState::CONNECTED_DIRECT && current->second.CanSend())
+	{
+		const std::vector<GenOnlineRealtime::ConnectionStep> repairSteps = MeshReconnectPolicy::CandidateSteps(step, ownTransport, current->second.GetLinkKind());
+		DropCandidate(remoteUserID);
+		m_pairRaces.erase(remoteUserID);
+		if (repairSteps.empty() || !StartCandidate(szMiddlewareID, remoteUserID, preferredPort, repairSteps.front()))
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[RACE] Attempt %d with %lld keeps the %s link, no other link can start beside it", step.attempt, remoteUserID, current->second.GetTransportLabel().c_str());
+			m_agreements[remoteUserID].Begin(step.attempt);
+			return;
+		}
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[RACE] Attempt %d with %lld starts %s beside the %s link", step.attempt, remoteUserID, repairSteps.front().transport.c_str(), current->second.GetTransportLabel().c_str());
+		BeginRace(remoteUserID, true, step.attempt);
+		return;
+	}
+
+	DropCandidate(remoteUserID);
+	m_pairRaces.erase(remoteUserID);
+
+	const std::vector<GenOnlineRealtime::ConnectionStep> raceSteps = MeshReconnectPolicy::CandidateSteps(step, ownTransport, std::nullopt);
+	StartLink(szMiddlewareID, remoteUserID, preferredPort, raceSteps.front());
+	m_agreements[remoteUserID].Begin(step.attempt);
+	if (raceSteps.size() < 2)
+	{
+		return;
+	}
+
+	// The first link may wait for TURN credentials or fail to start, the race needs it running.
+	auto first = m_mapConnections.find(remoteUserID);
+	if (first == m_mapConnections.end() || first->second.m_step.attempt != step.attempt || !first->second.CanSend())
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[RACE] Attempt %d with %lld does not race %s, the first link did not start", step.attempt, remoteUserID, raceSteps[1].transport.c_str());
+		return;
+	}
+	if (StartCandidate(szMiddlewareID, remoteUserID, preferredPort, raceSteps[1]))
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[RACE] Attempt %d with %lld races %s against %s", step.attempt, remoteUserID, raceSteps[0].transport.c_str(), raceSteps[1].transport.c_str());
+		BeginRace(remoteUserID, false, step.attempt);
+	}
+}
+
+void NetworkMesh::StartLink(const char* szMiddlewareID, int64_t remoteUserID, uint16_t preferredPort, const GenOnlineRealtime::ConnectionStep& step)
+{
 	if (step.IsPlugin())
 	{
 		// A repeated StartSignalling restarts the pair. The old connection closes first, because a single-direction connection breaks signalling.
@@ -1476,6 +1558,10 @@ void NetworkMesh::FinishSyncedStart(int stage, const char* szReason, int64_t now
 {
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[SYNC] stage %d done %lld ms after the local part was done: %s", stage, static_cast<long long>(nowMs - m_sync[stage].beginMs), szReason);
 	m_sync[stage].active = false;
+	if (stage == SYNC_STAGES - 1)
+	{
+		MarkMatchStartDone(nowMs);
+	}
 }
 
 bool NetworkMesh::BeginSyncedStart(int stage)
@@ -1492,6 +1578,14 @@ bool NetworkMesh::BeginSyncedStart(int stage)
 	st.allInMs = 0;
 	st.leaveAtMs = 0;
 	st.beginMs = NowSteadyMs();
+	if (stage == 0)
+	{
+		m_matchStartDoneMs = 0;
+	}
+	else if (stage == SYNC_STAGES - 1 && !st.active)
+	{
+		MarkMatchStartDone(st.beginMs);
+	}
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[SYNC] stage %d local part done, waiting for %d players (router=%d)", stage, st.active ? (int)m_startPlayers.size() : 0, (int)m_startIsRouter);
 	return st.active;
 }
@@ -1698,28 +1792,481 @@ void NetworkMesh::EndStepAttempt(PlayerConnection& connection, const char* szRea
 	connection.CloseTransport(k_szRestartCloseReason);
 	connection.ForgetTransport();
 
-	if (!bReport)
+	// The other link of a race may still win, the race reports the step once every link failed.
+	const bool bRacing = IsRaceOpen(userID);
+	if (!bReport || bRacing)
 	{
 		connection.m_State = EConnectionState::NOT_CONNECTED;
+		connection.m_raceFailed = bRacing;
 		return;
 	}
 
+	ReportStepFailed(connection);
+}
+
+int64_t NetworkMesh::GetLocalUserID() const
+{
+	GenOnlineAuthInterface* pAuthInterface = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
+	return pAuthInterface != nullptr ? pAuthInterface->GetUserID() : -1;
+}
+
+PlayerConnection* NetworkMesh::FindLink(int64_t userID, MeshReconnectPolicy::LinkKind kind)
+{
+	auto main = m_mapConnections.find(userID);
+	if (main != m_mapConnections.end() && main->second.GetLinkKind() == kind)
+	{
+		return &main->second;
+	}
+	auto candidate = m_mapCandidates.find(userID);
+	if (candidate != m_mapCandidates.end() && candidate->second.GetLinkKind() == kind)
+	{
+		return &candidate->second;
+	}
+	return nullptr;
+}
+
+PlayerConnection& NetworkMesh::ConnectionForKey(int64_t key)
+{
+	return key < 0 ? m_mapCandidates[-key - 1] : m_mapConnections[key];
+}
+
+bool NetworkMesh::IsRaceOpen(int64_t userID) const
+{
+	auto race = m_pairRaces.find(userID);
+	return race != m_pairRaces.end() && !race->second.drain.IsActive();
+}
+
+bool NetworkMesh::StartCandidate(const char* szMiddlewareID, int64_t remoteUserID, uint16_t preferredPort, const GenOnlineRealtime::ConnectionStep& step)
+{
+	PlayerConnection candidate;
+	HSteamNetConnection hHeldIncoming = k_HSteamNetConnection_Invalid;
+	if (step.IsPlugin())
+	{
+		GenOnlinePluginHost::Transport::StartSignalling(szMiddlewareID, remoteUserID);
+		m_bUsedPluginTransport = true;
+		candidate = PlayerConnection(remoteUserID, GenOnlinePluginHost::Transport::GetPeerTransportApi(), szMiddlewareID);
+	}
+	else
+	{
+		const bool bRelay = m_gns.GetConfig().StepUsesTurn(step.relay);
+		if (bRelay && m_bAwaitingTurnCredentials)
+		{
+			return false;
+		}
+		ServiceConfig& serviceConf = GenOnlineServicesManager::GetInstance()->GetServiceConfig();
+		const int virtualPortRemote = serviceConf.connection.use_mapped_port ? preferredPort : 0;
+		hHeldIncoming = m_gns.TakeHeldIncoming(remoteUserID);
+		const HSteamNetConnection hConnection = hHeldIncoming != k_HSteamNetConnection_Invalid
+			? hHeldIncoming
+			: m_gns.Connect(remoteUserID, virtualPortRemote, bRelay, TheGameLogic != nullptr && TheGameLogic->isInInternetGame());
+		if (hConnection == k_HSteamNetConnection_Invalid)
+		{
+			return false;
+		}
+		candidate = PlayerConnection(remoteUserID, hConnection);
+		candidate.m_retryTimeout = TheGameLogic != nullptr && TheGameLogic->isInInternetGame();
+	}
+
+	candidate.m_isCandidate = true;
+	candidate.m_step = step;
+	candidate.m_stepWatch.Begin(step, NowSteadyMs());
+	m_mapCandidates[remoteUserID] = std::move(candidate);
+
+	// The setup reads the step of the waiting link.
+	if (hHeldIncoming != k_HSteamNetConnection_Invalid)
+	{
+		m_gns.AcceptHeldIncoming(hHeldIncoming, remoteUserID, GetIncomingSetup(remoteUserID));
+	}
+	return true;
+}
+
+void NetworkMesh::BeginRace(int64_t remoteUserID, bool bRepair, int attempt)
+{
+	PairRace race;
+	race.repair = bRepair;
+	race.decider = MeshReconnectPolicy::DecidesLink(GetLocalUserID(), remoteUserID);
+	race.beginMs = NowSteadyMs();
+	m_pairRaces[remoteUserID] = race;
+	m_agreements[remoteUserID].Begin(attempt);
+}
+
+void NetworkMesh::DropCandidate(int64_t remoteUserID)
+{
+	auto it = m_mapCandidates.find(remoteUserID);
+	if (it == m_mapCandidates.end())
+	{
+		return;
+	}
+
+	const bool bPlugin = it->second.UsesPluginTransport();
+	it->second.CloseTransport(k_szRestartCloseReason);
+	m_mapCandidates.erase(it);
+
+	// States the plugin raises while it closes the link belong to that link.
+	if (bPlugin)
+	{
+		DropPendingStateUpdates(remoteUserID);
+	}
+}
+
+static std::wstring DisplayNameOf(int64_t userID)
+{
+	GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+	if (pLobbyInterface != nullptr)
+	{
+		for (const auto& member : pLobbyInterface->GetCurrentLobby().members)
+		{
+			if (member.user_id == userID)
+			{
+				return from_utf8(member.display_name);
+			}
+		}
+	}
+	return L"Unknown User";
+}
+
+void NetworkMesh::PromoteCandidate(int64_t remoteUserID)
+{
+	auto candidate = m_mapCandidates.find(remoteUserID);
+	if (candidate == m_mapCandidates.end())
+	{
+		return;
+	}
+
+	auto main = m_mapConnections.find(remoteUserID);
+	if (main == m_mapConnections.end())
+	{
+		main = m_mapConnections.emplace(remoteUserID, std::move(candidate->second)).first;
+		m_mapCandidates.erase(candidate);
+	}
+	else
+	{
+		std::swap(main->second, candidate->second);
+		candidate->second.m_isCandidate = true;
+	}
+	PlayerConnection& link = main->second;
+	link.m_isCandidate = false;
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[RACE] %lld now sends over %s", remoteUserID, link.GetTransportLabel().c_str());
+
+	if (link.GetState() == EConnectionState::CONNECTED_DIRECT)
+	{
+		SendHeldACMessages(link);
+		if (m_cbOnConnected != nullptr)
+		{
+			m_cbOnConnected(remoteUserID, DisplayNameOf(remoteUserID), &link);
+		}
+	}
+}
+
+void NetworkMesh::TickRaces(int64_t nowMs)
+{
+	std::lock_guard<std::recursive_mutex> lock(m_mapConnectionsMutex);
+
+	using namespace MeshReconnectPolicy;
+	for (auto raceIt = m_pairRaces.begin(); raceIt != m_pairRaces.end(); )
+	{
+		const int64_t userID = raceIt->first;
+		PairRace& race = raceIt->second;
+		auto candidateIt = m_mapCandidates.find(userID);
+		if (candidateIt == m_mapCandidates.end())
+		{
+			raceIt = m_pairRaces.erase(raceIt);
+			continue;
+		}
+
+		if (race.drain.IsActive())
+		{
+			const int pendingReliableBytes = candidateIt->second.GetPendingReliableBytes();
+			if (race.drain.TakeDue(nowMs, pendingReliableBytes))
+			{
+				NetworkLog(ELogVerbosity::LOG_RELEASE, "[RACE] Closing the %s link of %lld that lost, %d reliable bytes pending", candidateIt->second.GetTransportLabel().c_str(), userID, pendingReliableBytes);
+				DropCandidate(userID);
+				raceIt = m_pairRaces.erase(raceIt);
+				continue;
+			}
+			++raceIt;
+			continue;
+		}
+
+		auto mainIt = m_mapConnections.find(userID);
+		PlayerConnection* pMain = mainIt != m_mapConnections.end() ? &mainIt->second : nullptr;
+		const CandidateView mainView = pMain != nullptr ? pMain->GetRaceView() : CandidateView();
+		const CandidateView candidateView = candidateIt->second.GetRaceView();
+		LinkAgreement& agreement = m_agreements[userID];
+
+		std::optional<LinkKind> picked;
+		bool bAllFailed = false;
+		bool bAbandon = false;
+		if (race.repair)
+		{
+			const bool bOldDelivered = pMain != nullptr && pMain->m_lastPacketMs > race.beginMs;
+			const ReplacePick pick = PickReplacement(bOldDelivered, IsUsable(mainView), candidateView);
+			bAllFailed = pick == ReplacePick::AllFailed;
+			bAbandon = pick == ReplacePick::Abandon;
+			if (pick == ReplacePick::Old || pick == ReplacePick::New)
+			{
+				picked = pick == ReplacePick::Old ? mainView.kind : candidateView.kind;
+			}
+		}
+		else
+		{
+			const RacePick pick = PickWinner(mainView, candidateView, nowMs);
+			bAllFailed = pick == RacePick::AllFailed;
+			if (pick == RacePick::First || pick == RacePick::Second)
+			{
+				picked = pick == RacePick::First ? mainView.kind : candidateView.kind;
+			}
+		}
+
+		// The other side follows the SELECT of the decider and keeps the link that can send when the selected link never can.
+		const std::optional<LinkKind> winner = race.decider ? picked : race.followerWait.Winner(agreement.Selected(), mainView, candidateView, nowMs);
+		if (!race.decider && winner.has_value() && winner != agreement.Selected())
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[RACE] The selected link of %lld cannot send after %lld ms, keeping the link that can", userID, static_cast<long long>(FollowerSelectWaitMs));
+		}
+
+		if (bAllFailed)
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[RACE] Every link of attempt %d with %lld failed", agreement.Attempt(), userID);
+			const bool bRepair = race.repair;
+			raceIt = m_pairRaces.erase(raceIt);
+			PlayerConnection& failed = bRepair || pMain == nullptr ? candidateIt->second : *pMain;
+			ReportStepFailed(failed);
+			DropCandidate(userID);
+			if (bRepair && TheNetwork != nullptr)
+			{
+				TheNetwork->GetConnectionManager()->disconnectPlayer(userID);
+			}
+			continue;
+		}
+
+		if (bAbandon && !winner.has_value())
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[RACE] The %s link of %lld failed beside the old link", candidateIt->second.GetTransportLabel().c_str(), userID);
+			DropCandidate(userID);
+			raceIt = m_pairRaces.erase(raceIt);
+			continue;
+		}
+
+		if (!winner.has_value())
+		{
+			// Until the race settles, the pair sends over a link that can send.
+			if (!IsUsable(mainView) && IsUsable(candidateView))
+			{
+				if (race.repair && pMain != nullptr)
+				{
+					HoldUndeliveredAC(*pMain);
+				}
+				PromoteCandidate(userID);
+			}
+			++raceIt;
+			continue;
+		}
+
+		const bool bOldWins = race.repair && *winner == mainView.kind;
+		if (candidateIt->second.GetLinkKind() == *winner)
+		{
+			if (race.repair && pMain != nullptr)
+			{
+				HoldUndeliveredAC(*pMain);
+			}
+			PromoteCandidate(userID);
+		}
+		PlayerConnection& winnerLink = m_mapConnections[userID];
+		if (race.decider && agreement.Decide(*winner))
+		{
+			winnerLink.SendSelect(*winner, agreement.Attempt());
+		}
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[RACE] Attempt %d with %lld settles on %s", agreement.Attempt(), userID, winnerLink.GetRouteLabel().c_str());
+
+		SendHeldACMessages(winnerLink);
+		if (!bOldWins)
+		{
+			ReportConnectivity(&winnerLink);
+		}
+
+		// The hub stores the winner of the pair for the order of its next race, also when the old link of a repair wins.
+		std::shared_ptr<WebSocket> pWS = GenOnlineServicesManager::GetWebSocket();
+		if (pWS && winnerLink.m_step.IsValid())
+		{
+			pWS->SendData_ReportPeerTransport(userID, winnerLink.m_step.transport);
+		}
+
+		// The loser keeps receiving until it drained, and its step never reports.
+		auto loser = m_mapCandidates.find(userID);
+		if (loser == m_mapCandidates.end())
+		{
+			raceIt = m_pairRaces.erase(raceIt);
+			continue;
+		}
+		loser->second.m_stepWatch.TakeFailure();
+		race.drain.Begin(nowMs);
+		++raceIt;
+	}
+}
+
+void NetworkMesh::HoldUndeliveredAC(PlayerConnection& oldLink)
+{
+	std::vector<std::vector<uint8_t>> messages = oldLink.m_sentAC.TakeUndelivered(oldLink.m_lastPacketMs, oldLink.GetPendingReliableBytes());
+	if (messages.empty())
+	{
+		return;
+	}
+
+	// The held messages are newer than the ones the old link sent, so they queue behind them.
+	const int64_t nowMs = NowSteadyMs();
+	const size_t undelivered = messages.size();
+	std::vector<std::vector<uint8_t>> held = m_heldACMessages.Take(oldLink.m_userID, nowMs);
+	messages.insert(messages.end(), std::make_move_iterator(held.begin()), std::make_move_iterator(held.end()));
+	size_t dropped = 0;
+	for (std::vector<uint8_t>& message : messages)
+	{
+		dropped += m_heldACMessages.Push(oldLink.m_userID, std::move(message), nowMs) ? 1 : 0;
+	}
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[AC] Holding %u AC messages the %s link of %lld may not have delivered, %u dropped", static_cast<uint32_t>(undelivered),
+		oldLink.GetTransportLabel().c_str(), oldLink.m_userID, static_cast<uint32_t>(dropped));
+}
+
+void NetworkMesh::MarkMatchStartDone(int64_t nowMs)
+{
+	m_matchStartDoneMs = nowMs;
+	GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+	m_matchStartMatchID = pLobbyInterface != nullptr ? pLobbyInterface->GetCurrentMatchID() : 0;
+}
+
+void NetworkMesh::EndMatchSilence()
+{
+	std::lock_guard<std::recursive_mutex> lock(m_mapConnectionsMutex);
+	m_matchStartDoneMs = 0;
+	m_matchStartMatchID = 0;
+	for (auto& kvPair : m_mapConnections)
+	{
+		kvPair.second.m_receivedGamePackets = false;
+		kvPair.second.m_silenceTrigger = MeshReconnectPolicy::MatchSilenceTrigger();
+	}
+	for (auto& kvPair : m_mapCandidates)
+	{
+		kvPair.second.m_receivedGamePackets = false;
+		kvPair.second.m_silenceTrigger = MeshReconnectPolicy::MatchSilenceTrigger();
+	}
+}
+
+void NetworkMesh::TickMatchSilence(int64_t nowMs)
+{
+	// A later match of the same lobby loads before its synced start, and a stalled load must not count as silence.
+	const bool bInMatch = TheGameLogic != nullptr && TheGameLogic->isInInternetGame();
+	GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+	const uint64_t matchID = pLobbyInterface != nullptr ? pLobbyInterface->GetCurrentMatchID() : 0;
+	if (m_matchStartDoneMs != 0 && (!bInMatch || (matchID != 0 && matchID != m_matchStartMatchID)))
+	{
+		EndMatchSilence();
+	}
+	if (!bInMatch || m_matchStartDoneMs == 0)
+	{
+		return;
+	}
+
+	std::lock_guard<std::recursive_mutex> lock(m_mapConnectionsMutex);
+	std::shared_ptr<WebSocket> pWS = GenOnlineServicesManager::GetWebSocket();
+	const int64_t localUserID = GetLocalUserID();
+	for (auto& kvPair : m_mapConnections)
+	{
+		PlayerConnection& conn = kvPair.second;
+		if (conn.GetState() != EConnectionState::CONNECTED_DIRECT || IsRaceOpen(kvPair.first))
+		{
+			continue;
+		}
+		const int64_t silentMs = MeshReconnectPolicy::SilentMs(nowMs, conn.m_lastPacketMs, conn.m_connectedMs, m_matchStartDoneMs);
+		if (conn.m_silenceTrigger.Take(silentMs, true, conn.m_receivedGamePackets, MeshReconnectPolicy::AsksForRepair(localUserID, conn.m_userID)) && pWS)
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[SIGNAL] No packets from %lld for %lld ms, requesting a repair beside the link", conn.m_userID, silentMs);
+			pWS->SendData_RequestSignalling(conn.m_userID);
+		}
+	}
+}
+
+bool NetworkMesh::HandleLinkEndedDuringRace(PlayerConnection& link, bool bClosedOnPurpose)
+{
+	const int64_t userID = link.m_userID;
+	auto race = m_pairRaces.find(userID);
+	if (link.m_isCandidate)
+	{
+		// A waiting link never reaches the disconnect handling of the pair.
+		if (race == m_pairRaces.end() || race->second.drain.IsActive() || bClosedOnPurpose)
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[RACE] The waiting %s link of %lld ended", link.GetTransportLabel().c_str(), userID);
+			link.ForgetTransport();
+			m_mapCandidates.erase(userID);
+			if (race != m_pairRaces.end())
+			{
+				m_pairRaces.erase(race);
+			}
+			return true;
+		}
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[RACE] The %s link of %lld ended during the race", link.GetTransportLabel().c_str(), userID);
+		link.ForgetTransport();
+		link.m_State = EConnectionState::NOT_CONNECTED;
+		link.m_raceFailed = true;
+		return true;
+	}
+
+	if (race == m_pairRaces.end() || race->second.drain.IsActive())
+	{
+		return false;
+	}
+	if (bClosedOnPurpose)
+	{
+		DropCandidate(userID);
+		m_pairRaces.erase(race);
+		return false;
+	}
+
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[RACE] The %s link of %lld ended, the waiting link may still carry the pair", link.GetTransportLabel().c_str(), userID);
+	link.ForgetTransport();
+	link.m_State = EConnectionState::NOT_CONNECTED;
+	link.m_raceFailed = true;
+	return true;
+}
+
+void NetworkMesh::OnSelectFrame(int64_t userID, const uint8_t* data, size_t len)
+{
+	if (data == nullptr || len < 5 || data[0] > static_cast<uint8_t>(MeshReconnectPolicy::LinkKind::Plugin))
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[RACE] Dropping a malformed SELECT of %u bytes from %lld", static_cast<unsigned>(len), userID);
+		return;
+	}
+
+	const MeshReconnectPolicy::LinkKind kind = static_cast<MeshReconnectPolicy::LinkKind>(data[0]);
+	const int attempt = static_cast<int>(static_cast<uint32_t>(data[1]) | (static_cast<uint32_t>(data[2]) << 8) | (static_cast<uint32_t>(data[3]) << 16) | (static_cast<uint32_t>(data[4]) << 24));
+
+	std::lock_guard<std::recursive_mutex> lock(m_mapConnectionsMutex);
+	const bool bTaken = m_agreements[userID].Receive(attempt, kind);
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[RACE] SELECT of attempt %d from %lld picks the %s link%s", attempt, userID,
+		kind == MeshReconnectPolicy::LinkKind::Plugin ? "plugin" : "GNS", bTaken ? "" : ", not for the current attempt");
+}
+
+void NetworkMesh::ReportStepFailed(PlayerConnection& connection)
+{
 	// The connection report of the attempt says it failed, the user interface keeps waiting for the next step.
 	connection.m_State = EConnectionState::CONNECTION_FAILED;
 	connection.m_timeline.Add(connection.m_State, false, NowSteadyMs() - connection.m_connectStartedMs);
-	UpdateConnectivity(&connection);
+	ReportConnectivity(&connection);
 	connection.m_State = EConnectionState::NOT_CONNECTED;
 
 	std::shared_ptr<WebSocket> pWS = GenOnlineServicesManager::GetWebSocket();
 	if (pWS)
 	{
-		pWS->SendData_RequestSignalling(userID, attempt);
+		pWS->SendData_RequestSignalling(connection.m_userID, connection.m_step.attempt);
 	}
 }
 
 void NetworkMesh::RemoveConnection(int64_t userID)
 {
 	std::lock_guard<std::recursive_mutex> lock(m_mapConnectionsMutex);
+
+	DropCandidate(userID);
+	m_pairRaces.erase(userID);
+	m_agreements.erase(userID);
 
 	auto it = m_mapConnections.find(userID);
 	if (it != m_mapConnections.end())
@@ -1750,6 +2297,9 @@ void NetworkMesh::DisconnectUser(int64_t remoteUserID)
 	std::lock_guard<std::recursive_mutex> lock(m_mapConnectionsMutex);
 	
 	m_heldACMessages.Clear(remoteUserID);
+	DropCandidate(remoteUserID);
+	m_pairRaces.erase(remoteUserID);
+	m_agreements.erase(remoteUserID);
 
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[DC] Dumping all Steam connections");
 	for (auto& kvPair : m_mapConnections)
@@ -1813,6 +2363,13 @@ void NetworkMesh::Disconnect()
     }
 
     m_mapConnections.clear();
+	for (auto& candidate : m_mapCandidates)
+	{
+		candidate.second.CloseTransport("Client Disconnecting Gracefully");
+	}
+	m_mapCandidates.clear();
+	m_pairRaces.clear();
+	m_agreements.clear();
 	{
 		std::lock_guard<std::recursive_mutex> lock(m_mapConnectionsMutex);
 		m_heldACMessages.ClearAll();
@@ -1842,15 +2399,10 @@ void NetworkMesh::Tick()
 	for (const auto& update : vecStateUpdates)
 	{
 		std::lock_guard<std::recursive_mutex> lock(m_mapConnectionsMutex);
-		auto it = m_mapConnections.find(update.first);
-		if (it != m_mapConnections.end())
+		PlayerConnection* pLink = FindLink(update.first, MeshReconnectPolicy::LinkKind::Plugin);
+		if (pLink != nullptr)
 		{
-			PlayerConnection& connection = it->second;
-
-			if (!connection.UsesPluginTransport())
-			{
-				continue;
-			}
+			PlayerConnection& connection = *pLink;
 
 			if (connection.m_stepWatch.IsReported())
 			{
@@ -1858,6 +2410,10 @@ void NetworkMesh::Tick()
 			}
 
 			const bool bEnded = update.second == EConnectionState::CONNECTION_FAILED || update.second == EConnectionState::CONNECTION_DISCONNECTED;
+			if (bEnded && HandleLinkEndedDuringRace(connection, false))
+			{
+				continue;
+			}
 			if (bEnded && connection.m_stepWatch.IsOpen())
 			{
 				EndStepAttempt(connection, "the plugin connection ended", connection.m_stepWatch.TakeFailure());
@@ -1882,12 +2438,27 @@ void NetworkMesh::Tick()
 				EndStepAttempt(conn, "the step timed out", true);
 			}
 		}
+		for (auto& kvPair : m_mapCandidates)
+		{
+			PlayerConnection& conn = kvPair.second;
+			if (conn.m_stepWatch.TakeTimeout(nowMs))
+			{
+				EndStepAttempt(conn, "the step timed out", true);
+			}
+		}
 	}
+
+	TickRaces(nowMs);
+	TickMatchSilence(nowMs);
 
 	for (auto& kvPair : m_mapConnections)
 	{
 		PlayerConnection& conn = kvPair.second;
 		conn.TickProbe(nowMs);
+	}
+	for (auto& kvPair : m_mapCandidates)
+	{
+		kvPair.second.TickProbe(nowMs);
 	}
 
 	TickLobbyKeys(nowMs);
@@ -1897,6 +2468,10 @@ void NetworkMesh::Tick()
 	if (TheGenOnlineGame != nullptr && !TheGenOnlineGame->isGameInProgress())
 	{
 		for (auto& kvPair : m_mapConnections)
+		{
+			kvPair.second.LiteUpdateForAC();
+		}
+		for (auto& kvPair : m_mapCandidates)
 		{
 			kvPair.second.LiteUpdateForAC();
 		}
@@ -1915,14 +2490,14 @@ int NetworkMesh::ReceivePluginPackets(int maxPackets, const PluginPacketHandler&
 		[&](int64_t senderUserID, const uint8_t* pData, uint32_t numBytes, int64_t arrivalMs)
 		{
 			std::lock_guard<std::recursive_mutex> lock(m_mapConnectionsMutex);
-			auto it = m_mapConnections.find(senderUserID);
-			if (it == m_mapConnections.end() || !it->second.UsesPluginTransport())
+			PlayerConnection* pLink = FindLink(senderUserID, MeshReconnectPolicy::LinkKind::Plugin);
+			if (pLink == nullptr)
 			{
 				NetworkLog(ELogVerbosity::LOG_RELEASE, "[PLUGIN PACKET] Dropping a packet of %u bytes from user %lld, the user has no plugin connection", numBytes, static_cast<long long>(senderUserID));
 				return false;
 			}
 
-			handler(it->second, pData, numBytes, arrivalMs);
+			handler(*pLink, pData, numBytes, arrivalMs);
 			return true;
 		});
 }
@@ -1991,6 +2566,16 @@ bool PlayerConnection::DispatchControlFrame(ENetworkChannel channel, const uint8
 	if (channel == ENetworkChannel::NETWORK_CHANNEL_PING)
 	{
 		HandleProbe(payload, len, arrivalMs);
+		return true;
+	}
+
+	if (channel == ENetworkChannel::NETWORK_CHANNEL_SELECT)
+	{
+		NetworkMesh* pMesh = GenOnlineServicesManager::GetNetworkMesh();
+		if (pMesh != nullptr)
+		{
+			pMesh->OnSelectFrame(m_userID, payload, len);
+		}
 		return true;
 	}
 
@@ -2245,7 +2830,10 @@ void PlayerConnection::SendACPacket(const void* pData, uint32_t dataLen)
     if (r != k_EResultOK)
     {
         NetworkLog(ELogVerbosity::LOG_RELEASE, "[AC PACKET] Failed to send, err code was %d", r);
+        return;
     }
+    const uint8_t* pBytes = static_cast<const uint8_t*>(pData);
+    m_sentAC.Record(std::vector<uint8_t>(pBytes, pBytes + dataLen), NowSteadyMs(), m_lastPacketMs);
 }
 
 void PlayerConnection::Close()
@@ -2377,6 +2965,7 @@ void PlayerConnection::UpdateState(EConnectionState newState, NetworkMesh* pOwni
 	if (newState == EConnectionState::CONNECTED_DIRECT && m_State != EConnectionState::CONNECTED_DIRECT)
 	{
 		m_connectedSinceTime = std::chrono::steady_clock::now();
+		m_connectedMs = NowSteadyMs();
 
 		m_rating = ConnectionRating::State();
 		m_nextRatingMs = 0;
@@ -2396,30 +2985,23 @@ void PlayerConnection::UpdateState(EConnectionState newState, NetworkMesh* pOwni
 
 		m_SignallingAttempts = 0;
 
-		pOwningMesh->SendHeldACMessages(*this);
+		// A waiting link sends nothing until it carries the pair.
+		if (!m_isCandidate)
+		{
+			pOwningMesh->SendHeldACMessages(*this);
+		}
 	}
 	pOwningMesh->UpdateConnectivity(this);
 
 	GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
-	if (pLobbyInterface == nullptr)
+	if (pLobbyInterface == nullptr || m_isCandidate)
 	{
 		return;
 	}
 
-	std::wstring strDisplayName = L"Unknown User";
-	auto currentLobby = pLobbyInterface->GetCurrentLobby();
-	for (const auto& member : currentLobby.members)
-	{
-		if (member.user_id == m_userID)
-		{
-			strDisplayName = from_utf8(member.display_name);
-			break;
-		}
-	}
-
 	if (pOwningMesh->m_cbOnConnected != nullptr)
 	{
-		pOwningMesh->m_cbOnConnected(m_userID, strDisplayName, this);
+		pOwningMesh->m_cbOnConnected(m_userID, DisplayNameOf(m_userID), this);
 	}
 }
 
@@ -2516,6 +3098,33 @@ int PlayerConnection::SendFramed(const uint8_t* data, size_t len, int sendFlags)
 bool PlayerConnection::CanSend() const
 {
 	return m_transport->CanSend();
+}
+
+int PlayerConnection::GetPendingReliableBytes() const
+{
+	return m_transport->GetPendingReliableBytes();
+}
+
+MeshReconnectPolicy::CandidateView PlayerConnection::GetRaceView() const
+{
+	MeshReconnectPolicy::CandidateView view;
+	view.present = true;
+	view.kind = GetLinkKind();
+	view.failed = m_raceFailed || m_State == EConnectionState::CONNECTION_FAILED || m_State == EConnectionState::CONNECTION_DISCONNECTED;
+	view.connected = m_State == EConnectionState::CONNECTED_DIRECT && CanSend();
+	view.direct = m_transport->GetRoute(true) != PeerRoute::Relayed;
+	view.connectedMs = m_connectedMs;
+	view.medianRttMs = m_probeStats.getSampleCount() > 0 ? static_cast<int>(m_probeStats.getLatencyPercentile(50) + 0.5f) : -1;
+	return view;
+}
+
+void PlayerConnection::SendSelect(MeshReconnectPolicy::LinkKind kind, int attempt)
+{
+	const uint32_t wireAttempt = static_cast<uint32_t>(attempt);
+	const uint8_t frame[6] = { static_cast<uint8_t>(ENetworkChannel::NETWORK_CHANNEL_SELECT), static_cast<uint8_t>(kind),
+		static_cast<uint8_t>(wireAttempt), static_cast<uint8_t>(wireAttempt >> 8), static_cast<uint8_t>(wireAttempt >> 16), static_cast<uint8_t>(wireAttempt >> 24) };
+	const int r = SendFramed(frame, sizeof(frame), k_nSteamNetworkingSend_Reliable);
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[RACE] SELECT of attempt %d to %lld over %s, result %d", attempt, m_userID, GetTransportLabel().c_str(), r);
 }
 
 bool PlayerConnection::GetOutgoingLoss(int windowMs, PacketFeedback::Summary& summary)

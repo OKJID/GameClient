@@ -123,8 +123,9 @@ Bool GenOnlineTransport::doRecv(void)
         return FALSE;
     }
 
-    std::map<int64_t, PlayerConnection>& connections = pMesh->GetAllConnections();
-    for (auto& kvPair : connections)
+    // The peer may still send on the waiting link of a pair until its race settles.
+    for (std::map<int64_t, PlayerConnection>* pConnections : { &pMesh->GetAllConnections(), &pMesh->GetAllCandidates() })
+    for (auto& kvPair : *pConnections)
     {
         // Plugin connections share one plugin queue, the mesh receives their packets below.
         if (!kvPair.second.ReceivesPerConnection())
@@ -235,6 +236,7 @@ Bool GenOnlineTransport::dispatchFrame(PlayerConnection& connection, const uint8
     }
     pPacket += envelopeSize;
     packetSize -= envelopeSize;
+    connection.m_receivedGamePackets = true;
 
     // Must at least contain the header
     if (packetSize < sizeof(TransportMessageHeader))

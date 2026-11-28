@@ -2,7 +2,17 @@
 
 #include "GameNetwork/GenOnline/MeshReconnectPolicy.h"
 
+#include <string>
+
 using namespace MeshReconnectPolicy;
+
+TEST(GenOnlineMeshReconnect, SilenceCountsFromConnectWithoutPackets)
+{
+	EXPECT_EQ(SilentMs(10000, 0, 8000), 2000);
+	EXPECT_EQ(SilentMs(10000, 9000, 8000), 1000);
+	EXPECT_EQ(SilentMs(10000, 6000, 8000), 2000);
+	EXPECT_EQ(SilentMs(10000, 6000, 8000, 9500), 500);
+}
 
 static GenOnlineRealtime::ConnectionStep Step(int attempt, const char* transport, bool relay)
 {

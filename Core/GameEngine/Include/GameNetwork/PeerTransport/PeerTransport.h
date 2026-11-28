@@ -58,6 +58,8 @@ public:
 	/// Sends a packet that starts with its channel byte, returns k_peerSendOK on success.
 	virtual int SendFramed(const uint8_t* data, size_t len, int sendFlags) = 0;
 	virtual void Flush() = 0;
+	/// The reliable bytes that wait to be sent or acknowledged, negative when the transport cannot count them.
+	virtual int GetPendingReliableBytes() const { return -1; }
 
 	/// False when the packets of the transport arrive through one queue that all its connections share.
 	virtual bool ReceivesPerConnection() const = 0;

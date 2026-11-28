@@ -1136,6 +1136,22 @@ struct RequestSignallingRequest : WireObject
 	}
 };
 
+// The transport the link of the caller to the target won on, the next race of the pair lists it first.
+struct ReportPeerTransportRequest : WireObject
+{
+	static constexpr const char* METHOD = "ReportPeerTransport";
+	static constexpr bool EXPECTS_RESULT = false;
+
+	int64_t target_user_id = 0;
+	std::string transport;
+
+	template <class V> void Fields(V& v)
+	{
+		v("target_user_id", target_user_id);
+		v("transport", transport);
+	}
+};
+
 // The transport of the GameNetworkingSockets steps of the connection order, see section 6.6 of the protocol.
 constexpr const char* GNS_TRANSPORT = "gns";
 
@@ -2058,6 +2074,19 @@ struct SetPresenceStatusRequest : WireObject
 };
 
 
+// One link a pair races in a step of the connection order.
+struct SignallingCandidate : WireObject
+{
+	std::string transport;
+	bool relay = false;
+
+	template <class V> void Fields(V& v)
+	{
+		v("transport", transport);
+		v("relay", relay);
+	}
+};
+
 struct StartSignallingEvent : WireObject
 {
 	static constexpr const char* EVENT = "StartSignalling";
@@ -2074,6 +2103,8 @@ struct StartSignallingEvent : WireObject
 	bool relay = false;
 	// Seconds the client tries the step before it reports the attempt failed, 0 for no limit.
 	int timeout_s = 0;
+	// The links of a race step in the order the pair tries them, the first one repeats transport and relay. Absent for a single link.
+	std::optional<std::vector<SignallingCandidate>> candidates;
 
 	template <class V> void Fields(V& v)
 	{
@@ -2085,6 +2116,7 @@ struct StartSignallingEvent : WireObject
 		v("transport", transport);
 		v("relay", relay);
 		v("timeout_s", timeout_s);
+		v("candidates", candidates);
 	}
 };
 
@@ -2097,6 +2129,8 @@ struct ConnectionStep
 	std::string transport;
 	bool relay = false;
 	int timeoutS = 0;
+	// Every link of the step, the first one is transport and relay.
+	std::vector<SignallingCandidate> candidates;
 
 	bool IsValid() const
 	{
@@ -2109,7 +2143,7 @@ struct ConnectionStep
 	}
 };
 
-// A StartSignalling with an attempt below 1 or a transport that is neither gns nor a plugin transport name gives an invalid step.
+// A StartSignalling with an attempt below 1 or a transport or candidate that is neither gns nor a plugin transport name gives an invalid step.
 inline ConnectionStep ConnectionStepOf(const StartSignallingEvent& event)
 {
 	ConnectionStep step;
@@ -2121,6 +2155,22 @@ inline ConnectionStep ConnectionStepOf(const StartSignallingEvent& event)
 	step.transport = event.transport;
 	step.relay = event.relay;
 	step.timeoutS = event.timeout_s > 0 ? event.timeout_s : 0;
+	if (!event.candidates.has_value() || event.candidates->empty())
+	{
+		SignallingCandidate only;
+		only.transport = event.transport;
+		only.relay = event.relay;
+		step.candidates.push_back(only);
+		return step;
+	}
+	for (const SignallingCandidate& candidate : *event.candidates)
+	{
+		if (candidate.transport != GNS_TRANSPORT && !IsPluginTransportName(candidate.transport))
+		{
+			return ConnectionStep();
+		}
+	}
+	step.candidates = *event.candidates;
 	return step;
 }
 

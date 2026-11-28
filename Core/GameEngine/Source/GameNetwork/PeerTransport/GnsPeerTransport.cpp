@@ -65,6 +65,17 @@ void GnsPeerTransport::Flush()
 	SteamNetworkingSockets()->FlushMessagesOnConnection(m_hConnection);
 }
 
+int GnsPeerTransport::GetPendingReliableBytes() const
+{
+	SteamNetConnectionRealTimeStatus_t status;
+	if (m_hConnection == k_HSteamNetConnection_Invalid || SteamNetworkingSockets() == nullptr
+		|| SteamNetworkingSockets()->GetConnectionRealTimeStatus(m_hConnection, &status, 0, nullptr) != k_EResultOK)
+	{
+		return -1;
+	}
+	return status.m_cbPendingReliable + status.m_cbSentUnackedReliable;
+}
+
 int GnsPeerTransport::Receive(int maxFrames, const PeerFrameHandler& handler)
 {
 	SteamNetworkingMessage_t* pMsg[k_maxReceiveBatch] = { nullptr };

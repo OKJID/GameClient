@@ -125,9 +125,19 @@ public:
 	PacketFeedback m_feedback;
 	size_t ConsumeEnvelope(const uint8_t* data, size_t len);	///< envelope size, 0 if malformed
 	int64_t m_lastPacketMs = 0;	///< steady_clock ms of the last enveloped packet, 0 before the first
+	int64_t m_connectedMs = 0;	///< steady_clock ms of the last change to connected
+	bool m_receivedGamePackets = false;	///< A game packet of the peer arrived on this link.
+	MeshReconnectPolicy::MatchSilenceTrigger m_silenceTrigger;
+	bool m_isCandidate = false;	///< The link waits beside the link of the pair that sends, see NetworkMesh::m_mapCandidates.
+	bool m_raceFailed = false;	///< The link lost its connection or its step during a race of the pair.
+	MeshReconnectPolicy::SentAnticheatLog m_sentAC;
+	MeshReconnectPolicy::LinkKind GetLinkKind() const { return UsesPluginTransport() ? MeshReconnectPolicy::LinkKind::Plugin : MeshReconnectPolicy::LinkKind::Gns; }
+	MeshReconnectPolicy::CandidateView GetRaceView() const;
+	void SendSelect(MeshReconnectPolicy::LinkKind kind, int attempt);	///< Tells the peer which link of the race wins.
 	int SendEnveloped(ENetworkChannel channel, const uint8_t* payload, size_t len, int sendFlags);	///< returns an EResult
 	int SendFramed(const uint8_t* data, size_t len, int sendFlags);	///< Sends a packet that starts with its channel byte over the transport of this connection, returns an EResult.
 	bool CanSend() const;	///< True when the transport of this connection can take a packet.
+	int GetPendingReliableBytes() const;	///< Negative when the transport cannot count them.
 	bool DispatchControlFrame(ENetworkChannel channel, const uint8_t* payload, size_t len, int64_t arrivalMs);	///< Handles the anticheat, keys, start and ping channels, false for the others.
 	void DispatchLiteFrame(const uint8_t* data, size_t len, int64_t arrivalMs);	///< Handles a packet that arrives before the game transport exists, game packets are dropped.
 	bool GetOutgoingLoss(int windowMs, PacketFeedback::Summary& summary);	///< the local packets to the peer, false without feedback
@@ -307,6 +317,18 @@ public:
 	// Resets the connection to the user for a manual retry and creates it when missing.
 	void PrepareManualRetry(int64_t userID, int64_t nowMs);
 
+	/// The links that wait beside the link of their pair during a race or a repair, at most one per user.
+	std::map<int64_t, PlayerConnection>& GetAllCandidates()
+	{
+		return m_mapCandidates;
+	}
+	/// The key the GameNetworkingSockets listener files a waiting link under, it never equals a user id.
+	static int64_t CandidateKey(int64_t userID) { return -userID - 1; }
+	PlayerConnection& ConnectionForKey(int64_t key);
+	/// Takes a link that ended while its pair races, false when the normal disconnect handling applies.
+	bool HandleLinkEndedDuringRace(PlayerConnection& link, bool bClosedOnPurpose);
+	void OnSelectFrame(int64_t userID, const uint8_t* data, size_t len);
+
 	PlayerConnection* GetConnectionForUser(int64_t user_id)
 	{
 		if (m_mapConnections.contains(user_id))
@@ -321,7 +343,37 @@ public:
 private:
 	bool m_bInitialized = false;
 
-	std::map<int64_t, PlayerConnection> m_mapConnections;
+	std::map<int64_t, PlayerConnection> m_mapConnections;	///< The link of each pair that sends, the race winner once it is known.
+	std::map<int64_t, PlayerConnection> m_mapCandidates;	///< Per pair, the other link of a race or of a repair, and later its loser until it drained.
+
+	struct PairRace
+	{
+		bool repair = false;	///< A make before break repair beside the old link, else a race of the links of a step.
+		bool decider = false;
+		int64_t beginMs = 0;
+		MeshReconnectPolicy::LoserDrain drain;
+		MeshReconnectPolicy::FollowerWait followerWait;
+	};
+	std::map<int64_t, PairRace> m_pairRaces;
+	std::map<int64_t, MeshReconnectPolicy::LinkAgreement> m_agreements;	///< Kept per peer, a SELECT can arrive before its attempt.
+	int64_t m_matchStartDoneMs = 0;	///< When the synced match start finished, 0 before.
+	uint64_t m_matchStartMatchID = 0;	///< The match whose synced start set m_matchStartDoneMs.
+
+	void StartLink(const char* szMiddlewareID, int64_t remoteUserID, uint16_t preferredPort, const GenOnlineRealtime::ConnectionStep& step);
+	bool StartCandidate(const char* szMiddlewareID, int64_t remoteUserID, uint16_t preferredPort, const GenOnlineRealtime::ConnectionStep& step);
+	void BeginRace(int64_t remoteUserID, bool bRepair, int attempt);
+	void DropCandidate(int64_t remoteUserID);
+	void PromoteCandidate(int64_t remoteUserID);
+	void TickRaces(int64_t nowMs);
+	void TickMatchSilence(int64_t nowMs);
+	void MarkMatchStartDone(int64_t nowMs);
+	void EndMatchSilence();
+	void HoldUndeliveredAC(PlayerConnection& oldLink);
+	bool IsRaceOpen(int64_t userID) const;
+	void ReportStepFailed(PlayerConnection& connection);
+	void ReportConnectivity(PlayerConnection* connection);
+	PlayerConnection* FindLink(int64_t userID, MeshReconnectPolicy::LinkKind kind);
+	int64_t GetLocalUserID() const;
 	mutable std::recursive_mutex m_mapConnectionsMutex;  // Synchronizes access to m_mapConnections
 	GenOnlineRealtime::AnticheatHoldQueue m_heldACMessages;	///< Per peer, the anti-cheat messages that wait for the pair to connect. Guarded by m_mapConnectionsMutex, it outlives connection restarts.
 

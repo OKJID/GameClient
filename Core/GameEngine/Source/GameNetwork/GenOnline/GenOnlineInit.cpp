@@ -2382,6 +2382,17 @@ void WebSocket::FireRequestSignalling(int64_t targetUserID, std::optional<int> f
 	}
 }
 
+void WebSocket::SendData_ReportPeerTransport(int64_t targetUserID, const std::string& transport)
+{
+	GenOnlineRealtime::ReportPeerTransportRequest request;
+	request.target_user_id = targetUserID;
+	request.transport = transport;
+	if (!FireHub(request))
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[SIGNAL] ReportPeerTransport for %lld dropped, the hub is not ready", targetUserID);
+	}
+}
+
 void WebSocket::SendData_Signalling(int64_t targetUserID, std::vector<uint8_t> vecPayload)
 {
 	GenOnlineRealtime::SignalRequest request;

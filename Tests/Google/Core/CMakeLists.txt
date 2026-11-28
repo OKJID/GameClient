@@ -28,6 +28,7 @@ set(COREI_GOOGLETEST_SRC
     GameEngine/GameNetwork/GenOnline/GenOnlinePortalUpdateTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineMatchUploadsTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineMeshReconnectTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineMeshRaceTest.cpp
     GameEngine/GameNetwork/NetCommandWrapperListTest.cpp
     GameEngineDevice/StdDevice/Common/StdLocalFileSystemTest.cpp
     Libraries/Compression/CompressionManagerTest.cpp

@@ -282,7 +282,11 @@ void GENONLINE_PLUGIN_CALL Host_LobbyChatOutput(void* /*userData*/, const char* 
 
 void GENONLINE_PLUGIN_CALL Host_ConnectionStateChanged(void* /*userData*/, const char* /*szPlatformUserID*/, uint64_t userID, int32_t newState)
 {
-	// The mesh applies these states only to the pairs that use the plugin transport.
+	// The mesh applies these states only to the pairs that use the plugin transport. A relayed link is connected, the transport tells its route.
+	if (newState == GENONLINE_PLUGIN_CONNECTION_CONNECTED_RELAYED)
+	{
+		newState = GENONLINE_PLUGIN_CONNECTION_CONNECTED_DIRECT;
+	}
 	if (newState < GENONLINE_PLUGIN_CONNECTION_NOT_CONNECTED || newState > GENONLINE_PLUGIN_CONNECTION_DISCONNECTED)
 	{
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "[Plugin] Ignoring unknown connection state %d", newState);
