@@ -383,6 +383,16 @@ void AudioManager::getInfoForAudioEvent( const AudioEventRTS *eventToFindAndFill
 }
 
 //-------------------------------------------------------------------------------------------------
+static void logDroppedMusic(const AudioEventRTS *event, AudioType soundType, const char *reason, Real minVolume)
+{
+	if (soundType != AT_Music)
+		return;
+
+	DEBUG_INFO_MAC(("[MUSIC] addAudioEvent '%s' dropped: %s (volume %.3f, MinVolume %.3f)",
+		event->getEventName().str(), reason, event->getVolume(), minVolume));
+}
+
+//-------------------------------------------------------------------------------------------------
 AudioHandle AudioManager::addAudioEvent(const AudioEventRTS *eventToAdd)
 {
 	if (eventToAdd->getEventName().isEmpty() || eventToAdd->getEventName() == "NoSound") {
@@ -396,6 +406,7 @@ AudioHandle AudioManager::addAudioEvent(const AudioEventRTS *eventToAdd)
 		getInfoForAudioEvent(eventToAdd);
 		if (!eventToAdd->getAudioEventInfo()) {
 			DEBUG_CRASH(("No info for requested audio event '%s'", eventToAdd->getEventName().str()));
+			DEBUG_INFO_MAC(("[AUDIO] addAudioEvent '%s' dropped: no INI entry", eventToAdd->getEventName().str()));
 			return AHSV_Error;
 		}
 	}
@@ -409,7 +420,10 @@ AudioHandle AudioManager::addAudioEvent(const AudioEventRTS *eventToAdd)
 	{
 		case AT_Music:
 			if (!isOn(AudioAffect_Music))
+			{
+				logDroppedMusic(eventToAdd, soundType, "music is off", m_audioSettings->m_minVolume);
 				return AHSV_NoSound;
+			}
 			break;
 		case AT_SoundEffect:
 			if (!isOn(AudioAffect_Sound) || !isOn(AudioAffect_Sound3D))
@@ -436,6 +450,7 @@ AudioHandle AudioManager::addAudioEvent(const AudioEventRTS *eventToAdd)
 
 	if (!logicalAudio && notForLocal)
 	{
+		logDroppedMusic(eventToAdd, soundType, "not for local player", m_audioSettings->m_minVolume);
 		return AHSV_NotForLocal;
 	}
 
@@ -457,6 +472,7 @@ AudioHandle AudioManager::addAudioEvent(const AudioEventRTS *eventToAdd)
 #if RETAIL_COMPATIBLE_CRC
 	if (notForLocal)
 	{
+		logDroppedMusic(audioEvent.Peek(), soundType, "not for local player", m_audioSettings->m_minVolume);
 		return AHSV_NotForLocal;
 	}
 #endif
@@ -466,11 +482,14 @@ AudioHandle AudioManager::addAudioEvent(const AudioEventRTS *eventToAdd)
 #ifdef INTENSIVE_AUDIO_DEBUG
 		DEBUG_LOG((" - culled due to muting (%d).", audioEvent->getVolume()));
 #endif
+		logDroppedMusic(audioEvent.Peek(), soundType, "volume below MinVolume", m_audioSettings->m_minVolume);
 		return AHSV_Muted;
 	}
 
 	if (soundType == AT_Music)
 	{
+		DEBUG_INFO_MAC(("[MUSIC] addAudioEvent '%s' queued: file '%s' volume %.3f",
+			audioEvent->getEventName().str(), audioEvent->getFilename().str(), audioEvent->getVolume()));
 		m_music->addAudioEvent(audioEvent.Peek());
 	}
 	else

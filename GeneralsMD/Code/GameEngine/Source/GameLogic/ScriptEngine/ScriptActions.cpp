@@ -3358,6 +3358,8 @@ void ScriptActions::doAmbientSoundsPause(Bool pausing)	// if true, then pause, i
 //-------------------------------------------------------------------------------------------------
 void ScriptActions::doMusicTrackChange(const AsciiString& newTrackName, Bool fadeout, Bool fadein)
 {
+	DEBUG_INFO_MAC(("[MUSIC] script MUSIC_SET_TRACK '%s' fadeout=%d fadein=%d", newTrackName.str(), fadeout, fadein));
+
 	// Stop playing the music
 	if (fadeout) {
 		TheAudio->removeAudioEvent(AHSV_StopTheMusicFade);
