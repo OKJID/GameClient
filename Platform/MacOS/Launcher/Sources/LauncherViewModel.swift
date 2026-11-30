@@ -31,6 +31,7 @@ class LauncherViewModel: ObservableObject {
         case modAuthorRequest(GameProfile)
         case support
         case crash(PendingCrash)
+        case discInstall
 
         var id: String {
             switch self {
@@ -38,6 +39,7 @@ class LauncherViewModel: ObservableObject {
             case .modAuthorRequest(let profile): return "modAuthorRequest:\(profile.id.rawValue)"
             case .support: return "support"
             case .crash(let crash): return "crash:\(crash.id)"
+            case .discInstall: return "discInstall"
             }
         }
     }
@@ -164,6 +166,8 @@ class LauncherViewModel: ObservableObject {
     var steamCMD = SteamCMDManager()
     var assetPatcher = AssetPatcher()
     var resourceCopier = ResourceCopier()
+    var discInstaller = DiscInstaller()
+    private(set) var discSelection = DiscSelection()
     var modInstaller = ModInstaller()
     var localeInstaller = LocaleInstaller()
     var hotkeyPresetInstaller = HotkeyPresetInstaller()
@@ -211,6 +215,10 @@ class LauncherViewModel: ObservableObject {
         }.store(in: &cancellables)
 
         resourceCopier.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }.store(in: &cancellables)
+
+        discInstaller.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }.store(in: &cancellables)
 
@@ -847,7 +855,7 @@ class LauncherViewModel: ObservableObject {
 
     var hasRunningJobs: Bool {
         modInstaller.isBusy || localeInstaller.isBusy || assetPatcher.state.isRunning || steamCMD.state.isRunning
-            || resourceCopier.state.isRunning
+            || resourceCopier.state.isRunning || discInstaller.state.isRunning
     }
 
     func canInstallInPlace(_ update: AppUpdate) -> Bool {
@@ -887,7 +895,8 @@ class LauncherViewModel: ObservableObject {
     }
 
     func chooseFolder() {
-        guard !modInstaller.isBusy, !localeInstaller.isBusy, !resourceCopier.state.isRunning else { return }
+        guard !modInstaller.isBusy, !localeInstaller.isBusy, !resourceCopier.state.isRunning,
+              !discInstaller.state.isRunning else { return }
 
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
@@ -898,6 +907,7 @@ class LauncherViewModel: ObservableObject {
         if panel.runModal() == .OK, let url = panel.url {
             Analytics.logFolderChosen(isValid: _validateGameFolder(at: url))
             resourceCopier.reset()
+            discInstaller.reset()
 
             DispatchQueue.main.async {
                 self.installPath = url.path
@@ -944,6 +954,30 @@ class LauncherViewModel: ObservableObject {
         resourceCopier.copy(patchTargets.map(\.directory), to: destination) { [weak self] copied in
             self?.useInstallPath(copied)
         }
+    }
+
+    func openDiscInstall() {
+        guard !hasRunningJobs, activeSheet == nil else { return }
+
+        discSelection = DiscSelection()
+        activeSheet = .discInstall
+    }
+
+    func startDiscInstall() {
+        guard discSelection.isComplete, !hasRunningJobs else { return }
+
+        resourceCopier.reset()
+        discInstaller.install(discSelection.productSources, into: DiscInstaller.destinationRoot) { [weak self] root in
+            self?.switchToDiscInstall(root)
+        }
+    }
+
+    private func switchToDiscInstall(_ root: URL) {
+        guard _validateGameFolder(at: root) else { return }
+
+        useInstallPath(root)
+        guard needsPatching else { return }
+        requestPatching()
     }
 
     private func useInstallPath(_ url: URL) {

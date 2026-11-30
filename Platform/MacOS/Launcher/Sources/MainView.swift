@@ -136,6 +136,8 @@ struct MainView: View {
             SupportSheet(crash: nil, accent: accent)
         case .crash(let crash):
             SupportSheet(crash: crash, accent: accent)
+        case .discInstall:
+            DiscInstallSheet(selection: viewModel.discSelection, accent: accent, onInstall: viewModel.startDiscInstall)
         }
     }
 
@@ -901,7 +903,20 @@ struct MainView: View {
                 }
                 .buttonStyle(PlainButtonStyle())
                 .disabled(viewModel.assetPatcher.state.isRunning || viewModel.modInstaller.isBusy
-                          || viewModel.resourceCopier.state.isRunning)
+                          || viewModel.resourceCopier.state.isRunning || viewModel.discInstaller.state.isRunning)
+
+                Button(action: { viewModel.openDiscInstall() }) {
+                    Text(L10n.local.discButton)
+                        .font(.system(size: 13, weight: .bold, design: .monospaced))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 10)
+                        .background(darkPanel)
+                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(accent, lineWidth: 1.5))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(viewModel.hasRunningJobs)
             }
 
             if !viewModel.installPath.isEmpty && !viewModel.isPathValid {
@@ -914,6 +929,18 @@ struct MainView: View {
 
             if viewModel.resourceCopier.state == .completed && viewModel.needsPatching {
                 _buildResourceCopiedNote()
+            }
+
+            if viewModel.discInstaller.state.isRunning {
+                _buildDiscInstallProgress()
+            }
+
+            if case .failed(let reason) = viewModel.discInstaller.state {
+                _buildDiscInstallFailure(reason)
+            }
+
+            if viewModel.discInstaller.state == .completed {
+                _buildDiscInstalledNote()
             }
 
             if viewModel.assetPatcher.state != .idle {
@@ -1002,6 +1029,43 @@ struct MainView: View {
         }
     }
 
+    private func _buildDiscInstallProgress() -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(viewModel.discInstaller.state.progressText)
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .foregroundColor(.white.opacity(0.85))
+
+            ProgressView(value: viewModel.discInstaller.state.progress)
+                .progressViewStyle(.linear)
+                .tint(accent)
+        }
+    }
+
+    private func _buildDiscInstallFailure(_ reason: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundColor(.red.opacity(0.8))
+                .font(.system(size: 14))
+
+            Text(String(format: L10n.local.discFailed, reason))
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundColor(.red.opacity(0.85))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func _buildDiscInstalledNote() -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundColor(neonGreen)
+                .font(.system(size: 14))
+
+            PathText.make(L10n.local.discDone, path: DiscInstaller.destinationRoot.path, textColor: .white.opacity(0.8), pathColor: accent)
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     // MARK: - Bottom Action
 
     @ViewBuilder
@@ -1012,6 +1076,8 @@ struct MainView: View {
             _buildOwnModAction()
         } else if viewModel.selectedProfile.isMod {
             _buildModAction(viewModel.selectedProfile)
+        } else if viewModel.discInstaller.state.isRunning {
+            _buildProgressButton(viewModel.discInstaller.state.progressText)
         } else if viewModel.canLaunch {
             _buildLaunchRow()
         } else if viewModel.assetPatcher.state.isRunning {
