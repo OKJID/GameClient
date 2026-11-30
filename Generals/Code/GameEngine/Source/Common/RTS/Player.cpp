@@ -1414,6 +1414,12 @@ Object* Player::findNaturalCommandCenter()
 //-------------------------------------------------------------------------------------------------
 Object* Player::findMostReadyShortcutSpecialPowerOfType( SpecialPowerType spType )
 {
+	Object* commandCenter = findNaturalCommandCenter();
+	if( commandCenter != nullptr && commandCenter->hasSpecialPower( spType ) )
+	{
+		return commandCenter;
+	}
+
 	PlayerObjectFindInfo info;
 	info.player = this;
 	info.obj = nullptr;
