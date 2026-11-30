@@ -118,6 +118,8 @@ DeliverPayloadAIUpdate::DeliverPayloadAIUpdate( Thing *thing, const ModuleData* 
 	m_freeToExit = FALSE;
 	m_acceptingCommands = TRUE;
 	m_diveState = DIVESTATE_PREDIVE;
+	m_loggedPayloadStateID = INVALID_STATE_ID;
+	m_payloadStartFrame = 0;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -155,12 +157,72 @@ Bool DeliverPayloadAIUpdate::isAllowedToRespondToAiCommands(const AICommandParms
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool DeliverPayloadAIUpdate::isPayloadLogTick() const
+{
+	const UnsignedInt frameSinceStart = TheGameLogic->getFrame() - m_payloadStartFrame;
+	const UnsignedInt detailedFrames = LOGICFRAMES_PER_SECOND * 120;
+	const UnsignedInt period = frameSinceStart < detailedFrames ? LOGICFRAMES_PER_SECOND : LOGICFRAMES_PER_SECOND * 15;
+	return frameSinceStart % period == 0;
+}
+
+//-------------------------------------------------------------------------------------------------
+void DeliverPayloadAIUpdate::logPayloadProgress()
+{
+	if( !m_deliverPayloadStateMachine )
+	{
+		return;
+	}
+
+	const StateID payloadStateID = m_deliverPayloadStateMachine->getCurrentStateID();
+	if( payloadStateID != m_loggedPayloadStateID )
+	{
+		m_loggedPayloadStateID = payloadStateID;
+		logPayloadSnapshot( "state" );
+		return;
+	}
+
+	if( !isPayloadLogTick() )
+	{
+		return;
+	}
+
+	logPayloadSnapshot( "tick" );
+}
+
+//-------------------------------------------------------------------------------------------------
+void DeliverPayloadAIUpdate::logPayloadSnapshot( const char* reason )
+{
+	Object* owner = getObject();
+	const Coord3D* pos = owner->getPosition();
+	const PhysicsBehavior* physics = owner->getPhysics();
+	const Coord3D* velocity = physics ? physics->getVelocity() : nullptr;
+	const Locomotor* locomotor = getCurLocomotor();
+	const ContainModuleInterface* contain = owner->getContain();
+	const Real dx = m_targetPos.x - pos->x;
+	const Real dy = m_targetPos.y - pos->y;
+
+	DEBUG_PAYLOAD_MAC(( "%s frame=%u id=%d '%s' payloadState=%d aiState=%d pos=(%.1f %.1f %.1f) ground=%.1f "
+		"vel=(%.2f %.2f %.2f) distToTarget=%.1f offMap=%d disabled=%d dead=%d aiDead=%d locomotor=%d maxSpeed=%.2f "
+		"contained=%u dive=%d",
+		reason, TheGameLogic->getFrame(), (Int)owner->getID(), owner->getTemplate()->getName().str(),
+		(Int)m_loggedPayloadStateID, (Int)getAIStateType(), pos->x, pos->y, pos->z,
+		TheTerrainLogic->getGroundHeight( pos->x, pos->y ),
+		velocity ? velocity->x : 0.0f, velocity ? velocity->y : 0.0f, velocity ? velocity->z : 0.0f,
+		WWMath::Sqrt( dx*dx + dy*dy ), (Int)isOffMap(), (Int)owner->isDisabled(), (Int)owner->isEffectivelyDead(),
+		(Int)isAiInDeadState(), (Int)(locomotor != nullptr),
+		locomotor ? locomotor->getMaxSpeedForCondition( owner->getBodyModule()->getDamageState() ) : 0.0f,
+		contain ? contain->getContainCount() : 0, (Int)m_diveState ));
+}
+
+//-------------------------------------------------------------------------------------------------
 UpdateSleepTime DeliverPayloadAIUpdate::update()
 {
 	m_deliveryDecal.update();
 
 	if(!(isAiInDeadState()) && m_deliverPayloadStateMachine)
 		m_deliverPayloadStateMachine->updateStateMachine();
+
+	logPayloadProgress();
 
 	//Handling diving logic (regardless of state)
 	if( m_diveState != DIVESTATE_POSTDIVE )
@@ -294,6 +356,15 @@ void DeliverPayloadAIUpdate::deliverPayload(
 #ifdef RTS_DEBUG
 	m_deliverPayloadStateMachine->setName("DeliverPayloadSpecificAI");
 #endif
+
+	m_payloadStartFrame = TheGameLogic->getFrame();
+	DEBUG_PAYLOAD_MAC(( "deliver frame=%u id=%d '%s' moveTo=(%.1f %.1f %.1f) target=(%.1f %.1f %.1f) distToTarget=%.1f "
+		"preOpen=%.1f maxAttempts=%d dropDelay=%u decalRadius=%.1f diveStart=%.1f initialState=%d",
+		m_payloadStartFrame, (Int)getObject()->getID(), getObject()->getTemplate()->getName().str(),
+		moveToPos->x, moveToPos->y, moveToPos->z, targetPos->x, targetPos->y, targetPos->z,
+		m_data.m_distToTarget, m_data.m_preOpenDistance, m_data.m_maxAttempts, m_data.m_dropDelay,
+		m_data.m_deliveryDecalRadius, m_data.m_diveStartDistance,
+		(Int)m_deliverPayloadStateMachine->getCurrentStateID() ));
 }
 
 //-------------------------------------------------------------------------------------------------

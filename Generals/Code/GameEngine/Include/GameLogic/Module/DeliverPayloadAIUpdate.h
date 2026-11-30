@@ -348,6 +348,10 @@ protected:
 	virtual AIStateMachine* makeStateMachine() override;
 	virtual Bool isAllowedToRespondToAiCommands(const AICommandParms* parms) const override;
 
+	Bool isPayloadLogTick() const;
+	void logPayloadProgress();
+	void logPayloadSnapshot( const char* reason );
+
 	DeliverPayloadStateMachine*		m_deliverPayloadStateMachine;	///< Controls my special logic
 	Coord3D												m_targetPos;									///< Where I plan to deliver my little friends, if obj is null
 	Coord3D												m_moveToPos;									///< Where I am moving to.
@@ -366,6 +370,7 @@ protected:
 	};
 	DiveState											m_diveState;
 
-
+	StateID												m_loggedPayloadStateID;
+	UnsignedInt										m_payloadStartFrame;
 
 };
