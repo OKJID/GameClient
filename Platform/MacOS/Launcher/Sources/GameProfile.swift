@@ -180,7 +180,7 @@ struct GameProfile: Identifiable {
     }
 
     var userDataDirURL: URL {
-        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(userDataDirName)
+        FolderLocations.shared.location(of: .playerData).appendingPathComponent(userDataDirName)
     }
 
     func matchesInstall(at directory: URL) -> Bool {

@@ -10,10 +10,6 @@ struct WorldBuilderButton: View {
 
     private let size: CGFloat = 57
     private let cornerRadius: CGFloat = 8
-    private let tooltipWidth: CGFloat = 280
-    private let tooltipGap: CGFloat = 2
-
-    @State private var isHovering = false
 
     private var iconImage: NSImage? {
         guard let path = Bundle.main.path(forResource: iconName, ofType: "png") else {
@@ -30,17 +26,7 @@ struct WorldBuilderButton: View {
                 .shadow(color: accent.opacity(0.5), radius: 12)
         }
         .buttonStyle(PlainButtonStyle())
-        .onHover { inside in
-            isHovering = inside
-            if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
-        }
-        .overlay(alignment: .bottom) {
-            if isHovering {
-                tooltip
-                    .offset(y: -(size + tooltipGap))
-                    .allowsHitTesting(false)
-            }
-        }
+        .hoverTooltip(title: title, description: description, accent: accent)
     }
 
     @ViewBuilder
@@ -70,21 +56,5 @@ struct WorldBuilderButton: View {
             )
             .overlay(RoundedRectangle(cornerRadius: cornerRadius).stroke(accent, lineWidth: 2))
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-    }
-
-    private var tooltip: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.system(size: 13, weight: .bold, design: .monospaced))
-                .foregroundColor(accent)
-            Text(description)
-                .font(.system(size: 12, design: .monospaced))
-                .foregroundColor(.white.opacity(0.85))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(10)
-        .frame(width: tooltipWidth, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.85)))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(accent.opacity(0.6), lineWidth: 1))
     }
 }

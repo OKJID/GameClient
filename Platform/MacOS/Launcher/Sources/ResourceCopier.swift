@@ -32,21 +32,7 @@ enum ResourceCopyError: LocalizedError {
 }
 
 class ResourceCopier: ObservableObject {
-    private struct CopyItem {
-        let source: URL
-        let target: URL
-        let bytes: Int64
-    }
-
     @Published private(set) var state: ResourceCopyState = .idle
-
-    static let destinationDirName = "Generals Online Mac-Native"
-    private static let stagingSuffix = ".copying"
-
-    static var destinationRoot: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(destinationDirName, isDirectory: true)
-    }
 
     func copy(_ sources: [URL], to destination: URL, onCompleted: @escaping (URL) -> Void) {
         guard !state.isRunning, !sources.isEmpty else { return }
@@ -81,27 +67,20 @@ class ResourceCopier: ObservableObject {
         try Self.checkAccess(sources, destination: destination, fm: fm)
 
         let createsRoot = !fm.fileExists(atPath: destination.path)
+        let copy = StagedDirectoryCopy(
+            transfers: sources.map { FolderTransfer(source: $0, target: destination.appendingPathComponent($0.lastPathComponent, isDirectory: true)) },
+            prepareStaged: { try Self.grantOwnerWrite(to: $0, fm: fm) },
+            reportProgress: { [weak self] in self?.publishProgress($0) }
+        )
+
         do {
             try fm.createDirectory(at: destination, withIntermediateDirectories: true)
-            try Self.prepareStaging(for: sources, in: destination, fm: fm)
-            try copyContents(of: sources, to: destination, fm: fm)
-            try Self.grantOwnerWrite(to: sources, in: destination, fm: fm)
-            try Self.promoteStaging(sources, in: destination, fm: fm)
+            try copy.run()
         } catch {
-            Self.rollBack(sources, in: destination, removesRoot: createsRoot, fm: fm)
+            if createsRoot {
+                try? fm.removeItem(at: destination)
+            }
             throw error
-        }
-    }
-
-    private func copyContents(of sources: [URL], to destination: URL, fm: FileManager) throws {
-        let items = try sources.flatMap { try Self.copyItems(of: $0, in: destination, fm: fm) }
-        let total = max(items.reduce(Int64(0)) { $0 + $1.bytes }, 1)
-        var copied: Int64 = 0
-
-        for item in items {
-            try fm.copyItem(at: item.source, to: item.target)
-            copied += item.bytes
-            publishProgress(Double(copied) / Double(total))
         }
     }
 
@@ -128,34 +107,12 @@ class ResourceCopier: ObservableObject {
         }
     }
 
-    private static func prepareStaging(for sources: [URL], in destination: URL, fm: FileManager) throws {
-        for source in sources {
-            let staging = stagingURL(for: source, in: destination)
-            try? fm.removeItem(at: staging)
-            try fm.createDirectory(at: staging, withIntermediateDirectories: false)
-        }
-    }
+    private static func grantOwnerWrite(to staging: URL, fm: FileManager) throws {
+        try addOwnerWrite(to: staging, fm: fm)
 
-    private static func copyItems(of source: URL, in destination: URL, fm: FileManager) throws -> [CopyItem] {
-        let staging = stagingURL(for: source, in: destination)
-        return try fm.contentsOfDirectory(at: source, includingPropertiesForKeys: nil).map { child in
-            CopyItem(
-                source: child,
-                target: staging.appendingPathComponent(child.lastPathComponent),
-                bytes: byteSize(of: child, fm: fm)
-            )
-        }
-    }
-
-    private static func grantOwnerWrite(to sources: [URL], in destination: URL, fm: FileManager) throws {
-        for source in sources {
-            let staging = stagingURL(for: source, in: destination)
-            try addOwnerWrite(to: staging, fm: fm)
-
-            guard let enumerator = fm.enumerator(at: staging, includingPropertiesForKeys: nil) else { continue }
-            for case let item as URL in enumerator {
-                try addOwnerWrite(to: item, fm: fm)
-            }
+        guard let enumerator = fm.enumerator(at: staging, includingPropertiesForKeys: nil) else { return }
+        for case let item as URL in enumerator {
+            try addOwnerWrite(to: item, fm: fm)
         }
     }
 
@@ -167,47 +124,5 @@ class ResourceCopier: ObservableObject {
         guard permissions & 0o200 == 0 else { return }
 
         try fm.setAttributes([.posixPermissions: permissions | 0o200], ofItemAtPath: url.path)
-    }
-
-    private static func promoteStaging(_ sources: [URL], in destination: URL, fm: FileManager) throws {
-        for source in sources {
-            try fm.moveItem(at: stagingURL(for: source, in: destination), to: finalURL(for: source, in: destination))
-        }
-    }
-
-    private static func rollBack(_ sources: [URL], in destination: URL, removesRoot: Bool, fm: FileManager) {
-        if removesRoot {
-            try? fm.removeItem(at: destination)
-            return
-        }
-
-        for source in sources {
-            try? fm.removeItem(at: stagingURL(for: source, in: destination))
-            try? fm.removeItem(at: finalURL(for: source, in: destination))
-        }
-    }
-
-    private static func stagingURL(for source: URL, in destination: URL) -> URL {
-        destination.appendingPathComponent(".\(source.lastPathComponent)\(stagingSuffix)", isDirectory: true)
-    }
-
-    private static func finalURL(for source: URL, in destination: URL) -> URL {
-        destination.appendingPathComponent(source.lastPathComponent, isDirectory: true)
-    }
-
-    private static func byteSize(of url: URL, fm: FileManager) -> Int64 {
-        var total = fileSize(of: url)
-        guard let enumerator = fm.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey]) else {
-            return total
-        }
-
-        for case let child as URL in enumerator {
-            total += fileSize(of: child)
-        }
-        return total
-    }
-
-    private static func fileSize(of url: URL) -> Int64 {
-        Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
     }
 }

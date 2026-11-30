@@ -95,7 +95,7 @@ class LauncherUpdater: ObservableObject {
     private var startedAt: Date?
 
     private static var stagingURL: URL? {
-        ApiCache.folderURL?.appendingPathComponent("LauncherUpdate", isDirectory: true)
+        ApiCache.folderURL.appendingPathComponent("LauncherUpdate", isDirectory: true)
     }
 
     private var elapsedSeconds: Double {

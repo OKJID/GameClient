@@ -23,13 +23,6 @@ enum DiscInstallState: Equatable {
 }
 
 final class DiscInstaller: ObservableObject {
-    static let destinationDirName = "Generals Online from CD"
-
-    static var destinationRoot: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(destinationDirName, isDirectory: true)
-    }
-
     @Published private(set) var state: DiscInstallState = .idle
 
     func install(_ products: [[URL]], into root: URL, onCompleted: @escaping (URL) -> Void) {

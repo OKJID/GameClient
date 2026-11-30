@@ -4,6 +4,7 @@ import AppKit
 struct DiscInstallSheet: View {
     @ObservedObject var selection: DiscSelection
     let accent: Color
+    let destination: URL
     let onInstall: () -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -72,7 +73,7 @@ struct DiscInstallSheet: View {
                 .font(.system(size: 14, weight: .black, design: .monospaced))
                 .foregroundColor(.white)
 
-            PathText.make(L10n.disc.intro, path: DiscInstaller.destinationRoot.path, textColor: .white.opacity(0.6), pathColor: accent)
+            PathText.make(L10n.disc.intro, path: destination.path, textColor: .white.opacity(0.6), pathColor: accent)
                 .font(.system(size: 11, design: .monospaced))
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -86,7 +87,7 @@ struct DiscInstallSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 10) {
-                _buildButton(title: L10n.disc.allButton, isPrimary: true, action: chooseAllDiscs)
+                SheetButton(title: L10n.disc.allButton, isPrimary: true, accent: accent, action: chooseAllDiscs)
                     .disabled(selection.isScanning)
 
                 if selection.isScanning {
@@ -108,7 +109,7 @@ struct DiscInstallSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 10) {
-                _buildButton(title: L10n.local.locate, isPrimary: false) { chooseDisc(for: slot) }
+                SheetButton(title: L10n.local.locate, isPrimary: false, accent: accent) { chooseDisc(for: slot) }
                     .disabled(selection.isScanning)
 
                 _buildSlotStatus(selection.state(of: slot))
@@ -170,28 +171,13 @@ struct DiscInstallSheet: View {
         HStack(spacing: 10) {
             Spacer()
 
-            _buildButton(title: L10n.alerts.cancel, isPrimary: false, action: { dismiss() })
+            SheetButton(title: L10n.alerts.cancel, isPrimary: false, accent: accent, action: { dismiss() })
                 .keyboardShortcut(.cancelAction)
 
             if selection.isComplete {
-                _buildButton(title: L10n.disc.install, isPrimary: true, action: install)
+                SheetButton(title: L10n.disc.install, isPrimary: true, accent: accent, action: install)
                     .keyboardShortcut(.defaultAction)
             }
         }
-    }
-
-    private func _buildButton(title: String, isPrimary: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .textCase(.uppercase)
-                .font(.system(size: 12, weight: .bold, design: .monospaced))
-                .foregroundColor(.white.opacity(0.85))
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(isPrimary ? accent.opacity(0.25) : Color.white.opacity(0.05))
-                .overlay(RoundedRectangle(cornerRadius: 4).stroke(isPrimary ? accent : Color.white.opacity(0.15), lineWidth: 1))
-                .clipShape(RoundedRectangle(cornerRadius: 4))
-        }
-        .buttonStyle(PlainButtonStyle())
     }
 }

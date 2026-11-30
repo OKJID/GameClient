@@ -13,6 +13,7 @@ class LauncherViewModel: ObservableObject {
         case settings
         case hotkeys
         case guide
+        case folders
     }
 
     struct ModConfirmation: Identifiable {
@@ -168,6 +169,7 @@ class LauncherViewModel: ObservableObject {
     var resourceCopier = ResourceCopier()
     var discInstaller = DiscInstaller()
     private(set) var discSelection = DiscSelection()
+    let folderManager = FolderManager()
     var modInstaller = ModInstaller()
     var localeInstaller = LocaleInstaller()
     var hotkeyPresetInstaller = HotkeyPresetInstaller()
@@ -219,6 +221,10 @@ class LauncherViewModel: ObservableObject {
         }.store(in: &cancellables)
 
         discInstaller.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }.store(in: &cancellables)
+
+        folderManager.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }.store(in: &cancellables)
 
@@ -485,7 +491,7 @@ class LauncherViewModel: ObservableObject {
     }
 
     private func reportDiskAccessDenied() {
-        alertMessage = String(format: L10n.alerts.diskAccess, ApiCache.folderURL?.path ?? "")
+        alertMessage = String(format: L10n.alerts.diskAccess, ApiCache.folderURL.path)
     }
 
     private func reportSettingChange(_ key: String, _ value: Any) {
@@ -855,7 +861,7 @@ class LauncherViewModel: ObservableObject {
 
     var hasRunningJobs: Bool {
         modInstaller.isBusy || localeInstaller.isBusy || assetPatcher.state.isRunning || steamCMD.state.isRunning
-            || resourceCopier.state.isRunning || discInstaller.state.isRunning
+            || resourceCopier.state.isRunning || discInstaller.state.isRunning || folderManager.isBusy
     }
 
     func canInstallInPlace(_ update: AppUpdate) -> Bool {
@@ -896,7 +902,7 @@ class LauncherViewModel: ObservableObject {
 
     func chooseFolder() {
         guard !modInstaller.isBusy, !localeInstaller.isBusy, !resourceCopier.state.isRunning,
-              !discInstaller.state.isRunning else { return }
+              !discInstaller.state.isRunning, !folderManager.isBusy else { return }
 
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
@@ -945,7 +951,7 @@ class LauncherViewModel: ObservableObject {
     func copyGameResources() {
         guard needsResourceCopy, !hasRunningJobs else { return }
 
-        let destination = ResourceCopier.destinationRoot
+        let destination = folderManager.location(of: .resourceCopy)
         if _validateGameFolder(at: destination) {
             useInstallPath(destination)
             return
@@ -967,7 +973,7 @@ class LauncherViewModel: ObservableObject {
         guard discSelection.isComplete, !hasRunningJobs else { return }
 
         resourceCopier.reset()
-        discInstaller.install(discSelection.productSources, into: DiscInstaller.destinationRoot) { [weak self] root in
+        discInstaller.install(discSelection.productSources, into: folderManager.location(of: .discInstall)) { [weak self] root in
             self?.switchToDiscInstall(root)
         }
     }
@@ -981,8 +987,79 @@ class LauncherViewModel: ObservableObject {
     }
 
     private func useInstallPath(_ url: URL) {
-        installPath = url.path
+        storeInstallPath(url.path)
+    }
+
+    private func storeInstallPath(_ path: String) {
+        installPath = path
         UserDefaults.standard.set(installPath, forKey: "GENERALS_INSTALL_PATH")
+    }
+
+    // MARK: - Folders
+
+    func openFolders() {
+        folderManager.dismissProblem()
+        folderManager.measureSizes()
+        route = .folders
+    }
+
+    func closeFolders() {
+        guard !folderManager.isBusy else { return }
+        route = .home
+    }
+
+    func moveFolder(_ anchor: FolderAnchor, into parent: URL) {
+        guard isFolderChangeAllowed() else { return }
+
+        folderManager.move(anchor, into: parent) { [weak self] relocation in
+            self?.followMovedFolders(relocation.transfers)
+        }
+    }
+
+    func clearFolder(_ anchor: FolderAnchor, scope: FolderClearScope) {
+        guard isFolderChangeAllowed() else { return }
+
+        let location = folderManager.location(of: anchor)
+        folderManager.clear(scope, of: anchor) { [weak self] in
+            self?.forgetClearedInstall(at: location, of: anchor, scope: scope)
+        }
+    }
+
+    func removeMod(_ profile: GameProfile, under root: URL) {
+        guard isFolderChangeAllowed() else { return }
+        modInstaller.remove(profile, installRoot: root)
+    }
+
+    private func isFolderChangeAllowed() -> Bool {
+        if hasRunningJobs {
+            folderManager.report(L10n.folders.busy)
+            return false
+        }
+
+        if LauncherBundle.hasRunningSiblings {
+            folderManager.report(L10n.folders.gameRunning)
+            return false
+        }
+
+        return true
+    }
+
+    private func followMovedFolders(_ transfers: [FolderTransfer]) {
+        invalidateValidation()
+        guard !installPath.isEmpty else { return }
+
+        let installURL = URL(fileURLWithPath: installPath)
+        guard let transfer = transfers.first(where: { installURL.isInside($0.source) }) else { return }
+
+        storeInstallPath(installURL.rebased(from: transfer.source, to: transfer.target).path)
+    }
+
+    private func forgetClearedInstall(at location: URL, of anchor: FolderAnchor, scope: FolderClearScope) {
+        invalidateValidation()
+        guard scope == .everything, anchor.holdsGameInstall, !installPath.isEmpty else { return }
+        guard URL(fileURLWithPath: installPath).isInside(location) else { return }
+
+        storeInstallPath("")
     }
 
     func launchGame() {
@@ -1085,6 +1162,7 @@ class LauncherViewModel: ObservableObject {
     private func _launchEnvironment() -> [String: String] {
         var env = ProcessInfo.processInfo.environment
         env["GENERALS_INSTALL_PATH"] = effectiveInstallPath
+        env[FolderLocations.engineDocumentsEnvironmentKey] = folderManager.location(of: .playerData).path
         env[LauncherSession.startedAtEnvironmentKey] = String(Int(LauncherSession.startedAt.timeIntervalSince1970))
         env[SupportIdentity.environmentKey] = SupportIdentity.current
         return env

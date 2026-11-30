@@ -96,17 +96,10 @@ class SteamCMDManager: ObservableObject {
         return Date().timeIntervalSince(startedAt)
     }
 
-    var supportDir: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        return base.appendingPathComponent("Generals Online")
-    }
-
+    var supportDir: URL { FolderLocations.shared.location(of: .steamCMD) }
     var steamCMDDir: URL { supportDir.appendingPathComponent("steamcmd") }
     var steamCMDBinary: URL { steamCMDDir.appendingPathComponent("steamcmd") }
-    var installDir: URL {
-        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-        return docs.appendingPathComponent("Generals Online")
-    }
+    var installDir: URL { FolderLocations.shared.location(of: .steamInstall) }
 
     var assetsDir: URL { installDir.appendingPathComponent("Assets") }
     var baseGameDir: URL { installDir.appendingPathComponent("ZH_Generals") }

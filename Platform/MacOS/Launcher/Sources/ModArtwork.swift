@@ -108,7 +108,7 @@ final class ModArtwork: ObservableObject {
     }
 
     private static func cacheURL(for path: String) -> URL? {
-        ApiCache.folderURL?.appendingPathComponent(path)
+        ApiCache.folderURL.appendingPathComponent(path)
     }
 
     private static func cachedImage(at path: String) -> NSImage? {

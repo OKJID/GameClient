@@ -79,7 +79,6 @@ struct MainView: View {
         modListOverscrollRows * (switcherButtonHeight + switcherSpacing)
     }
     private let neonGreen = Color(red: 0.1, green: 0.9, blue: 0.4)
-    private let darkPanel = Color.black.opacity(0.85)
     private let steamGradient = LinearGradient(
         colors: [Color(red: 0.06, green: 0.12, blue: 0.24), Color(red: 0.02, green: 0.06, blue: 0.14)],
         startPoint: .top,
@@ -99,17 +98,21 @@ struct MainView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
 
-                HStack(spacing: 0) {
-                    _buildGameSwitcher()
+                if viewModel.route == .folders {
+                    FoldersPageView(viewModel: viewModel)
+                } else {
+                    HStack(spacing: 0) {
+                        _buildGameSwitcher()
 
-                    if viewModel.route == .settings {
-                        SettingsPageView(viewModel: viewModel)
-                    } else if viewModel.route == .hotkeys {
-                        HotkeysPageView(viewModel: viewModel)
-                    } else if viewModel.route == .guide {
-                        GuidePageView(viewModel: viewModel)
-                    } else {
-                        _buildHome()
+                        if viewModel.route == .settings {
+                            SettingsPageView(viewModel: viewModel)
+                        } else if viewModel.route == .hotkeys {
+                            HotkeysPageView(viewModel: viewModel)
+                        } else if viewModel.route == .guide {
+                            GuidePageView(viewModel: viewModel)
+                        } else {
+                            _buildHome()
+                        }
                     }
                 }
             }
@@ -137,7 +140,12 @@ struct MainView: View {
         case .crash(let crash):
             SupportSheet(crash: crash, accent: accent)
         case .discInstall:
-            DiscInstallSheet(selection: viewModel.discSelection, accent: accent, onInstall: viewModel.startDiscInstall)
+            DiscInstallSheet(
+                selection: viewModel.discSelection,
+                accent: accent,
+                destination: viewModel.folderManager.location(of: .discInstall),
+                onInstall: viewModel.startDiscInstall
+            )
         }
     }
 
@@ -154,7 +162,8 @@ struct MainView: View {
                     .padding(.top, 12)
             }
 
-            _buildTabBar()
+            LauncherTabBar(viewModel: viewModel, accent: accent)
+                .padding(.horizontal, 40)
                 .padding(.top, 20)
 
             _buildActiveTab()
@@ -627,58 +636,6 @@ struct MainView: View {
         }
     }
 
-    // MARK: - Tab Bar
-
-    private func _buildTabBar() -> some View {
-        HStack(spacing: 0) {
-            ForEach(LauncherViewModel.Tab.allCases, id: \.self) { tab in
-                _buildTabButton(tab)
-            }
-        }
-        .background(Color.black.opacity(0.5))
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(accent.opacity(0.3), lineWidth: 1))
-        .padding(.horizontal, 40)
-    }
-
-    private func _buildTabButton(_ tab: LauncherViewModel.Tab) -> some View {
-        let isActive = viewModel.activeTab == tab
-        let label: String
-        let icon: String
-
-        switch tab {
-        case .steam:
-            label = L10n.tab.steam
-            icon = "arrow.down.circle.fill"
-        case .local:
-            label = L10n.tab.local
-            icon = "folder.fill"
-        }
-
-        return Button(action: {
-            if viewModel.activeTab != tab {
-                Analytics.logTabSelected(tab.rawValue)
-            }
-            withAnimation(.easeInOut(duration: 0.2)) {
-                viewModel.activeTab = tab
-            }
-        }) {
-            HStack(spacing: 8) {
-                Image(systemName: icon)
-                    .font(.system(size: 13))
-                Text(label)
-                    .font(.system(size: 12, weight: .bold, design: .monospaced))
-            }
-            .foregroundColor(isActive ? .white : .white.opacity(0.4))
-            .padding(.horizontal, 24)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity)
-            .background(isActive ? accent.opacity(0.25) : Color.clear)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PlainButtonStyle())
-    }
-
     // MARK: - Active Tab Content
 
     @ViewBuilder
@@ -696,10 +653,10 @@ struct MainView: View {
             _buildSteamCredentials()
             _buildSteamConsole()
             _buildSteamStatus()
+            _buildAnchorPathRow(viewModel.folderManager.location(of: .steamInstall).path)
         }
         .padding(20)
-        .background(Color.black.opacity(0.4))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.4)))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(accent.opacity(0.2), lineWidth: 1))
     }
 
@@ -879,44 +836,13 @@ struct MainView: View {
             }
 
             HStack(spacing: 12) {
-                Text(viewModel.installPath.isEmpty ? "NO SIGNAL — AWAITING FOLDER TARGET" : viewModel.installPath)
-                    .font(.system(size: 13, weight: .medium, design: .monospaced))
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(darkPanel)
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(accent.opacity(0.5), lineWidth: 1.5))
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                PanelButton(title: L10n.local.locate, accent: accent, expands: true, action: viewModel.chooseFolder)
+                    .disabled(viewModel.assetPatcher.state.isRunning || viewModel.modInstaller.isBusy
+                              || viewModel.resourceCopier.state.isRunning || viewModel.discInstaller.state.isRunning
+                              || viewModel.folderManager.isBusy)
 
-                Button(action: { viewModel.chooseFolder() }) {
-                    Text(L10n.local.locate)
-                        .font(.system(size: 13, weight: .bold, design: .monospaced))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 10)
-                        .background(darkPanel)
-                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(accent, lineWidth: 1.5))
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                }
-                .buttonStyle(PlainButtonStyle())
-                .disabled(viewModel.assetPatcher.state.isRunning || viewModel.modInstaller.isBusy
-                          || viewModel.resourceCopier.state.isRunning || viewModel.discInstaller.state.isRunning)
-
-                Button(action: { viewModel.openDiscInstall() }) {
-                    Text(L10n.local.discButton)
-                        .font(.system(size: 13, weight: .bold, design: .monospaced))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 10)
-                        .background(darkPanel)
-                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(accent, lineWidth: 1.5))
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                }
-                .buttonStyle(PlainButtonStyle())
-                .disabled(viewModel.hasRunningJobs)
+                PanelButton(title: L10n.local.discButton, accent: accent, expands: true, action: viewModel.openDiscInstall)
+                    .disabled(viewModel.hasRunningJobs)
             }
 
             if !viewModel.installPath.isEmpty && !viewModel.isPathValid {
@@ -947,11 +873,21 @@ struct MainView: View {
                 _buildPatchConsole()
                 _buildPatchStatus()
             }
+
+            _buildAnchorPathRow(viewModel.installPath)
         }
         .padding(20)
-        .background(Color.black.opacity(0.4))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.4)))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(accent.opacity(0.2), lineWidth: 1))
+    }
+
+    private func _buildAnchorPathRow(_ path: String) -> some View {
+        AnchorPathRow(
+            path: path,
+            placeholder: "NO SIGNAL — AWAITING FOLDER TARGET",
+            accent: accent,
+            onManage: viewModel.openFolders
+        )
     }
 
     private func _buildLocalValidationWarning() -> some View {
@@ -988,7 +924,7 @@ struct MainView: View {
 
             Text(String(
                 format: L10n.local.readOnlyMsg,
-                L10n.local.copyButtonInline, ResourceCopier.destinationRoot.path, L10n.action.patch, L10n.local.locate
+                L10n.local.copyButtonInline, viewModel.folderManager.location(of: .resourceCopy).path, L10n.action.patch, L10n.local.locate
             ))
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
                 .foregroundColor(.white.opacity(0.8))
@@ -1060,7 +996,7 @@ struct MainView: View {
                 .foregroundColor(neonGreen)
                 .font(.system(size: 14))
 
-            PathText.make(L10n.local.discDone, path: DiscInstaller.destinationRoot.path, textColor: .white.opacity(0.8), pathColor: accent)
+            PathText.make(L10n.local.discDone, path: viewModel.folderManager.location(of: .discInstall).path, textColor: .white.opacity(0.8), pathColor: accent)
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
                 .fixedSize(horizontal: false, vertical: true)
         }
