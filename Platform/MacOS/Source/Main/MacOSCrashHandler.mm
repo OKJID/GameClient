@@ -48,8 +48,8 @@ static int s_crashReportFd = -1;
 static std::atomic<pthread_t> s_crashThread{nullptr};
 
 static void prepareCrashReportPaths(const char* reportNamePrefix) {
-    const char* home = getenv("HOME");
-    if (home == nullptr) {
+    const char* documents = MacUserDocumentsDirectory();
+    if (documents == nullptr) {
         return;
     }
 
@@ -58,7 +58,7 @@ static void prepareCrashReportPaths(const char* reportNamePrefix) {
 #else
     const char* userDataDir = "Command and Conquer Generals Data";
 #endif
-    snprintf(s_crashReportPaths[0], kCrashReportPathSize, "%s/%s/%sMacCrash.txt", home, userDataDir, reportNamePrefix);
+    snprintf(s_crashReportPaths[0], kCrashReportPathSize, "%s/%s/%sMacCrash.txt", documents, userDataDir, reportNamePrefix);
     snprintf(s_crashReportPaths[1], kCrashReportPathSize, "%s.bak", s_crashReportPaths[0]);
     for (int backup = 2; backup < kCrashReportFiles; ++backup) {
         snprintf(s_crashReportPaths[backup], kCrashReportPathSize, "%s.bak%d", s_crashReportPaths[0], backup);

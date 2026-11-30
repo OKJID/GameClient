@@ -26,6 +26,8 @@
 #include <cerrno>
 #include <mach-o/dyld.h>
 
+#include "MacUserDocuments.h"
+
 #ifndef __forceinline
 #define __forceinline inline __attribute__((always_inline))
 #endif
@@ -286,9 +288,9 @@ inline void ConvertToEnginePath(char* path) {
 inline DWORD GetDoubleClickTime() { return 500; }
 
 inline BOOL SHGetSpecialFolderPath(HWND, char* pszPath, int, BOOL) {
-    const char* home = getenv("HOME");
-    if (home && pszPath) {
-        strncpy(pszPath, home, MAX_PATH - 1);
+    const char* documents = MacUserDocumentsDirectory();
+    if (documents && pszPath) {
+        strncpy(pszPath, documents, MAX_PATH - 1);
         pszPath[MAX_PATH - 1] = '\0';
         ConvertToEnginePath(pszPath);
         return TRUE;

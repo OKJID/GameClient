@@ -134,12 +134,12 @@ Bool getStringFromRegistry(HKEY, AsciiString path, AsciiString key, AsciiString&
 	}
 	else if (key.compareNoCase("Language") == 0)
 	{
-		const char* home = getenv("HOME");
-		if (home)
+		const char* documents = MacUserDocumentsDirectory();
+		if (documents)
 		{
 			char iniPath[512];
 			snprintf(iniPath, sizeof(iniPath),
-				"%s/Command and Conquer Generals Data/Options.ini", home);
+				"%s/Command and Conquer Generals Data/Options.ini", documents);
 
 			FILE* fp = fopen(iniPath, "r");
 			if (fp)
