@@ -6,6 +6,7 @@ enum LauncherLink: Equatable {
     case guide(String)
     case settings(SettingKey?)
     case hotkeys
+    case folders
     case tab(LauncherViewModel.Tab)
     case support
 
@@ -30,6 +31,8 @@ enum LauncherLink: Equatable {
             return .settings(SettingKey(rawValue: argument))
         case "hotkeys":
             return .hotkeys
+        case "folders":
+            return .folders
         case "tab":
             return tab(named: argument).map(LauncherLink.tab)
         case "support":

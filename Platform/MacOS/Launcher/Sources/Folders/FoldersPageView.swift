@@ -118,6 +118,7 @@ struct FoldersPageView: View {
             Text(L10n.folders.title)
                 .font(.system(size: 18, weight: .black, design: .monospaced))
                 .foregroundColor(.white)
+            GuideHintButton(anchor: GuideAnchor.folders)
 
             Spacer()
         }
@@ -145,7 +146,7 @@ struct FoldersPageView: View {
 
     private func _buildInstallSection() -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            _buildSectionTitle(FolderAnchor.Section.game.title)
+            _buildSectionTitle(.game)
             LauncherTabBar(viewModel: viewModel, accent: accent)
 
             if showsSeparateLocalArchive {
@@ -160,7 +161,7 @@ struct FoldersPageView: View {
 
     private func _buildSection(_ section: FolderAnchor.Section) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            _buildSectionTitle(section.title)
+            _buildSectionTitle(section)
 
             ForEach(section.anchors) { anchor in
                 _buildAnchor(anchor)
@@ -168,10 +169,16 @@ struct FoldersPageView: View {
         }
     }
 
-    private func _buildSectionTitle(_ title: String) -> some View {
-        Text(title)
-            .font(.system(size: 12, weight: .bold, design: .monospaced))
-            .foregroundColor(accent)
+    private func _buildSectionTitle(_ section: FolderAnchor.Section) -> some View {
+        HStack(spacing: 6) {
+            Text(section.title)
+                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .foregroundColor(accent)
+
+            if let anchor = section.guideAnchor {
+                GuideHintButton(anchor: anchor)
+            }
+        }
     }
 
     private func _buildLocalArchive() -> some View {

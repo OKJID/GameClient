@@ -7,6 +7,9 @@ enum GuideAnchor {
     static let launch = "launch"
     static let update = "update"
     static let mods = "mods"
+    static let folders = "folders.page"
+    static let foldersPlayerData = "folders.playerData"
+    static let foldersService = "folders.service"
 
     static func setting(_ key: SettingKey) -> String {
         "setting.\(key.rawValue)"

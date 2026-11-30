@@ -49,6 +49,14 @@ extension FolderAnchor.Section {
     var anchors: [FolderAnchor] {
         FolderAnchor.allCases.filter { $0.section == self }
     }
+
+    var guideAnchor: String? {
+        switch self {
+        case .game: return nil
+        case .playerData: return GuideAnchor.foldersPlayerData
+        case .service: return GuideAnchor.foldersService
+        }
+    }
 }
 
 extension PlayerDataCategory {

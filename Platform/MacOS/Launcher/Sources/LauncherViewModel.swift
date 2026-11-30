@@ -448,6 +448,8 @@ class LauncherViewModel: ObservableObject {
             leaveGuide(to: .settings)
         case .hotkeys:
             leaveGuide(to: .hotkeys)
+        case .folders:
+            openFolders()
         case .tab(let tab):
             activeTab = tab
             leaveGuide(to: .home)
@@ -1000,12 +1002,12 @@ class LauncherViewModel: ObservableObject {
     func openFolders() {
         folderManager.dismissProblem()
         folderManager.measureSizes()
-        route = .folders
+        leaveGuide(to: .folders)
     }
 
     func closeFolders() {
         guard !folderManager.isBusy else { return }
-        route = .home
+        leavePage()
     }
 
     func moveFolder(_ anchor: FolderAnchor, into parent: URL) {
