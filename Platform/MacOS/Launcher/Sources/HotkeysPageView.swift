@@ -147,7 +147,7 @@ struct HotkeyEditorPage: View {
     @ViewBuilder
     private func _buildResetConfirmation() -> some View {
         if isConfirmingReset {
-            HotkeyConfirmDialog(
+            ConfirmDialog(
                 title: L10n.hotkeys.resetTitle,
                 message: L10n.hotkeys.resetMsg,
                 systemImage: "arrow.counterclockwise",

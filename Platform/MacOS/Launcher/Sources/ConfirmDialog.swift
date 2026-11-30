@@ -1,12 +1,12 @@
 import SwiftUI
 import AppKit
 
-struct HotkeyConfirmDialog: View {
+struct ConfirmDialog: View {
     let title: String
     let message: String
     let systemImage: String
     let confirmTitle: String
-    let cancelTitle: String
+    let cancelTitle: String?
     let accent: Color
     let onConfirm: () -> Void
     let onCancel: () -> Void
@@ -59,17 +59,20 @@ struct HotkeyConfirmDialog: View {
     private func _buildActions() -> some View {
         HStack(spacing: 10) {
             Spacer()
-            HotkeyDialogButton(title: cancelTitle, systemImage: "xmark", isProminent: false, accent: accent, action: onCancel)
-            HotkeyDialogButton(title: confirmTitle, systemImage: systemImage, isProminent: true, accent: accent, action: onConfirm)
+            if let cancelTitle {
+                ConfirmDialogButton(title: cancelTitle, systemImage: "xmark", isProminent: false, shortcut: .cancelAction, accent: accent, action: onCancel)
+            }
+            ConfirmDialogButton(title: confirmTitle, systemImage: systemImage, isProminent: true, shortcut: .defaultAction, accent: accent, action: onConfirm)
         }
         .padding(.top, 4)
     }
 }
 
-private struct HotkeyDialogButton: View {
+private struct ConfirmDialogButton: View {
     let title: String
     let systemImage: String
     let isProminent: Bool
+    let shortcut: KeyboardShortcut
     let accent: Color
     let action: () -> Void
 
@@ -92,6 +95,7 @@ private struct HotkeyDialogButton: View {
             .contentShape(RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(PlainButtonStyle())
+        .keyboardShortcut(shortcut)
         .onHover { inside in
             if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
         }

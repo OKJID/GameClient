@@ -82,6 +82,8 @@ class LauncherViewModel: ObservableObject {
     @Published var highlightedSetting: SettingKey? = nil
     @Published var showPatchConfirmation: Bool = false
     @Published var modConfirmation: ModConfirmation? = nil
+    @Published var folderConfirmation: FolderConfirmation? = nil
+    @Published var logsShareProblem: String? = nil
     @Published var isConfirmingLocaleRemoval = false
     @Published var activeSheet: Sheet? = nil
     @Published var selectedLanguage: String = L10n.current
@@ -999,6 +1001,12 @@ class LauncherViewModel: ObservableObject {
 
     // MARK: - Folders
 
+    func shareLogs() {
+        LogsSharer.share { [weak self] problem in
+            self?.logsShareProblem = problem
+        }
+    }
+
     func openFolders() {
         folderManager.dismissProblem()
         folderManager.measureSizes()
@@ -1018,7 +1026,28 @@ class LauncherViewModel: ObservableObject {
         }
     }
 
-    func clearFolder(_ anchor: FolderAnchor, scope: FolderClearScope) {
+    func requestFolderClear(_ anchor: FolderAnchor, scope: FolderClearScope) {
+        folderConfirmation = .clear(anchor, scope)
+    }
+
+    func requestFolderModRemoval(_ profile: GameProfile, under root: URL) {
+        folderConfirmation = .removeMod(profile, root)
+    }
+
+    func cancelFolderConfirmation() {
+        folderConfirmation = nil
+    }
+
+    func confirmFolderAction(_ confirmation: FolderConfirmation) {
+        folderConfirmation = nil
+
+        switch confirmation {
+        case .clear(let anchor, let scope): clearFolder(anchor, scope: scope)
+        case .removeMod(let profile, let root): removeMod(profile, under: root)
+        }
+    }
+
+    private func clearFolder(_ anchor: FolderAnchor, scope: FolderClearScope) {
         guard isFolderChangeAllowed() else { return }
 
         let location = folderManager.location(of: anchor)
@@ -1027,7 +1056,7 @@ class LauncherViewModel: ObservableObject {
         }
     }
 
-    func removeMod(_ profile: GameProfile, under root: URL) {
+    private func removeMod(_ profile: GameProfile, under root: URL) {
         guard isFolderChangeAllowed() else { return }
         modInstaller.remove(profile, installRoot: root)
     }

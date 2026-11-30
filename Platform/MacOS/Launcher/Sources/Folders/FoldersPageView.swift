@@ -2,21 +2,7 @@ import SwiftUI
 import AppKit
 
 struct FoldersPageView: View {
-    private enum Confirmation: Identifiable {
-        case clear(FolderAnchor, FolderClearScope)
-        case removeMod(GameProfile, URL)
-
-        var id: String {
-            switch self {
-            case .clear(let anchor, let scope): return "clear:\(anchor.rawValue):\(scope.rawValue)"
-            case .removeMod(let profile, let root): return "mod:\(profile.id.rawValue):\(root.path)"
-            }
-        }
-    }
-
     @ObservedObject var viewModel: LauncherViewModel
-
-    @State private var confirmation: Confirmation?
 
     private let pageInset: CGFloat = 32
     private let contentMaxWidth: CGFloat = 960
@@ -49,10 +35,6 @@ struct FoldersPageView: View {
         return "\(anchor.title) · \(L10n.folders.localArchive)"
     }
 
-    private func requestModRemoval(_ profile: GameProfile, under root: URL) {
-        confirmation = .removeMod(profile, root)
-    }
-
     private func chooseParent(for anchor: FolderAnchor) {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
@@ -63,26 +45,6 @@ struct FoldersPageView: View {
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
         viewModel.moveFolder(anchor, into: url)
-    }
-
-    private func confirm(_ confirmation: Confirmation) {
-        switch confirmation {
-        case .clear(let anchor, let scope): viewModel.clearFolder(anchor, scope: scope)
-        case .removeMod(let profile, let root): viewModel.removeMod(profile, under: root)
-        }
-    }
-
-    private func texts(for confirmation: Confirmation) -> (title: String, message: String, action: String) {
-        switch confirmation {
-        case .clear(let anchor, let scope):
-            return (
-                anchor.clearVerb.confirmationTitle(for: anchor),
-                scope.confirmation(for: anchor, at: folders.location(of: anchor)),
-                anchor.clearVerb.confirmationAction
-            )
-        case .removeMod(let profile, _):
-            return (String(format: L10n.mod.confirmRemoveTitle, profile.displayName), L10n.mod.confirmRemoveMsg, L10n.mod.remove)
-        }
     }
 
     var body: some View {
@@ -101,7 +63,7 @@ struct FoldersPageView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black.opacity(0.6))
-        .alert(item: $confirmation) { _buildConfirmationAlert($0) }
+        .overlay(_buildConfirmation())
         .onChange(of: viewModel.modInstaller.isBusy) { isBusy in
             guard !isBusy else { return }
             folders.measureSizes()
@@ -220,7 +182,7 @@ struct FoldersPageView: View {
 
     private func _buildInstallTree(_ root: URL) -> some View {
         InstallTreeView(root: root, accent: accent, isLocked: isLocked) { profile in
-            requestModRemoval(profile, under: root)
+            viewModel.requestFolderModRemoval(profile, under: root)
         }
     }
 
@@ -260,7 +222,7 @@ struct FoldersPageView: View {
 
             ForEach(anchor.clearScopes) { scope in
                 SheetButton(title: scope.buttonTitle(for: anchor), isPrimary: false, accent: accent) {
-                    confirmation = .clear(anchor, scope)
+                    viewModel.requestFolderClear(anchor, scope: scope)
                 }
             }
         }
@@ -308,13 +270,19 @@ struct FoldersPageView: View {
         }
     }
 
-    private func _buildConfirmationAlert(_ confirmation: Confirmation) -> Alert {
-        let text = texts(for: confirmation)
-        return Alert(
-            title: Text(text.title),
-            message: Text(text.message),
-            primaryButton: .destructive(Text(text.action)) { confirm(confirmation) },
-            secondaryButton: .cancel(Text(L10n.alerts.cancel))
-        )
+    @ViewBuilder
+    private func _buildConfirmation() -> some View {
+        if let confirmation = viewModel.folderConfirmation {
+            ConfirmDialog(
+                title: confirmation.title,
+                message: confirmation.message(in: folders),
+                systemImage: "trash",
+                confirmTitle: confirmation.actionTitle,
+                cancelTitle: L10n.alerts.cancel,
+                accent: accent,
+                onConfirm: { viewModel.confirmFolderAction(confirmation) },
+                onCancel: viewModel.cancelFolderConfirmation
+            )
+        }
     }
 }

@@ -124,7 +124,7 @@ struct SettingRow: View {
         case .verboseLogging:
             VStack(spacing: 16) {
                 _buildToggle(L10n.settings.verboseLogging, "", $viewModel.verboseLogging)
-                ShareLogsCard(accent: accent)
+                ShareLogsCard(accent: accent, onShare: viewModel.shareLogs)
             }
         }
     }
@@ -361,9 +361,10 @@ struct GameLanguagePickerCard: View {
 
 struct ShareLogsCard: View {
     let accent: Color
+    let onShare: () -> Void
 
     var body: some View {
-        Button(action: { LogsSharer.share() }) {
+        Button(action: onShare) {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: "square.and.arrow.up")
                     .font(.system(size: 16))

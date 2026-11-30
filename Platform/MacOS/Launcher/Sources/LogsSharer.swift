@@ -27,10 +27,10 @@ enum LogsSharer {
             .filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
-    static func share() {
+    static func share(onProblem: @escaping (String) -> Void) {
         let files = existingLogs(in: GameProfile.current.userDataDirURL)
         if files.isEmpty {
-            presentAlert(L10n.settings.shareLogsNone)
+            onProblem(L10n.settings.shareLogsNone)
             return
         }
 
@@ -38,7 +38,7 @@ enum LogsSharer {
             let zipURL = makeZip(of: files, prefix: GameProfile.current.logsArchivePrefix)
             DispatchQueue.main.async {
                 guard let zipURL = zipURL else {
-                    presentAlert(L10n.settings.shareLogsFailed)
+                    onProblem(L10n.settings.shareLogsFailed)
                     return
                 }
                 openTelegram()
@@ -84,12 +84,5 @@ enum LogsSharer {
             return nil
         }
         return zipURL
-    }
-
-    private static func presentAlert(_ message: String) {
-        let alert = NSAlert()
-        alert.messageText = L10n.settings.shareLogs
-        alert.informativeText = message
-        alert.runModal()
     }
 }

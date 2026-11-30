@@ -120,9 +120,7 @@ struct MainView: View {
             .edgesIgnoringSafeArea(.all)
         }
         .environment(\.openGuide, OpenGuideAction { viewModel.openGuide(article: $0, source: $1) })
-        .alert(item: _activeAlert) { alert in
-            _buildAlert(alert)
-        }
+        .overlay(_buildActiveDialog())
         .sheet(item: $viewModel.activeSheet, onDismiss: viewModel.checkForCrash) { sheet in
             _buildSheet(sheet)
         }
@@ -196,6 +194,10 @@ struct MainView: View {
                     return .message(message)
                 }
 
+                if let problem = viewModel.logsShareProblem {
+                    return .logsShareProblem(problem)
+                }
+
                 if viewModel.steamCMD.showPurchaseAlert {
                     return .purchase(username: viewModel.steamCMD.lastUsername)
                 }
@@ -224,6 +226,7 @@ struct MainView: View {
             },
             set: { _ in
                 viewModel.alertMessage = nil
+                viewModel.logsShareProblem = nil
                 viewModel.steamCMD.showPurchaseAlert = false
                 viewModel.steamCMD.showRosettaAlert = false
                 viewModel.showPatchConfirmation = false
@@ -234,79 +237,118 @@ struct MainView: View {
         )
     }
 
-    private func _buildAlert(_ alert: LauncherAlert) -> Alert {
+    private func _dismissAlert() {
+        _activeAlert.wrappedValue = nil
+    }
+
+    private func _dismissing(_ action: @escaping () -> Void) -> () -> Void {
+        {
+            _dismissAlert()
+            action()
+        }
+    }
+
+    private func _openSteamStore() {
+        Analytics.logLinkOpened(target: "steam_store", location: "purchase_alert")
+
+        guard let url = URL(string: SteamCMDManager.storeURL) else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    @ViewBuilder
+    private func _buildActiveDialog() -> some View {
+        if let alert = _activeAlert.wrappedValue {
+            _buildDialog(alert)
+        }
+    }
+
+    private func _buildDialog(_ alert: LauncherAlert) -> ConfirmDialog {
         switch alert {
         case .message(let text):
-            return Alert(
-                title: Text(L10n.alerts.launchError),
-                message: Text(text),
-                dismissButton: .default(Text(L10n.alerts.ok))
-            )
+            return _buildNotice(title: L10n.alerts.launchError, message: text)
+
+        case .logsShareProblem(let text):
+            return _buildNotice(title: L10n.settings.shareLogs, message: text)
 
         case .purchase(let username):
-            return Alert(
-                title: Text(L10n.alerts.gameNotFound),
-                message: Text(L10n.alerts.gameNotFoundMsg.replacingOccurrences(of: "%@", with: username)),
-                primaryButton: .default(Text(L10n.alerts.openSteamStore)) {
-                    Analytics.logLinkOpened(target: "steam_store", location: "purchase_alert")
-
-                    if let url = URL(string: SteamCMDManager.storeURL) {
-                        NSWorkspace.shared.open(url)
-                    }
-                },
-                secondaryButton: .cancel(Text(L10n.alerts.close))
+            return ConfirmDialog(
+                title: L10n.alerts.gameNotFound,
+                message: L10n.alerts.gameNotFoundMsg.replacingOccurrences(of: "%@", with: username),
+                systemImage: "cart",
+                confirmTitle: L10n.alerts.openSteamStore,
+                cancelTitle: L10n.alerts.close,
+                accent: accent,
+                onConfirm: _dismissing(_openSteamStore),
+                onCancel: _dismissAlert
             )
 
         case .rosetta:
-            return Alert(
-                title: Text(L10n.alerts.rosettaTitle),
-                message: Text(L10n.alerts.rosettaMsg),
-                primaryButton: .default(Text(L10n.alerts.rosettaInstall)) {
-                    viewModel.steamCMD.installRosetta()
-                },
-                secondaryButton: .cancel(Text(L10n.alerts.cancel)) {
-                    viewModel.steamCMD.declineRosetta()
-                }
+            return ConfirmDialog(
+                title: L10n.alerts.rosettaTitle,
+                message: L10n.alerts.rosettaMsg,
+                systemImage: "cpu",
+                confirmTitle: L10n.alerts.rosettaInstall,
+                cancelTitle: L10n.alerts.cancel,
+                accent: accent,
+                onConfirm: _dismissing(viewModel.steamCMD.installRosetta),
+                onCancel: _dismissing(viewModel.steamCMD.declineRosetta)
             )
 
         case .patchConfirmation:
-            return Alert(
-                title: Text(L10n.alerts.patchTitle),
-                message: Text(L10n.alerts.patchMsg),
-                primaryButton: .destructive(Text(L10n.alerts.patchButton)) {
-                    viewModel.confirmPatching()
-                },
-                secondaryButton: .cancel(Text(L10n.alerts.cancel))
+            return ConfirmDialog(
+                title: L10n.alerts.patchTitle,
+                message: L10n.alerts.patchMsg,
+                systemImage: "arrow.down.doc.fill",
+                confirmTitle: L10n.alerts.patchButton,
+                cancelTitle: L10n.alerts.cancel,
+                accent: accent,
+                onConfirm: _dismissing(viewModel.confirmPatching),
+                onCancel: _dismissAlert
             )
 
         case .modConfirmation(let confirmation):
-            return _buildModConfirmationAlert(confirmation)
+            return _buildModConfirmationDialog(confirmation)
 
         case .localeRemoval:
-            return Alert(
-                title: Text(L10n.settings.localeRemoveTitle),
-                message: Text(L10n.settings.localeRemoveMsg),
-                primaryButton: .destructive(Text(L10n.mod.remove)) {
-                    viewModel.removeLocalePack()
-                },
-                secondaryButton: .cancel(Text(L10n.alerts.cancel))
+            return ConfirmDialog(
+                title: L10n.settings.localeRemoveTitle,
+                message: L10n.settings.localeRemoveMsg,
+                systemImage: "trash",
+                confirmTitle: L10n.mod.remove,
+                cancelTitle: L10n.alerts.cancel,
+                accent: accent,
+                onConfirm: _dismissing(viewModel.removeLocalePack),
+                onCancel: _dismissAlert
             )
 
         case .storedPassword(let account):
-            return Alert(
-                title: Text(L10n.steam.storedPasswordTitle),
-                message: Text(String(format: L10n.steam.storedPasswordMsg, account)),
-                primaryButton: .default(Text(L10n.steam.storedPasswordUse)) {
-                    viewModel.revealStoredPassword()
-                },
-                secondaryButton: .cancel(Text(L10n.steam.storedPasswordType)) {
-                    viewModel.dismissStoredPassword()
-                }
+            return ConfirmDialog(
+                title: L10n.steam.storedPasswordTitle,
+                message: String(format: L10n.steam.storedPasswordMsg, account),
+                systemImage: "key.fill",
+                confirmTitle: L10n.steam.storedPasswordUse,
+                cancelTitle: L10n.steam.storedPasswordType,
+                accent: accent,
+                onConfirm: _dismissing(viewModel.revealStoredPassword),
+                onCancel: _dismissing(viewModel.dismissStoredPassword)
             )
         }
     }
 
-    private func _buildModConfirmationAlert(_ confirmation: LauncherViewModel.ModConfirmation) -> Alert {
+    private func _buildNotice(title: String, message: String) -> ConfirmDialog {
+        ConfirmDialog(
+            title: title,
+            message: message,
+            systemImage: "exclamationmark.triangle.fill",
+            confirmTitle: L10n.alerts.ok,
+            cancelTitle: nil,
+            accent: accent,
+            onConfirm: _dismissAlert,
+            onCancel: _dismissAlert
+        )
+    }
+
+    private func _buildModConfirmationDialog(_ confirmation: LauncherViewModel.ModConfirmation) -> ConfirmDialog {
         let profile = confirmation.profile
         let isRemoval = confirmation.kind == .remove
 
@@ -319,13 +361,15 @@ struct MainView: View {
             ? L10n.mod.confirmRemoveMsg
             : String(format: L10n.mod.confirmReinstallMsg, _modDownloadSizeText(profile))
 
-        return Alert(
-            title: Text(title),
-            message: Text(message),
-            primaryButton: .destructive(Text(isRemoval ? L10n.mod.remove : L10n.mod.reinstall)) {
-                viewModel.confirmModAction(confirmation)
-            },
-            secondaryButton: .cancel(Text(L10n.alerts.cancel))
+        return ConfirmDialog(
+            title: title,
+            message: message,
+            systemImage: isRemoval ? "trash" : "arrow.clockwise",
+            confirmTitle: isRemoval ? L10n.mod.remove : L10n.mod.reinstall,
+            cancelTitle: L10n.alerts.cancel,
+            accent: accent,
+            onConfirm: _dismissing { viewModel.confirmModAction(confirmation) },
+            onCancel: _dismissAlert
         )
     }
 
@@ -1820,6 +1864,7 @@ struct MainView: View {
 
 enum LauncherAlert: Identifiable {
     case message(String)
+    case logsShareProblem(String)
     case purchase(username: String)
     case rosetta
     case patchConfirmation
@@ -1830,6 +1875,7 @@ enum LauncherAlert: Identifiable {
     var id: String {
         switch self {
         case .message(let text): return "message:\(text)"
+        case .logsShareProblem(let text): return "logsShare:\(text)"
         case .purchase: return "purchase"
         case .rosetta: return "rosetta"
         case .patchConfirmation: return "patch"
