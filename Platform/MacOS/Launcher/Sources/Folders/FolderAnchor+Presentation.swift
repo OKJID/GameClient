@@ -19,6 +19,10 @@ extension FolderAnchor {
         }
     }
 
+    var clearVerb: FolderClearVerb {
+        holdsGameInstall ? .delete : .clear
+    }
+
     var clearConsequence: String {
         switch self {
         case .steamInstall: return L10n.folders.consequenceSteamInstall
@@ -62,10 +66,31 @@ extension PlayerDataCategory {
     }
 }
 
-extension FolderClearScope {
+enum FolderClearVerb {
+    case clear
+    case delete
+
     var buttonTitle: String {
+        self == .delete ? L10n.folders.delete : L10n.folders.clear
+    }
+
+    var confirmationAction: String {
+        self == .delete ? L10n.folders.delete : L10n.folders.confirmClear
+    }
+
+    func confirmationTitle(for anchor: FolderAnchor) -> String {
+        String(format: self == .delete ? L10n.folders.confirmDeleteTitle : L10n.folders.confirmClearTitle, anchor.title)
+    }
+
+    func progress(for anchor: FolderAnchor) -> String {
+        String(format: self == .delete ? L10n.folders.deleting : L10n.folders.clearing, anchor.title)
+    }
+}
+
+extension FolderClearScope {
+    func buttonTitle(for anchor: FolderAnchor) -> String {
         switch self {
-        case .everything: return L10n.folders.clear
+        case .everything: return anchor.clearVerb.buttonTitle
         case .logs: return L10n.folders.clearLogs
         case .caches: return L10n.folders.clearCaches
         }

@@ -1,6 +1,10 @@
 import Foundation
 
 extension URL {
+    func isSameLocation(as other: URL) -> Bool {
+        standardizedFileURL.path == other.standardizedFileURL.path
+    }
+
     func isInside(_ directory: URL) -> Bool {
         let path = standardizedFileURL.path
         let directoryPath = directory.standardizedFileURL.path

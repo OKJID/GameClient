@@ -30,9 +30,23 @@ struct FoldersPageView: View {
         viewModel.installPath.isEmpty ? nil : URL(fileURLWithPath: viewModel.installPath, isDirectory: true)
     }
 
+    private var localArchiveAnchor: FolderAnchor? {
+        guard let localArchive else { return nil }
+        return FolderAnchor.installs(for: .local).first { folders.location(of: $0).isSameLocation(as: localArchive) }
+    }
+
+    private var showsSeparateLocalArchive: Bool {
+        viewModel.activeTab == .local && localArchiveAnchor == nil
+    }
+
     private func sizeText(of anchor: FolderAnchor) -> String {
         guard let bytes = folders.sizes[anchor] else { return "…" }
         return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+
+    private func cardTitle(of anchor: FolderAnchor) -> String {
+        guard anchor == localArchiveAnchor else { return anchor.title }
+        return "\(anchor.title) · \(L10n.folders.localArchive)"
     }
 
     private func requestModRemoval(_ profile: GameProfile, under root: URL) {
@@ -62,9 +76,9 @@ struct FoldersPageView: View {
         switch confirmation {
         case .clear(let anchor, let scope):
             return (
-                String(format: L10n.folders.confirmClearTitle, anchor.title),
+                anchor.clearVerb.confirmationTitle(for: anchor),
                 scope.confirmation(for: anchor, at: folders.location(of: anchor)),
-                L10n.folders.confirmClear
+                anchor.clearVerb.confirmationAction
             )
         case .removeMod(let profile, _):
             return (String(format: L10n.mod.confirmRemoveTitle, profile.displayName), L10n.mod.confirmRemoveMsg, L10n.mod.remove)
@@ -134,7 +148,7 @@ struct FoldersPageView: View {
             _buildSectionTitle(FolderAnchor.Section.game.title)
             LauncherTabBar(viewModel: viewModel, accent: accent)
 
-            if viewModel.activeTab == .local {
+            if showsSeparateLocalArchive {
                 _buildLocalArchive()
             }
 
@@ -168,14 +182,18 @@ struct FoldersPageView: View {
                 _buildInstallTree(localArchive)
             }
 
-            SheetButton(title: L10n.local.locate, isPrimary: false, accent: accent, action: viewModel.chooseFolder)
+            _buildLocateButton()
                 .disabled(isLocked)
         }
     }
 
+    private func _buildLocateButton() -> some View {
+        SheetButton(title: L10n.local.locate, isPrimary: false, accent: accent, action: viewModel.chooseFolder)
+    }
+
     private func _buildAnchor(_ anchor: FolderAnchor) -> some View {
         _buildCard {
-            _buildCardTitle(anchor.title, detail: sizeText(of: anchor))
+            _buildCardTitle(cardTitle(of: anchor), detail: sizeText(of: anchor))
             _buildTree(of: anchor)
             _buildAnchorActions(anchor)
         }
@@ -225,12 +243,16 @@ struct FoldersPageView: View {
 
     private func _buildAnchorActions(_ anchor: FolderAnchor) -> some View {
         HStack(spacing: 10) {
+            if anchor == localArchiveAnchor {
+                _buildLocateButton()
+            }
+
             if anchor.isMovable {
                 SheetButton(title: L10n.folders.move, isPrimary: true, accent: accent) { chooseParent(for: anchor) }
             }
 
             ForEach(anchor.clearScopes) { scope in
-                SheetButton(title: scope.buttonTitle, isPrimary: false, accent: accent) {
+                SheetButton(title: scope.buttonTitle(for: anchor), isPrimary: false, accent: accent) {
                     confirmation = .clear(anchor, scope)
                 }
             }
@@ -273,7 +295,7 @@ struct FoldersPageView: View {
                 .controlSize(.small)
                 .frame(width: 13, height: 13)
 
-            Text(String(format: L10n.folders.clearing, anchor.title))
+            Text(anchor.clearVerb.progress(for: anchor))
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundColor(.white.opacity(0.7))
         }
