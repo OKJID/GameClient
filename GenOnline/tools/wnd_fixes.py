@@ -19,9 +19,9 @@ def _setup_rects(zero_hour=True):
     The Game panel holds a fixed grid of options and the status list under the map. Generals has no starting cash, superweapon or army controls."""
     p = "GameSpyGameOptionsMenu.wnd:"
     rects = {
-        p + "StaticTextPlayers": (85, 85, 225, 109),
-        p + "StaticTextColor": (229, 85, 317, 109),
-        p + "StaticTextFaction": (321, 85, 417, 109),
+        p + "StaticTextPlayers": (85, 85, 213, 109),
+        p + "StaticTextColor": (217, 85, 293, 109),
+        p + "StaticTextFaction": (297, 85, 417, 109),
         p + "StaticTextTeam": (421, 85, 483, 109),
         p + "ListboxChatWindowGameSpyGameSetup": (47, 309, 531, 480),
         p + "TextEntryChat": (47, 486, 497, 511),
@@ -39,21 +39,25 @@ def _setup_rects(zero_hour=True):
     left, right = (545, 643), (647, 745)
     camera = left if not zero_hour else right
     rects[p + "MaxCameraHeightLabel"] = (camera[0], 343, camera[1], 359)
-    rects[p + "ComboBoxMaxCameraHeight"] = (camera[0], 361, camera[1], 381)
+    rects[p + "TextEntryMaxCameraHeight"] = (camera[0], 361, camera[1], 381)
+    # the check boxes stack under the cash and camera row, the status list takes the rest of the panel
+    checks = 407
     if zero_hour:
         rects[p + "StartingCashLabel"] = (left[0], 343, left[1], 359)
         rects[p + "ComboBoxStartingCash"] = (left[0], 361, left[1], 381)
         rects[p + "CheckboxLimitSuperweapons"] = (545, 387, 745, 405)
         rects[p + "CheckBoxLimitArmies"] = (545, 407, 745, 425)
+        checks = 427
     rects[p + "CheckBoxUseStats"] = (545, 387, 745, 405)
-    rects[p + "ListboxInfo"] = (545, 431, 745, 503)
+    rects[p + "CheckBoxAllowObservers"] = (545, checks, 745, checks + 18)
+    rects[p + "ListboxInfo"] = (545, checks + 24, 745, 503)
     for i in range(8):
         top = 111 + i * 24
         rects[p + f"GenericPing{i}"] = (47, top, 81, top + 20)
-        rects[p + f"StaticTextPlayer{i}"] = (85, top, 225, top + 20)
-        rects[p + f"ComboBoxPlayer{i}"] = (85, top, 225, top + 20)
-        rects[p + f"ComboBoxColor{i}"] = (229, top, 317, top + 20)
-        rects[p + f"ComboBoxPlayerTemplate{i}"] = (321, top, 417, top + 20)
+        rects[p + f"StaticTextPlayer{i}"] = (85, top, 213, top + 20)
+        rects[p + f"ComboBoxPlayer{i}"] = (85, top, 213, top + 20)
+        rects[p + f"ComboBoxColor{i}"] = (217, top, 293, top + 20)
+        rects[p + f"ComboBoxPlayerTemplate{i}"] = (297, top, 417, top + 20)
         rects[p + f"ComboBoxTeam{i}"] = (421, top, 483, top + 20)
         rects[p + f"ButtonKick{i}"] = (487, top, 507, top + 20)
         rects[p + f"ButtonBan{i}"] = (511, top, 531, top + 20)
@@ -62,43 +66,72 @@ def _setup_rects(zero_hour=True):
 
 # the Generals retail layout has none of the Zero Hour only controls, which the generator adds after the overrides
 _GENERALS_ADDED = {"CheckBoxUseStats", "CheckboxLimitSuperweapons", "CheckBoxLimitArmies", "ComboBoxStartingCash", "StartingCashLabel",
-                   "MaxCameraHeightLabel", "ComboBoxMaxCameraHeight"}
+                   "MaxCameraHeightLabel", "CheckBoxAllowObservers"}
+
+
+# the army stats of the welcome screen: a grid with one column per side, the base army on the first row and its generals
+# under it in Zero Hour, the three sides alone in Generals. WELCOME_COMMUNITY holds the rects both games share.
+WELCOME_ARMIES = (("USA", "AmericaSuperWeaponGeneral", "AmericaLaserGeneral", "AmericaAirForceGeneral"),
+                  ("China", "ChinaTankGeneral", "ChinaInfantryGeneral", "ChinaNukeGeneral"),
+                  ("GLA", "GLAToxinGeneral", "GLADemolitionGeneral", "GLAStealthGeneral"))
+WELCOME_COLUMN = (47, 277)          # left and right edge of the stats column at the left of the message box
+WELCOME_BUTTONS = (603, 753)        # left and right edge of the button column at the right of the message box
+WELCOME_GRID_TOP, WELCOME_GRID_PITCH, WELCOME_CELL = 291, (75, 36), (72, 32)
+WELCOME_RANK_CARD = (147, 255)      # top and bottom of the rank card under the online counts
+WELCOME_BUTTON_HEIGHT, WELCOME_BUTTON_GAP = 36, 6
+WELCOME_ROW_BOTTOM, WELCOME_TOP = 135, 141  # bottom of the logo and counts row and top of the columns under it
+
+
+def _welcome_cell(column, row):
+    left, top = WELCOME_COLUMN[0] + 4 + WELCOME_GRID_PITCH[0] * column, WELCOME_GRID_TOP + WELCOME_GRID_PITCH[1] * row
+    return (left, top, left + WELCOME_CELL[0], top + WELCOME_CELL[1])
+
+
+def _welcome_panel(rows):
+    return (WELCOME_COLUMN[0], WELCOME_GRID_TOP - 8, WELCOME_COLUMN[1], WELCOME_GRID_TOP + WELCOME_GRID_PITCH[1] * (rows - 1) + WELCOME_CELL[1] + 6)
+
+
+def _welcome_button(top):
+    return (WELCOME_BUTTONS[0], top, WELCOME_BUTTONS[1], top + WELCOME_BUTTON_HEIGHT)
+
+
+WELCOME_COMMUNITY = {
+    "StaticTextCommunity": (WELCOME_COLUMN[0], 259, WELCOME_COLUMN[1], 281),
+    "CommunityInfoParent": _welcome_panel(1),
+    **{"Percent" + names[0]: _welcome_cell(column, 0) for column, names in enumerate(WELCOME_ARMIES)},
+}
 
 
 def _welcome_rects(zero_hour):
-    """Layout of the welcome screen: the message box left of the four buttons, the rank card and the army stats grid in a row under
-    both, Main Menu at the Back button position. The Generals stats boxes are not in its retail layout, the generator places them."""
+    """Layout of the welcome screen: a row under the title with the logo and the online counts across the full width, and under
+    it three columns, the rank card and the army stats at the left, the message box in the middle, and Quick Match, Custom
+    Match, My Persona and Options at the top of the right column with Main Menu at its foot. The Generals side boxes are not
+    in its retail layout, the generator places them at WELCOME_COMMUNITY."""
     p = "WOLWelcomeMenu.wnd:"
     rects = {
-        p + "InfoListbox": (47, 89, 575, 349),
-        p + "ButtonQuickMatch": (581, 89, 753, 124),
-        p + "ButtonCustomMatch": (581, 132, 753, 167),
-        p + "ButtonMyInfo": (581, 175, 753, 210),
-        p + "ButtonOptions": (581, 218, 753, 253),
-        p + "ButtonBuddies": (581, 261, 753, 296),
-        p + "ButtonBack": (581, 517, 753, 553),
-        p + "PlayerInfoParent": (47, 355, 753, 511),
-        p + "StaticTextRank": (47, 355, 175, 379),
-        p + "RankBorder": (47, 383, 175, 511),
-        p + "RankLine": (47, 509, 175, 510),
-        p + "ProgressBarRank": (47, 487, 175, 511),
-        p + "WinRank": (47, 383, 175, 511),
+        p + "StaticTextNumPlayersOnline": (WELCOME_COLUMN[0], 89, WELCOME_BUTTONS[1], WELCOME_ROW_BOTTOM),
+        p + "InfoListbox": (WELCOME_COLUMN[1] + 6, WELCOME_TOP, WELCOME_BUTTONS[0] - 6, 553),
+        p + "ButtonQuickMatch": _welcome_button(WELCOME_TOP),
+        p + "ButtonCustomMatch": _welcome_button(WELCOME_TOP + WELCOME_BUTTON_HEIGHT + WELCOME_BUTTON_GAP),
+        p + "ButtonMyInfo": _welcome_button(WELCOME_TOP + 2 * (WELCOME_BUTTON_HEIGHT + WELCOME_BUTTON_GAP)),
+        p + "ButtonOptions": _welcome_button(WELCOME_TOP + 3 * (WELCOME_BUTTON_HEIGHT + WELCOME_BUTTON_GAP)),
+        p + "ButtonBack": _welcome_button(553 - WELCOME_BUTTON_HEIGHT),
+        p + "RankCard": (WELCOME_COLUMN[0], WELCOME_RANK_CARD[0], WELCOME_COLUMN[1], WELCOME_RANK_CARD[1]),
     }
+    rows = len(WELCOME_ARMIES[0]) if zero_hour else 1
+    rects[p + "PlayerInfoParent"] = (WELCOME_COLUMN[0], WELCOME_TOP, WELCOME_COLUMN[1], _welcome_panel(rows)[3] + 6)
     if not zero_hour:
         return rects
-    rects.update({
-        p + "FactionImage": (127, 463, 175, 511),
-        p + "StaticTextCommunity": (181, 355, 753, 379),
-        p + "CommunityInfoParent": (181, 383, 753, 511),
-    })
-    armies = (("USA", "AmericaSuperWeaponGeneral", "AmericaLaserGeneral", "AmericaAirForceGeneral"),
-              ("China", "ChinaTankGeneral", "ChinaInfantryGeneral", "ChinaNukeGeneral"),
-              ("GLA", "GLAToxinGeneral", "GLADemolitionGeneral", "GLAStealthGeneral"))
-    for row, names in enumerate(armies):
-        for column, name in enumerate(names):
-            left, top = 187 + 140 * column, 387 + 42 * row
-            rects[p + "Percent" + name] = (left, top, left + 140, top + 36)
+    rects.update({p + name: rect for name, rect in WELCOME_COMMUNITY.items()})
+    rects[p + "CommunityInfoParent"] = _welcome_panel(rows)
+    for column, names in enumerate(WELCOME_ARMIES):
+        for row, name in enumerate(names):
+            rects[p + "Percent" + name] = _welcome_cell(column, row)
     return rects
+
+
+# the quick match queue count takes the slot of the hidden buddies button beside Start and Widen
+QUICKMATCH_RECTS = {"WOLQuickMatchMenu.wnd:StaticTextQueue": (329, 515, 461, 547)}
 
 
 def _communicator_rects():
@@ -116,51 +149,39 @@ def _staff_rows(menu, left, right, top, frame):
     return rects
 
 
+def _map_source_tabs(menu):
+    """The map source tabs of a map select menu: one row of equal tabs as wide as the search field above it, sharing their edges like
+    the Options menu tabs, at the Options tab height."""
+    tabs = ("All", "Official", "User", "Favourites", "QuickMatch")
+    return {f"{menu}.wnd:ButtonTabMaps{tab}": (140 + 66 * i, 168, 206 + 66 * i, 192) for i, tab in enumerate(tabs)}
+
+
 FIXES = {
+    "Window/Menus/WOLMapSelectMenu.wnd": _map_source_tabs("WOLMapSelectMenu"),
+    "Window/Menus/SkirmishMapSelectMenu.wnd": _map_source_tabs("SkirmishMapSelectMenu"),
+    "Window/Menus/LanMapSelectMenu.wnd": _map_source_tabs("LanMapSelectMenu"),
     "Window/Menus/RCBuddiesMenu.wnd": _staff_rows("RCBuddiesMenu", 324, 412, 228, (320, 148, 416)),
     "Window/Menus/RCNonBuddiesMenu.wnd": _staff_rows("RCNonBuddiesMenu", 332, 420, 236, (328, 156, 424)),
     # the game speed slider rect reached 10 units below its row, centred on the row, its label and value box follow it
     "Window/Menus/SkirmishGameOptionsMenu.wnd": {
         "SkirmishGameOptionsMenu.wnd:SliderGameSpeed": (175, 335, 265, 362),
+        # the select map button lines up with the map preview and its heading
+        "SkirmishGameOptionsMenu.wnd:ButtonSelectMap": (582, 280, 746, 302),
+        "SkirmishGameOptionsMenu.wnd:MapWindow": (582, 112, 746, 248),
     },
     "Window/Menus/GameSpyGameOptionsMenu.wnd": _setup_rects(),
     "Window/Menus/WOLWelcomeMenu.wnd": _welcome_rects(True),
+    "Window/Menus/WOLQuickMatchMenu.wnd": QUICKMATCH_RECTS,
     "Window/Menus/WOLBuddyOverlay.wnd": _communicator_rects(),
-    # layout E: the games list runs the full height, the sidebar holds the players or game details panel under their header over the chat under its header, the chat entry and emote sit under the chat
+    # layout E: the games list runs the full height, the sidebar holds the players under their header over the chat under its header, the chat entry and emote sit under the chat
     "Window/Menus/WOLCustomLobby.wnd": {
-        "WOLCustomLobby.wnd:ParentGameListLarge": (47, 77, 531, 511),
-        "WOLCustomLobby.wnd:ListboxGamesLarge": (47, 97, 531, 511),
-        "WOLCustomLobby.wnd:ListboxPlayers": (537, 91, 753, 315),
-        "WOLCustomLobby.wnd:ListboxChat": (537, 335, 753, 480),
-        "WOLCustomLobby.wnd:TextEntryChat": (537, 486, 717, 511),
+        "WOLCustomLobby.wnd:ParentGameListLarge": (47, 77, 491, 511),
+        "WOLCustomLobby.wnd:ListboxGamesLarge": (47, 97, 491, 511),
+        "WOLCustomLobby.wnd:ListboxPlayers": (497, 91, 753, 250),
+        "WOLCustomLobby.wnd:ListboxChat": (497, 270, 753, 480),
+        "WOLCustomLobby.wnd:TextEntryChat": (497, 486, 717, 511),
         "WOLCustomLobby.wnd:ButtonEmote": (723, 486, 753, 511),
-        "WOLCustomLobby.wnd:ButtonRefresh": (47, 49, 67, 69),
-        "WOLCustomLobby.wnd:TextEntrySearch": (73, 49, 391, 69),
-        "WOLCustomLobby.wnd:ComboBoxLobbyFilter": (395, 49, 531, 69),
-        "WOLCustomLobby.wnd:ParentGameDetails": (537, 77, 753, 315),
-        "WOLCustomLobby.wnd:StaticTextDetailsName": (545, 93, 749, 109),
-        "WOLCustomLobby.wnd:StaticTextDetailsHost": (545, 111, 749, 125),
-        "WOLCustomLobby.wnd:WindowDetailsMap": (545, 129, 749, 171),
-        "WOLCustomLobby.wnd:StaticTextDetailsMapName": (545, 173, 749, 187),
-        "WOLCustomLobby.wnd:StaticTextDetailsLabelPlayers": (545, 189, 637, 203),
-        "WOLCustomLobby.wnd:StaticTextDetailsValuePlayers": (641, 189, 749, 203),
-        "WOLCustomLobby.wnd:StaticTextDetailsLabelAnticheat": (545, 203, 637, 217),
-        "WOLCustomLobby.wnd:StaticTextDetailsValueAnticheat": (655, 203, 749, 217),
-        "WOLCustomLobby.wnd:StaticTextDetailsLabelCash": (545, 217, 637, 231),
-        "WOLCustomLobby.wnd:StaticTextDetailsValueCash": (641, 217, 749, 231),
-        "WOLCustomLobby.wnd:StaticTextDetailsLabelSuperweapons": (545, 231, 637, 245),
-        "WOLCustomLobby.wnd:StaticTextDetailsValueSuperweapons": (641, 231, 749, 245),
-        "WOLCustomLobby.wnd:StaticTextDetailsLabelCameraHeight": (545, 245, 637, 259),
-        "WOLCustomLobby.wnd:StaticTextDetailsValueCameraHeight": (641, 245, 749, 259),
-        "WOLCustomLobby.wnd:StaticTextDetailsLabelStats": (545, 259, 637, 273),
-        "WOLCustomLobby.wnd:StaticTextDetailsValueStats": (641, 259, 749, 273),
-        "WOLCustomLobby.wnd:StaticTextDetailsLabelObservers": (545, 273, 637, 287),
-        "WOLCustomLobby.wnd:StaticTextDetailsValueObservers": (641, 273, 749, 287),
-        "WOLCustomLobby.wnd:StaticTextDetailsLabelAccess": (545, 287, 637, 301),
-        "WOLCustomLobby.wnd:StaticTextDetailsValueAccess": (641, 287, 749, 301),
-        "WOLCustomLobby.wnd:StaticTextDetailsLabelArmies": (545, 301, 637, 315),
-        "WOLCustomLobby.wnd:StaticTextDetailsValueArmies": (641, 301, 749, 315),
-        "WOLCustomLobby.wnd:WindowDetailsShield": (641, 203, 653, 215),
+        "WOLCustomLobby.wnd:TextEntrySearch": (47, 49, 491, 69),
     },
 }
 
@@ -168,6 +189,7 @@ FIXES = {
 # so the chat list shortens and the chat entry and the button row move up inside the frame
 GENERALS_FIXES = {
     "Window/Menus/WOLWelcomeMenu.wnd": _welcome_rects(False),
+    "Window/Menus/WOLQuickMatchMenu.wnd": QUICKMATCH_RECTS,
     "Window/Menus/GameSpyGameOptionsMenu.wnd": {k: v for k, v in _setup_rects(False).items() if k.split(":")[-1] not in _GENERALS_ADDED},
     "Window/Menus/ScoreScreen.wnd": {
         "ScoreScreen.wnd:ListboxChatWindowScoreScreen": (69, 387, 735, 480),
@@ -182,11 +204,17 @@ GENERALS_FIXES = {
 
 # the communicator buttons the user section in the ruler strip replaces, they stay in the layouts for the code's lookups but never show
 HIDDEN_WINDOWS = {
-    "Window/Menus/WOLWelcomeMenu.wnd": ("WOLWelcomeMenu.wnd:ButtonBuddies", "WOLWelcomeMenu.wnd:RankLine", "WOLWelcomeMenu.wnd:ProgressBarRank"),
+    "Window/Menus/WOLWelcomeMenu.wnd": tuple("WOLWelcomeMenu.wnd:" + name for name in (
+        "ButtonBuddies", "RankLine", "ProgressBarRank", "RankBorder", "WinRank", "StaticTextRank")),
     "Window/Menus/WOLQuickMatchMenu.wnd": ("WOLQuickMatchMenu.wnd:ButtonBuddies",),
     "Window/Menus/GameSpyGameOptionsMenu.wnd": ("GameSpyGameOptionsMenu.wnd:ButtonCommunicator",
                                                 *(f"GameSpyGameOptionsMenu.wnd:ButtonAccept{i}" for i in range(8))),
     "Window/Menus/ScoreScreen.wnd": ("ScoreScreen.wnd:ButtonBuddy",),
+    # the lobby list follows the service in real time, so the lobby has no refresh button
+    # the game list hover cards show the game details, so the details panel never shows
+    # the search field takes the whole width above the list, so the filter drop-down never shows
+    "Window/Menus/WOLCustomLobby.wnd": ("WOLCustomLobby.wnd:ButtonRefresh", "WOLCustomLobby.wnd:ParentGameDetails",
+                                        "WOLCustomLobby.wnd:ComboBoxLobbyFilter"),
 }
 
 # column headings of the game setup screens, left aligned over their player list column or map preview
@@ -219,7 +247,8 @@ LIST_HEADERS = {
         "WOLCustomLobby.wnd:ListboxGamesLarge": {
             # one continuous kit header strip on the list top: every cell draws the same fill and bottom line, labelled cells after the first add a faint divider
             "cells": (
-                "WOLCustomLobby.wnd:StaticTextHeaderGame",
+                "WOLCustomLobby.wnd:StaticTextHeaderLogo",  # the game logo
+                "WOLCustomLobby.wnd:ButtonHeaderName",
                 "WOLCustomLobby.wnd:ButtonHeaderMap",
                 None,  # ladder
                 "WOLCustomLobby.wnd:ButtonHeaderPlayers",

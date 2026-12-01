@@ -90,6 +90,8 @@ extern GenOnlineGame* TheGenOnlineGame;
 #include "GameNetwork/GenOnline/GenOnlineLobbyInterface.h"
 #include "GameNetwork/GenOnline/GenOnlineSocialInterface.h"
 #include "GameNetwork/GenOnline/GenOnlineStatsInterface.h"
+#include "GameClient/GenOnlineMiniProfile.h"
+#include "GameClient/HeaderTemplate.h"
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
 // window ids ------------------------------------------------------------------------------
@@ -115,6 +117,62 @@ static NameKeyType comboBoxColorID = NAMEKEY_INVALID;
 
 // Bumped on Init/Shutdown; async callbacks bail if this changed before they fire.
 static uint64_t s_quickMatchMenuGeneration = 0;
+
+// The players searching in quick match for this game, polled from the global stats while the menu is open.
+static DisplayString *s_queueValue = nullptr;
+static DisplayString *s_queueLabel = nullptr;
+static Int s_queuePlayers = -1;
+static UnsignedInt s_nextQueuePoll = 0;
+constexpr UnsignedInt QUEUE_POLL_MS = 10000;
+
+static DisplayString *newQueueString(const char *headerTemplate)
+{
+	DisplayString *string = TheDisplayStringManager->newDisplayString();
+	if (GameFont *font = TheHeaderTemplateManager->getFontFromTemplate(headerTemplate))
+		string->setFont(font);
+	string->setWordWrap(0);
+	return string;
+}
+
+static void freeQueueStrings()
+{
+	DisplayString **strings[] = { &s_queueValue, &s_queueLabel };
+	for (DisplayString **string : strings)
+	{
+		if (*string != nullptr)
+		{
+			TheDisplayStringManager->freeDisplayString(*string);
+			*string = nullptr;
+		}
+	}
+}
+
+static void drawQueue(GameWindow *window, WinInstanceData *)
+{
+	if (s_queueValue == nullptr || s_queueLabel == nullptr)
+		return;
+	Int left, top, width, height;
+	window->winGetScreenPosition(&left, &top);
+	window->winGetSize(&width, &height);
+	GenOnlineDrawCountStat(s_queueValue, s_queueLabel, s_queuePlayers, UnicodeString(L"IN QUEUE"), left, top, left + width, top + height);
+}
+
+static void pollQueue()
+{
+	const UnsignedInt now = timeGetTime();
+	if (now < s_nextQueuePoll)
+		return;
+	s_nextQueuePoll = now + QUEUE_POLL_MS;
+	GenOnlineStatsInterface *pStatsInterface = GenOnlineServicesManager::GetInterface<GenOnlineStatsInterface>();
+	if (pStatsInterface == nullptr)
+		return;
+	const uint64_t generation = s_quickMatchMenuGeneration;
+	pStatsInterface->GetGlobalStats([generation](GlobalStats stats)
+		{
+			if (generation == s_quickMatchMenuGeneration)
+				s_queuePlayers = stats.quickmatchQueue;
+		});
+}
 
 // Window Pointers ------------------------------------------------------------------------
 static GameWindow *parentWOLQuickMatch = nullptr;
@@ -662,7 +720,7 @@ static void populateQuickMatchMapSelectListbox( QuickMatchPreferences& pref )
 			const Image *img = (isSelected)?selectedImage:unselectedImage;
 			if ( img )
 			{
-				width = min(GadgetListBoxGetColumnWidth(listboxMapSelect, 0), img->getImageWidth());
+				width = min(GadgetListBoxGetColumnWidth(listboxMapSelect, 0), GameWindowManager::winScaleLayoutSize(img->getImageWidth()));
 				height = width;
 			}
 			Int index = GadgetListBoxAddEntryImage(listboxMapSelect, img, -1, 0, height, width);
@@ -1272,6 +1330,14 @@ void GenOnlineQuickMatchMenuInit( WindowLayout *layout, void *userData )
 
 	GenOnlineUserSectionShow(parentWOLQuickMatch);
 
+	freeQueueStrings();
+	s_queueValue = newQueueString("GOLabelRegular");
+	s_queueLabel = newQueueString("GOLabelTiny");
+	s_queuePlayers = -1;
+	s_nextQueuePoll = 0;
+	if (GameWindow *queueWindow = TheWindowManager->winGetWindowFromId(parentWOLQuickMatch, NAMEKEY("WOLQuickMatchMenu.wnd:StaticTextQueue")))
+		queueWindow->winSetDrawFunc(drawQueue);
+
     // Update the communicator button anytime we get notifications
     GenOnlineSocialInterface* pSocialInterface = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
     if (pSocialInterface != nullptr)
@@ -1335,6 +1401,7 @@ void GenOnlineQuickMatchMenuShutdown( WindowLayout *layout, void *userData )
 {
 	GenOnlineUserSectionHide();
 	++s_quickMatchMenuGeneration;
+	freeQueueStrings();
 
 	GenOnlineSocialInterface* pSocialInterface = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
 	if (pSocialInterface != nullptr)
@@ -1528,6 +1595,8 @@ void GenOnlineQuickMatchMenuUpdate( WindowLayout * layout, void *userData)
 	}
 
 	/// @todo: MDC handle disconnects in-game the same way as Custom Match!
+
+	pollQueue();
 
 }
 
@@ -1874,7 +1943,7 @@ WindowMsgHandledType GenOnlineQuickMatchMenuSystem( GameWindow *window, Unsigned
 						const Image *img = (!wasSelected)?selectedImage:unselectedImage;
 						if ( img )
 						{
-							width = min(GadgetListBoxGetColumnWidth(control, 0), img->getImageWidth());
+							width = min(GadgetListBoxGetColumnWidth(control, 0), GameWindowManager::winScaleLayoutSize(img->getImageWidth()));
 							height = width;
 						}
 						GadgetListBoxAddEntryImage(control, img, selected, 0, height, width);

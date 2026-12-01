@@ -15,6 +15,11 @@ struct GlobalStats
 {
 	PerGeneralMap wins;
 	PerGeneralMap matches;
+	Int playersOnline = -1;	///< -1 when the request failed
+	Int lobbies = -1;
+	Int playersInMatch = -1;	///< -1 also when the service is older than the field
+	Int matchesToday = -1;
+	Int quickmatchQueue = -1;
 };
 
 enum class EStatsRequestPolicy

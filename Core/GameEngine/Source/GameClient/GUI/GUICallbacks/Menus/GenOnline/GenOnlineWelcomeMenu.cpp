@@ -31,11 +31,16 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "GameClient/GenOnlineMenus.h"
+#include "GameClient/GenOnlineMiniProfile.h"
+#include "GameClient/GenOnlineRankProgress.h"
+#include "GameClient/GenOnlineMotd.h"
+#include "GameClient/GenOnlineMotdImages.h"
 #include "GameClient/GenOnlineUserSection.h"
 
 #include "gamespy/peer/peer.h"
 
 #include "Common/GameEngine.h"
+#include "Common/GOUIColors.h"
 #include "Common/GameSpyMiscPreferences.h"
 #include "Common/CustomMatchPreferences.h"
 #include "Common/GlobalData.h"
@@ -44,6 +49,10 @@
 
 #include "GameClient/AnimateWindowManager.h"
 #include "GameClient/Display.h"
+#include "GameClient/DisplayString.h"
+#include "GameClient/DisplayStringManager.h"
+#include "GameClient/HeaderTemplate.h"
+#include "GameClient/Image.h"
 #include "GameClient/WindowLayout.h"
 #include "GameClient/Gadget.h"
 #include "GameClient/GameText.h"
@@ -124,6 +133,198 @@ void GenOnlineUpdateServerDisplay(UnicodeString serverName)
 }
 
 
+//-------------------------------------------------------------------------------------------------
+/** The rank card of the left column: the rank image, the way to the next rank, the games and the ratings. */
+//-------------------------------------------------------------------------------------------------
+static DisplayString *s_cardRegular = nullptr;
+static DisplayString *s_cardSmall = nullptr;
+static DisplayString *s_cardTiny = nullptr;
+
+static DisplayString *newCardString(const char *headerTemplate)
+{
+	DisplayString *string = TheDisplayStringManager->newDisplayString();
+	if (GameFont *font = TheHeaderTemplateManager->getFontFromTemplate(headerTemplate))
+		string->setFont(font);
+	string->setWordWrap(0);
+	return string;
+}
+
+static void freeCardStrings()
+{
+	DisplayString **strings[] = { &s_cardRegular, &s_cardSmall, &s_cardTiny };
+	for (DisplayString **string : strings)
+	{
+		if (*string != nullptr)
+		{
+			TheDisplayStringManager->freeDisplayString(*string);
+			*string = nullptr;
+		}
+	}
+}
+
+static Int cardX(Int units)
+{
+	return GameWindowManager::winScaleRounded(units, TheDisplay->getWidth(), 800);
+}
+
+static Int cardY(Int units)
+{
+	return GameWindowManager::winScaleRounded(units, TheDisplay->getHeight(), 600);
+}
+
+static Int cardTextHeight(DisplayString *string)
+{
+	Int width, height;
+	string->getSize(&width, &height);
+	return height;
+}
+
+static void drawCardText(DisplayString *string, const UnicodeString &text, Int x, Int y, Int limit, Color color)
+{
+	Int width, height;
+	string->setText(text);
+	string->getSize(&width, &height);
+	IRegion2D clip;
+	clip.lo.x = x;
+	clip.lo.y = y - height;
+	clip.hi.x = limit;
+	clip.hi.y = y + 2 * height;
+	string->setClipRegion(&clip);
+	string->draw(x, y, color, GameMakeColor(0, 0, 0, 255));
+}
+
+static Int sumOfGames(const PerGeneralMap &map)
+{
+	Int total = 0;
+	for (PerGeneralMap::const_iterator it = map.begin(); it != map.end(); ++it)
+		total += it->second;
+	return total;
+}
+
+// A bar of the kit slider art, three pieces with end caps as wide as half the bar is high.
+static void drawCardBar(Int left, Int top, Int width, Int height, const char *leftName, const char *centerName, const char *rightName)
+{
+	const Image *leftImage = TheMappedImageCollection->findImageByName(leftName);
+	const Image *centerImage = TheMappedImageCollection->findImageByName(centerName);
+	const Image *rightImage = TheMappedImageCollection->findImageByName(rightName);
+	if (width <= 0 || leftImage == nullptr || centerImage == nullptr || rightImage == nullptr)
+		return;
+	const Int cap = (std::min)(height / 2, width / 2);
+	TheWindowManager->winDrawImage(leftImage, left, top, left + cap, top + height);
+	TheWindowManager->winDrawImage(centerImage, left + cap, top, left + width - cap, top + height);
+	TheWindowManager->winDrawImage(rightImage, left + width - cap, top, left + width, top + height);
+}
+
+static void drawRankCard(GameWindow *window, WinInstanceData *)
+{
+	if (s_cardRegular == nullptr || s_cardSmall == nullptr || s_cardTiny == nullptr)
+		return;
+
+	PSPlayerStats stats;
+	GenOnlineAuthInterface *auth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
+	GenOnlineStatsInterface *pStats = GenOnlineServicesManager::GetInterface<GenOnlineStatsInterface>();
+	const Bool hasStats = auth != nullptr && pStats != nullptr && pStats->getPlayerStatsFromCache(auth->GetUserID(), &stats) && stats.id != 0;
+
+	Int left, top, width, height;
+	window->winGetScreenPosition(&left, &top);
+	window->winGetSize(&width, &height);
+	const Color line = GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 55, 168, 255));
+	const Color muted = GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255));
+	const Color white = GameMakeColor(255, 255, 255, 255);
+	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 242), 1.0f, left, top, left + width, top + height);
+	GadgetListBoxDrawKitFrame(line, left, top, width, height);
+
+	const Int padding = cardX(8);
+	const Int persona = cardY(40);
+	const Int gap = cardY(4);
+	GenOnlineDrawPersona(hasStats ? &stats : nullptr, left + padding, top + padding, persona);
+
+	// The rank and the way to the next one beside the persona.
+	GenOnlineRankProgress progress;
+	if (TheRankPointValues != nullptr)
+		progress = GenOnlineRankProgressOf(hasStats ? GenOnlineCalculateRank(stats) : 0, TheRankPointValues->m_ranks, MAX_RANKS);
+	AsciiString key;
+	key.format("GUI:GSRank%d", progress.rank);
+	const Int textLeft = left + padding + persona + cardX(8);
+	const Int textRight = left + width - padding;
+	Int y = top + padding;
+	drawCardText(s_cardRegular, TheGameText->fetch(key), textLeft, y, textRight, white);
+	y += cardTextHeight(s_cardRegular) + gap;
+	const Int barHeight = (std::max)(4, cardY(6));
+	const Int fillWidth = static_cast<Int>((textRight - textLeft) * progress.fraction);
+	// The track is dark with a line around it, because the slider track art has the colour of a full bar at this size.
+	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 255), 1.0f, textLeft, y, textRight, y + barHeight);
+	TheWindowManager->winOpenRect(line, 1.0f, textLeft, y, textRight, y + barHeight);
+	if (fillWidth > 0)
+		drawCardBar(textLeft, y, fillWidth, barHeight, "GOSliderFillLeft", "GOSliderFillCenter", "GOSliderFillRight");
+	y += barHeight + gap;
+	std::wstring nextName;
+	if (progress.next > 0)
+	{
+		key.format("GUI:GSRank%d", progress.rank + 1);
+		nextName = TheGameText->fetch(key).str();
+	}
+
+	const Int wins = hasStats ? sumOfGames(stats.wins) : 0;
+	const Int losses = hasStats ? sumOfGames(stats.losses) : 0;
+	const Int disconnects = hasStats ? sumOfGames(stats.discons) + sumOfGames(stats.desyncs) : 0;
+	UnicodeString record;
+	record.format(L"%d W  %d L", wins, losses);
+	if (disconnects > 0)
+	{
+		UnicodeString dropped;
+		dropped.format(L"  %d D", disconnects);
+		record.concat(dropped);
+	}
+	// The record sits at the right end of the progress line, and the progress text clips short of it.
+	Int recordWidth, recordHeight;
+	s_cardSmall->setText(record);
+	s_cardSmall->getSize(&recordWidth, &recordHeight);
+	const Int recordLeft = (std::max)(textLeft, textRight - recordWidth);
+	drawCardText(s_cardSmall, UnicodeString(GenOnlineRankProgressText(progress, nextName).c_str()), textLeft, y, recordLeft - cardX(8), muted);
+	drawCardText(s_cardSmall, record, recordLeft, y, textRight, white);
+	y = (std::max)(y + recordHeight, top + padding + persona) + gap;
+	GenOnlineDrawProfileStats(hasStats ? &stats : nullptr, s_cardRegular, s_cardTiny, left, y, left + width);
+}
+
+static GlobalStats s_globalStats;
+
+// The row under the title holds the logo at its left and the online counts, which read like the stats of the rank card, in
+// equal cells across the rest of the row.
+static void drawCounts(GameWindow *window, WinInstanceData *)
+{
+	if (s_cardRegular == nullptr || s_cardTiny == nullptr)
+		return;
+	Int left, top, width, height;
+	window->winGetScreenPosition(&left, &top);
+	window->winGetSize(&width, &height);
+	const Color line = GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 55, 168, 255));
+	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 242), 1.0f, left, top, left + width, top + height);
+	GadgetListBoxDrawKitFrame(line, left, top, width, height);
+
+	const Int padding = cardX(8);
+	Int statsLeft = left + padding;
+	const Image *logo = TheMappedImageCollection->findImageByName("GOLoadLogo");
+	if (logo != nullptr && logo->getImageHeight() > 0)
+	{
+		const Int logoHeight = height - 2 * cardY(4);
+		const Int logoWidth = logoHeight * logo->getImageWidth() / logo->getImageHeight();
+		const Int logoTop = top + (height - logoHeight) / 2;
+		TheWindowManager->winDrawImage(logo, statsLeft, logoTop, statsLeft + logoWidth, logoTop + logoHeight);
+		statsLeft += logoWidth + padding;
+	}
+
+	constexpr Int COUNTS = 4;
+	const Int counts[COUNTS] = { s_globalStats.playersOnline, s_globalStats.lobbies, s_globalStats.playersInMatch, s_globalStats.matchesToday };
+	const UnicodeString labels[COUNTS] = { UnicodeString(L"ONLINE"), UnicodeString(L"LOBBIES"), UnicodeString(L"IN MATCH"), UnicodeString(L"MATCHES TODAY") };
+	const Int cell = (left + width - padding - statsLeft) / COUNTS;
+	for (Int i = 0; i < COUNTS; ++i)
+	{
+		const Int cellLeft = statsLeft + i * cell;
+		GenOnlineDrawCountStat(s_cardRegular, s_cardTiny, counts[i], labels[i], cellLeft, top, cellLeft + cell, top + height);
+	}
+}
+
 static void enableControls( Bool state )
 {
 	if (buttonQuickMatch)
@@ -137,6 +338,7 @@ static void enableControls( Bool state )
 //-------------------------------------------------------------------------------------------------
 static void shutdownComplete( WindowLayout *layout )
 {
+	freeCardStrings();
 
 	isShuttingDown = FALSE;
 
@@ -159,95 +361,41 @@ static void shutdownComplete( WindowLayout *layout )
 /** Handle Num Players Online data */
 //-------------------------------------------------------------------------------------------------
 
-static Int lastNumPlayersOnline = 0;
 static Int s_shownMOTDRevision = -1;
-
-static UnsignedByte grabUByte(const char *s)
-{
-	char tmp[5] = "0xff";
-	tmp[2] = s[0];
-	tmp[3] = s[1];
-	UnsignedByte b = strtol(tmp, nullptr, 16);
-	return b;
-}
 
 static void updateNumPlayersOnline()
 {
 	s_shownMOTDRevision = GenOnlineServicesManager::GetInstance() == nullptr ? -1 : GenOnlineServicesManager::GetInstance()->GetMOTDRevision();
-	GameWindow *playersOnlineWindow = TheWindowManager->winGetWindowFromId(
-		nullptr, NAMEKEY("WOLWelcomeMenu.wnd:StaticTextNumPlayersOnline") );
-
-	if (playersOnlineWindow)
-	{
-		UnicodeString valStr;
-		valStr.format(TheGameText->fetch("GUI:NumPlayersOnline"), lastNumPlayersOnline);
-		GadgetStaticTextSetText(playersOnlineWindow, valStr);
-	}
-
 	if (listboxInfo)
 	{
 		GadgetListBoxReset(listboxInfo);
-		AsciiString aLine;
-		UnicodeString line;
-
-		AsciiString aMotd = GenOnlineServicesManager::GetInstance() == nullptr ? AsciiString() : AsciiString(GenOnlineServicesManager::GetInstance()->GetMOTD().c_str());
-		UnicodeString headingStr;
-		//Kris: Patch 1.01 - November 12, 2003
-		//Removed number of players from string, and removed the argument. The number is incorrect anyways...
-		//This was a Harvard initiated fix.
-		// The Generals string still holds a %d and the Zero Hour string does not, so the count is always passed.
-		headingStr.format(TheGameText->fetch("MOTD:NumPlayersHeading"), lastNumPlayersOnline);
-
-		//<hexcol>%hs for colors
-		while (headingStr.nextToken(&line, L"\n"))
+		AsciiString motd = GenOnlineServicesManager::GetInstance() == nullptr ? AsciiString() : AsciiString(GenOnlineServicesManager::GetInstance()->GetMOTD().c_str());
+		std::vector<GenOnlineMotdRow> rows;
+		GenOnlineMotdRows(motd, GameSpyColor[GSCOLOR_MOTD], rows);
+		std::vector<std::string> imageIds;
+		for (const GenOnlineMotdRow &row : rows)
 		{
-			if (line.getCharAt(line.getLength()-1) == '\r')
-				line.removeLastChar();	// there is a trailing '\r'
-
-			line.trim();
-
-			if (line.isEmpty())
-			{
-				line = L" ";
-			}
-
-			GadgetListBoxAddEntryText(listboxInfo, line, GameSpyColor[GSCOLOR_MOTD_HEADING], -1, -1);
+			GadgetListBoxAddEntryText(listboxInfo, row.text, row.color, -1, -1);
+			if (!row.imageId.isEmpty())
+				imageIds.push_back(row.imageId.str());
 		}
-		GadgetListBoxAddEntryText(listboxInfo, L" ", GameSpyColor[GSCOLOR_MOTD_HEADING], -1, -1);
 
-		// END NETWORK CAPS
-		while (aMotd.nextToken(&aLine, "\n"))
+		GenOnlineMotdImages::Prune(imageIds);
+		const Int revision = s_shownMOTDRevision;
+		for (size_t i = 0; i < rows.size(); ++i)
 		{
-			if (aLine.getCharAt(aLine.getLength()-1) == '\r')
-				aLine.removeLastChar();	// there is a trailing '\r'
-
-			aLine.trim();
-
-			if (aLine.isEmpty())
-			{
-				aLine = " ";
-			}
-
-			Color c = GameSpyColor[GSCOLOR_MOTD];
-			if (aLine.startsWith("\\\\"))
-			{
-				aLine = aLine.str()+1;
-			}
-			else if (aLine.startsWith("\\") && aLine.getLength() > 9)
-			{
-				// take out the hex value from strings starting as "\ffffffffText"
-				UnsignedByte a, r, g, b;
-				a = grabUByte(aLine.str()+1);
-				r = grabUByte(aLine.str()+3);
-				g = grabUByte(aLine.str()+5);
-				b = grabUByte(aLine.str()+7);
-				c = GameMakeColor(r, g, b, a);
-				DEBUG_LOG(("MOTD line '%s' has color %X", aLine.str(), c));
-				aLine = aLine.str() + 9;
-			}
-			line = UnicodeString(MultiByteToWideCharSingleLine(aLine.str()).c_str());
-
-			GadgetListBoxAddEntryText(listboxInfo, line, c, -1, -1);
+			if (rows[i].imageId.isEmpty())
+				continue;
+			const Int rowIndex = (Int)i;
+			GenOnlineMotdImages::Request(rows[i].imageId.str(), [revision, rowIndex](const Image *image, Int width, Int height)
+				{
+					// The row only belongs to the image while the same message shows in the open screen.
+					if (!s_welcomeOpen || listboxInfo == nullptr || s_shownMOTDRevision != revision || rowIndex >= GadgetListBoxGetNumEntries(listboxInfo))
+						return;
+					Int fitWidth, fitHeight;
+					GenOnlineMotdImages::FitWidth(width, height, GadgetListBoxGetColumnWidth(listboxInfo, 0) - 2, fitWidth, fitHeight);
+					GadgetListBoxAddEntryImage(listboxInfo, image, rowIndex, 0, fitHeight, fitWidth);
+				});
 		}
 	}
 }
@@ -271,56 +419,23 @@ static void updateOverallStats()
 
 	pStatsInterface->GetGlobalStats([=](GlobalStats stats)
 		{
-			UnicodeString percStr;
-			AsciiString wndName;
-			GameWindow* pWin;
-
-			// calculate total win percent
-			int totalWins = 0;
-			int totalGames = 0;
-			s_totalWinPercent = 0.f;
-
-			for (int i = 0; i < stats.matches.size(); ++i)
+			s_globalStats = stats;
+			for (size_t i = 0; i < stats.matches.size() && i < stats.wins.size(); ++i)
 			{
-				totalWins += stats.wins[i];
-				totalGames += stats.matches[i];
-			}
-
-			if (totalGames <= 0)
-				totalGames = 1;  //prevent divide by zero
-
-			s_totalWinPercent = ((float)totalWins / (float)totalGames);
-
-			if (s_totalWinPercent <= 0)
-				s_totalWinPercent = 1;  //prevent divide by zero
-
-			//std::map<AsciiString, float>::iterator it;
-			//for (it = s_winStats.begin(); it != s_winStats.end(); ++it)
-			for (int i = 0; i < stats.matches.size(); ++i)
-			{
-				int wins = stats.wins[i];
-				int matches = stats.matches[i];
-
-				// div by 0 fix
-				if (matches == 0)
-				{
-					matches = 1;
-				}
-
-
-				float fThisPercent = ((float)wins / (float)matches);
-
-				std::string teamName = g_mapServiceIndexToPlayerTemplateString[i]; 
-
-				//int percent = (int)(100.0f * (fThisPercent / s_totalWinPercent));
-				//percStr.format(TheGameText->fetch("GUI:WinPercent"), percent);
-
-				percStr.format(L"%d%% (%d of %d)", (int)(100.f*fThisPercent), stats.wins[i], stats.matches[i]);
-				wndName.format("WOLWelcomeMenu.wnd:Percent%s", teamName.c_str());
-				pWin = TheWindowManager->winGetWindowFromId(NULL, NAMEKEY(wndName));
+				AsciiString wndName;
+				wndName.format("WOLWelcomeMenu.wnd:Percent%s", g_mapServiceIndexToPlayerTemplateString[(int)i].c_str());
+				GameWindow *pWin = TheWindowManager->winGetWindowFromId(nullptr, NAMEKEY(wndName));
+				if (pWin == nullptr)
+					continue;
+				const Int wins = (Int)stats.wins[i];
+				const Int matches = (Int)stats.matches[i];
+				UnicodeString percStr;
+				if (matches > 0)
+					percStr.format(L"%d%% %d/%d", (wins * 100) / matches, wins, matches);
+				else
+					percStr = L"none";
 				GadgetCheckBoxSetText(pWin, percStr);
-				//x		DEBUG_LOG(("Initialized win percent: %s -> %s %f=%s\n", wndName.str(), it->first.str(), it->second, percStr.str() ));
-			} //for
+			}
 		});
 
 	return;
@@ -428,10 +543,28 @@ void GenOnlineWelcomeMenuInit( WindowLayout *layout, void *userData )
 		GenOnlineAuthInterface* pAuthInterface = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
 		if (pAuthInterface != nullptr)
 		{
-			title.format(L"Welcome to Generals Online, %s", pAuthInterface->GetDisplayNameW().c_str());
+			title.format(L"Welcome back, %s", pAuthInterface->GetDisplayNameW().c_str());
 			GadgetStaticTextSetText(staticTextTitle, title);
 		}
 	}
+
+	if (GameWindow *staticTextCommunity = TheWindowManager->winGetWindowFromId(parentWOLWelcome, NAMEKEY("WOLWelcomeMenu.wnd:StaticTextCommunity")))
+	{
+		GadgetStaticTextSetText(staticTextCommunity, UnicodeString(L"Today by army"));
+	}
+
+	freeCardStrings();
+	s_cardRegular = newCardString("GOLabelRegular");
+	s_cardSmall = newCardString("GOLabelSmall");
+	s_cardTiny = newCardString("GOLabelTiny");
+	if (GameWindow *card = TheWindowManager->winGetWindowFromId(parentWOLWelcome, NAMEKEY("WOLWelcomeMenu.wnd:RankCard")))
+		card->winSetDrawFunc(drawRankCard);
+	if (GameWindow *countsWindow = TheWindowManager->winGetWindowFromId(parentWOLWelcome, NAMEKEY("WOLWelcomeMenu.wnd:StaticTextNumPlayersOnline")))
+		countsWindow->winSetDrawFunc(drawCounts);
+	GenOnlineAuthInterface *cardAuth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
+	GenOnlineStatsInterface *cardStats = GenOnlineServicesManager::GetInterface<GenOnlineStatsInterface>();
+	if (cardAuth != nullptr && cardStats != nullptr)
+		cardStats->findPlayerStatsByID(cardAuth->GetUserID(), [](bool, PSPlayerStats) {}, EStatsRequestPolicy::RESPECT_CACHE_ALLOW_REQUEST);
 
 	// Clear some defaults
 

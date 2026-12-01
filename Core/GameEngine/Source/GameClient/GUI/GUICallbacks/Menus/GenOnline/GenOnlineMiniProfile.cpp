@@ -40,6 +40,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeStaffActions.h"
 
 namespace
 {
@@ -47,6 +49,8 @@ namespace
 // 800x600 layout units.
 constexpr Int CARD_WIDTH = 200;
 constexpr Int CARD_GAP = 6;
+// Keeps the card clear of the cursor arrow.
+constexpr Int CURSOR_CLEARANCE = 12;
 constexpr Int PAD = 8;
 constexpr Int PERSONA = 40;
 constexpr Int LINE = 13;
@@ -222,16 +226,9 @@ UnicodeString relation(int64_t user, Color *color)
 	return social->IsUserFriend(user) ? TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOProfileFriend", L"Friend") : UnicodeString::TheEmptyString;
 }
 
-Bool localIsAdmin()
+Bool showsUserID()
 {
-	GenOnlineAuthInterface *auth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
-	GenOnlineRoomsInterface *rooms = GenOnlineServicesManager::GetInterface<GenOnlineRoomsInterface>();
-	if (auth == nullptr || rooms == nullptr)
-	{
-		return FALSE;
-	}
-	NetworkRoomMember *member = rooms->GetRoomMemberFromID(auth->GetUserID());
-	return member != nullptr && member->m_bIsAdmin;
+	return GenOnlineRealtime::ShowsUserIDOnCard(GenOnlineRealtimeBridge::HasPermission(GenOnlineRealtime::PERMISSION_INSPECT_PLAYERS));
 }
 
 void drawLines(const std::vector<GenOnlineProfileLine> &lines, Int left, Int right, Int &y)
@@ -267,8 +264,8 @@ Int drawCardAt(Int left, Int top, Bool paint)
 	{
 		y = extraTop + scaleY(4) + (Int)s_info.lines.size() * scaleY(LINE);
 	}
-	const Bool admin = localIsAdmin();
-	if (admin)
+	const Bool userID = showsUserID();
+	if (userID)
 	{
 		y += scaleY(LINE);
 	}
@@ -317,7 +314,7 @@ Int drawCardAt(Int left, Int top, Bool paint)
 		GenOnlineGetPersona(stats, &rankImage, &generalImage, &rankName);
 		if (!s_info.activity.isEmpty() && !relationText.isEmpty())
 		{
-			rankName.concat(L" · ");
+			rankName.concat(L" \x00B7 ");
 			rankName.concat(relationText);
 		}
 		drawText(s_textSmall, rankName, textLeft, lineTop, lineTop + row, right - pad, muted());
@@ -333,11 +330,11 @@ Int drawCardAt(Int left, Int top, Bool paint)
 		linesY = extraTop + scaleY(4);
 		drawLines(s_info.lines, left + pad, right - pad, linesY);
 	}
-	if (admin)
+	if (userID)
 	{
 		UnicodeString id;
 		id.format(L"%lld", s_info.user);
-		drawLines({ { TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOProfileUserID", L"User ID"), id } }, left + pad, right - pad, linesY);
+		drawLines({ { TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOProfileUserID", L"GenID"), id } }, left + pad, right - pad, linesY);
 	}
 	return height;
 }
@@ -361,16 +358,21 @@ void drawCard(GameWindow *window, WinInstanceData *)
 		return;
 	}
 
-	// The card sits right of the rectangle and moves to its left where the screen ends.
+	// The card follows the cursor like a tooltip, below and right of it, and flips to the other side where the screen ends.
 	const Int width = scaleX(CARD_WIDTH);
 	const Int height = drawCardAt(0, 0, FALSE);
 	const Int gap = scaleX(CARD_GAP);
-	Int left = s_hot.hi.x + gap;
+	const Int cursor = scaleX(CURSOR_CLEARANCE);
+	Int left = mouse->pos.x + cursor;
 	if (left + width > (Int)TheDisplay->getWidth())
 	{
-		left = (std::max)(0, s_hot.lo.x - gap - width);
+		left = (std::max)(0, mouse->pos.x - gap - width);
 	}
-	const Int top = std::clamp<Int>(mouse->pos.y - scaleY(PAD), 0, (std::max)(0, (Int)TheDisplay->getHeight() - height));
+	Int top = mouse->pos.y + cursor;
+	if (top + height > (Int)TheDisplay->getHeight())
+	{
+		top = (std::max)(0, mouse->pos.y - gap - height);
+	}
 	window->winSetPosition(left, top);
 	window->winSetSize(width, height);
 	drawCardAt(left, top, TRUE);
@@ -429,6 +431,22 @@ Int GenOnlineDrawProfileStats(const PSPlayerStats *stats, DisplayString *value, 
 		drawText(label, text, columnLeft + (column - textWidth(label, text)) / 2, middle, bottom, columnLeft + column, muted());
 	}
 	return bottom;
+}
+
+void GenOnlineDrawCountStat(DisplayString *value, DisplayString *label, Int count, const UnicodeString &labelText, Int left, Int top, Int right, Int bottom)
+{
+	UnicodeString valueText(L"-");
+	if (count >= 0)
+	{
+		valueText.format(L"%d", count);
+	}
+	const Int valueWidth = textWidth(value, valueText);
+	const Int valueHeight = textHeight(value);
+	const Int labelWidth = textWidth(label, labelText);
+	const Int labelHeight = textHeight(label);
+	const Int y = top + (bottom - top - valueHeight - labelHeight) / 2;
+	drawText(value, valueText, left + (right - left - valueWidth) / 2, y, y + valueHeight, right, WHITE);
+	drawText(label, labelText, left + (right - left - labelWidth) / 2, y + valueHeight, y + valueHeight + labelHeight, right, muted());
 }
 
 void GenOnlineShowPlayerCard(const GenOnlinePlayerCardInfo &info, Int left, Int top, Int right, Int bottom)

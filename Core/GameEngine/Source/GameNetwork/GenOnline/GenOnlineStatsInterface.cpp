@@ -1,5 +1,6 @@
 #include "GameNetwork/GenOnline/json.hpp"
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
+#include "GameNetwork/GenOnline/GenOnlineGameFolder.h"
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
 #include "GameNetwork/NetworkInterface.h"
@@ -128,7 +129,7 @@ void GenOnlineStatsInterface::GetGlobalStats(std::function<void(GlobalStats)> cb
 		cb(GlobalStats());
 		return;
 	}
-	const std::string strURI = strOrigin + GenOnlineRealtime::RestGlobalStatsPath();
+	const std::string strURI = strOrigin + GenOnlineRealtime::RestGlobalStatsPath() + "?game=" + GenOnlineGameFolder::RunningGameKey();
 
 	GenOnlineRealtimeBridge::SendWithStandbyRetry("GET /api/v1/stats/global",
 		[strURI](GenOnlineRealtimeBridge::HTTPDoneCallback fnAnswer)
@@ -148,6 +149,11 @@ void GenOnlineStatsInterface::GetGlobalStats(std::function<void(GlobalStats)> cb
 			GenOnlineRealtime::GlobalStatsResponse global;
 			if (GenOnlineRealtime::MakeRestOutcome(bSuccess, statusCode, strBody).Data(global))
 			{
+				stats.playersOnline = (Int)global.players;
+				stats.lobbies = (Int)global.lobbies;
+				stats.playersInMatch = global.players_in_match.has_value() ? (Int)*global.players_in_match : -1;
+				stats.matchesToday = global.matches_today.has_value() ? (Int)*global.matches_today : -1;
+				stats.quickmatchQueue = global.quickmatch_queue.has_value() ? (Int)global.quickmatch_queue->players : -1;
 				// Every playable side gets an entry, also one the service leaves out.
 				for (int side = 2; side <= 13; ++side)
 				{

@@ -35,6 +35,9 @@ void GenOnlineDrawPersona(const PSPlayerStats *stats, Int x, Int y, Int size);
 // Draws rating, monthly rating and win rate as three columns and returns the bottom of the row.
 Int GenOnlineDrawProfileStats(const PSPlayerStats *stats, DisplayString *value, DisplayString *label, Int left, Int top, Int right);
 
+// Draws a count as a value over a small label, centred in the cell, with "-" for a negative count that is not known.
+void GenOnlineDrawCountStat(DisplayString *value, DisplayString *label, Int count, const UnicodeString &labelText, Int left, Int top, Int right, Int bottom);
+
 // Shows the hover card of a player beside the screen rectangle under the mouse. The card waits a moment before it
 // shows and hides once the mouse leaves the rectangle.
 void GenOnlineShowPlayerCard(const GenOnlinePlayerCardInfo &info, Int left, Int top, Int right, Int bottom);

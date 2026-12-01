@@ -761,7 +761,7 @@ void GenOnlineServicesManager::CommitReplay(AsciiString absoluteReplayPath)
 			const uint64_t matchID = pLobbyInterface == nullptr ? 0 : pLobbyInterface->GetCurrentMatchID();
 			if (matchID == 0)
 			{
-				NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] Cannot cache replay: match ID is unavailable");
+				NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] No replay upload, this game has no match");
 				return;
 			}
 			std::string replayPath;

@@ -115,6 +115,13 @@ struct RestOutcome
 	}
 };
 
+// The service has no such friend request, so the client shows one it no longer holds, for example one whose sender erased the account.
+inline bool IsMissingFriendRequest(const RestOutcome& outcome)
+{
+	return outcome.delivered && outcome.status == 404 && outcome.error.code == "not_found"
+		&& outcome.error.params.is_object() && outcome.error.params.value("what", std::string()) == "friend_request";
+}
+
 inline RestOutcome MakeRestOutcome(bool delivered, int status, const std::string& body)
 {
 	RestOutcome outcome;
@@ -959,17 +966,34 @@ struct FactionStats : WireObject
 };
 
 // GET /api/v1/stats/global
+struct QuickmatchQueueStats : WireObject
+{
+	int64_t players = 0;
+
+	template <class V> void Fields(V& v)
+	{
+		v("players", players);
+	}
+};
+
+// players_in_match, matches_today and quickmatch_queue are of the game in the game query, an older service leaves them out.
 struct GlobalStatsResponse : WireObject
 {
 	int64_t players = 0;
 	int64_t lobbies = 0;
 	std::vector<FactionStats> factions;
+	std::optional<int64_t> players_in_match;
+	std::optional<int64_t> matches_today;
+	std::optional<QuickmatchQueueStats> quickmatch_queue;
 
 	template <class V> void Fields(V& v)
 	{
 		v("players", players);
 		v("lobbies", lobbies);
 		v("factions", factions);
+		v("players_in_match", players_in_match);
+		v("matches_today", matches_today);
+		v("quickmatch_queue", quickmatch_queue);
 	}
 };
 
