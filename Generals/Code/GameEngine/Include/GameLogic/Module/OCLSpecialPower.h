@@ -94,5 +94,4 @@ public:
 protected:
 
 	const ObjectCreationList* findOCL() const;
-	void logPowerRequest( const Coord3D *loc, const ObjectCreationList* ocl ) const;
 };

@@ -261,20 +261,11 @@ public:
 	{
 		if (!primaryObj || !primary || !secondary)
 		{
-			DEBUG_PAYLOAD_MAC(( "ocl '%s': missing source primaryObj=%d primary=%d secondary=%d",
-				m_transportName.str(), (Int)(primaryObj != nullptr), (Int)(primary != nullptr), (Int)(secondary != nullptr) ));
 			DEBUG_CRASH(("You must have a primary and secondary source for this effect"));
       return nullptr;
     }
 
 		Team* owner = primaryObj ? primaryObj->getControllingPlayer()->getDefaultTeam() : nullptr;
-
-		DEBUG_PAYLOAD_MAC(( "ocl frame=%u source=%d '%s' primary=(%.1f %.1f %.1f) secondary=(%.1f %.1f %.1f) createOwner=%d "
-			"transport='%s' formation=%u payloadKinds=%u putInContainer='%s' distToTarget=%.1f",
-			TheGameLogic->getFrame(), (Int)primaryObj->getID(), primaryObj->getTemplate()->getName().str(),
-			primary->x, primary->y, primary->z, secondary->x, secondary->y, secondary->z, (Int)createOwner,
-			m_transportName.str(), m_formationSize, (UnsignedInt)m_payload.size(), m_putInContainerName.str(),
-			m_data.m_distToTarget ));
 
 
 		//What I'm doing for the purposes of the formations is to calculate the relative positions of
@@ -373,7 +364,6 @@ public:
 				transport = TheThingFactory->newObject( ttn, owner );
 				if( !transport )
 				{
-					DEBUG_PAYLOAD_MAC(( "ocl transport '%s' not created, template found=%d", m_transportName.str(), (Int)(ttn != nullptr) ));
 					return nullptr;
 				}
 				if( !firstTransport )
@@ -390,12 +380,6 @@ public:
 				{
 					transport->setDisabledUntil( DISABLED_DEFAULT, TheGameLogic->getFrame() + GameLogicRandomValue(0, m_delayDeliveryFramesMax) );
 				}
-
-				DEBUG_PAYLOAD_MAC(( "ocl transport created id=%d '%s' formationIndex=%u start=(%.1f %.1f %.1f) orient=%.3f "
-					"moveTo=(%.1f %.1f %.1f) target=(%.1f %.1f %.1f) delayFramesMax=%u disabled=%d",
-					(Int)transport->getID(), transport->getTemplate()->getName().str(), formationIndex,
-					startPos.x, startPos.y, startPos.z, orient, moveToPos.x, moveToPos.y, moveToPos.z,
-					targetPos.x, targetPos.y, targetPos.z, (UnsignedInt)m_delayDeliveryFramesMax, (Int)transport->isDisabled() ));
 			}
 			else
 			{
@@ -442,18 +426,12 @@ public:
 					transport->setPosition(&startPos);
 				}
 
-				DEBUG_PAYLOAD_MAC(( "ocl transport id=%d placed at (%.1f %.1f %.1f) startAtMaxSpeed=%d startAtPreferredHeight=%d",
-					(Int)transport->getID(), transport->getPosition()->x, transport->getPosition()->y, transport->getPosition()->z,
-					(Int)m_startAtMaxSpeed, (Int)m_startAtPreferredHeight ));
-
 				const ThingTemplate* putInContainerTmpl = m_putInContainerName.isEmpty() ? nullptr : TheThingFactory->findTemplate(m_putInContainerName);
 				for (std::vector<Payload>::const_iterator it = m_payload.begin(); it != m_payload.end(); ++it)
   			{
 					const ThingTemplate* payloadTmpl = TheThingFactory->findTemplate(it->m_payloadName);
 					if( !payloadTmpl )
 					{
-						DEBUG_PAYLOAD_MAC(( "ocl transport id=%d payload template '%s' not found",
-							(Int)transport->getID(), it->m_payloadName.str() ));
 						DEBUG_CRASH( ("DeliverPayloadNugget::create() -- %s couldn't create %s (template not found).",
 							transport->getTemplate()->getName().str(), it->m_payloadName.str() ) );
 						return nullptr;
@@ -497,8 +475,6 @@ public:
 							}
 							else
 							{
-								DEBUG_PAYLOAD_MAC(( "ocl container '%s' rejected payload '%s' id=%d",
-									m_putInContainerName.str(), it->m_payloadName.str(), (Int)payload->getID() ));
 								DEBUG_CRASH(("DeliverPayload: PutInContainer %s is full, or not valid for the payload %s!",m_putInContainerName.str(),it->m_payloadName.str()));
 							}
 						}
@@ -506,15 +482,9 @@ public:
 						if (transport->getContain() && transport->getContain()->isValidContainerFor(payload, true))
 						{
 							transport->getContain()->addToContain(payload);
-							DEBUG_PAYLOAD_MAC(( "ocl transport id=%d loaded '%s' id=%d contained=%u",
-								(Int)transport->getID(), payload->getTemplate()->getName().str(), (Int)payload->getID(),
-								transport->getContain()->getContainCount() ));
 						}
 						else
 						{
-							DEBUG_PAYLOAD_MAC(( "ocl transport id=%d rejected payload '%s' id=%d hasContain=%d",
-								(Int)transport->getID(), payload->getTemplate()->getName().str(), (Int)payload->getID(),
-								(Int)(transport->getContain() != nullptr) ));
 							DEBUG_CRASH(("DeliverPayload: transport %s is full, or not valid for the payload %s!",m_transportName.str(),it->m_payloadName.str()));
 						}
 					}
@@ -522,8 +492,6 @@ public:
 			}
 			else
 			{
-				DEBUG_PAYLOAD_MAC(( "ocl transport id=%d '%s' has no DeliverPayloadAIUpdate",
-					(Int)transport->getID(), transport->getTemplate()->getName().str() ));
 				DEBUG_CRASH(("You should really have a DeliverPayloadAIUpdate here"));
 			}
 		}

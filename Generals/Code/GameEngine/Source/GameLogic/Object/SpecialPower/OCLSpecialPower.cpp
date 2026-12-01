@@ -32,9 +32,7 @@
 
 #include "Common/Player.h"
 #include "Common/RandomValue.h"
-#include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
-#include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/ObjectCreationList.h"
 #include "GameLogic/PartitionManager.h"
@@ -141,34 +139,12 @@ OCLSpecialPower::~OCLSpecialPower()
 }
 
 //-------------------------------------------------------------------------------------------------
-void OCLSpecialPower::logPowerRequest( const Coord3D *loc, const ObjectCreationList* ocl ) const
-{
-	const Object* source = getObject();
-	const Coord3D* sourcePos = source->getPosition();
-	Region3D extent;
-	TheTerrainLogic->getExtent( &extent );
-	Region3D extentWithBorder;
-	TheTerrainLogic->getExtentIncludingBorder( &extentWithBorder );
-
-	DEBUG_PAYLOAD_MAC(( "power '%s' frame=%u map='%s' source=%d '%s' at (%.1f %.1f %.1f) target=(%.1f %.1f %.1f) "
-		"createLoc=%s ocl=%d extent=(%.1f %.1f)-(%.1f %.1f) extentWithBorder=(%.1f %.1f)-(%.1f %.1f)",
-		getPowerName().str(), TheGameLogic->getFrame(), TheGlobalData->m_mapName.str(),
-		(Int)source->getID(), source->getTemplate()->getName().str(), sourcePos->x, sourcePos->y, sourcePos->z,
-		loc->x, loc->y, loc->z, TheOCLCreateLocTypeNames[getOCLSpecialPowerModuleData()->m_createLoc],
-		(Int)(ocl != nullptr), extent.lo.x, extent.lo.y, extent.hi.x, extent.hi.y,
-		extentWithBorder.lo.x, extentWithBorder.lo.y, extentWithBorder.hi.x, extentWithBorder.hi.y ));
-}
-
-//-------------------------------------------------------------------------------------------------
 /** Execute the power */
 //-------------------------------------------------------------------------------------------------
 void OCLSpecialPower::doSpecialPowerAtLocation( const Coord3D *loc, Real angle, UnsignedInt commandOptions )
 {
 	if (getObject()->isDisabled())
-	{
-		DEBUG_PAYLOAD_MAC(( "power '%s' skipped: source %d is disabled", getPowerName().str(), (Int)getObject()->getID() ));
 		return;
-	}
 
 	// sanity
 	if( loc == nullptr )
@@ -178,7 +154,6 @@ void OCLSpecialPower::doSpecialPowerAtLocation( const Coord3D *loc, Real angle, 
 	SpecialPowerModule::doSpecialPowerAtLocation( loc, angle, commandOptions );
 
 	const ObjectCreationList* ocl = findOCL();
-	logPowerRequest( loc, ocl );
 
 	// get the module data
 	const OCLSpecialPowerModuleData *modData = getOCLSpecialPowerModuleData();
