@@ -122,9 +122,15 @@ function(_rts_notices_manifest out_var)
     _rts_notices_add(manifest ID rsa_md5 NAME "RSA Data Security, Inc. MD5 Message-Digest Algorithm" LICENSE "RSA-MD"
         URL "https://www.ietf.org/rfc/rfc1321.txt" FILE "${CMAKE_SOURCE_DIR}/Core/Libraries/Source/WWVegas/WWLib/md5.cpp"
         BEGIN "Copyright (C) 1991-2, RSA Data Security" END " */")
+    if(TARGET genonline_d3d8to9)
+        _rts_notices_add(manifest ID d3d8to9 NAME "d3d8to9" VERSION "commit 3017d01f15d6f6918886fa2bcaea869cf8987341" LICENSE "BSD-2-Clause"
+            URL "https://github.com/crosire/d3d8to9" FILE "${RTS_NOTICES_LICENSES}/d3d8to9-LICENSE.txt")
+    endif()
     _rts_notices_add(manifest ID discord_rpc NAME "Discord RPC, shipped as discord-rpc.dll" LICENSE "MIT"
         URL "https://github.com/discord/discord-rpc"
         FILE "${CMAKE_SOURCE_DIR}/Core/GameEngine/Source/GameNetwork/GenOnline/Vendor/DiscordRPC/LICENSE.txt")
+    _rts_notices_add(manifest ID improved_menus NAME "Improved Menus, the main menu ruler art" LICENSE "MIT"
+        URL "https://github.com/ElTioRata/ImprovedMenus" FILE "${RTS_NOTICES_LICENSES}/ImprovedMenus-LICENSE.txt")
 
     file(CONFIGURE OUTPUT "${manifest_file}" CONTENT "${manifest}" @ONLY)
     set_property(GLOBAL PROPERTY RTS_NOTICES_MANIFEST_WRITTEN TRUE)
