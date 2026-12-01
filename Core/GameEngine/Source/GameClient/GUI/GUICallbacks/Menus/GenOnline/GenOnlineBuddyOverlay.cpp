@@ -114,7 +114,7 @@ static std::wstring FriendStatusText(const FriendsEntry& entry)
 	}
 	if (entry.status == "idle")
 	{
-		return L"Idle";
+		return L"Away";
 	}
 	if (entry.status == "do_not_disturb")
 	{
@@ -447,6 +447,12 @@ void GenOnlineMessageRCMenuInit( WindowLayout *layout, void *userData )
 
 void GenOnlineOpenMessageMenu( GameWindow *listbox, Int row, Int mouseX, Int mouseY, const char *messageID, int64_t authorID, const char *authorName )
 {
+	// A channel line outlives the room membership of its author, so its name comes from the remembered members.
+	const std::string rememberedName = (authorName == nullptr || *authorName == 0) && authorID > 0 ? GenOnlineRealtimeBridge::NameOf(authorID) : std::string();
+	if (!rememberedName.empty())
+	{
+		authorName = rememberedName.c_str();
+	}
 	GenOnlineAuthInterface* pAuth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
 	GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
 	const int64_t localUserID = pAuth != nullptr ? pAuth->GetUserID() : -1;
@@ -649,6 +655,10 @@ void GenOnlineRequestBuddyAdd(Int profileID, AsciiString nick)
 		return;
 	}
 	pSocialInterface->AddFriend(profileID);
+	if (nick.isEmpty())
+	{
+		nick = GenOnlineRealtimeBridge::NameOf(profileID).c_str();
+	}
 
 	// TODO_GENONLINE: Use the SH localization system for strings instead
 
@@ -665,7 +675,7 @@ void GenOnlineRequestBuddyAdd(Int profileID, AsciiString nick)
 
 	lastNotificationWasStatus = FALSE;
 	numOnlineInNotification = 0;
-	GenOnlineShowNotificationBox(nick, UnicodeString(L"Invite Sent to %hs"));
+	GenOnlineShowNotificationBox(nick, UnicodeString(nick.isEmpty() ? L"Friend request sent." : L"Friend request sent to %hs"));
 }
 
 WindowMsgHandledType GenOnlineBuddyOverlayRCMenuSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )

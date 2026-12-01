@@ -276,7 +276,9 @@ public:
 private:
 	// Calls a social REST endpoint and refreshes the communicator once the service answered.
 	// The hub pushes the resulting events as well.
-	void CallSocialRest(GenOnlineRealtimeBridge::RestMethod method, const std::string& path, const std::string& body, std::function<void(GenOnlineSocialInterface* pThis)> onSuccess);
+	// onFailure runs before the failure text shows, for example to drop an entry the service no longer has.
+	void CallSocialRest(GenOnlineRealtimeBridge::RestMethod method, const std::string& path, const std::string& body, std::function<void(GenOnlineSocialInterface* pThis)> onSuccess,
+		std::function<void(GenOnlineSocialInterface* pThis, const GenOnlineRealtime::RestOutcome& outcome)> onFailure = nullptr);
 	std::string FindDisplayName(int64_t user_id);
 	bool m_bRealtimeWelcomePending = false;
 	GenOnlineRealtime::DirectConversation& GetConversation(int64_t peer_user_id);

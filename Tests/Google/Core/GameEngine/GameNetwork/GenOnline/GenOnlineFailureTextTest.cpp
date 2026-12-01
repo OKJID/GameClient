@@ -80,6 +80,7 @@ TEST(GenOnlineFailureText, ParamsFillTheText)
 	EXPECT_EQ(Text("not_found", {{"what", "user"}}), L"That player could not be found.");
 	EXPECT_EQ(Text("not_found", {{"what", "match"}}), L"That match could not be found.");
 	EXPECT_EQ(Text("not_found", {{"what", "lobby"}}), L"That game could not be found. It may have closed.");
+	EXPECT_EQ(Text("not_found", {{"what", "friend_request"}}), L"That friend request no longer exists.");
 	EXPECT_EQ(Text("not_found"), L"That player could not be found.");
 	EXPECT_EQ(Text("not_found", {{"what", "route"}}), L"Something went wrong. Please try again.");
 	EXPECT_EQ(Text("invalid_argument", {{"field", "name"}}), L"That name is not accepted.");
@@ -165,4 +166,22 @@ TEST(GenOnlineFailureText, UnknownCodesGetAReadableTextWithoutTheCode)
 	outcome.delivered = true;
 	outcome.status = 500;
 	EXPECT_EQ(GenOnlineRealtimeBridge::FailureText(outcome), L"Something went wrong. Please try again.");
+}
+
+TEST(GenOnlineFailureText, NamesAFriendRequestTheServiceNoLongerHas)
+{
+	GenOnlineRealtime::RestOutcome gone;
+	gone.delivered = true;
+	gone.status = 404;
+	gone.error.code = "not_found";
+	gone.error.params = {{"what", "friend_request"}};
+	EXPECT_TRUE(GenOnlineRealtime::IsMissingFriendRequest(gone));
+
+	GenOnlineRealtime::RestOutcome otherMissing = gone;
+	otherMissing.error.params = {{"what", "user"}};
+	EXPECT_FALSE(GenOnlineRealtime::IsMissingFriendRequest(otherMissing));
+
+	GenOnlineRealtime::RestOutcome undelivered = gone;
+	undelivered.delivered = false;
+	EXPECT_FALSE(GenOnlineRealtime::IsMissingFriendRequest(undelivered));
 }
