@@ -218,7 +218,12 @@ void W3DDisplayString::draw( Int x, Int y, Color color, Color dropColor, Int xDr
 
 		// draw the text
 		m_textRenderer.Set_Location( Vector2( m_textPos.x, m_textPos.y ) );
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 01/12/2026 Colour spans apply to the text and not to its shadow.
+		m_textRenderer.Draw_Sentence( m_currTextColor, true );
+#else
 		m_textRenderer.Draw_Sentence( m_currTextColor );
+#endif
 
 		if (m_textRendererHotKey.Has_Sentence_Data())
 		{
@@ -237,6 +242,14 @@ void W3DDisplayString::draw( Int x, Int y, Color color, Color dropColor, Int xDr
 	}
 
 	m_textRenderer.Render();
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 01/12/2026 A boxed span gets a one pixel outline with a pixel of room around its glyphs.
+	for( Int i = 0; i < m_textRenderer.Get_Box_Count(); ++i )
+	{
+		const RectClass &box = m_textRenderer.Get_Box_Rect( i );
+		TheDisplay->drawOpenRect( (Int)box.Left - 1, (Int)box.Top - 1, (Int)box.Width() + 2, (Int)box.Height() + 2, 1.0f, m_textRenderer.Get_Box_Color( i ) );
+	}
+#endif
 
 	// we are for sure using display resources now
 	if( TheGameClient )
@@ -308,6 +321,9 @@ void W3DDisplayString::setFont( GameFont *font )
 
 	// set the font in our renderer
 	m_textRenderer.Set_Font( static_cast<FontCharsClass *>(m_font->fontData) );
+#if defined(GENONLINE)
+	m_textRenderer.Set_Span_Fonts( nullptr, nullptr );
+#endif
 
 	if( GameFont *boldFont = TheFontLibrary->getFont( font->nameString, font->pointSize, TRUE ) )
 	{
@@ -371,6 +387,16 @@ void W3DDisplayString::computeExtents()
 	}
 	else
 	{
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 01/12/2026 Text with style spans loads the small and bold variants of its font once.
+		if( !m_textRenderer.Has_Span_Fonts() && wcschr( getText().str(), SENTENCE_SPAN_STYLE ) != nullptr )
+		{
+			GameFont *smallFont = TheFontLibrary->getFont( m_font->nameString, max( 1, m_font->pointSize * 3 / 4 ), m_font->bold );
+			GameFont *boldFont = TheFontLibrary->getFont( m_font->nameString, m_font->pointSize, TRUE );
+			m_textRenderer.Set_Span_Fonts( smallFont ? static_cast<FontCharsClass *>(smallFont->fontData) : nullptr,
+				boldFont ? static_cast<FontCharsClass *>(boldFont->fontData) : nullptr );
+		}
+#endif
 
 		Vector2 extents = m_textRenderer.Get_Formatted_Text_Extents(getText().str()); //Get_Text_Extents( getText().str() );
 		m_size.x = extents.X;

@@ -64,3 +64,10 @@ TEST(GenOnlineBadges, NameWithTagBracketsTheTag)
 	EXPECT_EQ(NameWithTag("ADM", "Bob"), "[ADM] Bob");
 	EXPECT_EQ(NameWithTag("", "Bob"), "Bob");
 }
+
+TEST(GenOnlineBadges, RoleTagTextKeepsLettersInCapitals)
+{
+	EXPECT_EQ(RoleTagText("\xE2\x98\x85\xE2\x98\x85GO STAFF\xE2\x98\x85\xE2\x98\x85"), "GO STAFF");
+	EXPECT_EQ(RoleTagText("mod"), "MOD");
+	EXPECT_EQ(RoleTagText("\xE2\x98\x85"), "");
+}

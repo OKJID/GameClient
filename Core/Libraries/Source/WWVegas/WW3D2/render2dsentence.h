@@ -115,6 +115,7 @@ public:
 #if defined(GENONLINE)
 	// GenOnline @feature arcticdolphin 08/11/2026 Retail UI faces resolve to the registered GO UI font while this is on.
 	static void	Set_UI_Font_Substitution( bool enable );
+	int	Get_Char_Ascent()			{ return CharAscent; }
 #endif
 
 private:
@@ -164,6 +165,27 @@ private:
 #endif
 };
 
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 01/12/2026 Private use characters in a sentence change the colour of the text after them.
+enum
+{
+	SENTENCE_SPAN_COLOR = 0xE000, // Three SENTENCE_SPAN_CHANNEL plus value characters for red, green and blue follow it.
+	SENTENCE_SPAN_RESET = 0xE001, // The text after it takes the colour and style the sentence is drawn with.
+	SENTENCE_SPAN_STYLE = 0xE002, // One SENTENCE_SPAN_CHANNEL plus SENTENCE_STYLE flags character follows it.
+	SENTENCE_SPAN_CHANNEL = 0xE100,
+};
+
+enum
+{
+	SENTENCE_STYLE_SMALL = 1, // Drawn with the small span font on the baseline of the line.
+	SENTENCE_STYLE_BOLD = 2, // Drawn with the bold span font.
+	SENTENCE_STYLE_BOX = 4, // Outlined in its span colour.
+};
+
+// The number of characters of the span marker at the start of text, or 0 when text does not start with one.
+int Sentence_Span_Length( const WCHAR *text );
+#endif
+
 /*
 ** Render2DSentenceClass
 */
@@ -179,6 +201,15 @@ public:
 
 	FontCharsClass *	Peek_Font()						{ return Font; }
 	void	Set_Font( FontCharsClass *font );
+#if defined(GENONLINE)
+	// Fonts of the small and bold span styles, a style without its font draws with the sentence font.
+	void	Set_Span_Fonts( FontCharsClass *small_font, FontCharsClass *bold_font );
+	bool	Has_Span_Fonts() const						{ return SmallFont != nullptr || BoldFont != nullptr; }
+	// Outlines of the boxed spans in screen coordinates from the last Draw_Sentence with span colours.
+	int	Get_Box_Count() const							{ return Boxes.Count (); }
+	const RectClass &	Get_Box_Rect( int index )	{ return Boxes[index].Rect; }
+	uint32	Get_Box_Color( int index )				{ return Boxes[index].Color; }
+#endif
 
 	void	Set_Location( const Vector2 & loc );
 	void	Set_Base_Location( const Vector2 & loc );
@@ -219,7 +250,11 @@ public:
 	//	Sentence control
 	//
 	void	Build_Sentence (const WCHAR *text, int *hkX, int *hkY);
+#if defined(GENONLINE)
+	void	Draw_Sentence (uint32 color = 0xFFFFFFFF, bool useSpanColors = false);
+#else
 	void	Draw_Sentence (uint32 color = 0xFFFFFFFF);
+#endif
 	bool	Has_Sentence_Data () const						{ return SentenceData.Count () > 0; }
 
 	//
@@ -237,10 +272,26 @@ private:
 		SurfaceClass *		Surface;
 		RectClass			ScreenRect;
 		RectClass			UVRect;
+#if defined(GENONLINE)
+		uint32				SpanColor; // Zero when the chunk takes the colour the sentence is drawn with.
+		int					SpanStyle;
+#endif
 
 		bool operator== (const SentenceDataStruct &src)	{ return false; }
 		bool operator!= (const SentenceDataStruct &src)	{ return true; }
 	};
+
+#if defined(GENONLINE)
+	struct BoxStruct {
+		RectClass			Rect;
+		uint32				Color;
+
+		bool operator== (const BoxStruct &src)	{ return false; }
+		bool operator!= (const BoxStruct &src)	{ return true; }
+	};
+
+	FontCharsClass *	Span_Font () const;
+#endif
 
 	struct PendingSurfaceStruct {
 		SurfaceClass *								Surface;
@@ -290,6 +341,13 @@ private:
 	bool												IsClippedEnabled;
 	bool												ParseHotKey;
 	bool												useHardWordWrap;
+#if defined(GENONLINE)
+	uint32											CurrentSpanColor;
+	int													CurrentSpanStyle;
+	FontCharsClass *						SmallFont;
+	FontCharsClass *						BoldFont;
+	DynamicVectorClass<BoxStruct>				Boxes;
+#endif
 
 	uint16 *										LockedPtr;
 	int													LockedStride;

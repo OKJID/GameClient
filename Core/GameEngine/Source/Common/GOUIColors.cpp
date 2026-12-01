@@ -61,6 +61,9 @@ static const char *const s_roleNames[] =
 	"Buddy",
 	"Mention",
 	"LineHilite",
+	"ChatTime",
+	"ChatName",
+	"ChatNameSelf",
 };
 static_assert( ARRAY_SIZE( s_roleNames ) == GOUICOLOR_COUNT, "s_roleNames needs a key for every GOUIColorRole" );
 

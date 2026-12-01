@@ -72,7 +72,61 @@ Render2DSentenceClass::Render2DSentenceClass () :
 	useHardWordWrap( false)
 {
 	Shader = Render2DClass::Get_Default_Shader ();
+#if defined(GENONLINE)
+	CurrentSpanColor = 0;
+	CurrentSpanStyle = 0;
+	SmallFont = nullptr;
+	BoldFont = nullptr;
+#endif
 }
+
+#if defined(GENONLINE)
+static bool
+Is_Span_Channel (WCHAR ch)
+{
+	return ch >= SENTENCE_SPAN_CHANNEL && ch <= SENTENCE_SPAN_CHANNEL + 0xFF;
+}
+
+int
+Sentence_Span_Length (const WCHAR *text)
+{
+	if (text[0] == SENTENCE_SPAN_RESET) {
+		return 1;
+	}
+	// A marker without its channels is skipped alone and resets the colour and style.
+	if (text[0] == SENTENCE_SPAN_STYLE) {
+		return Is_Span_Channel (text[1]) ? 2 : 1;
+	}
+	if (text[0] != SENTENCE_SPAN_COLOR) {
+		return 0;
+	}
+	for (int i = 1; i <= 3; ++i) {
+		if (!Is_Span_Channel (text[i])) {
+			return 1;
+		}
+	}
+	return 4;
+}
+
+void
+Render2DSentenceClass::Set_Span_Fonts (FontCharsClass *small_font, FontCharsClass *bold_font)
+{
+	REF_PTR_SET (SmallFont, small_font);
+	REF_PTR_SET (BoldFont, bold_font);
+}
+
+FontCharsClass *
+Render2DSentenceClass::Span_Font () const
+{
+	if ((CurrentSpanStyle & SENTENCE_STYLE_SMALL) != 0 && SmallFont != nullptr) {
+		return SmallFont;
+	}
+	if ((CurrentSpanStyle & SENTENCE_STYLE_BOLD) != 0 && BoldFont != nullptr) {
+		return BoldFont;
+	}
+	return Font;
+}
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////
@@ -83,6 +137,10 @@ Render2DSentenceClass::Render2DSentenceClass () :
 Render2DSentenceClass::~Render2DSentenceClass ()
 {
 	REF_PTR_RELEASE (Font);
+#if defined(GENONLINE)
+	REF_PTR_RELEASE (SmallFont);
+	REF_PTR_RELEASE (BoldFont);
+#endif
 	Reset ();
 }
 
@@ -398,12 +456,21 @@ Render2DSentenceClass::Build_Textures ()
 //
 ////////////////////////////////////////////////////////////////////////////////////
 void
+#if defined(GENONLINE)
+Render2DSentenceClass::Draw_Sentence (uint32 color, bool useSpanColors)
+#else
 Render2DSentenceClass::Draw_Sentence (uint32 color)
+#endif
 {
 	Render2DClass *curr_renderer	= nullptr;
 	SurfaceClass *curr_surface		= nullptr;
 
 	DrawExtents.Set (0, 0, 0, 0);
+#if defined(GENONLINE)
+	if (useSpanColors) {
+		Boxes.Delete_All ();
+	}
+#endif
 
 	int offset = 0;
 	//
@@ -475,6 +542,24 @@ Render2DSentenceClass::Draw_Sentence (uint32 color)
 		RectClass screen_rect	= data.ScreenRect;
 		screen_rect					+= Location;
 		RectClass uv_rect			= data.UVRect;
+#if defined(GENONLINE)
+		// A span takes its red, green and blue from the marker and its alpha from the draw colour, so fading still applies.
+		const uint32 quad_color = (useSpanColors && data.SpanColor != 0) ? ((color & 0xFF000000) | (data.SpanColor & 0x00FFFFFF)) : color;
+		// Boxed chunks of one line join into one outline, which is left out when it does not fit the clip rect.
+		const bool box_fits = !IsClippedEnabled || (screen_rect.Left >= ClipRect.Left && screen_rect.Right <= ClipRect.Right
+			&& screen_rect.Top >= ClipRect.Top && screen_rect.Bottom <= ClipRect.Bottom);
+		if (useSpanColors && (data.SpanStyle & SENTENCE_STYLE_BOX) != 0 && box_fits) {
+			const int last = Boxes.Count () - 1;
+			if (last >= 0 && Boxes[last].Rect.Top == screen_rect.Top && screen_rect.Left <= Boxes[last].Rect.Right + 1) {
+				Boxes[last].Rect += screen_rect;
+			} else {
+				BoxStruct box;
+				box.Rect = screen_rect;
+				box.Color = quad_color;
+				Boxes.Add (box);
+			}
+		}
+#endif
 
 		//
 		//	Clip the quad (as necessary)
@@ -538,7 +623,11 @@ Render2DSentenceClass::Draw_Sentence (uint32 color)
 			screen_rect.Right += offset*3;
 #endif
 			offset++;
+#if defined(GENONLINE)
+			curr_renderer->Add_Quad (screen_rect, uv_rect, quad_color);
+#else
 			curr_renderer->Add_Quad (screen_rect, uv_rect, color);
+#endif
 
 			//
 			//	Add this rectangle to the total draw extents
@@ -583,6 +672,18 @@ Render2DSentenceClass::Record_Sentence_Chunk ()
 		sentence_data.UVRect.Top			= TextureOffset.J;
 		sentence_data.UVRect.Right			= TextureOffset.I;
 		sentence_data.UVRect.Bottom		= TextureOffset.J + char_height;
+#if defined(GENONLINE)
+		sentence_data.SpanColor				= CurrentSpanColor;
+		sentence_data.SpanStyle				= CurrentSpanStyle;
+		// A chunk of a span font sits on the baseline of the sentence font.
+		FontCharsClass *span_font = Span_Font ();
+		if (span_font != Font) {
+			const float span_height = span_font->Get_Char_Height ();
+			sentence_data.ScreenRect.Top		+= Font->Get_Char_Ascent () - span_font->Get_Char_Ascent ();
+			sentence_data.ScreenRect.Bottom	= sentence_data.ScreenRect.Top + span_height;
+			sentence_data.UVRect.Bottom		= TextureOffset.J + span_height;
+		}
+#endif
 
 		//
 		//	Add this information to our list
@@ -1031,6 +1132,10 @@ Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WCHAR *text, i
 	TextureStartX = TEXTURE_OFFSET;
 
 	float char_height = Font->Get_Char_Height ();
+#if defined(GENONLINE)
+	CurrentSpanColor = 0;
+	CurrentSpanStyle = 0;
+#endif
 
 	//
 	//	Loop over all the characters in the string
@@ -1041,7 +1146,29 @@ Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WCHAR *text, i
 		WCHAR ch = *text++;
 		dontBlit = false;
 #if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 01/12/2026 A span marker ends the current chunk, takes no space and sets the colour of the chunks after it.
+		const int span_length = Sentence_Span_Length (remaining_text);
+		if (span_length > 0) {
+			if (!justCalcExtents) {
+				Record_Sentence_Chunk ();
+			}
+			Cursor.X			+= (TextureOffset.I - TextureStartX);
+			maxX				= max(maxX, Cursor.X);
+			TextureStartX	= TextureOffset.I;
+			if (span_length == 4) {
+				CurrentSpanColor = 0xFF000000 | ((remaining_text[1] - SENTENCE_SPAN_CHANNEL) << 16) | ((remaining_text[2] - SENTENCE_SPAN_CHANNEL) << 8) | (remaining_text[3] - SENTENCE_SPAN_CHANNEL);
+			} else if (span_length == 2) {
+				CurrentSpanStyle = remaining_text[1] - SENTENCE_SPAN_CHANNEL;
+			} else {
+				CurrentSpanColor = 0;
+				CurrentSpanStyle = 0;
+			}
+			text = remaining_text + span_length;
+			continue;
+		}
 		bool wrappedOnSpace = false;
+		// The local shadows the member so the glyphs below are measured and drawn with the font of their span.
+		FontCharsClass *Font = Span_Font ();
 #endif
 		//
 		//	Determine how much horizontal space this character requires
@@ -1098,6 +1225,13 @@ Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WCHAR *text, i
 					const WCHAR *word	= text;
 					float word_width	= char_spacing;
 					while ((*word != 0) && (*word > L' ')) {
+#if defined(GENONLINE)
+						const int word_span_length = Sentence_Span_Length (word);
+						if (word_span_length > 0) {
+							word += word_span_length;
+							continue;
+						}
+#endif
 						if(ParseHotKey && (*word == L'&') && (*word+1 != 0) && (*word+1 > L' ') && (*word+1 != L'\n'))
 							*word++;
 						word_width += Font->Get_Char_Spacing (*word++);
@@ -1222,6 +1356,10 @@ Render2DSentenceClass::Build_Sentence (const WCHAR *text, int *hkX, int *hkY)
 	if (Font == nullptr)
 		return;
 
+#if defined(GENONLINE)
+	CurrentSpanColor = 0;
+	CurrentSpanStyle = 0;
+#endif
 	if(Centered && (WrapWidth > 0 || wcschr(text,L'\n')))
 		Build_Sentence_Centered(text, hkX, hkY);
 	else

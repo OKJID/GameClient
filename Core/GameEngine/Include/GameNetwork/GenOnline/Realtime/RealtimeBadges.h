@@ -89,6 +89,28 @@ inline std::string FirstBadgeTag(const BadgeMap& definitions, const std::vector<
 	return std::string();
 }
 
+// The text of a role tag box: the ASCII letters and digits of the badge tag in capitals, so "★★GO STAFF★★" reads "GO STAFF".
+inline std::string RoleTagText(const std::string& tag)
+{
+	std::string text;
+	for (char c : tag)
+	{
+		if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))
+		{
+			text += (c >= 'a' && c <= 'z') ? static_cast<char>(c - 'a' + 'A') : c;
+		}
+		else if (c == ' ' && !text.empty() && text.back() != ' ')
+		{
+			text += ' ';
+		}
+	}
+	while (!text.empty() && text.back() == ' ')
+	{
+		text.pop_back();
+	}
+	return text;
+}
+
 // "[TAG] Name", or the bare name without a tag.
 inline std::string NameWithTag(const std::string& tag, const std::string& name)
 {
