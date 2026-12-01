@@ -4,6 +4,10 @@
 #include <string>
 #include "GameNetwork/GenOnline/json.hpp"
 
+#define GENONLINE_CAMERA_DEFAULT_HEIGHT_KEY "default_height"
+#define GENONLINE_CAMERA_DEFAULT_PITCH_KEY "default_pitch"
+#define GENONLINE_CAMERA_DEFAULT_ANGLE_KEY "default_angle"
+
 // The defaults and ranges of the settings.client.json settings of the camera and the observer overlay and of the legacy media setting.
 namespace GenOnlineClientOptions
 {
@@ -36,6 +40,51 @@ namespace GenOnlineClientOptions
 		}
 		const double clamped = std::clamp(factor, static_cast<double>(CameraFactorMin), static_cast<double>(CameraFactorMax));
 		return static_cast<int>(std::lround(clamped));
+	}
+
+	// The view a match starts with, saved by Save as default in the camera menu. The height is in world units above the ground,
+	// the pitch and angle in degrees. The view applies its own height and pitch limits on top.
+	struct CameraDefaultView
+	{
+		bool saved = false;
+		float height = 0.0f;
+		float pitch = 0.0f;
+		float angle = 0.0f;
+	};
+
+	// Reads the default view of a camera object. All three keys must be finite numbers and the height above 0, else no view is saved.
+	inline CameraDefaultView ReadCameraDefaultView(const nlohmann::json& camera)
+	{
+		CameraDefaultView view;
+		if (!camera.is_object())
+		{
+			return view;
+		}
+		const char* keys[] = { GENONLINE_CAMERA_DEFAULT_HEIGHT_KEY, GENONLINE_CAMERA_DEFAULT_PITCH_KEY, GENONLINE_CAMERA_DEFAULT_ANGLE_KEY };
+		double values[3];
+		for (int i = 0; i < 3; ++i)
+		{
+			const auto it = camera.find(keys[i]);
+			if (it == camera.end() || !it->is_number() || !std::isfinite(it->get<double>()))
+			{
+				return view;
+			}
+			values[i] = it->get<double>();
+		}
+		if (values[0] <= 0.0)
+		{
+			return view;
+		}
+		double angle = std::fmod(values[2], 360.0);
+		if (angle < 0.0)
+		{
+			angle += 360.0;
+		}
+		view.saved = true;
+		view.height = static_cast<float>(values[0]);
+		view.pitch = static_cast<float>(std::clamp(values[1], 1.0, 89.9));
+		view.angle = static_cast<float>(angle);
+		return view;
 	}
 
 	// Drops the fraction of an observer font size and clamps it to 0 to 15.

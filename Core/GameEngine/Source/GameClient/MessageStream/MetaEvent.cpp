@@ -164,6 +164,7 @@ static const LookupListRec GameMessageMetaTypeNames[] =
 	{ "DECREASE_OBSERVER_STATS_FONT",                           GameMessage::MSG_META_DECREASE_OBSERVER_STATS_FONT },
 	{ "INCREASE_OBSERVER_NOTIFICATION_FONT",                    GameMessage::MSG_META_INCREASE_OBSERVER_NOTIFICATION_FONT },
 	{ "DECREASE_OBSERVER_NOTIFICATION_FONT",                    GameMessage::MSG_META_DECREASE_OBSERVER_NOTIFICATION_FONT },
+	{ "TOGGLE_CAMERA_MENU",                                     GameMessage::MSG_META_TOGGLE_CAMERA_MENU },
 #endif
 	{ "BEGIN_PATH_BUILD",													GameMessage::MSG_META_BEGIN_PATH_BUILD },
 	{ "END_PATH_BUILD",														GameMessage::MSG_META_END_PATH_BUILD },
@@ -826,6 +827,16 @@ void MetaMap::generateMetaMap()
 	// but is not recommended, because it will cause key mapping conflicts with original game languages.
 
 #if defined(GENONLINE)
+	{
+		MetaMapRec* map = TheMetaMap->getMetaMapRec(GameMessage::MSG_META_TOGGLE_CAMERA_MENU);
+		if (map->m_key == MK_NONE)
+		{
+			map->m_key = MK_INS;
+			map->m_transition = DOWN;
+			map->m_modState = NONE;
+			map->m_usableIn = COMMANDUSABLE_GAME;
+		}
+	}
 	{
 		MetaMapRec* map = TheMetaMap->getMetaMapRec(GameMessage::MSG_META_INCREASE_OBSERVER_NOTIFICATION_FONT);
 		if (map->m_key == MK_NONE)

@@ -95,6 +95,7 @@
 #include "WW3D2/ww3d.h"
 #if defined(GENONLINE)
 #include "../GenOnlineInit.h"
+#include "GameClient/GenOnlineCameraMenu.h"
 #endif
 
 #if defined(RTS_DEBUG)
@@ -3491,6 +3492,14 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			break;
 		}
 
+		//-----------------------------------------------------------------------------------------
+		case GameMessage::MSG_META_TOGGLE_CAMERA_MENU:
+		{
+			GenOnlineCameraMenuToggle();
+			disp = DESTROY_MESSAGE;
+			break;
+		}
+
 #endif
 		//-----------------------------------------------------------------------------------------
 		case GameMessage::MSG_META_INCREASE_LOGIC_TIME_SCALE:
@@ -4050,7 +4059,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 
                 disp = DESTROY_MESSAGE;
             }
-            else if (key == KEY_F5 || key == KEY_INS)
+            else if (key == KEY_F5)
             {
                 if (GameSpyIsOverlayOpen(GSOVERLAY_BUDDY))
                 {

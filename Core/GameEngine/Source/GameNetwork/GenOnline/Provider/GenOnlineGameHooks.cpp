@@ -43,6 +43,7 @@
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameNetwork/GenOnline/GenOnlineMatchUploads.h"
+#include "GameClient/GenOnlineCameraMenu.h"
 #include <steam/isteamnetworkingsockets.h>
 
 static bool g_bTearDownGenOnlineRequested = false;
@@ -270,6 +271,8 @@ void GenOnlineGameHooks::onEngineUpdate()
 
 	GenOnlinePluginHost::Tick();
 
+	GenOnlineCameraMenuUpdate();
+
 	if (GenOnlineServicesManager::GetInstance() != nullptr)
 	{
 		GenOnlineServicesManager::GetInstance()->Tick();
@@ -455,9 +458,9 @@ void GenOnlineGameHooks::startDownloadingPatches()
 {
 }
 
-void GenOnlineGameHooks::onOptionsMenuInit( Bool locked )
+void GenOnlineGameHooks::onOptionsMenuInit( Bool locked, OptionPreferences &pref )
 {
-	GenOnlineOptionsMenuInit(locked);
+	GenOnlineOptionsMenuInit(locked, pref);
 }
 
 Bool GenOnlineGameHooks::onOptionsMenuComboSelected( GameWindow *control )
@@ -465,14 +468,19 @@ Bool GenOnlineGameHooks::onOptionsMenuComboSelected( GameWindow *control )
 	return GenOnlineOptionsMenuComboSelected(control);
 }
 
+void GenOnlineGameHooks::onOptionsMenuSliderMoved( GameWindow *control )
+{
+	GenOnlineOptionsMenuSliderMoved(control);
+}
+
 Bool GenOnlineGameHooks::onOptionsMenuButtonSelected( GameWindow *control )
 {
 	return GenOnlineOptionsMenuButtonSelected(control);
 }
 
-Bool GenOnlineGameHooks::onOptionsMenuAccept()
+Bool GenOnlineGameHooks::onOptionsMenuAccept( OptionPreferences &pref )
 {
-	return GenOnlineOptionsMenuAccept();
+	return GenOnlineOptionsMenuAccept(pref);
 }
 
 void GenOnlineGameHooks::onOptionsMenuDefaults()

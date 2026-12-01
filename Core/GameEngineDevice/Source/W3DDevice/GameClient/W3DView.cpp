@@ -108,6 +108,7 @@ constexpr const Real NearZ = MAP_XY_FACTOR; ///< Set the near to MAP_XY_FACTOR. 
 #endif
 #if defined(GENONLINE)
 #include "GameNetwork/GenOnline/GenOnlineInit.h"
+#include "GameClient/GenOnlineCameraMenu.h"
 class GenOnlineLobbyInterface;
 #endif
 
@@ -1270,6 +1271,11 @@ static void drawablePostDraw( Drawable *draw, void *userData )
 	Real FXPitch = TheTacticalView->getFXPitch();
 	if (draw->isDrawableEffectivelyHidden() || FXPitch < 0.0f)
 		return;
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 01/12/2026 The camera menu hides the health bars and other unit icons with the interface.
+	if (GenOnlineCameraMenuIsInterfaceHidden())
+		return;
+#endif
 
 	Object* obj = draw->getObject();
 	const Int localPlayerIndex = rts::getObservedOrLocalPlayerIndex_Safe();
@@ -2308,8 +2314,8 @@ void W3DView::setDefaultView(Real pitch, Real angle, Real maxHeight)
     Real aspectWidthScale = fabs((1 + (currentAspectRatio - baseAspectRatio)));
 
     m_maxHeightAboveGround = TheGlobalData->m_maxCameraHeight * maxHeight * aspectWidthScale;
-    // GenOnline @tweak arcticdolphin 28/11/2026 The scroll start height leaves out the height factor of map scripts.
-    m_scrollStartHeight = TheGlobalData->m_maxCameraHeight * aspectWidthScale;
+    // GenOnline @tweak arcticdolphin 01/12/2026 Scroll speed is referenced to the default lobby camera height so the launcher scroll ratio matches the legacy client in every lobby.
+    m_scrollStartHeight = GENONLINE_DEFAULT_LOBBY_CAMERA_ZOOM * aspectWidthScale;
 #else
     m_maxHeightAboveGround = TheGlobalData->m_maxCameraHeight * maxHeight;
 #endif
