@@ -388,8 +388,8 @@ UnicodeString Version::getUnicodeProductVersionHashString() const
 	{
 		str.concat(productString);
 #if defined(GENONLINE)
-		// GenOnline @tweak arcticdolphin 26/11/2026 The hashes go on a second line so the label stays narrow.
-		str.concat(L"\n");
+		// GenOnline @tweak arcticdolphin 01/12/2026 Product and hashes share one line with a quiet separator.
+		str.concat(L" \x00B7 ");
 #else
 		str.concat(L" | ");
 #endif
