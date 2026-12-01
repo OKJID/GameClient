@@ -39,6 +39,7 @@
 #if defined(GENONLINE)
 #include "../GenOnlineInclude.h"
 #include "../GenOnlineInit.h"
+#include "GameNetwork/GenOnline/GenOnlineGameFolder.h"
 #endif
 
 #if RTS_ZEROHOUR
@@ -99,6 +100,19 @@ void BIGFileSystem::init() {
     if (TheLocalFileSystem->doesFileExist("ZH_Generals\\INI.big")) {
       m_generalsBaseSource = "ZH_Generals folder";
       return;
+    }
+    // The Generals folder the launcher chose wins over the registry, which an EA App or a moved install may not have set.
+    const std::string configured = GenOnlineGameFolder::Configured("generals");
+    if (GenOnlineGameFolder::HasArchives(configured, "generals")) {
+      const std::wstring wide = from_utf8(configured);
+      const int length = WideCharToMultiByte(CP_ACP, 0, wide.c_str(), -1, nullptr, 0, nullptr, nullptr);
+      if (length > 1) {
+        std::string ansi(length - 1, '\0');
+        WideCharToMultiByte(CP_ACP, 0, wide.c_str(), -1, &ansi[0], length, nullptr, nullptr);
+        m_generalsBaseSource.format("Generals folder from settings.client.json %s", ansi.c_str());
+        loadArchiveFilesFromDirectory(AsciiString(ansi.c_str()), "*.big");
+        return;
+      }
     }
 
 #endif
@@ -325,7 +339,6 @@ void BIGFileSystem::loadMods()
 	for (const AsciiString& gameFolderArchive : m_gameFolderArchives)
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "  %s", gameFolderArchive.str());
 
-	setInterfaceStyle(AsciiString(settings.UI_Style().c_str()));
 	mountDataPacks(settings.Data_HasInclude() ? &settings.Data_Include() : nullptr);
 #endif
 #if defined(GENONLINE)
