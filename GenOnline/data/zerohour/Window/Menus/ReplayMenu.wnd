@@ -52,8 +52,8 @@ WINDOW
   CHILD
   WINDOW
     WINDOWTYPE = USER;
-    SCREENRECT = UPPERLEFT: 41 41,
-                 BOTTOMRIGHT: 759 559,
+    SCREENRECT = UPPERLEFT: 30 41,
+                 BOTTOMRIGHT: 770 560,
                  CREATIONRESOLUTION: 800 600;
     NAME = "ReplayMenu.wnd:GadgetParent";
     STATUS = ENABLED;
@@ -98,8 +98,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = USER;
-      SCREENRECT = UPPERLEFT: 51 85,
-                   BOTTOMRIGHT: 749 445,
+      SCREENRECT = UPPERLEFT: 30 41,
+                   BOTTOMRIGHT: 770 560,
                    CREATIONRESOLUTION: 800 600;
       NAME = "ReplayMenu.wnd:";
       STATUS = ENABLED;
@@ -144,8 +144,8 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = SCROLLLISTBOX;
-        SCREENRECT = UPPERLEFT: 66 151,
-                     BOTTOMRIGHT: 551 428,
+        SCREENRECT = UPPERLEFT: 44 97,
+                     BOTTOMRIGHT: 565 546,
                      CREATIONRESOLUTION: 800 600;
         NAME = "ReplayMenu.wnd:ListboxReplayFiles";
         STATUS = ENABLED;
@@ -193,10 +193,10 @@ WINDOW
                       SCROLLBAR: 1,
                       MULTISELECT: 0,
                       COLUMNS: 4,
-                      COLUMNSWIDTH: 30,
+                      COLUMNSWIDTH: 34,
                       COLUMNSWIDTH: 20,
-                      COLUMNSWIDTH: 25,
-                      COLUMNSWIDTH: 25,
+                      COLUMNSWIDTH: 12,
+                      COLUMNSWIDTH: 34,
                       FORCESELECT: 1;
         LISTBOXENABLEDUPBUTTONDRAWDATA = IMAGE: VSliderUpButtonEnabled, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
                                          IMAGE: VSliderUpButtonHiliteSelected, COLOR: 255 255 0 255, BORDERCOLOR: 254 254 254 255,
@@ -310,8 +310,8 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = PUSHBUTTON;
-        SCREENRECT = UPPERLEFT: 562 393,
-                     BOTTOMRIGHT: 734 429,
+        SCREENRECT = UPPERLEFT: 578 510,
+                     BOTTOMRIGHT: 756 546,
                      CREATIONRESOLUTION: 800 600;
         NAME = "ReplayMenu.wnd:ButtonBack";
         STATUS = ENABLED+IMAGE;
@@ -358,8 +358,8 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = PUSHBUTTON;
-        SCREENRECT = UPPERLEFT: 562 251,
-                     BOTTOMRIGHT: 734 287,
+        SCREENRECT = UPPERLEFT: 578 195,
+                     BOTTOMRIGHT: 756 231,
                      CREATIONRESOLUTION: 800 600;
         NAME = "ReplayMenu.wnd:ButtonCopyReplay";
         STATUS = ENABLED+IMAGE;
@@ -406,8 +406,8 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = PUSHBUTTON;
-        SCREENRECT = UPPERLEFT: 562 201,
-                     BOTTOMRIGHT: 734 237,
+        SCREENRECT = UPPERLEFT: 578 146,
+                     BOTTOMRIGHT: 756 182,
                      CREATIONRESOLUTION: 800 600;
         NAME = "ReplayMenu.wnd:ButtonDeleteReplay";
         STATUS = ENABLED+IMAGE;
@@ -454,8 +454,8 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = PUSHBUTTON;
-        SCREENRECT = UPPERLEFT: 562 151,
-                     BOTTOMRIGHT: 734 187,
+        SCREENRECT = UPPERLEFT: 578 97,
+                     BOTTOMRIGHT: 756 133,
                      CREATIONRESOLUTION: 800 600;
         NAME = "ReplayMenu.wnd:ButtonLoadReplay";
         STATUS = ENABLED+IMAGE;
@@ -502,8 +502,8 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = USER;
-        SCREENRECT = UPPERLEFT: 51 133,
-                     BOTTOMRIGHT: 749 134,
+        SCREENRECT = UPPERLEFT: 30 82,
+                     BOTTOMRIGHT: 770 83,
                      CREATIONRESOLUTION: 800 600;
         NAME = "ReplayMenu.wnd:Line";
         STATUS = ENABLED;
@@ -551,8 +551,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = STATICTEXT;
-      SCREENRECT = UPPERLEFT: 56 87,
-                   BOTTOMRIGHT: 536 131,
+      SCREENRECT = UPPERLEFT: 42 40,
+                   BOTTOMRIGHT: 406 84,
                    CREATIONRESOLUTION: 800 600;
       NAME = "ReplayMenu.wnd:";
       STATUS = ENABLED;

@@ -8,6 +8,7 @@
 #include "GameClient/Display.h"
 #include "GameClient/DisplayString.h"
 #include "GameClient/Gadget.h"
+#include "GameClient/GadgetPushButton.h"
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
@@ -116,11 +117,43 @@ void GenOnlineDrawKitButton(Int left, Int top, Int width, Int height, Bool lit)
 	drawBar(lit ? "Buttons-HiLite-" : "Buttons-", "Left", "Middle", "Right", left, top, width, height);
 }
 
-void GenOnlineDrawKitTab(Int left, Int top, Int width, Int height, Bool open, Bool lit)
+void GenOnlineDrawKitTab(Int left, Int top, Int width, Int height, Bool open, Bool lit, Bool plainLeft, Bool plainRight)
 {
-	// The Retail style has no tab hover art, so a tab under the mouse keeps its enabled art there.
+	// Art without tab hover images keeps the enabled art of a tab under the mouse.
 	const Bool hover = lit && kitImage("RadioButtonHover", "Left") != nullptr;
-	drawBar(open ? "RadioButtonHilighted" : hover ? "RadioButtonHover" : "RadioButtonEnabled", "Left", "Middle", "Right", left, top, width, height);
+	drawBar(open ? "RadioButtonHilighted" : hover ? "RadioButtonHover" : "RadioButtonEnabled", plainLeft && !open ? "Middle" : "Left", "Middle",
+		plainRight && !open ? "Middle" : "Right", left, top, width, height);
+}
+
+void GenOnlineSetKitTabEnds(GameWindow *tab, Bool plainLeft, Bool plainRight)
+{
+	// A radio button keeps its right end in image slot 2, a push button in slot 6.
+	const Int rightSlot = BitIsSet(tab->winGetStyle(), GWS_RADIO_BUTTON) ? 2 : 6;
+	const char *prefixes[] = { "RadioButtonEnabled", "RadioButtonHover", "RadioButtonDisabled" };
+	for (Int state = 0; state < 3; ++state)
+	{
+		const Image *left = kitImage(prefixes[state], plainLeft ? "Middle" : "Left");
+		const Image *right = kitImage(prefixes[state], plainRight ? "Middle" : "Right");
+		if (left == nullptr || right == nullptr)
+		{
+			continue;
+		}
+		if (state == 0)
+		{
+			tab->winSetEnabledImage(0, left);
+			tab->winSetEnabledImage(rightSlot, right);
+		}
+		else if (state == 1)
+		{
+			tab->winSetHiliteImage(0, left);
+			tab->winSetHiliteImage(rightSlot, right);
+		}
+		else
+		{
+			tab->winSetDisabledImage(0, left);
+			tab->winSetDisabledImage(rightSlot, right);
+		}
+	}
 }
 
 void GenOnlineDrawKitRow(Int left, Int top, Int right, Int bottom, Bool underMouse)

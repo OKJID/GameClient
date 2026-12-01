@@ -1412,7 +1412,7 @@ static Bool parseDrawData( const char *token, WinInstanceData *instData,
 		else
 			drawData->image = nullptr;
 #if defined(GENONLINE)
-		// GenOnline @bugfix arcticdolphin 27/11/2026 A hover image the installed art lacks falls back to the enabled image of its slot, so the control stays visible under the mouse in the Retail style.
+		// GenOnline @bugfix arcticdolphin 27/11/2026 A hover image the installed art lacks falls back to the enabled image of its slot, so the control stays visible under the mouse.
 		if( drawData->image == nullptr && strcmp( c, "NoImage" ) != 0 && drawData == &instData->m_hiliteDrawData[ i ] )
 			drawData->image = instData->m_enabledDrawData[ i ].image;
 #endif

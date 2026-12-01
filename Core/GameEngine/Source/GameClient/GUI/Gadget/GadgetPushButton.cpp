@@ -513,7 +513,16 @@ WindowMsgHandledType GadgetPushButtonSystem( GameWindow *window, UnsignedInt msg
 		case GGM_SET_LABEL:
 		{
 			// set text into the win instance text data field
+#if defined(GENONLINE)
+			// GenOnline @tweak arcticdolphin 01/12/2026 Button labels show in capitals in every menu.
+			UnicodeString label;
+			const UnicodeString &text = *(UnicodeString*)mData1;
+			for( Int i = 0; i < text.getLength(); ++i )
+				label.concat( (WideChar)towupper( text.getCharAt( i ) ) );
+			window->winSetText( label );
+#else
 			window->winSetText( *(UnicodeString*)mData1 );
+#endif
 			break;
 		}
 

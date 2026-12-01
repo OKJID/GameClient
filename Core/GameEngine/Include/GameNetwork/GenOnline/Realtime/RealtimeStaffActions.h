@@ -31,6 +31,20 @@ namespace GenOnlineRealtime
 inline constexpr const char* PERMISSION_KICK = "moderation.kick";
 inline constexpr const char* PERMISSION_MUTE = "moderation.mute";
 inline constexpr const char* PERMISSION_BAN = "moderation.ban";
+// Staff who may look up a player see the user ID of that player.
+inline constexpr const char* PERMISSION_INSPECT_PLAYERS = "players.inspect";
+
+// A user ID is an account detail: a player card shows it only to staff who may inspect players.
+inline bool ShowsUserIDOnCard(bool canInspectPlayers)
+{
+	return canInspectPlayers;
+}
+
+// A persona shows its user ID to its own player and to staff who may inspect players.
+inline bool ShowsUserIDOnPersona(int64_t personaUserID, int64_t localUserID, bool canInspectPlayers)
+{
+	return canInspectPlayers || (personaUserID > 0 && personaUserID == localUserID);
+}
 
 // The service refuses a longer reason with moderation.reason_too_long.
 inline constexpr size_t SANCTION_REASON_MAX = 512;

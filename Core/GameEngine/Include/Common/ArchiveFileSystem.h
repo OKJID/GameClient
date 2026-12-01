@@ -71,8 +71,9 @@ class ArchiveFile;
 //----------------------------------------------------------------------------
 
 #if defined(GENONLINE)
-// Picks the files of a BIG to mount by their path inside it, TRUE keeps the file
-typedef Bool (*ArchivePathFilter)(const char* path);
+// Picks the files of a BIG to mount by their path inside it, TRUE keeps the file. A filter may shorten the path in place to
+// mount the file somewhere else, never lengthen it.
+typedef Bool (*ArchivePathFilter)(char* path);
 
 #endif
 
@@ -210,8 +211,6 @@ public:
 	ArchivedDirectoryInfo* friend_getArchivedDirectoryInfo(const Char* directory);
 
 #if defined(GENONLINE)
-	Bool usesRetailInterface() const { return m_retailInterface; }	///< the Retail style: retail layouts, art and fonts, none of the GO interface files
-
 	/// Makes the patterns of data.exclude the excluded paths of the file system. They unmount matching game folder BIGs and hide their files.
 	/// loadMods calls it right before it mounts the data packs.
 	void applyDataExcludes(const std::vector<std::string>& excludes);
@@ -238,8 +237,7 @@ protected:
 	Int getNextModPriority() { return m_nextModPriority > ARCHIVE_PRIORITY_MOD ? m_nextModPriority-- : ARCHIVE_PRIORITY_MOD; }	///< -mod and -modDir: a later one wins
 	Int getGameFolderArchivePriority(const AsciiString& path, Bool generalsFolder, Bool zeroHour);	///< retail archives are the bottom, any other BIG of the game folders ranks above the data packs unless data.exclude matches it
 
-	void mountListedArchive(const ArchiveMountEntry& entry, Int priority, std::vector<AsciiString>* genOnlineArchives = nullptr);	///< the archives named genonline_ are listed in genOnlineArchives and follow the interface style
-	void setInterfaceStyle(const AsciiString& style);	///< the interface style the genonline_ archives are mounted for, before mountDataPacks
+	void mountListedArchive(const ArchiveMountEntry& entry, Int priority, std::vector<AsciiString>* genOnlineArchives = nullptr);	///< the archives named genonline_ are listed in genOnlineArchives
 	void mountGenOnlineMenus(const std::vector<AsciiString>& genOnlineArchives);	///< mounts the menu layouts of the genonline_ archives again at ARCHIVE_PRIORITY_GENONLINE_GUI
 	void mountPackFolderFiles(const std::string& folder, Int priority);	///< mounts the loose files of a pack folder, every file that is not a BIG or GPK, at their paths in the folder
 	void removeUnmountedFiles(ArchivedDirectoryInfo& dirInfo, const std::vector<ArchiveFile*>& unmounted);	///< removes the files of unmounted archives from the lookup
@@ -252,7 +250,6 @@ protected:
 	std::vector<AsciiString> m_gameFolderArchives;
 	AsciiString m_generalsBaseSource;	///< where the Generals data came from, for the log
 	Int m_nextModPriority = ARCHIVE_PRIORITY_MOD + 999;
-	Bool m_retailInterface = FALSE;
 	std::map<ArchiveFile*, AsciiString> m_packFolderArchives;	///< the loose files of a pack folder and that folder, opened from the folder
 	std::vector<ArchiveFile*> m_unmountedArchives;	///< game folder BIGs that data.exclude excludes after init mounted them, kept until shutdown
 #endif

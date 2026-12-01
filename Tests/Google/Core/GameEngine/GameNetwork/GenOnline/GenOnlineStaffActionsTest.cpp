@@ -27,6 +27,16 @@ TEST(GenOnlineStaffActions, NeverOnTheLocalPlayerOrWithoutAUser)
 	EXPECT_FALSE(StaffMenuFor(-1, 3, true, true, true).Any());
 }
 
+TEST(GenOnlineStaffActions, AUserIDShowsOnlyToItsPlayerAndToStaffWhoInspectPlayers)
+{
+	EXPECT_FALSE(ShowsUserIDOnCard(false));
+	EXPECT_TRUE(ShowsUserIDOnCard(true));
+	EXPECT_TRUE(ShowsUserIDOnPersona(7, 7, false));
+	EXPECT_FALSE(ShowsUserIDOnPersona(8, 7, false));
+	EXPECT_TRUE(ShowsUserIDOnPersona(8, 7, true));
+	EXPECT_FALSE(ShowsUserIDOnPersona(-1, -1, false));
+}
+
 TEST(GenOnlineStaffActions, KickSendsNoDuration)
 {
 	SanctionBody body;

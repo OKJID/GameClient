@@ -6,8 +6,8 @@ STARTLAYOUTBLOCK
 ENDLAYOUTBLOCK
 WINDOW
   WINDOWTYPE = USER;
-  SCREENRECT = UPPERLEFT: 30 4,
-               BOTTOMRIGHT: 783 592,
+  SCREENRECT = UPPERLEFT: 23 6,
+               BOTTOMRIGHT: 776 594,
                CREATIONRESOLUTION: 800 600;
   NAME = "PopupPlayerInfo.wnd:PopupParent";
   STATUS = ENABLED+SEE_THRU;
@@ -52,8 +52,8 @@ WINDOW
   CHILD
   WINDOW
     WINDOWTYPE = USER;
-    SCREENRECT = UPPERLEFT: 36 39,
-                 BOTTOMRIGHT: 761 565,
+    SCREENRECT = UPPERLEFT: 29 41,
+                 BOTTOMRIGHT: 754 567,
                  CREATIONRESOLUTION: 800 600;
     NAME = "PopupPlayerInfo.wnd:PopupParentOld";
     STATUS = DRAGABLE+ENABLED;
@@ -98,8 +98,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 541 510,
-                   BOTTOMRIGHT: 729 542,
+      SCREENRECT = UPPERLEFT: 534 512,
+                   BOTTOMRIGHT: 722 544,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupPlayerInfo.wnd:ButtonClose";
       STATUS = ENABLED+IMAGE+NOFOCUS;
@@ -146,8 +146,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 57 510,
-                   BOTTOMRIGHT: 245 542,
+      SCREENRECT = UPPERLEFT: 50 512,
+                   BOTTOMRIGHT: 238 544,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupPlayerInfo.wnd:ButtonCommunicator";
       STATUS = ENABLED+IMAGE+NOFOCUS;
@@ -194,8 +194,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = SCROLLLISTBOX;
-      SCREENRECT = UPPERLEFT: 57 345,
-                   BOTTOMRIGHT: 509 500,
+      SCREENRECT = UPPERLEFT: 50 347,
+                   BOTTOMRIGHT: 502 502,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupPlayerInfo.wnd:ListboxInfo";
       STATUS = ENABLED;
@@ -255,8 +255,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = STATICTEXT;
-      SCREENRECT = UPPERLEFT: 57 315,
-                   BOTTOMRIGHT: 345 343,
+      SCREENRECT = UPPERLEFT: 50 317,
+                   BOTTOMRIGHT: 338 345,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupPlayerInfo.wnd:";
       STATUS = ENABLED;
@@ -304,8 +304,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = CHECKBOX;
-      SCREENRECT = UPPERLEFT: 541 345,
-                   BOTTOMRIGHT: 729 370,
+      SCREENRECT = UPPERLEFT: 534 347,
+                   BOTTOMRIGHT: 722 372,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupPlayerInfo.wnd:CheckBoxAsianText";
       STATUS = ENABLED+IMAGE;
@@ -353,8 +353,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 541 462,
-                   BOTTOMRIGHT: 729 494,
+      SCREENRECT = UPPERLEFT: 534 464,
+                   BOTTOMRIGHT: 722 496,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupPlayerInfo.wnd:ButtonDeleteAccount";
       STATUS = ENABLED+IMAGE;
@@ -402,8 +402,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = CHECKBOX;
-      SCREENRECT = UPPERLEFT: 541 377,
-                   BOTTOMRIGHT: 729 402,
+      SCREENRECT = UPPERLEFT: 534 379,
+                   BOTTOMRIGHT: 722 404,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupPlayerInfo.wnd:CheckBoxNonAsianText";
       STATUS = ENABLED+IMAGE;
@@ -451,8 +451,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 541 414,
-                   BOTTOMRIGHT: 729 446,
+      SCREENRECT = UPPERLEFT: 534 416,
+                   BOTTOMRIGHT: 722 448,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupPlayerInfo.wnd:ButtonSetLocale";
       STATUS = ENABLED+IMAGE;
@@ -499,8 +499,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = USER;
-      SCREENRECT = UPPERLEFT: 52 81,
-                   BOTTOMRIGHT: 757 323,
+      SCREENRECT = UPPERLEFT: 45 83,
+                   BOTTOMRIGHT: 750 325,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupPlayerInfo.wnd:PlayerInfoParent";
       STATUS = ENABLED+SEE_THRU;
@@ -545,8 +545,8 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = USER;
-        SCREENRECT = UPPERLEFT: 396 108,
-                     BOTTOMRIGHT: 670 308,
+        SCREENRECT = UPPERLEFT: 389 110,
+                     BOTTOMRIGHT: 663 310,
                      CREATIONRESOLUTION: 800 600;
         NAME = "PopupPlayerInfo.wnd:";
         STATUS = ENABLED;
@@ -591,8 +591,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 748 252,
-                       BOTTOMRIGHT: 808 276,
+          SCREENRECT = UPPERLEFT: 741 254,
+                       BOTTOMRIGHT: 801 278,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextBuildingsBuiltValue";
           STATUS = ENABLED+HIDDEN;
@@ -640,8 +640,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 616 252,
-                       BOTTOMRIGHT: 748 276,
+          SCREENRECT = UPPERLEFT: 609 254,
+                       BOTTOMRIGHT: 741 278,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextBuildingsBuilt";
           STATUS = ENABLED+HIDDEN;
@@ -689,8 +689,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 398 251,
-                       BOTTOMRIGHT: 588 275,
+          SCREENRECT = UPPERLEFT: 391 253,
+                       BOTTOMRIGHT: 581 277,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextStreak";
           STATUS = ENABLED;
@@ -738,8 +738,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 587 252,
-                       BOTTOMRIGHT: 667 276,
+          SCREENRECT = UPPERLEFT: 580 254,
+                       BOTTOMRIGHT: 660 278,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextStreakValue";
           STATUS = ENABLED;
@@ -787,8 +787,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 398 167,
-                       BOTTOMRIGHT: 588 191,
+          SCREENRECT = UPPERLEFT: 391 169,
+                       BOTTOMRIGHT: 581 193,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextLosses";
           STATUS = ENABLED;
@@ -836,8 +836,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 398 195,
-                       BOTTOMRIGHT: 588 219,
+          SCREENRECT = UPPERLEFT: 391 197,
+                       BOTTOMRIGHT: 581 221,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextDisconnects";
           STATUS = ENABLED;
@@ -885,8 +885,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 398 223,
-                       BOTTOMRIGHT: 588 247,
+          SCREENRECT = UPPERLEFT: 391 225,
+                       BOTTOMRIGHT: 581 249,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextBestStreak";
           STATUS = ENABLED;
@@ -934,8 +934,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 587 224,
-                       BOTTOMRIGHT: 667 248,
+          SCREENRECT = UPPERLEFT: 580 226,
+                       BOTTOMRIGHT: 660 250,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextBestStreakValue";
           STATUS = ENABLED;
@@ -983,8 +983,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 587 112,
-                       BOTTOMRIGHT: 667 136,
+          SCREENRECT = UPPERLEFT: 580 114,
+                       BOTTOMRIGHT: 660 138,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextGamesPlayedValue";
           STATUS = ENABLED;
@@ -1032,8 +1032,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 398 111,
-                       BOTTOMRIGHT: 588 135,
+          SCREENRECT = UPPERLEFT: 391 113,
+                       BOTTOMRIGHT: 581 137,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextGamesPlayed";
           STATUS = ENABLED;
@@ -1081,8 +1081,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 587 140,
-                       BOTTOMRIGHT: 667 164,
+          SCREENRECT = UPPERLEFT: 580 142,
+                       BOTTOMRIGHT: 660 166,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextWinsValue";
           STATUS = ENABLED;
@@ -1130,8 +1130,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 587 196,
-                       BOTTOMRIGHT: 667 220,
+          SCREENRECT = UPPERLEFT: 580 198,
+                       BOTTOMRIGHT: 660 222,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextDisconnectsValue";
           STATUS = ENABLED;
@@ -1179,8 +1179,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 616 112,
-                       BOTTOMRIGHT: 748 136,
+          SCREENRECT = UPPERLEFT: 609 114,
+                       BOTTOMRIGHT: 741 138,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextTotalKills";
           STATUS = ENABLED+HIDDEN;
@@ -1228,8 +1228,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 616 140,
-                       BOTTOMRIGHT: 748 164,
+          SCREENRECT = UPPERLEFT: 609 142,
+                       BOTTOMRIGHT: 741 166,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextTotalDeaths";
           STATUS = ENABLED+HIDDEN;
@@ -1277,8 +1277,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 616 168,
-                       BOTTOMRIGHT: 748 192,
+          SCREENRECT = UPPERLEFT: 609 170,
+                       BOTTOMRIGHT: 741 194,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextTotalBuilt";
           STATUS = ENABLED+HIDDEN;
@@ -1326,8 +1326,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 616 196,
-                       BOTTOMRIGHT: 748 220,
+          SCREENRECT = UPPERLEFT: 609 198,
+                       BOTTOMRIGHT: 741 222,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextBuildingsKilled";
           STATUS = ENABLED+HIDDEN;
@@ -1375,8 +1375,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 748 112,
-                       BOTTOMRIGHT: 808 136,
+          SCREENRECT = UPPERLEFT: 741 114,
+                       BOTTOMRIGHT: 801 138,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextTotalKillsValue";
           STATUS = ENABLED+HIDDEN;
@@ -1424,8 +1424,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 748 140,
-                       BOTTOMRIGHT: 808 164,
+          SCREENRECT = UPPERLEFT: 741 142,
+                       BOTTOMRIGHT: 801 166,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextTotalDeathsValue";
           STATUS = ENABLED+HIDDEN;
@@ -1473,8 +1473,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 748 168,
-                       BOTTOMRIGHT: 808 192,
+          SCREENRECT = UPPERLEFT: 741 170,
+                       BOTTOMRIGHT: 801 194,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextTotalBuiltValue";
           STATUS = ENABLED+HIDDEN;
@@ -1522,8 +1522,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 748 196,
-                       BOTTOMRIGHT: 808 220,
+          SCREENRECT = UPPERLEFT: 741 198,
+                       BOTTOMRIGHT: 801 222,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextBuildingsKilledValue";
           STATUS = ENABLED+HIDDEN;
@@ -1571,8 +1571,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 748 224,
-                       BOTTOMRIGHT: 808 248,
+          SCREENRECT = UPPERLEFT: 741 226,
+                       BOTTOMRIGHT: 801 250,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextBuildingsLostValue";
           STATUS = ENABLED+HIDDEN;
@@ -1620,8 +1620,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 616 224,
-                       BOTTOMRIGHT: 748 248,
+          SCREENRECT = UPPERLEFT: 609 226,
+                       BOTTOMRIGHT: 741 250,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextBuildingsLost";
           STATUS = ENABLED+HIDDEN;
@@ -1669,8 +1669,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 587 168,
-                       BOTTOMRIGHT: 667 192,
+          SCREENRECT = UPPERLEFT: 580 170,
+                       BOTTOMRIGHT: 660 194,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextLossesValue";
           STATUS = ENABLED;
@@ -1718,8 +1718,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 398 139,
-                       BOTTOMRIGHT: 588 163,
+          SCREENRECT = UPPERLEFT: 391 141,
+                       BOTTOMRIGHT: 581 165,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextWins";
           STATUS = ENABLED;
@@ -1767,8 +1767,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 748 280,
-                       BOTTOMRIGHT: 808 304,
+          SCREENRECT = UPPERLEFT: 741 282,
+                       BOTTOMRIGHT: 801 306,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextLastLadderValuer";
           STATUS = ENABLED+HIDDEN;
@@ -1815,8 +1815,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 616 280,
-                       BOTTOMRIGHT: 748 304,
+          SCREENRECT = UPPERLEFT: 609 282,
+                       BOTTOMRIGHT: 741 306,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextLastLadderr";
           STATUS = ENABLED+HIDDEN;
@@ -1864,8 +1864,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 398 279,
-                       BOTTOMRIGHT: 588 303,
+          SCREENRECT = UPPERLEFT: 391 281,
+                       BOTTOMRIGHT: 581 305,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextWinPercent";
           STATUS = ENABLED;
@@ -1913,8 +1913,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 586 280,
-                       BOTTOMRIGHT: 666 304,
+          SCREENRECT = UPPERLEFT: 579 282,
+                       BOTTOMRIGHT: 659 306,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextWinPercentValue";
           STATUS = ENABLED;
@@ -1964,8 +1964,8 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = USER;
-        SCREENRECT = UPPERLEFT: 120 108,
-                     BOTTOMRIGHT: 284 295,
+        SCREENRECT = UPPERLEFT: 113 110,
+                     BOTTOMRIGHT: 277 297,
                      CREATIONRESOLUTION: 800 600;
         NAME = "PopupPlayerInfo.wnd:RankBorder";
         STATUS = ENABLED;
@@ -2010,8 +2010,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 121 271,
-                       BOTTOMRIGHT: 284 272,
+          SCREENRECT = UPPERLEFT: 114 273,
+                       BOTTOMRIGHT: 277 274,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:RankLine";
           STATUS = ENABLED;
@@ -2059,8 +2059,8 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = PROGRESSBAR;
-        SCREENRECT = UPPERLEFT: 121 273,
-                     BOTTOMRIGHT: 282 293,
+        SCREENRECT = UPPERLEFT: 114 275,
+                     BOTTOMRIGHT: 275 295,
                      CREATIONRESOLUTION: 800 600;
         NAME = "PopupPlayerInfo.wnd:ProgressBarRank";
         STATUS = ENABLED;
@@ -2107,8 +2107,8 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = USER;
-        SCREENRECT = UPPERLEFT: 122 110,
-                     BOTTOMRIGHT: 282 270,
+        SCREENRECT = UPPERLEFT: 115 112,
+                     BOTTOMRIGHT: 275 272,
                      CREATIONRESOLUTION: 800 600;
         NAME = "PopupPlayerInfo.wnd:WinRank";
         STATUS = ENABLED+IMAGE;
@@ -2153,8 +2153,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 122 179,
-                       BOTTOMRIGHT: 282 207,
+          SCREENRECT = UPPERLEFT: 115 181,
+                       BOTTOMRIGHT: 275 209,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextInProgress";
           STATUS = ENABLED+WRAP_CENTERED;
@@ -2204,8 +2204,8 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = STATICTEXT;
-        SCREENRECT = UPPERLEFT: 397 81,
-                     BOTTOMRIGHT: 553 109,
+        SCREENRECT = UPPERLEFT: 390 83,
+                     BOTTOMRIGHT: 546 111,
                      CREATIONRESOLUTION: 800 600;
         NAME = "PopupPlayerInfo.wnd:";
         STATUS = ENABLED;
@@ -2253,8 +2253,8 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = STATICTEXT;
-        SCREENRECT = UPPERLEFT: 120 81,
-                     BOTTOMRIGHT: 211 109,
+        SCREENRECT = UPPERLEFT: 113 83,
+                     BOTTOMRIGHT: 204 111,
                      CREATIONRESOLUTION: 800 600;
         NAME = "PopupPlayerInfo.wnd:StaticTextFavoriteSideValue";
         STATUS = ENABLED;
@@ -2301,8 +2301,8 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = STATICTEXT;
-        SCREENRECT = UPPERLEFT: 213 81,
-                     BOTTOMRIGHT: 384 109,
+        SCREENRECT = UPPERLEFT: 206 83,
+                     BOTTOMRIGHT: 377 111,
                      CREATIONRESOLUTION: 800 600;
         NAME = "PopupPlayerInfo.wnd:StaticTextRank";
         STATUS = ENABLED;
@@ -2352,8 +2352,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = USER;
-      SCREENRECT = UPPERLEFT: 36 75,
-                   BOTTOMRIGHT: 761 76,
+      SCREENRECT = UPPERLEFT: 29 77,
+                   BOTTOMRIGHT: 754 78,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupPlayerInfo.wnd:Line";
       STATUS = ENABLED;
@@ -2401,8 +2401,8 @@ WINDOW
   CHILD
   WINDOW
     WINDOWTYPE = STATICTEXT;
-    SCREENRECT = UPPERLEFT: 45 45,
-                 BOTTOMRIGHT: 525 73,
+    SCREENRECT = UPPERLEFT: 38 47,
+                 BOTTOMRIGHT: 518 75,
                  CREATIONRESOLUTION: 800 600;
     NAME = "PopupPlayerInfo.wnd:StaticTextPlayerStatisticsLabel";
     STATUS = ENABLED;

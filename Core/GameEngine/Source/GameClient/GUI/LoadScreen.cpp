@@ -175,7 +175,7 @@ bool g_bHasDoneSOGScreenshot = false;
 //-----------------------------------------------------------------------------
 
 #if defined(GENONLINE)
-// GenOnline @tweak arcticdolphin 09/11/2026 The bronze bar fill of the GO bar art, null in the Retail style or without it.
+// GenOnline @tweak arcticdolphin 09/11/2026 The bronze bar fill of the GO bar art, null without it.
 static const Image *findGoLoadBarImage()
 {
 	const Image *image = TheMappedImageCollection->findImageByName("LoadingBar_Progress");
@@ -1921,7 +1921,7 @@ void ShellGameLoadScreen::initCredit()
 	m_creditUrl->setFont(TheFontLibrary->getFont("Consolas", Int(14 * fontScale), FALSE));
 	m_creditUrl->setWordWrap(screenWidth);
 	m_creditLogo = TheMappedImageCollection->findImageByName("GOLoadLogo");
-	// GenOnline @tweak arcticdolphin 09/11/2026 The GO logo replaces the title art, and the Retail style keeps the title art.
+	// GenOnline @tweak arcticdolphin 09/11/2026 The GO logo replaces the title art when the logo art is present.
 	if (m_creditLogo != nullptr)
 	{
 		m_loadScreen->winSetEnabledImage(0, nullptr);

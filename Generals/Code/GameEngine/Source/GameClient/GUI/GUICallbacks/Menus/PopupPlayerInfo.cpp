@@ -498,8 +498,9 @@ void InsertBattleHonor(GameWindow *list, const Image *image, Bool enabled, Int i
 	Int height = MAX_BATTLE_HONOR_IMAGE_HEIGHT * (TheDisplay->getHeight() / (Real)DEFAULT_DISPLAY_HEIGHT);
 #else
 	// GenOnline @tweak arcticdolphin 21/11/2026 Scale the honor images against the widescreen layout size.
-	Int width = MAX_BATTLE_HONOR_IMAGE_WIDTH * (TheDisplay->getWidth() / GENONLINE_WIDESCREEN_X_SCALE);
-	Int height = MAX_BATTLE_HONOR_IMAGE_HEIGHT * (TheDisplay->getHeight() / GENONLINE_WIDESCREEN_Y_SCALE);
+	// GenOnline @bugfix arcticdolphin 30/11/2026 An honor image is sized in layout units, like the list cell it sits in. A size from the screen width and height left it small and out of shape.
+	Int width = GameWindowManager::winScaleLayoutSize( MAX_BATTLE_HONOR_IMAGE_WIDTH );
+	Int height = GameWindowManager::winScaleLayoutSize( MAX_BATTLE_HONOR_IMAGE_HEIGHT );
 #endif
 
 	static Int enabledColor = 0xFFFFFFFF;

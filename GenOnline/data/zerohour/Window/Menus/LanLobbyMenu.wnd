@@ -52,8 +52,8 @@ WINDOW
   CHILD
   WINDOW
     WINDOWTYPE = USER;
-    SCREENRECT = UPPERLEFT: 41 41,
-                 BOTTOMRIGHT: 759 559,
+    SCREENRECT = UPPERLEFT: 30 41,
+                 BOTTOMRIGHT: 770 560,
                  CREATIONRESOLUTION: 800 600;
     NAME = "LanLobbyMenu.wnd:GadgetParent";
     STATUS = ENABLED;
@@ -98,8 +98,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = STATICTEXT;
-      SCREENRECT = UPPERLEFT: 52 80,
-                   BOTTOMRIGHT: 213 104,
+      SCREENRECT = UPPERLEFT: 41 80,
+                   BOTTOMRIGHT: 207 104,
                    CREATIONRESOLUTION: 800 600;
       NAME = "LanLobbyMenu.wnd:";
       STATUS = ENABLED+NOINPUT+NOFOCUS;
@@ -147,8 +147,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 578 508,
-                   BOTTOMRIGHT: 749 544,
+      SCREENRECT = UPPERLEFT: 582 509,
+                   BOTTOMRIGHT: 758 545,
                    CREATIONRESOLUTION: 800 600;
       NAME = "LanLobbyMenu.wnd:ButtonBack";
       STATUS = ENABLED+IMAGE;
@@ -195,8 +195,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 53 508,
-                   BOTTOMRIGHT: 224 544,
+      SCREENRECT = UPPERLEFT: 42 509,
+                   BOTTOMRIGHT: 218 545,
                    CREATIONRESOLUTION: 800 600;
       NAME = "LanLobbyMenu.wnd:ButtonHost";
       STATUS = ENABLED+IMAGE;
@@ -243,8 +243,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 228 508,
-                   BOTTOMRIGHT: 399 544,
+      SCREENRECT = UPPERLEFT: 222 509,
+                   BOTTOMRIGHT: 398 545,
                    CREATIONRESOLUTION: 800 600;
       NAME = "LanLobbyMenu.wnd:ButtonJoin";
       STATUS = ENABLED+IMAGE;
@@ -291,8 +291,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 403 508,
-                   BOTTOMRIGHT: 574 544,
+      SCREENRECT = UPPERLEFT: 402 509,
+                   BOTTOMRIGHT: 578 545,
                    CREATIONRESOLUTION: 800 600;
       NAME = "LanLobbyMenu.wnd:ButtonDirectConnect";
       STATUS = ENABLED+IMAGE;
@@ -339,8 +339,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = ENTRYFIELD;
-      SCREENRECT = UPPERLEFT: 217 81,
-                   BOTTOMRIGHT: 417 106,
+      SCREENRECT = UPPERLEFT: 211 81,
+                   BOTTOMRIGHT: 418 106,
                    CREATIONRESOLUTION: 800 600;
       NAME = "LanLobbyMenu.wnd:TextEntryPlayerName";
       STATUS = ENABLED+IMAGE;
@@ -392,8 +392,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = SCROLLLISTBOX;
-      SCREENRECT = UPPERLEFT: 53 131,
-                   BOTTOMRIGHT: 274 311,
+      SCREENRECT = UPPERLEFT: 42 131,
+                   BOTTOMRIGHT: 270 312,
                    CREATIONRESOLUTION: 800 600;
       NAME = "LanLobbyMenu.wnd:ListboxPlayers";
       STATUS = ENABLED+NOFOCUS;
@@ -555,8 +555,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = STATICTEXT;
-      SCREENRECT = UPPERLEFT: 53 103,
-                   BOTTOMRIGHT: 309 131,
+      SCREENRECT = UPPERLEFT: 42 103,
+                   BOTTOMRIGHT: 306 131,
                    CREATIONRESOLUTION: 800 600;
       NAME = "LanLobbyMenu.wnd:";
       STATUS = ENABLED+NOINPUT+NOFOCUS;
@@ -604,8 +604,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = STATICTEXT;
-      SCREENRECT = UPPERLEFT: 275 103,
-                   BOTTOMRIGHT: 515 131,
+      SCREENRECT = UPPERLEFT: 271 103,
+                   BOTTOMRIGHT: 518 131,
                    CREATIONRESOLUTION: 800 600;
       NAME = "LanLobbyMenu.wnd:";
       STATUS = ENABLED+NOINPUT+NOFOCUS;
@@ -653,8 +653,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = SCROLLLISTBOX;
-      SCREENRECT = UPPERLEFT: 277 131,
-                   BOTTOMRIGHT: 517 311,
+      SCREENRECT = UPPERLEFT: 273 131,
+                   BOTTOMRIGHT: 520 312,
                    CREATIONRESOLUTION: 800 600;
       NAME = "LanLobbyMenu.wnd:ListboxGames";
       STATUS = ENABLED+NOFOCUS;
@@ -816,8 +816,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = STATICTEXT;
-      SCREENRECT = UPPERLEFT: 521 131,
-                   BOTTOMRIGHT: 753 311,
+      SCREENRECT = UPPERLEFT: 525 131,
+                   BOTTOMRIGHT: 764 312,
                    CREATIONRESOLUTION: 800 600;
       NAME = "LanLobbyMenu.wnd:StaticTextGameInfo";
       STATUS = ENABLED+NOINPUT+NOFOCUS;
@@ -864,8 +864,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = STATICTEXT;
-      SCREENRECT = UPPERLEFT: 521 103,
-                   BOTTOMRIGHT: 709 127,
+      SCREENRECT = UPPERLEFT: 525 103,
+                   BOTTOMRIGHT: 718 127,
                    CREATIONRESOLUTION: 800 600;
       NAME = "LanLobbyMenu.wnd:";
       STATUS = ENABLED+NOINPUT+NOFOCUS;
@@ -913,8 +913,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = SCROLLLISTBOX;
-      SCREENRECT = UPPERLEFT: 53 316,
-                   BOTTOMRIGHT: 752 463,
+      SCREENRECT = UPPERLEFT: 42 316,
+                   BOTTOMRIGHT: 763 464,
                    CREATIONRESOLUTION: 800 600;
       NAME = "LanLobbyMenu.wnd:ListboxChatWindowLanLobby";
       STATUS = ENABLED+NOFOCUS;
@@ -1076,8 +1076,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = ENTRYFIELD;
-      SCREENRECT = UPPERLEFT: 53 468,
-                   BOTTOMRIGHT: 712 492,
+      SCREENRECT = UPPERLEFT: 42 469,
+                   BOTTOMRIGHT: 722 493,
                    CREATIONRESOLUTION: 800 600;
       NAME = "LanLobbyMenu.wnd:TextEntryChat";
       STATUS = ENABLED+IMAGE;
@@ -1129,8 +1129,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 420 81,
-                   BOTTOMRIGHT: 491 106,
+      SCREENRECT = UPPERLEFT: 421 81,
+                   BOTTOMRIGHT: 494 106,
                    CREATIONRESOLUTION: 800 600;
       NAME = "LanLobbyMenu.wnd:ButtonClear";
       STATUS = ENABLED+IMAGE;
@@ -1178,8 +1178,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 716 468,
-                   BOTTOMRIGHT: 752 492,
+      SCREENRECT = UPPERLEFT: 726 469,
+                   BOTTOMRIGHT: 763 493,
                    CREATIONRESOLUTION: 800 600;
       NAME = "LanLobbyMenu.wnd:ButtonEmote";
       STATUS = ENABLED+IMAGE;
@@ -1226,7 +1226,7 @@ WINDOW
     WINDOW
       WINDOWTYPE = STATICTEXT;
       SCREENRECT = UPPERLEFT: 44 42,
-                   BOTTOMRIGHT: 652 75,
+                   BOTTOMRIGHT: 671 75,
                    CREATIONRESOLUTION: 800 600;
       NAME = "LanLobbyMenu.wnd:";
       STATUS = ENABLED;
@@ -1274,8 +1274,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = USER;
-      SCREENRECT = UPPERLEFT: 41 75,
-                   BOTTOMRIGHT: 759 76,
+      SCREENRECT = UPPERLEFT: 30 75,
+                   BOTTOMRIGHT: 770 76,
                    CREATIONRESOLUTION: 800 600;
       NAME = "LanLobbyMenu.wnd:Line";
       STATUS = ENABLED;
