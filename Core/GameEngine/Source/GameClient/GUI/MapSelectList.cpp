@@ -34,7 +34,6 @@
 #include "GameClient/GadgetComboBox.h"
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GadgetListBox.h"
-#include "GameClient/GadgetRadioButton.h"
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/GameText.h"
@@ -55,11 +54,11 @@ static GameWinDrawFunc s_listboxDraw = nullptr;
 
 static const char *const s_sourceWindowNames[MAP_SOURCE_COUNT] =
 {
-	"RadioButtonMapsAll",
-	"RadioButtonMapsOfficial",
-	"RadioButtonMapsUser",
-	"RadioButtonMapsFavourites",
-	"RadioButtonMapsQuickMatch"
+	"ButtonTabMapsAll",
+	"ButtonTabMapsOfficial",
+	"ButtonTabMapsUser",
+	"ButtonTabMapsFavourites",
+	"ButtonTabMapsQuickMatch"
 };
 
 // GenOnline @feature arcticdolphin 22/11/2026 Sorting header buttons over the name, players and size columns, in MapSelectSortColumn order.
@@ -72,7 +71,7 @@ struct MapSelectHeader
 static const MapSelectHeader s_headers[MAP_SORT_COUNT] =
 {
 	{ "ButtonHeaderPlayers", "GUI:GOHeaderPlayers", L"Players" },
-	{ "ButtonHeaderMap", "GUI:GOHeaderMap", L"Map" },
+	{ "ButtonHeaderMap", "GUI:GOHeaderName", L"Name" },
 	{ "ButtonHeaderSize", "GUI:GOHeaderSize", L"Size" },
 };
 
@@ -514,18 +513,18 @@ void MapSelectList::init( GameWindow *parent, const char *layoutName, const MapS
 	}
 
 	if (m_sources[MAP_SOURCE_ALL])
-		GadgetRadioSetText(m_sources[MAP_SOURCE_ALL], TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOMapsAll", L"All"));
+		GadgetButtonSetText(m_sources[MAP_SOURCE_ALL], TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOMapsAll", L"All"));
 	if (m_sources[MAP_SOURCE_OFFICIAL])
-		GadgetRadioSetText(m_sources[MAP_SOURCE_OFFICIAL], TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOMapsOfficial", L"Official"));
+		GadgetButtonSetText(m_sources[MAP_SOURCE_OFFICIAL], TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOMapsOfficial", L"Official"));
 	if (m_sources[MAP_SOURCE_USER])
 	{
-		GadgetRadioSetText(m_sources[MAP_SOURCE_USER], TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOMapsUser", L"User"));
+		GadgetButtonSetText(m_sources[MAP_SOURCE_USER], TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOMapsUser", L"User"));
 		m_sources[MAP_SOURCE_USER]->winEnable(!m_officialOnly);
 	}
 	if (m_sources[MAP_SOURCE_FAVOURITES])
-		GadgetRadioSetText(m_sources[MAP_SOURCE_FAVOURITES], TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOMapsFavourites", L"Favourites"));
+		GadgetButtonSetText(m_sources[MAP_SOURCE_FAVOURITES], TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOMapsFavourites", L"Favourites"));
 	if (m_sources[MAP_SOURCE_QUICKMATCH])
-		GadgetRadioSetText(m_sources[MAP_SOURCE_QUICKMATCH], TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOMapsQuickMatch", L"QuickMatch"));
+		GadgetButtonSetText(m_sources[MAP_SOURCE_QUICKMATCH], TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOMapsQuickMatch", L"QuickMatch"));
 	refreshQuickMatchPool();
 
 	// GenOnline @feature arcticdolphin 08/11/2026 The map select is a dialog with its own title.
@@ -609,6 +608,13 @@ void MapSelectList::shutdown()
 		m_headers[i] = nullptr;
 	}
 	++s_listGeneration;
+	if (m_filter)
+	{
+		// The filter resets each time the window closes, only the sort order is kept.
+		m_filter->m_search = UnicodeString::TheEmptyString;
+		m_filter->m_numPlayers = 0;
+		m_filter->m_source = MAP_SOURCE_ALL;
+	}
 	m_filter = nullptr;
 	m_rows.clear();
 	m_quickMatchPool.clear();
@@ -734,8 +740,19 @@ void MapSelectList::syncControls()
 		GadgetComboBoxSetSelectedPos(m_players, pos);
 	}
 
-	if (m_sources[m_filter->m_source])
-		GadgetRadioSetSelection(m_sources[m_filter->m_source], FALSE);
+	syncSourceTabEnds();
+}
+
+void MapSelectList::syncSourceTabEnds()
+{
+	for (Int i = 0; i < MAP_SOURCE_COUNT; ++i)
+	{
+		if (m_sources[i])
+		{
+			GadgetCheckLikeButtonSetVisualCheck(m_sources[i], i == (Int)m_filter->m_source);
+			GenOnlineSetKitTabEnds(m_sources[i], i > 0, i == (Int)m_filter->m_source - 1);
+		}
+	}
 }
 
 Bool MapSelectList::passesScreen( const AsciiString &path, const MapMetaData &mapData, Bool isOfficial ) const
@@ -1047,6 +1064,7 @@ MapSelectMsgResult MapSelectList::handleSystemMessage( UnsignedInt msg, WindowMs
 				if (control == m_sources[i] && m_sources[i] != nullptr)
 				{
 					m_filter->m_source = (MapSelectSource)i;
+					syncSourceTabEnds();
 					repopulate(getSelectedMap());
 					return MAP_SELECT_MSG_SOURCE_CHANGED;
 				}

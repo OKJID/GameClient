@@ -84,7 +84,7 @@ void iconDraw(GameWindow *window, WinInstanceData *instData)
 		isReport = isReport || row.report == window;
 	}
 	const Bool hovered = BitIsSet(instData->getState(), WIN_STATE_HILITED);
-	const char *imageName = isReport ? (hovered ? "GOReportHilite" : "GOReportEnabled") : (hovered ? "GOKeepOutHilite" : "GOKeepOutEnabled");
+	const char *imageName = isReport ? (hovered ? "GOReportHilite" : "GOReportEnabled") : (hovered ? "GOBlockHilite" : "GOBlockEnabled");
 	const Image *image = TheMappedImageCollection->findImageByName(imageName);
 	if (image == nullptr)
 	{

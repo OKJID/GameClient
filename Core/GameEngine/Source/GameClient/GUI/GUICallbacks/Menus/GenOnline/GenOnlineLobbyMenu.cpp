@@ -30,6 +30,7 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "GameClient/GameFont.h"
 #include "GameClient/GenOnlineChatWrap.h"
 #include "GameClient/GenOnlineContextMenu.h"
 #include "GameClient/GenOnlineMenus.h"
@@ -65,7 +66,9 @@
 #include "GameClient/Display.h"
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameClient/GameWindowTransitions.h"
-#include "GameClient/GenOnlineLobbyGameDetails.h"
+#include "GameClient/DisplayString.h"
+#include "GameClient/DisplayStringManager.h"
+#include "GameClient/HeaderTemplate.h"
 
 #include "GameLogic/GameLogic.h"
 
@@ -123,7 +126,6 @@ enum { COLUMN_STATUS = 1, COLUMN_PLAYERNAME = 2 };
 static NameKeyType parentWOLLobbyID = NAMEKEY_INVALID;
 static NameKeyType buttonBackID = NAMEKEY_INVALID;
 static NameKeyType buttonHostID = NAMEKEY_INVALID;
-static NameKeyType buttonRefreshID = NAMEKEY_INVALID;
 static NameKeyType buttonJoinID = NAMEKEY_INVALID;
 static NameKeyType buttonBuddyID = NAMEKEY_INVALID;
 static NameKeyType buttonChatID = NAMEKEY_INVALID;
@@ -137,7 +139,6 @@ static NameKeyType comboLobbyGroupRoomsID = NAMEKEY_INVALID;
 static GameWindow *parentWOLLobby = nullptr;
 static GameWindow *buttonBack = nullptr;
 static GameWindow *buttonHost = nullptr;
-static GameWindow *buttonRefresh = nullptr;
 static GameWindow *buttonJoin = nullptr;
 static GameWindow *buttonBuddy = nullptr;
 static GameWindow *buttonChat = nullptr;
@@ -150,9 +151,6 @@ UnicodeString theLobbySearchText;
 static GameWindow *listboxLobbyPlayers = nullptr;
 static GameWindow *listboxLobbyChat = nullptr;
 static GameWindow *comboLobbyGroupRooms = nullptr;
-// GenOnline @tweak arcticdolphin 22/11/2026 The game list filter has its own combo box next to the search field.
-static NameKeyType comboLobbyFilterID = NAMEKEY_INVALID;
-static GameWindow *comboLobbyFilter = nullptr;
 static GameWindow *parent = nullptr;
 
 static ChatTabCycler s_lobbyChatCycler;
@@ -536,6 +534,130 @@ void GenOnlineSetLobbyAttemptHostJoin(Bool start)
 	s_tryingToHostOrJoin = start;
 }
 
+// Sidebar headers -------------------------------------------------------------------------
+static GameWindow *s_headers = nullptr;
+static DisplayString *s_headerString = nullptr;
+
+// 800x600 layout units, the header rows are the 12 units over the players list and the chat list.
+static constexpr Int HEADER_HEIGHT = 12;
+
+static void drawSidebarHeader(Int x, Int y, Int height, const UnicodeString &text)
+{
+	Int textWidth, textHeight;
+	s_headerString->setText(text);
+	s_headerString->getSize(&textWidth, &textHeight);
+	s_headerString->draw(x, y + (height - textHeight) / 2, GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255)), GameMakeColor(0, 0, 0, 255));
+}
+
+static void drawSidebarHeaders(GameWindow *window, WinInstanceData *)
+{
+	if (s_headerString == nullptr || listboxLobbyPlayers == nullptr || listboxLobbyChat == nullptr)
+	{
+		return;
+	}
+
+	Int x, y;
+	window->winGetScreenPosition(&x, &y);
+	const Int height = GameWindowManager::winScaleLayoutSize(HEADER_HEIGHT);
+	const Int pad = GameWindowManager::winScaleLayoutSize(8);
+	UnicodeString text;
+	text.format(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOHeaderInRoom", L"IN ROOM (%d)").str(), GadgetListBoxGetNumEntries(listboxLobbyPlayers));
+	drawSidebarHeader(x + pad, y, height, text);
+	Int chatX, chatY;
+	listboxLobbyChat->winGetScreenPosition(&chatX, &chatY);
+	drawSidebarHeader(x + pad, chatY - height - GameWindowManager::winScaleLayoutSize(2), height, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOHeaderChat", L"CHAT"));
+}
+
+// The header strip sits over the sidebar from the row above the players list down to the chat, it only draws text.
+// It is not enabled because the hit test returns the newest enabled child under the mouse and drops the click when that child takes no input.
+static void createSidebarHeaders(GameWindow *parent)
+{
+	if (parent == nullptr || listboxLobbyPlayers == nullptr || listboxLobbyChat == nullptr || s_headerString != nullptr)
+	{
+		return;
+	}
+
+	Int x, y, width, height, chatX, chatY, chatWidth, chatHeight;
+	listboxLobbyPlayers->winGetScreenPosition(&x, &y);
+	listboxLobbyPlayers->winGetSize(&width, &height);
+	listboxLobbyChat->winGetScreenPosition(&chatX, &chatY);
+	listboxLobbyChat->winGetSize(&chatWidth, &chatHeight);
+	y -= GameWindowManager::winScaleLayoutSize(HEADER_HEIGHT + 2);
+	s_headers = TheWindowManager->winCreate(parent, WIN_STATUS_NO_INPUT, x, y, width, chatY + chatHeight - y, nullptr, nullptr);
+	if (s_headers != nullptr)
+	{
+		s_headerString = TheDisplayStringManager->newDisplayString();
+		GameFont *font = TheHeaderTemplateManager->getFontFromTemplate("GOLabelSmall");
+		if (font != nullptr)
+		{
+			s_headerString->setFont(font);
+		}
+		s_headerString->setWordWrap(0);
+		s_headers->winSetDrawFunc(drawSidebarHeaders);
+	}
+}
+
+static void destroySidebarHeaders()
+{
+	if (s_headers != nullptr)
+	{
+		TheWindowManager->winDestroy(s_headers);
+		s_headers = nullptr;
+	}
+	if (s_headerString != nullptr)
+	{
+		TheDisplayStringManager->freeDisplayString(s_headerString);
+		s_headerString = nullptr;
+	}
+}
+
+// Game list cards -------------------------------------------------------------------------
+static GameWinDrawFunc s_gameListBaseDraw = nullptr;
+static UnicodeString s_gameListEmptyText;
+static DisplayString *s_gameListEmptyString = nullptr;
+
+void GenOnlineSetGameListEmptyText( const UnicodeString &text )
+{
+	s_gameListEmptyText = text;
+}
+
+// The game list rows rest on cards, which share the field fill and line of the communicator. The list draws its text, selection and ping bars over them.
+static void drawGameListCards(GameWindow *window, WinInstanceData *instData)
+{
+	if (s_gameListBaseDraw != nullptr)
+	{
+		s_gameListBaseDraw(window, instData);
+	}
+
+	// An empty list states why in the middle of the list instead of in a row.
+	if (s_gameListEmptyText.isEmpty() || GadgetListBoxGetNumEntries(window) > 0)
+	{
+		return;
+	}
+	if (s_gameListEmptyString == nullptr)
+	{
+		s_gameListEmptyString = TheDisplayStringManager->newDisplayString();
+	}
+	if (s_gameListEmptyString == nullptr)
+	{
+		return;
+	}
+	Int x, y, width, height;
+	window->winGetScreenPosition(&x, &y);
+	window->winGetSize(&width, &height);
+	if (s_gameListEmptyString->getFont() != window->winGetFont())
+	{
+		s_gameListEmptyString->setFont(window->winGetFont());
+	}
+	s_gameListEmptyString->setText(s_gameListEmptyText);
+	s_gameListEmptyString->setWordWrap((std::max)(1, width - 2 * GameWindowManager::winScaleLayoutSize(16)));
+	s_gameListEmptyString->setWordWrapCentered(TRUE);
+	Int textWidth = 0;
+	Int textHeight = 0;
+	s_gameListEmptyString->getSize(&textWidth, &textHeight);
+	s_gameListEmptyString->draw(x + (width - textWidth) / 2, y + (height - textHeight) / 2, GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255)), GameMakeColor(0, 0, 0, 255));
+}
+
 // Tooltips -------------------------------------------------------------------------------
 
 static void playerTooltip(GameWindow *window,
@@ -672,44 +794,6 @@ static void PopulateLobbyFilterComboBox(GameWindow* comboBox)
 	s_populatingLobbyCombo = FALSE;
 }
 
-// GenOnline @tweak arcticdolphin 22/11/2026 The game list filter combo, one entry per filter with the active one selected.
-static void PopulateGameFilterComboBox(GameWindow* comboBox)
-{
-	if (comboBox == nullptr)
-		return;
-
-	extern LobbyGameModeFilter theLobbyFilter;
-	static const struct
-	{
-		const char* key;
-		const wchar_t* label;
-		LobbyGameModeFilter filter;
-	} filterEntries[] =
-	{
-		{ "GUI:GOFilterAll",		L"All games",		LOBBY_FILTER_ALL },
-		{ "GUI:GOFilterJoinable",	L"Joinable",		LOBBY_FILTER_JOINABLE },
-		{ "GUI:GOFilter1v1",		L"1v1",				LOBBY_FILTER_1V1 },
-		{ "GUI:GOFilterTeam",		L"Team games",		LOBBY_FILTER_TEAM },
-		{ "GUI:GOFilterFFA",		L"FFA",				LOBBY_FILTER_FFA },
-		{ "GUI:GOFilterAOD",		L"AOD",				LOBBY_FILTER_AOD },
-		{ "GUI:GOFilterFriends",	L"Friends' games",	LOBBY_FILTER_BUDDIES },
-	};
-
-	s_populatingLobbyCombo = TRUE;
-	GadgetComboBoxReset(comboBox);
-	Int selected = 0;
-	for (const auto& filterEntry : filterEntries)
-	{
-		const UnicodeString label = TheGameText->FETCH_OR_SUBSTITUTE(filterEntry.key, filterEntry.label);
-		const Int idx = GadgetComboBoxAddEntry(comboBox, label, GameSpyColor[GSCOLOR_DEFAULT]);
-		GadgetComboBoxSetItemData(comboBox, idx, (void*)(intptr_t)filterEntry.filter);
-		if (filterEntry.filter == theLobbyFilter)
-			selected = idx;
-	}
-	GadgetComboBoxSetSelectedPos(comboBox, selected);
-	s_populatingLobbyCombo = FALSE;
-}
-
 static void RememberRoomChatAuthor(uint32_t key)
 {
 	GenOnlineRoomsInterface* pRoomsInterface = GenOnlineServicesManager::GetInterface<GenOnlineRoomsInterface>();
@@ -781,7 +865,6 @@ static void HandleNetworkRoomChanged(int roomIndex, bool effectiveRoomChanged)
 
 	GenOnlineRefreshGameList(TRUE);
 	PopulateLobbyFilterComboBox(comboLobbyGroupRooms);
-	PopulateGameFilterComboBox(comboLobbyFilter);
 }
 
 static const char *const rankNames[] = {
@@ -887,9 +970,15 @@ static const UnsignedInt PLAYERLIST_MIN_REBUILD_MS = 1000; // floor between full
 static Int LobbyRankIconExtent()
 {
 	const Image* preorderImg = TheMappedImageCollection->findImageByName("OfficersClubsmall");
-	Int w = (preorderImg) ? preorderImg->getImageWidth() : 10;
+	// The icon grows with the layout, the art size is its size at 600 lines.
+	Int w = GameWindowManager::winScaleLayoutSize( (preorderImg) ? preorderImg->getImageWidth() : 10 );
 	if (listboxLobbyPlayers != nullptr)
+	{
 		w = min(GadgetListBoxGetColumnWidth(listboxLobbyPlayers, 0), w);
+		// The icon never makes a row taller than a line of text.
+		if (listboxLobbyPlayers->winGetFont() != nullptr)
+			w = min(listboxLobbyPlayers->winGetFont()->height, w);
+	}
 	return w;
 }
 
@@ -1427,9 +1516,6 @@ void GenOnlineLobbyMenuInit( WindowLayout *layout, void *userData )
 	buttonHostID = TheNameKeyGenerator->nameToKey("WOLCustomLobby.wnd:ButtonHost");
 	buttonHost = TheWindowManager->winGetWindowFromId(parent, buttonHostID);
 
-	buttonRefreshID = TheNameKeyGenerator->nameToKey("WOLCustomLobby.wnd:ButtonRefresh");
-	buttonRefresh = TheWindowManager->winGetWindowFromId(parent, buttonRefreshID);
-
 	buttonJoinID = TheNameKeyGenerator->nameToKey("WOLCustomLobby.wnd:ButtonJoin");
 	buttonJoin = TheWindowManager->winGetWindowFromId(parent, buttonJoinID);
 	buttonJoin->winEnable(FALSE);
@@ -1451,16 +1537,14 @@ void GenOnlineLobbyMenuInit( WindowLayout *layout, void *userData )
 	GadgetListBoxRemoveMultiSelect(listboxLobbyPlayers);
 	listboxLobbyPlayers->winSetTooltipFunc(playerTooltip);
 	SetListBoxRowAnimMode(listboxLobbyPlayers, LIST_ROW_ANIM_ID);
-	GenOnlineLobbyGameDetailsInit(parent);
 
 	listboxLobbyChatID = TheNameKeyGenerator->nameToKey("WOLCustomLobby.wnd:ListboxChat");
 	listboxLobbyChat = TheWindowManager->winGetWindowFromId(parent, listboxLobbyChatID);
 	SetListBoxRowAnimMode(listboxLobbyChat, LIST_ROW_ANIM_SLOT);
+	createSidebarHeaders(parent);
 
 	comboLobbyGroupRoomsID = TheNameKeyGenerator->nameToKey("WOLCustomLobby.wnd:ComboBoxGroupRooms");
 	comboLobbyGroupRooms = TheWindowManager->winGetWindowFromId(parent, comboLobbyGroupRoomsID);
-	comboLobbyFilterID = TheNameKeyGenerator->nameToKey("WOLCustomLobby.wnd:ComboBoxLobbyFilter");
-	comboLobbyFilter = TheWindowManager->winGetWindowFromId(parent, comboLobbyFilterID);
 
 	//GadgetListBoxAddEntryText(listboxLobbyChat, UnicodeString(L"Welcome to Generals Online for Zero Hour!"), GameMakeColor(255, 194, 15, 255), -1, -1);
 
@@ -1471,9 +1555,6 @@ void GenOnlineLobbyMenuInit( WindowLayout *layout, void *userData )
 	s_lobbyChatCycler.Reset();
 
 	PopulateLobbyFilterComboBox(comboLobbyGroupRooms);
-	extern LobbyGameModeFilter theLobbyFilter;
-	theLobbyFilter = LOBBY_FILTER_ALL;
-	PopulateGameFilterComboBox(comboLobbyFilter);
 
 	// Show Menu
 	layout->hide( FALSE );
@@ -1512,6 +1593,11 @@ void GenOnlineLobbyMenuInit( WindowLayout *layout, void *userData )
 	}
 
 	GrabWindowInfo();
+	if (GetGameListBox() != nullptr)
+	{
+		s_gameListBaseDraw = GetGameListBox()->winGetDrawFunc();
+		GetGameListBox()->winSetDrawFunc(drawGameListCards);
+	}
 
 	// animate controls
 //	TheShell->registerWithAnimateManager(parent, WIN_ANIMATION_SLIDE_TOP, TRUE);
@@ -1623,6 +1709,12 @@ void GenOnlineLobbyMenuShutdown( WindowLayout *layout, void *userData )
 	++s_lobbyMenuGeneration;
 	GenOnlineCloseRightClickMenus();
 	buttonBuddy = nullptr;
+	if (s_gameListEmptyString != nullptr)
+	{
+		TheDisplayStringManager->freeDisplayString(s_gameListEmptyString);
+		s_gameListEmptyString = nullptr;
+	}
+	s_gameListEmptyText.clear();
 
 	GenOnlineSocialInterface* pSocialInterface = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
 	if (pSocialInterface != nullptr)
@@ -1660,7 +1752,7 @@ void GenOnlineLobbyMenuShutdown( WindowLayout *layout, void *userData )
 
 	ReleaseWindowInfo();
 
-	GenOnlineLobbyGameDetailsShutdown();
+	destroySidebarHeaders();
 	listboxLobbyChat = nullptr;
 	listboxLobbyPlayers = nullptr;
 
@@ -2044,7 +2136,6 @@ WindowMsgHandledType GenOnlineLobbyMenuSystem( GameWindow *window, UnsignedInt m
 					{
 						RefreshGameInfoListBox(GetGameListBox(), GetGameInfoListBox());
 					}
-					GenOnlineLobbyGameDetailsUpdate();
 				}
 
 				break;
@@ -2067,12 +2158,6 @@ WindowMsgHandledType GenOnlineLobbyMenuSystem( GameWindow *window, UnsignedInt m
 				{
 					GenOnlineLobbyExitState();
 
-				}
-				else if ( controlID == buttonRefreshID )
-				{
-					// Added 2/17/03 added the game refresh button
-					GenOnlineRefreshGameList(TRUE);
-					GenOnlineRefreshPlayerList(TRUE);
 				}
 				else if ( controlID == buttonHostID )
 				{
@@ -2158,7 +2243,6 @@ WindowMsgHandledType GenOnlineLobbyMenuSystem( GameWindow *window, UnsignedInt m
 
 				GenOnlineRoomsInterface* pRoomsInterface = GenOnlineServicesManager::GetInterface<GenOnlineRoomsInterface>();
 
-				extern LobbyGameModeFilter theLobbyFilter;
 				GameWindow *control = (GameWindow *)mData1;
 				Int controlID = control->winGetWindowId();
 				if( controlID == comboLobbyGroupRoomsID )
@@ -2177,23 +2261,11 @@ WindowMsgHandledType GenOnlineLobbyMenuSystem( GameWindow *window, UnsignedInt m
 								if (roomIndex >= 0 && roomIndex < (Int)rooms.size()
 									&& roomIndex != pRoomsInterface->GetCurrentRoomIndex())
 								{
-									theLobbyFilter = LOBBY_FILTER_ALL;
 									pRoomsInterface->JoinRoom(roomIndex);
-									PopulateGameFilterComboBox(comboLobbyFilter);
 								}
 							}
 							PopulateLobbyFilterComboBox(comboLobbyGroupRooms);
 						}
-					}
-				}
-				else if( controlID == comboLobbyFilterID )
-				{
-					Int pos = -1;
-					GadgetComboBoxGetSelectedPos(comboLobbyFilter, &pos);
-					if (pos >= 0)
-					{
-						theLobbyFilter = (LobbyGameModeFilter)(Int)(intptr_t)GadgetComboBoxGetItemData(comboLobbyFilter, pos);
-						GenOnlineRefreshGameList(TRUE);
 					}
 				}
 			}

@@ -28,6 +28,7 @@
 #include <vector>
 
 class HTTPRequest;
+struct GenOnlineChatLineParts;
 
 namespace GenOnlineRealtimeBridge
 {
@@ -44,12 +45,17 @@ bool BadgeColor(const std::vector<std::string>& badges, int& color);
 // The tag of the first badge of a user that has one, or an empty string.
 std::string BadgeTag(const std::vector<std::string>& badges);
 
+// Sets the name, the role tag and the colours of a chat line from the author and its first badge.
+void FillChatAuthor(GenOnlineChatLineParts& parts, const GenOnlineRealtime::Member& author, bool bOwn);
+
 bool HasPermission(const char* szPermission);
 
-// Keeps the name tag and badges of every member the service sends, so any view of a user can show its role and Name#tag.
+// Keeps the name, name tag and badges of every member the service sends, so any view of a user can show its name, role and Name#tag.
 void RememberMember(const GenOnlineRealtime::Member& member);
 // The tag of the user, empty when the service sent none.
 std::string TagOf(int64_t userID);
+// The last name the service sent for the user, empty for a user it never sent.
+std::string NameOf(int64_t userID);
 // The badges of the user, empty when the service sent none.
 std::vector<std::string> BadgesOf(int64_t userID);
 
@@ -67,6 +73,9 @@ std::wstring FailureText(const GenOnlineRealtime::RestOutcome& outcome);
 
 // The text of a section 7 failure code and its params.
 std::wstring FailureText(const std::string& code, const nlohmann::json& params);
+
+// How long to wait before a rate limited call, from its retry_after_ms param.
+std::wstring WaitText(const nlohmann::json& params);
 
 enum class RestMethod
 {

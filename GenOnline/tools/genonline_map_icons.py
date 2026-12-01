@@ -76,6 +76,65 @@ ICONS = {
     "GOLobbyIconObserver": ("eye", "silver"),
 }
 
+# image name -> the game icon of an exe, the lobby list marks the game of a lobby with it
+ROOT = Path(__file__).resolve().parents[2]
+GAME_ICONS = {
+    "GOLobbyIconGenerals": ROOT / "Generals" / "Code" / "Main" / "Generals.ico",
+    "GOLobbyIconZeroHour": ROOT / "GeneralsMD" / "Code" / "Main" / "Generals.ico",
+}
+
+
+def ico_rows(path):
+    """The largest 24 or 32 bit bitmap frame of an icon as rows of (r, g, b, a) in 0 .. 1, top row first."""
+    data = path.read_bytes()
+    frames = []
+    for i in range(struct.unpack("<H", data[4:6])[0]):
+        width, height, _, _, _, bits, _, offset = struct.unpack("<BBBBHHII", data[6 + 16 * i:22 + 16 * i])
+        if bits >= 24 and data[offset:offset + 4] != b"\x89PNG":
+            frames.append((width or 256, offset))
+    if not frames:
+        raise SystemExit(f"{path.name} has no 24 or 32 bit bitmap frame")
+    size, offset = max(frames)
+    header, bits = struct.unpack("<I", data[offset:offset + 4])[0], struct.unpack("<H", data[offset + 14:offset + 16])[0]
+    pixels = offset + header
+    stride = (size * bits // 8 + 3) & ~3
+    mask = pixels + stride * size
+    mask_stride = (size + 31) // 32 * 4
+    rows = []
+    for y in range(size - 1, -1, -1):
+        row = []
+        for x in range(size):
+            p = pixels + y * stride + x * bits // 8
+            b, g, r = data[p], data[p + 1], data[p + 2]
+            if bits == 32:
+                a = data[p + 3]
+            else:
+                a = 0 if data[mask + y * mask_stride + x // 8] & (0x80 >> (x % 8)) else 255
+            row.append((r / 255.0, g / 255.0, b / 255.0, a / 255.0))
+        rows.append(row)
+    return rows
+
+
+def resample(rows, size):
+    """Average the source pixels whose centres fall in each target pixel, weighted by alpha."""
+    n = len(rows)
+    out = []
+    for ty in range(size):
+        line = []
+        for tx in range(size):
+            acc, alpha, count = [0.0, 0.0, 0.0], 0.0, 0
+            for sy in range(ty * n // size, (ty + 1) * n // size):
+                for sx in range(tx * n // size, (tx + 1) * n // size):
+                    r, g, b, a = rows[sy][sx]
+                    acc[0] += r * a
+                    acc[1] += g * a
+                    acc[2] += b * a
+                    alpha += a
+                    count += 1
+            line.append((acc[0] / alpha, acc[1] / alpha, acc[2] / alpha, alpha / count) if alpha else (0.0, 0.0, 0.0, 0.0))
+        out.append(line)
+    return out
+
 
 def shades(color):
     """The five colours from the deepest shade to the highlight as (r, g, b) in 0 .. 1."""
@@ -268,7 +327,10 @@ def main():
         if not args.svg:
             rows = chisel(rasterise(svg_path, RETAIL_PX * SUPER), color)
             write_png(ART / f"{name}.png", to_bytes(rows))
-    print(f"wrote {len(ICONS)} icons into {ART.relative_to(ART.parents[3])}")
+    if not args.svg:
+        for name, icon in GAME_ICONS.items():
+            write_png(ART / f"{name}.png", to_bytes(resample(ico_rows(icon), RETAIL_PX)))
+    print(f"wrote {len(ICONS) + len(GAME_ICONS)} icons into {ART.relative_to(ART.parents[3])}")
 
 
 if __name__ == "__main__":

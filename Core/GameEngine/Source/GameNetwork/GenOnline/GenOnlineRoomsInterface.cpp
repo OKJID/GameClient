@@ -14,6 +14,7 @@
 #include "GameNetwork/GameSpy/PeerDefs.h"
 #include "Common/AudioEventRTS.h"
 #include "Common/GameAudio.h"
+#include "GameClient/GenOnlineChatWrap.h"
 #include "GameClient/Shell.h"
 #include "GameLogic/GameLogic.h"
 
@@ -885,7 +886,12 @@ void WebSocket::SendData_MarkReady(bool bReady)
 			GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
 			if (!outcome.Succeeded() && pLobbyInterface != nullptr)
 			{
-				pLobbyInterface->ShowRealtimeLobbyFailure(outcome);
+				// A refused accept puts the ready state of the service back on screen.
+				if (outcome.delivered)
+				{
+					pLobbyInterface->RequestRestoreFromCurrentLobby();
+				}
+				pLobbyInterface->ShowRealtimeLobbyFailure(outcome, L"You can accept again shortly. ");
 			}
 		});
 }
@@ -1730,6 +1736,8 @@ void GenOnlineRoomsInterface::OnRealtimeRoomMessage(const GenOnlineRealtime::Cha
 	{
 		return;
 	}
+	// The author can leave the channel while the line stays, its context menu still needs the name.
+	GenOnlineRealtimeBridge::RememberMember(message.author);
 	for (const GenOnlineRealtime::ChannelChatLine& line : m_ChannelChat.AddLive(message))
 	{
 		ShowRoomChatLine(line);
@@ -1738,6 +1746,10 @@ void GenOnlineRoomsInterface::OnRealtimeRoomMessage(const GenOnlineRealtime::Cha
 
 void GenOnlineRoomsInterface::OnRealtimeChannelHistory(const GenOnlineRealtime::ChannelHistoryEvent& event)
 {
+	for (const GenOnlineRealtime::ChatMessage& message : event.messages)
+	{
+		GenOnlineRealtimeBridge::RememberMember(message.author);
+	}
 	const GenOnlineRealtime::ChannelChatUpdate update = m_ChannelChat.AddHistory(event);
 	for (uint32_t key : update.removed)
 	{
@@ -1840,17 +1852,21 @@ void GenOnlineRoomsInterface::ShowRoomChatLine(const GenOnlineRealtime::ChannelC
 	{
 		GetLocalTime(&systemTime);
 	}
-	UnicodeString unicodeStr;
-	const std::string authorName = GenOnlineRealtime::NameWithTag(GenOnlineRealtimeBridge::BadgeTag(message.author.badges), message.author.name);
-	unicodeStr.format(bAction ? L"[%2.2d:%2.2d] %s %s" : L"[%2.2d:%2.2d] %s: %s", systemTime.wHour, systemTime.wMinute,
-		from_utf8(authorName).c_str(), from_utf8(FilterInboundText(message.content, message.author.id)).c_str());
-	// An action keeps the emote colour, otherwise the first badge of the author colours the line.
-	Color color = DetermineColorForChatMessage(EChatMessageType::CHAT_MESSAGE_TYPE_NETWORK_ROOM, true, bAction, false, false);
-	int badgeColor = 0;
-	if (!bAction && GenOnlineRealtimeBridge::BadgeColor(message.author.badges, badgeColor))
+	GenOnlineAuthInterface* pAuth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
+	const bool bLocal = pAuth != nullptr && pAuth->GetUserID() == message.author.id;
+	GenOnlineChatLineParts parts;
+	GenOnlineRealtimeBridge::FillChatAuthor(parts, message.author, bLocal);
+	parts.time.format(L"%2.2d:%2.2d", systemTime.wHour, systemTime.wMinute);
+	parts.action = bAction;
+	parts.message = UnicodeString(from_utf8(FilterInboundText(message.content, message.author.id)).c_str());
+	// An action keeps the emote colour for the name and the message.
+	Color color = GOUIColor(GOUICOLOR_TEXT, GameMakeColor(255, 255, 255, 255));
+	if (bAction)
 	{
-		color = badgeColor;
+		color = DetermineColorForChatMessage(EChatMessageType::CHAT_MESSAGE_TYPE_NETWORK_ROOM, true, bAction, false, false);
+		parts.nameColor = color;
 	}
+	const UnicodeString unicodeStr = GenOnlineChatLine(parts);
 	// A mention of the local player colours the whole line. Only a live mention plays the sound.
 	const bool bMention = GenOnlineMentionsLocalUser(message);
 	if (bMention)
@@ -1860,8 +1876,6 @@ void GenOnlineRoomsInterface::ShowRoomChatLine(const GenOnlineRealtime::ChannelC
 	// Only live chat goes to the stats exporter, so a replayed history line is not exported again.
 	if (line.live)
 	{
-		GenOnlineAuthInterface* pAuth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
-		const bool bLocal = pAuth != nullptr && pAuth->GetUserID() == message.author.id;
 		LocalApiLiveChatOnline(LOCAL_API_CHAT_ROOM, message.author.id, message.author.name.c_str(), message.content.c_str(), bAction, FALSE, bLocal);
 	}
 	if (m_OnChatMessageCallback != nullptr)
@@ -1912,11 +1926,16 @@ void GenOnlineRoomsInterface::OnRealtimeRoomJoinFailed(int roomID, const std::ws
 	}
 }
 
-void GenOnlineLobbyInterface::ShowRealtimeLobbyFailure(const GenOnlineRealtime::InvokeOutcome& outcome)
+void GenOnlineLobbyInterface::ShowRealtimeLobbyFailure(const GenOnlineRealtime::InvokeOutcome& outcome, const wchar_t* szRateLimitedText)
 {
 	if (m_OnChatCallback == nullptr)
 	{
 		return;
 	}
-	m_OnChatCallback(UnicodeString(GenOnlineRealtimeBridge::FailureText(outcome).c_str()), DetermineSystemNoticeColor(false, true));
+	std::wstring text = GenOnlineRealtimeBridge::FailureText(outcome);
+	if (szRateLimitedText != nullptr && outcome.delivered && outcome.Code() == "rate_limited")
+	{
+		text = szRateLimitedText + GenOnlineRealtimeBridge::WaitText(outcome.result.params.value_or(nlohmann::json::object()));
+	}
+	m_OnChatCallback(UnicodeString(text.c_str()), DetermineSystemNoticeColor(false, true));
 }

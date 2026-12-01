@@ -50,6 +50,9 @@ struct LobbyMemberEntry : public NetworkMemberBase
 	int team = -1;
 	int startpos = -1;
 	bool has_map = false;
+	// The map this player votes for in the form of the map cache path, empty without a vote.
+	std::string map_vote_name;
+	std::string map_vote_path;
 
 	// marks a member the service sent without a usable slot
 	static constexpr uint16_t NO_SLOT_INDEX = UINT16_MAX;
@@ -99,6 +102,8 @@ struct LobbyEntry
 
 	uint32_t exe_crc = 0;
 	uint32_t ini_crc = 0;
+	// The game of the host client, "generals" or "zerohour", empty from an older service.
+	std::string game;
 
 	uint64_t match_id = 0;
 
@@ -285,6 +290,7 @@ public:
 	void UpdateCurrentLobby_StartingCash(UnsignedInt startingCashValue);
 
 	void UpdateCurrentLobby_HasMap();
+	void VoteForMap(UnicodeString strMap, AsciiString strMapPath, bool bIsOfficial);
 
 	void UpdateCurrentLobby_MySide(int side, int updatedStartPos);
 	void UpdateCurrentLobby_MyColor(int side);
@@ -457,6 +463,8 @@ public:
 
 	// Only the host of a custom game changes the map, the starting cash and the superweapon limit. Quick match settings are fixed.
 	bool CanChangeLobbySettings();
+	// A player of a custom lobby other than the host browses the maps and votes for one.
+	bool CanVoteForMap();
 
 	// Shows the lobby the service last sent again on the next tick, so a refused local change does not stay on screen.
 	void RequestRestoreFromCurrentLobby();
@@ -641,7 +649,8 @@ public:
 	void OnRealtimeLobbyHistory(const GenOnlineRealtime::ChannelHistoryEvent& event);
 	void OnRealtimeLobbyMessageDelete(const GenOnlineRealtime::MessageDeleteEvent& event);
 	void OnRealtimeStartGameOutcome(const GenOnlineRealtime::InvokeOutcome& outcome);
-	void ShowRealtimeLobbyFailure(const GenOnlineRealtime::InvokeOutcome& outcome);
+	// szRateLimitedText replaces the text of a rate_limited answer and is followed by the wait time.
+	void ShowRealtimeLobbyFailure(const GenOnlineRealtime::InvokeOutcome& outcome, const wchar_t* szRateLimitedText = nullptr);
 
 	void HandleMatchFound(int64_t lobbyID, const std::string& mapPath, bool bMapOfficial);
 	void HandleMatchSetupProgress(int64_t timeoutMs, int64_t countdownMs);

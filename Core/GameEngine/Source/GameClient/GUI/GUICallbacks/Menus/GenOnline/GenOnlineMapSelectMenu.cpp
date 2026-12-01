@@ -40,11 +40,14 @@
 #include "GameClient/Shell.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GadgetListBox.h"
+#include "GameClient/GadgetPushButton.h"
+#include "GameClient/GameText.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/MapSelectList.h"
 #include "GameNetwork/GUIUtil.h"
+#include "GameNetwork/GenOnline/GenOnlineMapVotes.h"
 
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
@@ -77,6 +80,8 @@ extern GenOnlineGame* TheGenOnlineGame;
 
 static void NullifyControls(void)
 {
+	if (parent)
+		TheWindowManager->winUnsetModal(parent);
 	parent = nullptr;
 	mapList = nullptr;
 	mapSelectList.shutdown();
@@ -111,6 +116,77 @@ static void showGameSpyGameOptionsUnderlyingGUIElements( Bool show )
 	GameWindow *win	= TheWindowManager->winGetWindowFromId( nullptr, TheNameKeyGenerator->nameToKey("GameSpyGameOptionsMenu.wnd:ButtonBack") );
 	if(win)
 		win->winEnable( show );
+}
+
+// The map the local player votes for, empty without a vote.
+static AsciiString localMapVote( GenOnlineLobbyInterface *pLobbyInterface )
+{
+	GenOnlineAuthInterface *pAuthInterface = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
+	const int64_t myUserID = pAuthInterface == nullptr ? -1 : pAuthInterface->GetUserID();
+	for (const LobbyMemberEntry &member : pLobbyInterface->GetCurrentLobby().members)
+	{
+		if (member.IsHuman() && member.user_id == myUserID)
+		{
+			return AsciiString(member.map_vote_path.c_str());
+		}
+	}
+	return AsciiString::TheEmptyString;
+}
+
+// Adds the vote count after the name of every map the players vote for.
+static void showVoteCounts()
+{
+	GenOnlineLobbyInterface *pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+	if (pLobbyInterface == nullptr || winMapWindow == nullptr)
+	{
+		return;
+	}
+	std::vector<GenOnlineMapVoteBallot> ballots;
+	for (const LobbyMemberEntry &member : pLobbyInterface->GetCurrentLobby().members)
+	{
+		if (member.IsHuman())
+		{
+			ballots.push_back({ member.map_vote_name, member.map_vote_path });
+		}
+	}
+	const std::vector<GenOnlineMapVoteCount> counts = GenOnlineTallyMapVotes(ballots);
+	if (counts.empty())
+	{
+		return;
+	}
+
+	const Int columns = GadgetListBoxGetNumColumns(winMapWindow);
+	const Int rows = GadgetListBoxGetNumEntries(winMapWindow);
+	for (Int row = 0; row < rows; ++row)
+	{
+		const char *path = (const char *)GadgetListBoxGetItemData(winMapWindow, row);
+		const MapMetaData *mapData = path == nullptr ? nullptr : TheMapCache->findMap(AsciiString(path));
+		if (mapData == nullptr)
+		{
+			continue;
+		}
+		auto it = std::find_if(counts.begin(), counts.end(), [path](const GenOnlineMapVoteCount &count)
+			{
+				return GenOnlineSameMapPath(count.path, path);
+			});
+		if (it == counts.end())
+		{
+			continue;
+		}
+		// The name column depends on the list layout, so the count goes after the cell that shows the map name.
+		for (Int column = 0; column < columns; ++column)
+		{
+			Color color;
+			const UnicodeString text = GadgetListBoxGetTextAndColor(winMapWindow, &color, row, column);
+			if (text == mapData->m_displayName)
+			{
+				UnicodeString counted;
+				counted.format(L"%ls  (%d)", text.str(), it->votes);
+				GadgetListBoxAddEntryText(winMapWindow, counted, color, row, column);
+				break;
+			}
+		}
+	}
 }
 
 // PUBLIC FUNCTIONS ///////////////////////////////////////////////////////////////////////////////
@@ -169,8 +245,22 @@ void GenOnlineMapSelectMenuInit( WindowLayout *layout, void *userData )
 	{
 		if (TheMapCache)
 			TheMapCache->updateCache();
-		mapSelectList.init( parent, "WOLMapSelectMenu.wnd", options, &mapSelectFilter, TheGenOnlineGame->getMap() );
+		// A player starts on the map of their own vote.
+		GenOnlineLobbyInterface *pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+		const bool bVoting = pLobbyInterface != nullptr && !pLobbyInterface->CanChangeLobbySettings();
+		const AsciiString myVote = bVoting ? localMapVote(pLobbyInterface) : AsciiString::TheEmptyString;
+		mapSelectList.init( parent, "WOLMapSelectMenu.wnd", options, &mapSelectFilter, myVote.isEmpty() ? TheGenOnlineGame->getMap() : myVote );
+		showVoteCounts();
+
+		GameWindow *okButton = TheWindowManager->winGetWindowFromId( parent, buttonOK );
+		if (bVoting && okButton != nullptr)
+		{
+			GadgetButtonSetText(okButton, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlineMapVoteButton", L"VOTE"));
+		}
 	}
+
+	// The lobby stays visible behind the popup and must not react to the mouse.
+	TheWindowManager->winSetModal( parent );
 
 }
 
@@ -321,7 +411,10 @@ WindowMsgHandledType GenOnlineMapSelectMenuSystem( GameWindow *window, UnsignedI
 		}
 	}
 	if (filterResult != MAP_SELECT_MSG_IGNORED)
+	{
+		showVoteCounts();
 		return MSG_HANDLED;
+	}
 
 	switch( msg )
 	{
@@ -466,7 +559,19 @@ WindowMsgHandledType GenOnlineMapSelectMenuSystem( GameWindow *window, UnsignedI
 					else
 						asciiMap.translate( map );
 
-					applySelectedMap( asciiMap );
+					GenOnlineLobbyInterface *pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+					if (pLobbyInterface != nullptr && pLobbyInterface->CanVoteForMap())
+					{
+						const MapMetaData *mapData = TheMapCache->findMap(asciiMap);
+						if (mapData != nullptr)
+						{
+							pLobbyInterface->VoteForMap(mapData->m_displayName, asciiMap, mapData->m_isOfficial);
+						}
+					}
+					else
+					{
+						applySelectedMap( asciiMap );
+					}
 
 					if (GenOnlineMapSelectLayout)
 					{

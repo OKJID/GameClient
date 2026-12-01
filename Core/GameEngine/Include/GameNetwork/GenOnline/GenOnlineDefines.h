@@ -55,13 +55,21 @@ void GenOnlineShowCommunicatorNotice(long long peerUserID, UnicodeString message
 
 
 #define GENONLINE_DEFAULT_LOBBY_CAMERA_ZOOM 310
-#define GENONLINE_MIN_LOBBY_CAMERA_ZOOM 210
+#define GENONLINE_MIN_LOBBY_CAMERA_ZOOM 100
 #define GENONLINE_MAX_LOBBY_CAMERA_ZOOM 1000
 
-// The Refit size of the rank chevrons and the pips over units against their retail size.
-#define GENONLINE_UNIT_INFO_ICON_SCALE 0.70f
-// The gap between the health bar and the pip rows under it, in unit info scale units.
-#define GENONLINE_UNIT_INFO_PIP_GAP 0.6f
+// The thinnest health bar in screen pixels, its edges are blended below one pixel.
+#define GENONLINE_HEALTH_BAR_MIN_HEIGHT 1.5f
+// The health bar colour against the retail bar height, the bar has no border.
+#define GENONLINE_HEALTH_BAR_THICKNESS 2.0f
+// The health bar width against the retail width.
+#define GENONLINE_HEALTH_BAR_WIDTH 0.9f
+// The ammo and contain pips against their retail size at the default camera height.
+#define GENONLINE_PIP_SCALE 0.8f
+// Pips shorter than this many screen pixels are drawn in whole pixels instead of from their texture.
+#define GENONLINE_PIXEL_PIP_HEIGHT 14
+// The rank chevrons against their retail size at the default camera height.
+#define GENONLINE_RANK_SCALE 0.8f
 
 // The OAuth client id names the game tree.
 #if RTS_GENERALS

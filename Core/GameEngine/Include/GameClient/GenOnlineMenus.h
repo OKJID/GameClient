@@ -28,6 +28,7 @@
 namespace GenOnlineRealtime { struct StaffMenu; }
 
 class WindowLayout;
+class OptionPreferences;
 class PSPlayerStats;
 class Image;
 struct StatsLobbyScreen;
@@ -131,10 +132,11 @@ extern void GOSignInDialogBeginSignIn( void );
 extern void GOSignInDialogUpdate( void );
 extern void GOSignInDialogDestroy( void );
 
-extern void GenOnlineOptionsMenuInit( Bool locked );
+extern void GenOnlineOptionsMenuInit( Bool locked, OptionPreferences &pref );
 extern Bool GenOnlineOptionsMenuComboSelected( GameWindow *control );
+extern void GenOnlineOptionsMenuSliderMoved( GameWindow *control );
 extern Bool GenOnlineOptionsMenuButtonSelected( GameWindow *control );
-extern Bool GenOnlineOptionsMenuAccept();
+extern Bool GenOnlineOptionsMenuAccept( OptionPreferences &pref );
 extern void GenOnlineOptionsMenuDefaults();
 
 extern void GenOnlineMapSelectMenuApplyMap( const AsciiString& map );
@@ -155,6 +157,8 @@ extern void GenOnlineGetConversationPeer( int64_t userID, UnicodeString &name, s
 extern Bool GenOnlineSendConversationLine( int64_t peerID, UnicodeString text, UnicodeString *failure );
 // Draws the presence dot of the user section: online, idle, do_not_disturb, invisible or offline.
 extern void GenOnlineDrawPresenceDot( const char *status, Int x, Int y, Int size );
+// Draws that dot inside a dark ring on the bottom right corner of an image whose corner is at imageRight, imageBottom.
+extern void GenOnlineDrawPresenceBadge( const char *status, Int imageRight, Int imageBottom, Int size );
 // The colour of that presence dot.
 extern Color GenOnlinePresenceColor( const char *status );
 /// The name tag of a user as "#0042", which views draw dimmed after the name, empty when the service sent none.
@@ -166,6 +170,7 @@ extern Bool GenOnlineRoleColor( int64_t userID, Color *color );
 // Draws a dock icon of the UI kit, GODockChat, GODockClose, GODockChevronDown or GODockChevronRight, lit when hovered.
 extern void GenOnlineDrawDockIcon( const char *name, Bool lit, Int left, Int top, Int size );
 extern Bool GenOnlineLobbyMenuIsActive();
+extern void GenOnlineSetGameListEmptyText( const UnicodeString &text ); ///< the reason an empty lobby list shows, empty for none
 // Joins the game of a lobby invite once the game list shows it, without its password.
 extern void GenOnlineLobbyMenuJoinInvite( int64_t lobbyID );
 extern Bool GenOnlineWelcomeMenuOpenLobby();

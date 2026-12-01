@@ -75,6 +75,7 @@ extern void GadgetTextEntrySetFont( GameWindow *g, GameFont *font );  ///< set f
 extern void GadgetTextEntrySetCompletionEnabled( GameWindow *g, Bool enabled );  ///< Tab sends GEM_TAB_COMPLETE to the owner instead of moving focus
 extern Bool GadgetTextEntryIsCompletionEnabled( GameWindow *g );
 extern void GadgetTextEntrySetCompletionHint( GameWindow *g, const UnicodeString &hint );  ///< Grey suffix drawn after the text. An empty string clears it.
+extern void GadgetTextEntrySetPrefixImage( GameWindow *g, const Image *image );  ///< Icon drawn before the text at the height of the text. nullptr removes it.
 #endif
 inline void GadgetTextEntrySetTextColor( GameWindow *g, Color color )
 {

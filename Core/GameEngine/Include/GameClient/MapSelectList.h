@@ -145,6 +145,7 @@ private:
 	void updateCount( Int shown, Int total );
 	void updateEmptyText();
 	void syncControls();
+	void syncSourceTabEnds(); ///< open tab and plain tab ends so each seam draws one line
 	GameWindow *findChild( const char *name ) const;
 
 	GameWindow *m_parent;

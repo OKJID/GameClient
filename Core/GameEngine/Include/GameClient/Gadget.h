@@ -307,6 +307,7 @@ typedef struct _EntryData
 #if defined(GENONLINE)
 	Bool completionEnabled;					// If TRUE Tab sends GEM_TAB_COMPLETE to the owner
 	DisplayString *completionHint;	// Grey suffix drawn after the text
+	const Image *prefixImage;				// Icon drawn before the text at the height of the text
 
 #endif
 } EntryData;

@@ -456,6 +456,8 @@ struct LobbySummary : WireObject
 	std::string anticheat;
 	LobbyListSettings settings;
 	BuildIdentity build;
+	// The game of the host client, "generals" or "zerohour". An older service leaves it out.
+	std::optional<std::string> game;
 	std::string created_at;
 
 	template <class V> void Fields(V& v)
@@ -475,6 +477,7 @@ struct LobbySummary : WireObject
 		v("anticheat", anticheat);
 		v("settings", settings);
 		v("build", build);
+		v("game", game);
 		v("created_at", created_at);
 	}
 };
@@ -494,6 +497,7 @@ struct LobbySlot : WireObject
 	int start_position = -1;
 	// UTC ISO 8601 end of a moderator chat mute, absent when the player is not muted.
 	std::optional<std::string> muted_until;
+	std::optional<MapReference> map_vote;
 
 	template <class V> void Fields(V& v)
 	{
@@ -507,6 +511,7 @@ struct LobbySlot : WireObject
 		v("team", team);
 		v("start_position", start_position);
 		v("muted_until", muted_until);
+		v("map_vote", map_vote);
 	}
 };
 
@@ -544,6 +549,8 @@ struct LobbyState : WireObject
 	Nullable<int64_t> match_id;
 	// Null until the game starts.
 	Nullable<LobbyStart> start;
+	// The game of the host client, "generals" or "zerohour". An older service leaves it out.
+	std::optional<std::string> game;
 	std::string created_at;
 	std::vector<LobbySlot> slots;
 
@@ -562,6 +569,7 @@ struct LobbyState : WireObject
 		v("settings", settings);
 		v("match_id", match_id);
 		v("start", start);
+		v("game", game);
 		v("created_at", created_at);
 		v("slots", slots);
 	}
@@ -968,6 +976,20 @@ struct SetReadyRequest : WireObject
 	template <class V> void Fields(V& v)
 	{
 		v("ready", ready);
+	}
+};
+
+// A null map clears the vote.
+struct VoteMapRequest : WireObject
+{
+	static constexpr const char* METHOD = "VoteMap";
+	static constexpr bool EXPECTS_RESULT = true;
+
+	Nullable<MapReference> map;
+
+	template <class V> void Fields(V& v)
+	{
+		v("map", map);
 	}
 };
 

@@ -480,6 +480,10 @@ static void drawListBoxText( GameWindow *window, WinInstanceData *instData,
 				if( start.y < clipRegion.lo.y )
 					start.y = clipRegion.lo.y;
 
+#if defined(GENONLINE)
+				// GenOnline @tweak arcticdolphin 01/12/2026 Lists mark the selected row with its fill only.
+				selectBorder = WIN_COLOR_UNDEFINED;
+#endif
 				if( selectBorder != WIN_COLOR_UNDEFINED )
 					TheWindowManager->winOpenRect( selectBorder,
 																				 WIN_DRAW_LINE_WIDTH,
@@ -758,7 +762,17 @@ void W3DGadgetListBoxDraw( GameWindow *window, WinInstanceData *instData )
 
 #if defined(GENONLINE)
 	if( kitBorder )
+	{
 		GadgetListBoxDrawKitLines( x, y, width, height, TRUE, TRUE, TRUE, TRUE );
+		// GenOnline @tweak arcticdolphin 01/12/2026 The scroll bar sits in its own column behind one frame line on its left.
+		if( list->slider && !list->slider->winIsHidden() )
+		{
+			Int sliderX, sliderY;
+			list->slider->winGetScreenPosition( &sliderX, &sliderY );
+			const Int line = GadgetListBoxGetKitScrollLineWidth();
+			GadgetListBoxDrawKitLines( sliderX - line, y, line, height, TRUE, FALSE, FALSE, FALSE );
+		}
+	}
 
 #endif
 	// If ScrollBar was requested ... adjust width.

@@ -1875,6 +1875,28 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 	return MSG_HANDLED;
 }
 
+#if defined(GENONLINE)
+// GenOnline @bugfix arcticdolphin 01/12/2026 The honor rows sit centred in the panel, the gap between the rows equals the gap between two honors in a row.
+static void getSkirmishHonorPads(GameWindow *list, Int &topPad, Int &gapPad)
+{
+	topPad = 10;
+	gapPad = 10;
+	ListboxData *data = (ListboxData *)list->winGetUserData();
+	if (data == nullptr || data->columns < 2)
+		return;
+
+	Int listWidth, listHeight;
+	list->winGetSize(&listWidth, &listHeight);
+	const Int rowPitch = GameWindowManager::winScaleLayoutSize( MAX_BATTLE_HONOR_IMAGE_HEIGHT ) + 2;
+	const Int visible = listHeight - 4 - GadgetListBoxGetKitListFrame(list);
+	const Int gap = (std::max)(2, (std::min)(data->columnWidth[1] - GameWindowManager::winScaleLayoutSize( MAX_BATTLE_HONOR_IMAGE_WIDTH ), visible - 2 * rowPitch));
+	const Int margin = (visible - 2 * rowPitch - gap) / 2;
+	// A placeholder row is two pixels taller than its image height.
+	topPad = (std::max)(1, margin - 2);
+	gapPad = (std::max)(1, gap - 2);
+}
+#endif
+
 void populateSkirmishBattleHonors()
 {
 	GameWindow *list = TheWindowManager->winGetWindowFromId(nullptr, NAMEKEY("SkirmishGameOptionsMenu.wnd:ListboxInfo"));
@@ -1916,7 +1938,13 @@ void populateSkirmishBattleHonors()
 	}
 
 	ResetBattleHonorInsertion();
+#if defined(GENONLINE)
+	Int honorTopPad, honorGapPad;
+	getSkirmishHonorPads(list, honorTopPad, honorGapPad);
+	GadgetListBoxAddEntryImage(list, nullptr, 0, 0, honorTopPad, 10, TRUE, GameMakeColor(255,255,255,255));
+#else
 	GadgetListBoxAddEntryImage(list, nullptr, 0, 0, 10, 10, TRUE, GameMakeColor(255,255,255,255));
+#endif
 
 	// FIRST ROW OF HONORS
 	row = 1; column = 0;
@@ -2031,10 +2059,19 @@ void populateSkirmishBattleHonors()
 	// TEST FOR BATTLE TANK HONOR
 	InsertBattleHonor(list, TheMappedImageCollection->findImageByName("HonorBattleTank"), (honors & BATTLE_HONOR_BATTLE_TANK),
 		BATTLE_HONOR_BATTLE_TANK, row, column);
+#if defined(GENONLINE)
+	GadgetListBoxAddEntryImage(list, nullptr, 2, 0, honorGapPad, 10, TRUE, GameMakeColor(255,255,255,255));
+#else
 	GadgetListBoxAddEntryImage(list, nullptr, 2, 0, 10, 10, TRUE, GameMakeColor(255,255,255,255));
+#endif
 
 	// NEXT ROW OF HONORS
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 01/12/2026 The four honors of the second row start at the second column, so they centre under the six of the first.
+	row = 3; column = 1;
+#else
 	row = 3; column = 0;
+#endif
 
 	// TEST FOR ENDURANCE HONOR (GOLD, SILVER, BRONZE or GREYED OUT)
 	MapCache::const_iterator it;

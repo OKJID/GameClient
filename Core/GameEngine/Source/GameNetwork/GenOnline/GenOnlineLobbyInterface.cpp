@@ -4,6 +4,7 @@
 #include "GameNetwork/GenOnline/GenOnlineInit.h"
 #include "GameNetwork/GenOnline/GenOnlineModeration.h"
 #include "GameClient/MapUtil.h"
+#include "GameClient/GameText.h"
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/GenOnline/LobbyConnectionPolicy.h"
 #include "Lib/PathUtil.h"
@@ -11,6 +12,7 @@
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeBadges.h"
 #include "Common/LocalApiLive.h"
+#include "GameClient/GenOnlineChatWrap.h"
 
 #include <algorithm>
 
@@ -285,6 +287,7 @@ static LobbyEntry LobbyEntryFromSummary(const GenOnlineRealtime::LobbySummary& s
 	lobbyEntry.anticheat = summary.anticheat;
 	lobbyEntry.exe_crc = summary.build.exe_crc;
 	lobbyEntry.ini_crc = summary.build.ini_crc;
+	lobbyEntry.game = summary.game.value_or("");
 	// The list only contains custom lobbies.
 	lobbyEntry.lobby_type = ELobbyType::CustomGame;
 	lobbyEntry.passworded = summary.has_password;
@@ -327,6 +330,7 @@ static void LobbyEntryFromState(const GenOnlineRealtime::LobbyState& lobby, Lobb
 	// The service only lets sessions of the same build into a lobby.
 	lobbyEntry.exe_crc = TheGlobalData->m_exeCRC;
 	lobbyEntry.ini_crc = TheGlobalData->m_iniCRC;
+	lobbyEntry.game = lobby.game.value_or("");
 	lobbyEntry.match_id = lobby.match_id.isNull ? 0 : (uint64_t)lobby.match_id.value;
 	lobbyEntry.lobby_type = lobby.type == "quick_match" ? ELobbyType::QuickMatch : ELobbyType::CustomGame;
 	lobbyEntry.passworded = lobby.has_password;
@@ -349,6 +353,11 @@ static void LobbyEntryFromState(const GenOnlineRealtime::LobbyState& lobby, Lobb
 			memberEntry.display_name = slot.member->name;
 			GenOnlineRealtimeBridge::RememberMember(*slot.member);
 			memberEntry.has_map = slot.has_map;
+			if (slot.map_vote.has_value() && !slot.map_vote->path.empty())
+			{
+				memberEntry.map_vote_name = FilterInboundText(slot.map_vote->name, slot.member->id);
+				memberEntry.map_vote_path = GameMapPath(utf8_to_local(slot.map_vote->path), slot.map_vote->official);
+			}
 		}
 		else
 		{
@@ -433,6 +442,26 @@ void GenOnlineLobbyInterface::UpdateCurrentLobby_HasMap()
 	request.has_map = bHasMap;
 	m_LastHasMapSent = std::chrono::steady_clock::now();
 	InvokeLobbyUpdate(request);
+}
+
+void GenOnlineLobbyInterface::VoteForMap(UnicodeString strMap, AsciiString strMapPath, bool bIsOfficial)
+{
+	// The vote names the map the way the host names the lobby map, so GameMapPath finds it on every client.
+	GenOnlineRealtime::MapReference map;
+	map.name = to_utf8(strMap.str());
+	map.path = local_to_utf8(getFileName(strMapPath.str()));
+	map.official = bIsOfficial;
+
+	GenOnlineRealtime::VoteMapRequest request;
+	request.map = GenOnlineRealtime::Nullable<GenOnlineRealtime::MapReference>(map);
+	InvokeLobbyHub(request, [](const GenOnlineRealtime::InvokeOutcome& outcome)
+		{
+			GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+			if (!outcome.Succeeded() && pLobbyInterface != nullptr)
+			{
+				pLobbyInterface->ShowRealtimeLobbyFailure(outcome, L"You can vote again shortly. ");
+			}
+		});
 }
 
 // start AI
@@ -695,6 +724,15 @@ bool GenOnlineLobbyInterface::IsHost()
 bool GenOnlineLobbyInterface::CanChangeLobbySettings()
 {
 	if (!IsHost() || m_CurrentLobby.lobby_type == ELobbyType::QuickMatch)
+	{
+		return false;
+	}
+	return TheGenOnlineGame == nullptr || !TheGenOnlineGame->isQMGame();
+}
+
+bool GenOnlineLobbyInterface::CanVoteForMap()
+{
+	if (IsHost() || m_CurrentLobby.lobby_type == ELobbyType::QuickMatch)
 	{
 		return false;
 	}
@@ -990,6 +1028,8 @@ void GenOnlineLobbyInterface::ApplyLobbyUpdate(LobbyEntry lobbyEntry, const std:
 			// TODO_GENONLINE: handle failure to connect to some users
 
 			bool bMapOwnershipStateChanged = true;
+			// A member seen in the previous state announces a new vote, so a join does not replay every vote.
+			bool bMapVoteChanged = false;
 			for (LobbyMemberEntry& currentMember : m_CurrentLobby.members)
 			{
 				if (memberEntry.IsHuman())
@@ -1007,10 +1047,18 @@ void GenOnlineLobbyInterface::ApplyLobbyUpdate(LobbyEntry lobbyEntry, const std:
 						{
 							bMapOwnershipStateChanged = false;
 						}
+						bMapVoteChanged = !memberEntry.map_vote_path.empty() && memberEntry.map_vote_path != currentMember.map_vote_path;
 
 						break;
 					}
 				}
+			}
+
+			if (bMapVoteChanged && m_OnChatCallback != nullptr)
+			{
+				UnicodeString text;
+				text.format(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlineMapVote", L"%ls votes for %ls."), from_utf8(memberEntry.display_name).c_str(), from_utf8(memberEntry.map_vote_name).c_str());
+				m_OnChatCallback(text, DetermineSystemNoticeColor(false, false));
 			}
 
 			if (bMapOwnershipStateChanged)
@@ -2059,7 +2107,8 @@ void GenOnlineLobbyInterface::StartMatchFromService(const GenOnlineRealtime::Gam
 
 	GenOnlineServicesManager::GetInstance()->ResetScreenshot_StartMatch();
 	GenOnlineServicesManager::GetInstance()->NoteMatchStarted(m_CurrentMatchID);
-	if (!event.screenshot_url.isNull)
+	// A game without a match has no match to file the screenshot and its upload report under.
+	if (!event.screenshot_url.isNull && m_CurrentMatchID != 0)
 	{
 		GenOnlineServicesManager::GetInstance()->SetScreenshotS3URI_StartMatch(event.screenshot_url.value.c_str());
 	}
@@ -2272,20 +2321,29 @@ void GenOnlineLobbyInterface::ShowLobbyChatLine(const GenOnlineRealtime::Channel
 		}
 	}
 
+	GenOnlineAuthInterface* pAuthInterface = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
+	const bool bIsLocal = pAuthInterface != nullptr && pAuthInterface->GetUserID() == message.author.id;
+	// An action keeps the slot emote colour for the name and the message.
+	Color color = GOUIColor(GOUICOLOR_TEXT, GameMakeColor(255, 255, 255, 255));
 	UnicodeString unicodeStr;
 	if (bAnnouncement)
 	{
 		unicodeStr = UnicodeString(from_utf8(message.content).c_str());
+		color = DetermineSystemNoticeColor(false, false);
 	}
 	else
 	{
-		const std::string authorName = GenOnlineRealtime::NameWithTag(GenOnlineRealtimeBridge::BadgeTag(message.author.badges), message.author.name);
-		unicodeStr.format(bAction ? L"%s %s" : L"%s: %s", from_utf8(authorName).c_str(), from_utf8(FilterInboundText(message.content, message.author.id)).c_str());
+		GenOnlineChatLineParts parts;
+		GenOnlineRealtimeBridge::FillChatAuthor(parts, message.author, bIsLocal);
+		parts.action = bAction;
+		parts.message = UnicodeString(from_utf8(FilterInboundText(message.content, message.author.id)).c_str());
+		if (bAction)
+		{
+			color = DetermineColorForChatMessage(EChatMessageType::CHAT_MESSAGE_TYPE_LOBBY, true, bAction, false, false, lobbySlot);
+			parts.nameColor = color;
+		}
+		unicodeStr = GenOnlineChatLine(parts);
 	}
-
-	Color color = bAnnouncement
-		? DetermineSystemNoticeColor(false, false)
-		: DetermineColorForChatMessage(EChatMessageType::CHAT_MESSAGE_TYPE_LOBBY, true, bAction, false, false, lobbySlot);
 	// A mention of the local player colours the whole line. Only a live mention plays the sound.
 	const bool bMention = GenOnlineMentionsLocalUser(message);
 	if (bMention)
@@ -2296,8 +2354,6 @@ void GenOnlineLobbyInterface::ShowLobbyChatLine(const GenOnlineRealtime::Channel
 	// Only live chat goes to the stats exporter, so a replayed history line is not exported again.
 	if (line.live)
 	{
-		GenOnlineAuthInterface* pAuthInterface = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
-		const bool bIsLocal = pAuthInterface != nullptr && pAuthInterface->GetUserID() == message.author.id;
 		LocalApiLiveChatOnline(LOCAL_API_CHAT_GAME_LOBBY, message.author.id, message.author.name.c_str(), message.content.c_str(), bAction, bAnnouncement, bIsLocal);
 	}
 	if (m_OnChatMessageCallback != nullptr)

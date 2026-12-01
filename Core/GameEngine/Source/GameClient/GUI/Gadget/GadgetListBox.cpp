@@ -72,6 +72,8 @@
 #endif
 #include "GameClient/GameWindowGlobal.h"
 #if defined(GENONLINE)
+#include "GameClient/GenOnlineMenus.h"
+#include "GameClient/GenOnlineUIKit.h"
 #include "GameClient/HeaderTemplate.h"
 #include "GameClient/Image.h"
 #endif
@@ -2860,7 +2862,7 @@ void GadgetListBoxDrawKitLines( Int x, Int y, Int width, Int height,
 }
 
 //=============================================================================
-// GenOnline @tweak arcticdolphin 26/11/2026 Every sortable list header cell fills the same dark strip with a muted label, the active sort label is white with a triangle.
+// GenOnline @tweak arcticdolphin 26/11/2026 Every sortable list header cell fills the same dark strip with a muted label, the active sort label is white with a chevron.
 void GadgetListBoxDrawHeaderCell( GameWindow *cell, WinInstanceData *instData, Int labelInset, Int sort,
 																	Bool left, Bool right )
 {
@@ -2883,8 +2885,12 @@ void GadgetListBoxDrawHeaderCell( GameWindow *cell, WinInstanceData *instData, I
 		text->setFont( font );
 	text->setWordWrap( 0 );
 
+	// GenOnline @tweak arcticdolphin 01/12/2026 A sortable header under the mouse lights in the kit hover colour like every other clickable label.
+	const Bool hovered = BitIsSet( instData->getState(), WIN_STATE_HILITED );
 	Color textColor = GOUIColor( GOUICOLOR_MUTED, GameMakeColor( 154, 163, 199, 255 ) );
-	if( sort != 0 || BitIsSet( instData->getState(), WIN_STATE_HILITED ) )
+	if( hovered )
+		textColor = GenOnlineKitTextColor( TRUE );
+	else if( sort != 0 )
 		textColor = GameMakeColor( 255, 255, 255, 255 );
 
 	text->getSize( &textWidth, &textHeight );
@@ -2899,16 +2905,10 @@ void GadgetListBoxDrawHeaderCell( GameWindow *cell, WinInstanceData *instData, I
 	if( sort == 0 )
 		return;
 
-	// a small triangle after the label, pointing down for a descending sort
-	const Int size = GameWindowManager::winScaleLayoutSize( 4 );
-	const Int triangleX = textX + textWidth + GameWindowManager::winScaleLayoutSize( 3 );
-	const Int centerY = y + (height - lineWidth) / 2;
-	for( Int row = 0; row < size; ++row )
-	{
-		const Int half = (sort == 2) ? (size - 1 - row) : row;
-		const Int top = centerY - size / 2 + row;
-		TheWindowManager->winFillRect( textColor, 1.0f, triangleX + size - 1 - half, top, triangleX + size + half, top + 1 );
-	}
+	// GenOnline @tweak arcticdolphin 01/12/2026 The sort direction is the kit chevron after the label, pointing down for a descending sort.
+	const Int size = textHeight;
+	GenOnlineDrawDockIcon( sort == 2 ? "GODockChevronDown" : "GenOnlineDockChevronUp", hovered,
+		textX + textWidth + GameWindowManager::winScaleLayoutSize( 2 ), y + (height - lineWidth - size) / 2, size );
 }
 
 //=============================================================================

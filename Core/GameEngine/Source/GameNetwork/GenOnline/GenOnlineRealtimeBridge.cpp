@@ -29,6 +29,8 @@
 #include "GameNetwork/GenOnline/GenOnlineRegionPing.h"
 #include "GameNetwork/GenOnline/HTTP/HTTPManager.h"
 #include "GameClient/GenOnlineMenus.h"
+#include "GameClient/GenOnlineChatWrap.h"
+#include "Common/GOUIColors.h"
 
 #include <chrono>
 #include <format>
@@ -79,6 +81,22 @@ std::string BadgeTag(const std::vector<std::string>& badges)
 	return FirstBadgeTag(s_badges, badges);
 }
 
+void FillChatAuthor(GenOnlineChatLineParts& parts, const GenOnlineRealtime::Member& author, bool bOwn)
+{
+	parts.name = UnicodeString(from_utf8(author.name).c_str());
+	parts.dimColor = GOUIColor(GOUICOLOR_CHAT_TIME, GameMakeColor(106, 109, 150, 255));
+	parts.nameColor = bOwn ? GOUIColor(GOUICOLOR_CHAT_NAME_SELF, GameMakeColor(125, 134, 255, 255)) : GOUIColor(GOUICOLOR_CHAT_NAME, GameMakeColor(178, 183, 255, 255));
+	const std::string role = RoleTagText(BadgeTag(author.badges));
+	if (role.empty())
+	{
+		return;
+	}
+	int color = 0;
+	parts.role = UnicodeString(from_utf8(role).c_str());
+	parts.roleColor = BadgeColor(author.badges, color) ? color : GOUIColor(GOUICOLOR_NOTICE, GameMakeColor(255, 194, 15, 255));
+	parts.nameColor = parts.roleColor;
+}
+
 bool HasClientFeature(const char* szFeature)
 {
 	return szFeature != nullptr && std::find(s_features.begin(), s_features.end(), szFeature) != s_features.end();
@@ -94,6 +112,7 @@ namespace
 	std::mutex s_tagsMutex;
 	std::map<int64_t, std::string> s_tags;
 	std::map<int64_t, std::vector<std::string>> s_memberBadges;
+	std::map<int64_t, std::string> s_names;
 }
 
 void RememberMember(const GenOnlineRealtime::Member& member)
@@ -108,6 +127,17 @@ void RememberMember(const GenOnlineRealtime::Member& member)
 		s_tags[member.id] = *member.tag;
 	}
 	s_memberBadges[member.id] = member.badges;
+	if (!member.name.empty())
+	{
+		s_names[member.id] = member.name;
+	}
+}
+
+std::string NameOf(int64_t userID)
+{
+	std::scoped_lock<std::mutex> lock(s_tagsMutex);
+	auto it = s_names.find(userID);
+	return it != s_names.end() ? it->second : std::string();
 }
 
 std::vector<std::string> BadgesOf(int64_t userID)
@@ -192,6 +222,8 @@ const wchar_t* RuleCategoryPhrase(const std::string& category)
 	return L"";
 }
 
+} // namespace
+
 std::wstring WaitText(const nlohmann::json& params)
 {
 	const int64_t waitMs = ParamInt(params, "retry_after_ms", 0);
@@ -202,6 +234,9 @@ std::wstring WaitText(const nlohmann::json& params)
 	const int64_t seconds = (waitMs + 999) / 1000;
 	return seconds == 1 ? std::wstring(L"Please wait 1 second.") : std::format(L"Please wait {} seconds.", seconds);
 }
+
+namespace
+{
 
 // A refusal of a text rule never carries the matched word, only its category and an optional staff message.
 std::wstring ChatBlockedText(const nlohmann::json& params)
@@ -257,6 +292,10 @@ std::wstring NotFoundText(const nlohmann::json& params)
 	if (what == "lobby")
 	{
 		return L"That game could not be found. It may have closed.";
+	}
+	if (what == "friend_request")
+	{
+		return L"That friend request no longer exists.";
 	}
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] Request failed with not_found for %s", what.c_str());
 	return GENERIC_FAILURE_TEXT;
