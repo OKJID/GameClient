@@ -210,6 +210,12 @@ LRESULT Win32Button::handleMessage(UINT message, WPARAM wParam, LPARAM lParam)
 
 	switch (message)
 	{
+	case WM_NCHITTEST:
+		if (buttonType() == BS_GROUPBOX)
+		{
+			return HTTRANSPARENT;
+		}
+		return Win32Control::handleMessage(message, wParam, lParam);
 	case WM_LBUTTONDOWN:
 	case WM_LBUTTONDBLCLK:
 	case WM_LBUTTONUP:
