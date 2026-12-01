@@ -134,6 +134,37 @@ bool MotionChannelClass::Load_W3D(ChunkLoadClass & cload)
 	return true;
 }
 
+#if defined(GENONLINE)
+static bool Are_Keys_Equal(const float *a, const float *b, int len)
+{
+	for (int i = 0; i < len; ++i)
+	{
+		if (fabsf(a[i] - b[i]) > 1.0e-4f)
+			return false;
+	}
+	return true;
+}
+
+float MotionChannelClass::Get_Step_Aware_Ratio(int prev_frame, int frame0, int frame1, int next_frame, float ratio) const
+{
+	WWASSERT(VectorLen <= 4);
+	float prev_key[4];
+	float key0[4];
+	float key1[4];
+	float next_key[4];
+	Get_Vector(prev_frame, prev_key);
+	Get_Vector(frame0, key0);
+	Get_Vector(frame1, key1);
+	Get_Vector(next_frame, next_key);
+
+	// GenOnline @bugfix arcticdolphin 01/12/2026 A key change between two held keys teleports the mesh, as blinking lights do, so it snaps to the nearest key like the retail game did.
+	if (Are_Keys_Equal(prev_key, key0, VectorLen) && Are_Keys_Equal(key1, next_key, VectorLen) && !Are_Keys_Equal(key0, key1, VectorLen))
+		return ratio < 0.5f ? 0.0f : 1.0f;
+
+	return ratio;
+}
+#endif
+
 
 
 BitChannelClass::BitChannelClass() :

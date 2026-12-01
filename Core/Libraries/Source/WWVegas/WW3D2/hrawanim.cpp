@@ -347,7 +347,17 @@ void HRawAnimClass::Get_Translation(Vector3& trans, int pividx, float frame ) co
 		motion->Z->Get_Vector((int)frame1,&(trans1[2]));
 	}
 
+#if defined(GENONLINE)
+	const int prev_frame = frame0 > 0 ? frame0 - 1 : NumFrames - 1;
+	const int next_frame = frame1 + 1 < NumFrames ? frame1 + 1 : 0;
+	MotionChannelClass *channels[3] = { motion->X, motion->Y, motion->Z };
+	for (int i = 0; i < 3; ++i) {
+		const float axis_ratio = channels[i] != nullptr ? channels[i]->Get_Step_Aware_Ratio(prev_frame, frame0, frame1, next_frame, ratio) : ratio;
+		trans[i] = trans0[i] + (trans1[i] - trans0[i]) * axis_ratio;
+	}
+#else
 	Vector3::Lerp( trans0, trans1, ratio, &trans );
+#endif
 }
 
 void HRawAnimClass::Get_Orientation(Quaternion& q, int pividx,float frame) const
@@ -363,6 +373,14 @@ void HRawAnimClass::Get_Orientation(Quaternion& q, int pividx,float frame) const
 	{
 		frame1 = 0;
 	}
+
+#if defined(GENONLINE)
+	if (NodeMotion[pividx].Q != nullptr) {
+		const int prev_frame = frame0 > 0 ? frame0 - 1 : NumFrames - 1;
+		const int next_frame = frame1 + 1 < NumFrames ? frame1 + 1 : 0;
+		ratio = NodeMotion[pividx].Q->Get_Step_Aware_Ratio(prev_frame, frame0, frame1, next_frame, ratio);
+	}
+#endif
 
 #ifdef SPECIAL_GETVEC_AS_QUAT
 

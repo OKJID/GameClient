@@ -68,6 +68,9 @@ public:
 	WWINLINE int Get_Type() const { return Type; }
 	WWINLINE int Get_Pivot() const { return PivotIdx; }
 	WWINLINE void Set_Pivot(int idx) { PivotIdx=idx; }
+#if defined(GENONLINE)
+	float Get_Step_Aware_Ratio(int prev_frame, int frame0, int frame1, int next_frame, float ratio) const;
+#endif
 
 #define SPECIAL_GETVEC_AS_QUAT
 #ifdef SPECIAL_GETVEC_AS_QUAT
