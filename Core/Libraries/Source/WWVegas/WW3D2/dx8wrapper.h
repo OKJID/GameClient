@@ -275,6 +275,14 @@ public:
 	static bool Init(void * hwnd, bool lite = false);
 	static void Shutdown();
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 22/11/2026 Chooses the D3D9Ex backend and borderless fullscreen, read by Init and Set_Render_Device.
+	static void Set_GenOnline_Render_Backend(bool d3d9ex, bool borderless);
+	// GenOnline @feature arcticdolphin 01/12/2026 Fullscreen runs as a borderless window from the next device reset on.
+	static void Set_GenOnline_Borderless(bool borderless);
+	static bool Is_GenOnline_Borderless();
+#endif
+
 	static void SetCleanupHook(DX8_CleanupHook *pCleanupHook) {m_pCleanupHook = pCleanupHook;};
 	/*
 	** Some WW3D sub-systems need to be initialized after the device is created and shutdown

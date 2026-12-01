@@ -24,6 +24,38 @@ public:
 	float Camera_GetPitchFactor() const { return GenOnlineClientOptions::CameraFactorToReal(m_Camera_PitchFactor); }
 	float Camera_GetZoomFactor() const { return GenOnlineClientOptions::CameraFactorToReal(m_Camera_ZoomFactor); }
 
+	// The Options menu assigns the camera factors, the observer notifications, the render settings, the chat fade time and the friend
+	// notifications and then saves them once with SaveAll.
+	void Camera_SetFactors(int rotate, int pitch, int zoom)
+	{
+		m_Camera_RotateFactor = GenOnlineClientOptions::ClampCameraFactor(rotate);
+		m_Camera_PitchFactor = GenOnlineClientOptions::ClampCameraFactor(pitch);
+		m_Camera_ZoomFactor = GenOnlineClientOptions::ClampCameraFactor(zoom);
+	}
+	void Observer_SetNotifications(bool specialPowerUsage, bool specialPowerPurchase, bool milestone)
+	{
+		m_Observer_NotificationSpecialPowerUsage = specialPowerUsage;
+		m_Observer_NotificationSpecialPowerPurchase = specialPowerPurchase;
+		m_Observer_NotificationMilestone = milestone;
+	}
+	void Graphics_SetAdaptiveQuality(bool enabled) { m_Render_AdaptiveQuality = enabled; }
+	void Chat_SetLifeSeconds(int seconds) { m_Chat_LifeSeconds = std::max<int>(seconds, 10); }
+	void Social_SetFriendComesOnline(bool menus, bool gameplay) { m_Social_Notification_FriendComesOnline_Menus = menus; m_Social_Notification_FriendComesOnline_Gameplay = gameplay; }
+	void Social_SetFriendGoesOffline(bool menus, bool gameplay) { m_Social_Notification_FriendGoesOffline_Menus = menus; m_Social_Notification_FriendGoesOffline_Gameplay = gameplay; }
+	void Social_SetPlayerAcceptsRequest(bool menus, bool gameplay) { m_Social_Notification_PlayerAcceptsRequest_Menus = menus; m_Social_Notification_PlayerAcceptsRequest_Gameplay = gameplay; }
+	void Social_SetPlayerSendsRequest(bool menus, bool gameplay) { m_Social_Notification_PlayerSendsRequest_Menus = menus; m_Social_Notification_PlayerSendsRequest_Gameplay = gameplay; }
+	bool SaveAll() { return Save(); }
+
+	// display.windowed of settings.client.json, absent until the Options menu saves a choice, so GameData.ini decides until then.
+	bool Display_HasWindowed() const { return m_Display_HasWindowed; }
+	bool Display_Windowed() const { return m_Display_Windowed; }
+	void Display_SetWindowed(bool windowed) { m_Display_HasWindowed = true; m_Display_Windowed = windowed; }
+	// TRUE when -win or -fullscreen is on the command line, which wins over display.windowed.
+	static bool Display_CommandLineChoosesMode();
+	// The view a match starts with, saved by the camera menu.
+	const GenOnlineClientOptions::CameraDefaultView& Camera_GetDefaultView() const { return m_Camera_DefaultView; }
+	void Camera_SetDefaultView(float height, float pitchDegrees, float angleDegrees);
+
 	// TRUE for Miles audio with Bink movies instead of OpenAL with FFmpeg movies, in builds that have both.
 	bool Media_UseLegacy() const { return m_Media_Legacy; }
 
@@ -53,6 +85,11 @@ public:
 	}
 
 	bool Graphics_LimitFramerate() const { return m_Render_LimitFramerate; }
+	// render.backend is "d3d9ex" for the linked D3D9Ex translation layer or "d3d8" for the system d3d8.dll, read once at startup.
+	bool Render_UseD3D9Ex() const { return m_Render_Backend != "d3d8"; }
+	// render.fullscreen_mode is "borderless" for a borderless window over the monitor or "exclusive", and only the D3D9Ex backend has borderless.
+	bool Render_UseBorderless() const { return m_Render_FullscreenMode != "exclusive"; }
+	void Render_SetBorderless(bool borderless) { m_Render_FullscreenMode = borderless ? "borderless" : "exclusive"; }
 	bool Graphics_AdaptiveQuality() const { return m_Render_AdaptiveQuality; }
 	int Graphics_GetFPSLimit() const
 	{
@@ -64,8 +101,6 @@ public:
 		return m_Render_FramerateLimit_FPSVal;
 	}
 
-	// the interface style (retail, refit, overhaul), read once at startup
-	const std::string& UI_Style() const { return m_UI_Style; }
 	// The plugins list in settings.client.json, empty when no plugin DLL loads and GenOnline Anti-Cheat is the anticheat.
 	const std::vector<GenOnlinePluginRoles::PluginEntry>& GetPlugins() const { return m_Plugins; }
 	bool Social_Notifications_FriendComesOnline_Menus() { return m_Social_Notification_FriendComesOnline_Menus; }
@@ -135,8 +170,12 @@ private:
 	int m_Camera_RotateFactor = GenOnlineClientOptions::CameraFactorDefault;
 	int m_Camera_PitchFactor = GenOnlineClientOptions::CameraFactorDefault;
 	int m_Camera_ZoomFactor = GenOnlineClientOptions::CameraFactorDefault;
+	GenOnlineClientOptions::CameraDefaultView m_Camera_DefaultView;
 
 	bool m_Media_Legacy = GenOnlineClientOptions::LegacyMediaDefault;
+
+	bool m_Display_HasWindowed = false;
+	bool m_Display_Windowed = false;
 
 	int m_Observer_StatsFontSize = GenOnlineClientOptions::ObserverStatsFontSizeDefault;
 	int m_Observer_NotificationFontSize = GenOnlineClientOptions::ObserverNotificationFontSizeDefault;
@@ -153,7 +192,8 @@ private:
 	bool m_Render_LimitFramerate = true;
 	bool m_Render_AdaptiveQuality = true;
 	int m_Render_FramerateLimit_FPSVal = 60;
-	std::string m_UI_Style = "refit";
+	std::string m_Render_Backend = "d3d9ex";
+	std::string m_Render_FullscreenMode = "borderless";
 	int m_Chat_LifeSeconds = 30;
 	GenOnlineChatFilterList::Level m_Chat_FilterLevel = GenOnlineChatFilterList::Level::Standard;
 

@@ -84,6 +84,10 @@
 
 #include "shdlib.h"
 
+#if defined(GENONLINE)
+#include "GenOnlineD3D8To9.h"
+#endif
+
 const int DEFAULT_RESOLUTION_WIDTH = 640;
 const int DEFAULT_RESOLUTION_HEIGHT = 480;
 const int DEFAULT_BIT_DEPTH = 32;
@@ -248,6 +252,23 @@ void Non_Fatal_Log_DX8_ErrorCode(unsigned res,const char * file,int line)
 // Helper function that moves x and y such that the inner rect fits into the outer rect.
 // If the inner rect already is in the outer rect, then this does nothing.
 // If the inner rect is larger than the outer rect, then the inner rect will be aligned to the top left of the outer rect.
+#if defined(GENONLINE)
+void DX8Wrapper::Set_GenOnline_Render_Backend(bool d3d9ex, bool borderless)
+{
+	GenOnlineD3D8To9SetOptions(d3d9ex, borderless);
+}
+
+void DX8Wrapper::Set_GenOnline_Borderless(bool borderless)
+{
+	GenOnlineD3D8To9SetOptions(GenOnlineD3D8To9IsEnabled(), borderless);
+}
+
+bool DX8Wrapper::Is_GenOnline_Borderless()
+{
+	return GenOnlineD3D8To9IsBorderless();
+}
+
+#endif
 void MoveRectIntoOtherRect(const RECT& inner, const RECT& outer, int* x, int* y)
 {
 	int dx = 0;
@@ -314,15 +335,22 @@ bool DX8Wrapper::Init(void * hwnd, bool lite)
 
 	if (!lite) {
 #if defined(GENONLINE)
-        LoadLibrary("dxwrapper_go.dll");
-        D3D8Lib = LoadLibraryEx("D3D8.DLL", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32); // dont load the local hooked d3d8
+		// GenOnline @feature arcticdolphin 22/11/2026 The D3D9Ex backend is linked in, the d3d8 backend loads the system d3d8.dll.
+		if (GenOnlineD3D8To9IsEnabled()) {
+			Direct3DCreate8Ptr = GenOnlineD3D8To9Create;
+		}
+		else {
+			D3D8Lib = LoadLibraryEx("D3D8.DLL", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32); // dont load the local hooked d3d8
+			if (D3D8Lib == nullptr) return false;
+			Direct3DCreate8Ptr = (Direct3DCreate8Type) GetProcAddress(D3D8Lib, "Direct3DCreate8");
+		}
 #else
 		D3D8Lib = LoadLibrary("D3D8.DLL");
-#endif
 
 		if (D3D8Lib == nullptr) return false;	// Return false at this point if init failed
 
 		Direct3DCreate8Ptr = (Direct3DCreate8Type) GetProcAddress(D3D8Lib, "Direct3DCreate8");
+#endif
 		if (Direct3DCreate8Ptr == nullptr)
 		{
 			Shutdown();
@@ -1124,8 +1152,47 @@ void DX8Wrapper::Get_Format_Name(unsigned int format, StringClass *tex_format)
 		}
 }
 
+#if defined(GENONLINE)
+// Sets the frame for the display mode and places fullscreen windows over their monitor, a windowed one is left to the caller.
+static bool GenOnlinePlaceWindowForMode(HWND hwnd, bool windowed, int width, int height)
+{
+	const LONG_PTR frame = WS_CAPTION | WS_MINIMIZEBOX;
+	const LONG_PTR style = ::GetWindowLongPtr(hwnd, GWL_STYLE);
+	const LONG_PTR wanted = windowed ? (style | frame) : (style & ~frame);
+	if (wanted != style)
+	{
+		::SetWindowLongPtr(hwnd, GWL_STYLE, wanted);
+	}
+	if (windowed)
+	{
+		::SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+		return false;
+	}
+	MONITORINFO mi = {sizeof(MONITORINFO)};
+	::GetMonitorInfo(::MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY), &mi);
+	if (GenOnlineD3D8To9IsBorderless())
+	{
+		// The flip model scales the back buffer to the window, and the window must not stay topmost or other windows cannot come in front of it after an alt tab.
+		::SetWindowPos(hwnd, HWND_NOTOPMOST, mi.rcMonitor.left, mi.rcMonitor.top,
+			mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_NOACTIVATE | SWP_FRAMECHANGED);
+	}
+	else
+	{
+		::SetWindowPos(hwnd, HWND_TOPMOST, mi.rcMonitor.left, mi.rcMonitor.top, width, height, SWP_NOACTIVATE | SWP_FRAMECHANGED);
+	}
+	return true;
+}
+
+#endif
 void DX8Wrapper::Resize_And_Position_Window()
 {
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 01/12/2026 The frame follows the display mode, so the mode can change while the game runs.
+	if (GenOnlinePlaceWindowForMode(_Hwnd, IsWindowed, ResolutionWidth, ResolutionHeight))
+	{
+		return;
+	}
+#endif
 	// Get the current dimensions of the 'render area' of the window
 	RECT rect = { 0 };
 	::GetClientRect (_Hwnd, &rect);
@@ -1541,6 +1608,19 @@ bool DX8Wrapper::Set_Device_Resolution(int width,int height,int bits,int windowe
 		if (height != -1) {
 			_PresentParameters.BackBufferHeight = ResolutionHeight = height;
 		}
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 01/12/2026 A change between fullscreen and windowed needs new present parameters, so the device is set up again.
+		if (windowed != -1 && (windowed != 0) != IsWindowed)
+		{
+			const bool changed = Set_Render_Device(-1, -1, -1, bits, windowed, resize_window, true, true);
+			// The device leaves exclusive fullscreen after the window was placed, which can move the window again.
+			if (changed && resize_window)
+			{
+				Resize_And_Position_Window();
+			}
+			return changed;
+		}
+#endif
 		if (resize_window)
 		{
 			Resize_And_Position_Window();

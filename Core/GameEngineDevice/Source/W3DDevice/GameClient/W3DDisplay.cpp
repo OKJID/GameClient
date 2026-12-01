@@ -46,6 +46,7 @@ static void drawFramerateBar();
 #include "Common/FramePacer.h"
 #if defined(GENONLINE)
 #include "Common/AdaptiveQuality.h"
+#include "GameClient/GenOnlineCameraMenu.h"
 #endif
 #include "Common/ThingFactory.h"
 #include "Common/GlobalData.h"
@@ -106,6 +107,10 @@ static void drawFramerateBar();
 #include "WW3D2/meshmatdesc.h"
 #include "WW3D2/meshmdl.h"
 #include "WW3D2/rddesc.h"
+#if defined(GENONLINE)
+#include "WW3D2/dx8wrapper.h"
+#include "GameNetwork/GenOnline/GenOnlineInit.h"
+#endif
 #include "WWLib/TARGA.h"
 
 #include "GameLogic/ScriptEngine.h"		// For TheScriptEngine - jkmcd
@@ -627,6 +632,11 @@ Bool W3DDisplay::setDisplayMode( UnsignedInt xres, UnsignedInt yres, UnsignedInt
 	const UnsignedInt oldHeight = getHeight();
 	const UnsignedInt oldBitDepth = getBitDepth();
 	const Bool oldWindowed = getWindowed();
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 01/12/2026 The fullscreen mode of settings.client.json comes with every mode change, so it can change while running.
+	const bool oldBorderless = DX8Wrapper::Is_GenOnline_Borderless();
+	DX8Wrapper::Set_GenOnline_Borderless(GenOnlineServicesManager::Settings.Render_UseBorderless());
+#endif
 
 	if (WW3D_ERROR_OK == WW3D::Set_Device_Resolution(xres,yres,bitdepth,windowed,true))
 	{
@@ -638,10 +648,25 @@ Bool W3DDisplay::setDisplayMode( UnsignedInt xres, UnsignedInt yres, UnsignedInt
 		// with a clean slate.
 		WW3DAssetManager::Get_Instance()->Free_All_FontChars_Glyph_Caches();
 
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 01/12/2026 The window moved, so the cursor clip follows it, and a fullscreen display takes the gamma again.
+		setWindowed(windowed);
+		if (TheMouse != nullptr)
+		{
+			TheMouse->refreshCursorCapture();
+		}
+		if (!windowed)
+		{
+			setGamma(TheGlobalData->m_displayGamma, 0.0f, 1.0f, FALSE);
+		}
+#endif
 		return TRUE;
 	}
 
 	//set back to the original mode.
+#if defined(GENONLINE)
+	DX8Wrapper::Set_GenOnline_Borderless(oldBorderless);
+#endif
 	WW3D::Set_Device_Resolution(oldWidth, oldHeight, oldBitDepth, oldWindowed, true);
 	Render2DClass::Set_Screen_Resolution(RectClass(0, 0, oldWidth, oldHeight));
 	Display::setDisplayMode(oldWidth, oldHeight, oldBitDepth, oldWindowed);
@@ -892,6 +917,18 @@ void W3DDisplay::init()
 		{
 			SortingRendererClass::SetMinVertexBufferSize(1);
 		}
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 22/11/2026 The render settings of settings.client.json pick the Direct3D backend before it starts.
+		DX8Wrapper::Set_GenOnline_Render_Backend(GenOnlineServicesManager::Settings.Render_UseD3D9Ex(), GenOnlineServicesManager::Settings.Render_UseBorderless());
+		// GenOnline @feature arcticdolphin 01/12/2026 Borderless runs at the desktop resolution of its monitor.
+		if (!TheGlobalData->m_windowed && DX8Wrapper::Is_GenOnline_Borderless())
+		{
+			MONITORINFO monitor = {sizeof(MONITORINFO)};
+			::GetMonitorInfo(::MonitorFromWindow(ApplicationHWnd, MONITOR_DEFAULTTOPRIMARY), &monitor);
+			TheWritableGlobalData->m_xResolution = monitor.rcMonitor.right - monitor.rcMonitor.left;
+			TheWritableGlobalData->m_yResolution = monitor.rcMonitor.bottom - monitor.rcMonitor.top;
+		}
+#endif
 		if (WW3D::Init( ApplicationHWnd ) != WW3D_ERROR_OK)
 			throw ERROR_INVALID_D3D;	//failed to initialize.  User probably doesn't have DX 8.1
 
@@ -2281,6 +2318,10 @@ AGAIN:
 				drawViews();
 
 				// draw the user interface
+#if defined(GENONLINE)
+				// GenOnline @feature arcticdolphin 01/12/2026 The camera menu can hide the whole interface for clean screenshots and recordings.
+				if (!GenOnlineCameraMenuIsInterfaceHidden())
+#endif
 				TheInGameUI->DRAW();
 
 				TheGameClient->DRAW();
