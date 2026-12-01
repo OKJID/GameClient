@@ -27,6 +27,7 @@ class GameInfo;
 class DisplayString;
 class WindowLayout;
 class GameWindow;
+class OptionPreferences;
 
 class IOnlineGameHooks
 {
@@ -70,10 +71,11 @@ public:
 	virtual void cancelPatchCheck() = 0;		///< Ends a patch check that is still running.
 	virtual void startDownloadingPatches() = 0;	///< Downloads the patches the player accepted.
 
-	virtual void onOptionsMenuInit( Bool locked ) = 0;	///< Fills the provider section of the options menu, locked while a game or a session runs.
+	virtual void onOptionsMenuInit( Bool locked, OptionPreferences &pref ) = 0;	///< Fills the provider section of the options menu, locked while a game or a session runs. The preferences are the ones the menu saves.
 	virtual Bool onOptionsMenuComboSelected( GameWindow *control ) = 0;	///< TRUE when the combo box belongs to the provider section.
+	virtual void onOptionsMenuSliderMoved( GameWindow *control ) = 0;	///< Runs when the player moves a slider of the options menu.
 	virtual Bool onOptionsMenuButtonSelected( GameWindow *control ) = 0;	///< TRUE when the button belongs to the provider section.
-	virtual Bool onOptionsMenuAccept() = 0;		///< FALSE keeps the options menu open.
+	virtual Bool onOptionsMenuAccept( OptionPreferences &pref ) = 0;		///< FALSE keeps the options menu open.
 	virtual void onOptionsMenuDefaults() = 0;
 };
 

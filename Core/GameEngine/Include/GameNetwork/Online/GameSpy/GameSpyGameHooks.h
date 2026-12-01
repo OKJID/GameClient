@@ -60,9 +60,10 @@ public:
 	virtual void cancelPatchCheck() override;
 	virtual void startDownloadingPatches() override;
 
-	virtual void onOptionsMenuInit( Bool locked ) override {}
+	virtual void onOptionsMenuInit( Bool locked, OptionPreferences &pref ) override {}
 	virtual Bool onOptionsMenuComboSelected( GameWindow *control ) override { return FALSE; }
+	virtual void onOptionsMenuSliderMoved( GameWindow *control ) override {}
 	virtual Bool onOptionsMenuButtonSelected( GameWindow *control ) override { return FALSE; }
-	virtual Bool onOptionsMenuAccept() override { return TRUE; }
+	virtual Bool onOptionsMenuAccept( OptionPreferences &pref ) override { return TRUE; }
 	virtual void onOptionsMenuDefaults() override {}
 };
