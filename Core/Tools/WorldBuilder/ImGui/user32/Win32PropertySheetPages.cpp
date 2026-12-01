@@ -169,6 +169,7 @@ bool Win32PropertySheets::activatePage(HWND sheet, Win32PropertySheetState& stat
 	}
 	state.activeIndex = index;
 	SendMessageA(state.tab, TCM_SETCURSEL, static_cast<WPARAM>(index), 0);
+	SetWindowPos(sheetPage.hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 	ShowWindow(sheetPage.hwnd, SW_SHOW);
 	focusFirstControl(sheetPage.hwnd);
 	return true;
