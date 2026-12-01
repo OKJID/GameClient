@@ -11,11 +11,9 @@ and only gets sharper. Each piece is padded and its edge texels are extruded so 
 tiled pieces do not sample their neighbours.
 
 A fourth atlas holds the radar van that drives on the GO bar art (LoadScreen.cpp drawGoLoadBarVan), from the logo
-session's layered art in GenOnline/tools/art/van-side: the body, the dish, four wheel frames and a dust puff. The Retail style
-leaves it out.
+session's layered art in GenOnline/tools/art/van-side: the body, the dish, four wheel frames and a dust puff.
 
-A fifth atlas holds the rank chevrons and the ammo and contain pips over units, under their retail names. The Retail style
-leaves it out too.
+A fifth atlas holds the rank chevrons and the ammo pips over units, under their retail names and sizes.
 
 Usage:
     python GenOnline/tools/genonline_ui_kit.py          write the INIs and the theme independent atlases into GenOnline/data/core and the theme
@@ -51,20 +49,16 @@ SCALE = 4          # texels per retail pixel
 EXTRUDE = 1        # retail pixels of padding around each piece (SCALE texels)
 SUPERSAMPLE = 2    # samples per texel and axis
 # edge line width in layout pixels, three-piece bars carry it as Border, so the engine keeps it fixed at any bar height
-LINE_LAYOUT = 1.0
-# the weight of the accent lines, the line under the open tab and the bar of a lit row: heavier than the edge at every
-# screen size (4 px beside 2 px at 1080p, 3 px beside 2 px at 768p)
-ACCENT_LINE = 2.0
+LINE_LAYOUT = 1.5
+# the weight of every tab line, the weight the 1 unit divider and frame lines come out at
+TAB_WEIGHT = 2.0
 # images whose INI entry gets a Border: the engine draws that many edge rows and columns at a fixed weight,
 # ceil(Border * H / 600) px, whatever size they are drawn at (three-piece bars, single images as a nine-slice).
-# The row art has no edge, its Border keeps the end caps and with them the accent bar at one width on every row height
+# The row art has no edge, its Border keeps the end caps at one width on every row height
 BORDER_PREFIXES = ("Buttons-", "GOEditLobby", "RadioButton", "TextEntry", "ComboField", "VSliderUpButton", "VSliderDownButton",
-                   "ReturnButton", "Xbutton", "GOKeepOut", "GOReport", "LobbyRefresh", "Active-", "Disabled-", "ListBoxHilite")
+                   "ReturnButton", "Xbutton", "GOKeepOut", "GOBlock", "GOReport", "LobbyRefresh", "Active-", "Disabled-", "ListBoxHilite")
 # single images whose Border tells the engine the kit line thickness, and the load screen bar frame (a three-piece bar)
 BORDER_NAMES = ("WarSchoolWindow", "GOScrollLine", "LoadingBar_L", "LoadingBar_C", "LoadingBar_R", "GORoadL", "GORoadC", "GORoadR")
-# the open tab carries the accent line as its Border,
-# and the row art carries the accent bar, so both lines round to the same weight at every screen size
-ACCENT_BORDER_PREFIXES = ("RadioButtonHilighted", "RadioButtonPushed", "ListBoxHilite")
 BOX_LINE = (1.25 * 1.2, 1.45 * 1.2)  # slider blocks: 11x13 art drawn as squares, so the line differs per axis; small, so a thinner line
 
 
@@ -73,15 +67,16 @@ THEME = sys.argv[sys.argv.index("--theme") + 1] if "--theme" in sys.argv else ""
 THEMES = {
     "zerohour": {},  # the colours of the kit as drawn
     "generals": {
-        "#626DFA": "#A85E0C",  # control edge
-        "#4E5073": "#5A4A38",  # disabled control edge
+        "#545FFF": "#B67F20",  # control edge at rest
+        "#7D86FF": "#E8AB30",  # control edge under the mouse
+        "#B2B7FF": "#F4CD71",  # control edge pressed, the focused field and the open drop-down
+        "#404159": "#4A4232",  # control edge disabled
+        "#4E5073": "#5A4A38",  # unlit rating star
         "#2F37A8": "#6B3A06",  # frame line
         "#BAFF0C": "#FFBF00",  # live accent, the retail Generals hover gold
         "#070A18": "#140C04",  # control fill
         "#2B34B8": "#7A4A10",  # hover fill
         "#4049CD": "#96540D",  # pressed fill
-        "#545FFF": "#D9841A",  # chosen row
-        "#B2B7FF": "#FFE6BF",  # thumb under the mouse
         "#8589C5": "#A08A6E",  # disabled content
     },
 }
@@ -97,49 +92,62 @@ def rgba(hex_color, alpha=1.0):
 
 TRANSPARENT = (0.0, 0.0, 0.0, 0.0)
 
-# The palette: colours sampled from the retail Zero Hour art and nothing else. The designs are the kit's own: flat,
-# one line weight, no stripes, bevels or glows.
-EDGE = rgba("#626DFA")            # the one line every control carries at rest
-EDGE_OFF = rgba("#4E5073")        # that line on a disabled control
+# The palette of the Retail refined design (odd/design/r2-refined/spec.md): retail Zero Hour colours in one violet blue
+# family plus the retail hover green. Each retail border is a pair of colours per state, the kit draws the one retail
+# colour that sits between them, so the edge brightens in the retail order without the cyan core.
+EDGE = rgba("#545FFF")            # at rest, also the value of sliders, progress bars and scroll thumbs
+EDGE_HOVER = rgba("#7D86FF")      # under the mouse, also a scroll thumb under the mouse or dragged
+EDGE_PRESSED = rgba("#B2B7FF")    # pressed
+EDGE_OFF = rgba("#404159")        # disabled
 FRAME = rgba("#2F37A8")           # windows, lists, panels, tab strips and tracks
-ACCENT = rgba("#BAFF0C")          # live: the text and icon of a control under the mouse, the line of the open tab, the bar of a lit row
-FILL = rgba("#070A18", 0.82)      # every control at rest, buttons and text fields alike
-FILL_OFF = rgba("#070A18", 0.55)
-HOVER_FILL = rgba("#2B34B8", 0.92)
-PRESSED_FILL = rgba("#4049CD", 0.92)
-ROW_FILL = rgba("#545FFF", 0.26)  # a chosen row while the mouse is elsewhere
-LIGHT = rgba("#B2B7FF")           # a thumb under the mouse
+ACCENT = rgba("#BAFF0C")          # the retail hover: the text and icon of a control under the mouse, and nothing else
+POSITION = EDGE_PRESSED          # where you are: the text field with the typing focus and the open drop-down
+FILL = rgba("#070A18", 0.5)       # a button at rest, the retail black at half strength
+FIELD_FILL = rgba("#070A18", 0.6)  # text fields, drop-downs and check boxes
+FILL_OFF = rgba("#070A18", 0.5)
+WINDOW_FILL = rgba("#070A18", 0.72)  # the window panel, which the open tab shares
+SOFT_FILL = rgba("#2B34B8", 0.32)  # a chosen row and a drop-down field under the mouse
+HOVER_FILL = rgba("#2B34B8", 0.75)
+# under the mouse and pressed, buttons and tabs fill with a vertical fade of the retail hover or pressed blue, faint at
+# the top and strongest at the bottom
+HOVER_FADE = (rgba("#2B34B8", 0.1), rgba("#2B34B8", 0.55))
+PRESSED_FADE = (rgba("#4049CD", 0.15), rgba("#4049CD", 0.65))
+PRESSED_FILL = rgba("#4049CD", 0.75)
+ROW_FILL = SOFT_FILL               # a chosen row while the mouse is elsewhere
 GLYPH = rgba("#FFFFFF")           # icons and marks at rest, the colour of the text beside them
 GLYPH_ACTIVE = GLYPH
 GLYPH_HOVER = ACCENT
 GLYPH_DISABLED = rgba("#8589C5")
 
-# one look for every control a player clicks: state -> (edge, fill, content). The edge keeps the control edge in
-# every live state, the fill and the content show the state.
+# one look for every control a player clicks: state -> (edge, fill, content). Edge, fill and content all show the
+# state, the edge in the retail border colour of that state.
 CONTROL = {
     "Enabled": (EDGE, FILL, GLYPH),
-    "Hilite": (EDGE, HOVER_FILL, GLYPH_HOVER),
-    "HiliteSelected": (EDGE, HOVER_FILL, GLYPH_HOVER),
-    "Pushed": (EDGE, PRESSED_FILL, GLYPH_HOVER),
+    "Hilite": (EDGE_HOVER, HOVER_FADE, GLYPH_HOVER),
+    "HiliteSelected": (EDGE_HOVER, HOVER_FADE, GLYPH_HOVER),
+    "Pushed": (EDGE_PRESSED, PRESSED_FADE, GLYPH_HOVER),
     "Disabled": (EDGE_OFF, FILL_OFF, GLYPH_DISABLED),
 }
-# a text field is typed in: the same edge and fill as a button, and under the mouse or with focus it keeps the control edge
+# a text field is typed in, so only its edge shows the state: the hover edge under the mouse, the position edge while typing
 FIELD = {
-    "Enabled": (EDGE, FILL),
-    "Hilite": (EDGE, FILL),
+    "Enabled": (EDGE, FIELD_FILL),
+    "Hilite": (EDGE_HOVER, FIELD_FILL),
+    "Focus": (POSITION, FIELD_FILL),
     "Disabled": (EDGE_OFF, FILL_OFF),
 }
 # the image name part of each text button state
 BUTTON_STATES = {"": "Enabled", "HiLite-": "Hilite", "Pushed-": "Pushed", "Disabled-": "Disabled"}
-# tabs and option rows (radio buttons): text, never a box. state -> (fill, line, line weight). Only the open tab has a
-# line, the accent, so tabs that do not touch still read as one row. Hover is a kit only state, the layouts point their
-# hover slots at it (genonline_wnd_layouts.py HILITE_IMAGES)
+# tabs and option rows (radio buttons), the front card design: state -> (line, fill, open). All tabs share one top line.
+# A closed tab is an outline in the frame colour with no fill, closing on the line under the row. The open tab is the
+# front card of its page: outlined in the control edge colour with no fill and open at the bottom. Under the mouse a closed tab takes a vertical fade of the hover blue. Hover is a kit only state, the layouts
+# point their hover slots at it (genonline_wnd_layouts.py HILITE_IMAGES)
+TAB_INSET = 0.0
 TABS = {
-    "Enabled": (TRANSPARENT, TRANSPARENT, LINE_LAYOUT),
-    "Hover": (HOVER_FILL, HOVER_FILL, LINE_LAYOUT),
-    "Hilighted": (TRANSPARENT, ACCENT, ACCENT_LINE),
-    "Pushed": (TRANSPARENT, ACCENT, ACCENT_LINE),
-    "Disabled": (TRANSPARENT, TRANSPARENT, LINE_LAYOUT),
+    "Enabled": (FRAME, None, False),
+    "Hover": (FRAME, HOVER_FADE, False),
+    "Hilighted": (EDGE, None, True),
+    "Pushed": (EDGE, None, True),
+    "Disabled": (EDGE_OFF, None, False),
 }
 # horizontal slider blocks: (edge line, fill)
 SLIDER_ON = (EDGE, EDGE)
@@ -149,10 +157,11 @@ SLIDER_HOVER = rgba("#2B34B8", 0.25)
 SLIDER_TRACK = FRAME
 SLIDER_FILL = EDGE
 # the thumb is a plain bar at the value, 4 units wide and 1.75 track heights tall (W3DHorizontalSlider)
+# the thumb takes the pale edge tone at rest and white under the mouse, a slider has no text, so it never turns green
 SLIDER_MARKER = {
-    "": GLYPH,
-    "Hilite": GLYPH_HOVER,
-    "Disabled": GLYPH_DISABLED,
+    "": EDGE_PRESSED,
+    "Hilite": GLYPH,
+    "Disabled": EDGE_OFF,
 }
 SLIDER_TRACK_HEIGHT = 8
 SLIDER_MARKER_SIZE = (4, 14)
@@ -172,22 +181,24 @@ CLOSE_BUTTONS = {"XbuttonEnabled": "Enabled", "XbuttonHilite": "Hilite", "Xbutto
 REFRESH_BUTTONS = {"LobbyRefresh": "Enabled", "LobbyRefreshMouseOver": "Hilite", "LobbyRefreshMouseDown": "Pushed"}
 # the keep out button of a game setup player row, beside the kick button that uses the Xbutton art
 KEEP_OUT_BUTTONS = {"GOKeepOutEnabled": "Enabled", "GOKeepOutHilite": "Hilite"}
-# the report button of a score screen player row, beside the block button that uses the keep out art
+# the block button of a score screen player row: a person, where keep out is the no entry sign of a lobby row
+BLOCK_BUTTONS = {"GOBlockEnabled": "Enabled", "GOBlockHilite": "Hilite"}
+# the report button of a score screen player row, beside the block button
 REPORT_BUTTONS = {"GOReportEnabled": "Enabled", "GOReportHilite": "Hilite"}
 # the edit button in the game setup screen header that opens the lobby name, access and password popup
 EDIT_LOBBY_BUTTONS = {"GOEditLobbyEnabled": "Enabled", "GOEditLobbyHilite": "Hilite", "GOEditLobbyPushed": "Pushed", "GOEditLobbyDisabled": "Disabled"}
-# map start positions: a ring. Like a tab, the chosen one takes the accent and the one under the mouse the hover fill
+# map start positions: a ring. Like a tab, the chosen one takes the position colour and the one under the mouse the hover fill
 PLAYER_STARTS = {
     "PlayerStart": (EDGE, FILL),
-    "PlayerStartHilite": (EDGE, HOVER_FILL),
-    "PlayerStartHilitePushed": (ACCENT, PRESSED_FILL),
+    "PlayerStartHilite": (EDGE_HOVER, HOVER_FILL),
+    "PlayerStartHilitePushed": (POSITION, PRESSED_FILL),
     "PlayerStartDisabled": (EDGE_OFF, FILL_OFF),
 }
 # scroll bar thumb: a slim plain bar in the middle of the thumb rect, lighter under the mouse or dragged
 SCROLL_THUMBS = {
     "Enabled": EDGE,
-    "Hilite": LIGHT,
-    "HiliteSelected": LIGHT,
+    "Hilite": EDGE_HOVER,
+    "HiliteSelected": EDGE_HOVER,
     "Disabled": EDGE_OFF,
 }
 SCROLL_THUMB_WIDTH = 7.0
@@ -211,14 +222,12 @@ SCROLL_CHEVRON_ART = (12, 8)
 # flat track and thumb pieces with square ends: any size draws the same plain bar
 SCROLL_PILL_ART = (4, 2)
 SCROLL_LINE = FRAME  # kit list frames, cell lines and the column separator the engine draws, Border = LINE_LAYOUT
-# a lit list row: faint while the mouse is elsewhere, the hover fill under it. The left end carries the accent bar,
-# so every list, drop-down and row the menus draw themselves shows the same lit row
+# a lit list row: faint while the mouse is elsewhere, the hover fill under it, so every list, drop-down and row the
+# menus draw themselves shows the same lit row
 LIST_SELECTION = {
     "ListBoxHiliteItem": ROW_FILL,
     "ListBoxHiliteSelectedItem": HOVER_FILL,
 }
-ROW_ACCENT = ACCENT
-ROW_ACCENT_WIDTH = ACCENT_LINE
 
 
 def paint(w, h, sample):
@@ -253,6 +262,14 @@ def edge(x, y, w, h, left, right):
     return d
 
 
+def fade_fill(fill, y, h):
+    """fill at height y of an h tall piece: a (top, bottom) fade, or the colour itself."""
+    if isinstance(fill[0], tuple):
+        t = y / h
+        return tuple(a + (b - a) * t for a, b in zip(*fill))
+    return fill
+
+
 def ends(side):
     return side in ("left", "all"), side in ("right", "all")
 
@@ -261,7 +278,8 @@ def button_piece(w, h, side, line, fill, width):
     left, right = ends(side)
 
     def sample(x, y):
-        return line if edge(x, y, w, h, left, right) < width else fill
+        d = edge(x, y, w, h, left, right)
+        return line if d < width else fade_fill(fill, y, h)
 
     return paint(w, h, sample)
 
@@ -273,33 +291,71 @@ def symbol_piece(w, h, state, glyph_hit):
     def sample(x, y):
         if edge(x, y, w, h, True, True) < LINE_LAYOUT:
             return line
-        return glyph if glyph_hit(x, y) else fill
+        return glyph if glyph_hit(x, y) else fade_fill(fill, y, h)
 
     return paint(w, h, sample)
+
+
+# a checked box fills with the retail hover blue, under the mouse with the pressed blue, so checked reads at a glance
+CHECK_FILLS = {"Enabled": HOVER_FILL, "Hilite": PRESSED_FILL, "Disabled": FILL_OFF}
+
+
+def check_piece(w, h, state, checked):
+    """A check box: the control edge on the field fill, checked a filled box with the check mark."""
+    line, _, glyph = CONTROL[state]
+    fill = CHECK_FILLS[state] if checked else FIELD_FILL
+    mark = check_glyph(w, h) if checked else (lambda x, y: False)
+    if checked and state == "Enabled":
+        glyph = GLYPH
+
+    def sample(x, y):
+        if edge(x, y, w, h, True, True) < LINE_LAYOUT:
+            return line
+        return glyph if mark(x, y) else fill
+
+    return paint(w, h, sample)
+
+
+# the arrow cell takes the fill of its field in every state, so a drop-down lights as one control
+ARROW_FILLS = {"Enabled": FIELD_FILL, "Hilite": SOFT_FILL, "HiliteSelected": SOFT_FILL, "Pushed": SOFT_FILL, "Disabled": FILL_OFF}
 
 
 def arrow_piece(w, h, up, state):
     """The drop-down arrow: the right end of the field box with a stroke chevron and no line on its left,
     so field and arrow read as one control."""
-    line, fill, glyph = CONTROL[state]
+    line, _, glyph = CONTROL[state]
+    fill = ARROW_FILLS[state]
     hit = chevron_glyph(w, h, up, (0.0, 0.0, w - LINE_LAYOUT, h))
 
     def sample(x, y):
         if edge(x, y, w, h, False, True) < LINE_LAYOUT:
             return line
-        return glyph if hit(x, y) else fill
+        return glyph if hit(x, y) else fade_fill(fill, y, h)
 
     return paint(w, h, sample)
 
 
-def tab_piece(w, h, fill, line, weight):
-    """A tab: no box, a fill and the strip line along its bottom."""
-    return paint(w, h, lambda x, y: line if y >= h - weight else fill)
+def tab_piece(w, h, side, line, fill, open_tab, weight):
+    """A tab: an outline with a bottom line, below a clear inset unless it is the open tab, which has no bottom line.
+    fill is None, a colour, or a (top, bottom) pair for a vertical fade."""
+    left, right = ends(side)
+    inset = 0.0 if open_tab else TAB_INSET
+
+    def sample(x, y):
+        if y < inset:
+            return TRANSPARENT
+        if y < inset + weight or (left and x < weight) or (right and x >= w - weight):
+            return line
+        if not open_tab and y >= h - weight:
+            return FRAME
+        return TRANSPARENT if fill is None else fade_fill(fill, y - inset, h - inset)
+
+    return paint(w, h, sample)
 
 
-def check_glyph(w, h):
+def check_glyph(w, h, box=None):
     """A sharp two segment check, centred between its ink box centre and its heavier lower vertex."""
-    return stroke_glyph(w, h, [[(3.5, 7.5), (6.5, 10.5), (12.5, 4.5)]])
+    return stroke_glyph(w, h, [[(3.5, 7.5), (6.5, 10.5), (12.5, 4.5)]], box=box)
 def triangle_inside(x, y, a, b, c):
     def cross(p, q, r):
         return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
@@ -314,11 +370,6 @@ def box_piece(w, h, line, fill):
         return line if min(x, w - x) < lx or min(y, h - y) < ly else fill
 
     return paint(w, h, sample)
-
-
-def row_piece(w, h, side, color):
-    """A lit list row: a flat fill, with the accent bar down the left edge of the left end."""
-    return paint(w, h, lambda x, y: ROW_ACCENT if side == "left" and x < ROW_ACCENT_WIDTH else color)
 
 
 def flat_piece(w, h, color):
@@ -445,6 +496,21 @@ def keep_out_glyph(w, h):
     return stroke_glyph(w, h, [[(5.2, 10.8), (10.8, 5.2)]], arcs=[(8.0, 8.0, 4.0, 0.0, 360.0)])
 
 
+def block_glyph(w, h):
+    """A person, head and shoulders, struck through from the top left to the bottom right. The person keeps a gap to the
+    slash, so both read at the size of a row button."""
+    person = stroke_glyph(w, h, arcs=[(8.0, 5.0, 2.0, 0.0, 360.0), (8.0, 13.5, 4.0, 180.0, 180.0)])
+    slash = stroke_glyph(w, h, [[(3.0, 2.5), (13.5, 13.0)]])
+    gap = 1.4 * min(w, h) / GLYPH_GRID * 0.7071
+
+    def hit(x, y):
+        if slash(x, y):
+            return True
+        return person(x, y) and not (slash(x + gap, y - gap) or slash(x - gap, y + gap))
+
+    return hit
+
+
 def edit_glyph(w, h):
     """A solid pencil pointing to the bottom left: the tip and the body in one shape, a gap, then the eraser."""
     def at(t, side):
@@ -519,22 +585,23 @@ def pieces():
         line, fill, _ = CONTROL[state]
         for side, width in (("Left", 45), ("Middle", 10), ("Right", 45)):
             out.append((f"Buttons-{prefix}{side}", width, 40, button_piece(width, 40, side.lower(), line, fill, LINE_LAYOUT)))
-    for state, (fill, line, weight) in TABS.items():
-        # a tab has no end caps, so its three pieces are the same narrow strip
+    for state, (line, fill, open_tab) in TABS.items():
         for side in ("Left", "Middle", "Right"):
-            out.append((f"RadioButton{state}{side}", 10, 24, tab_piece(10, 24, fill, line, weight)))
+            name = f"RadioButton{state}{side}"
+            out.append((name, 10, 24, tab_piece(10, 24, side.lower(), line, fill, open_tab, TAB_WEIGHT)))
     for state, (line, fill) in FIELD.items():
         out.append((f"TextEntry{state}LeftEnd", 10, 22, button_piece(10, 22, "left", line, fill, LINE_LAYOUT)))
         out.append((f"TextEntry{state}RightEnd", 10, 22, button_piece(10, 22, "right", line, fill, LINE_LAYOUT)))
         out.append((f"TextEntry{state}RepeatingCenter", 20, 22, button_piece(20, 22, "middle", line, fill, LINE_LAYOUT)))
         out.append((f"TextEntry{state}SmallRepeatingCenter", 10, 22, button_piece(10, 22, "middle", line, fill, LINE_LAYOUT)))
-    # a drop-down is clicked, so under the mouse its field fills like a button: W3DTextEntry draws these for a lit kit combo
-    line, fill, _ = CONTROL["Hilite"]
+    # a drop-down under the mouse: the hover edge and a soft wash, its arrow cell takes the full hover fill. W3DTextEntry
+    # draws these for a lit kit combo
+    line, fill = EDGE_HOVER, SOFT_FILL
     out.append(("ComboFieldHiliteLeftEnd", 10, 22, button_piece(10, 22, "left", line, fill, LINE_LAYOUT)))
     out.append(("ComboFieldHiliteRepeatingCenter", 20, 22, button_piece(20, 22, "middle", line, fill, LINE_LAYOUT)))
     out.append(("ComboFieldHiliteSmallRepeatingCenter", 10, 22, button_piece(10, 22, "middle", line, fill, LINE_LAYOUT)))
     for prefix, color in LIST_SELECTION.items():
-        out.append((f"{prefix}LeftEnd", 10, 20, row_piece(10, 20, "left", color)))
+        out.append((f"{prefix}LeftEnd", 10, 20, flat_piece(10, 20, color)))
         out.append((f"{prefix}RightEnd", 10, 20, flat_piece(10, 20, color)))
         out.append((f"{prefix}RepeatingCenter", 10, 20, flat_piece(10, 20, color)))
         out.append((f"{prefix}SmallRepeatingCenter", 5, 20, flat_piece(5, 20, color)))
@@ -544,7 +611,7 @@ def pieces():
     for state, color in SCROLL_THUMBS.items():
         out.append((f"ScrollBarThumb{state}", 21, 22, bar_piece(21, 22, color, SCROLL_THUMB_WIDTH)))
     for name, (state, checked) in CHECK_BOXES.items():
-        out.append((name, 22, 22, symbol_piece(22, 22, state, check_glyph(22, 22) if checked else (lambda x, y: False))))
+        out.append((name, 22, 22, check_piece(22, 22, state, checked)))
     # the score screen Tactical Analysis panel: the retail grid texture stretches blurred, the kit draws the frame of a list
     out.append(("WarSchoolWindow", 8, 8, button_piece(8, 8, "all", SCROLL_LINE, rgba("#000000", 0.5), LINE_LAYOUT)))
     for name, state in RETURN_BUTTONS.items():
@@ -559,25 +626,6 @@ def pieces():
     out.append(("hilightedbox", 11, 13, box_piece(11, 13, *SLIDER_ON)))
     out.append(("dehilightedbox", 11, 13, box_piece(11, 13, *SLIDER_OFF)))
     out.append(("linebox", 13, 15, flat_piece(13, 15, SLIDER_HOVER)))
-    # track and fill: one height, flat, square ends
-    th = SLIDER_TRACK_HEIGHT
-    for part in ("Left", "Center", "Right"):
-        out.append((f"GOSliderTrack{part}", th // 2, th, flat_piece(th // 2, th, SLIDER_TRACK)))
-        out.append((f"GOSliderFill{part}", th // 2, th, flat_piece(th // 2, th, SLIDER_FILL)))
-    mw, mh = SLIDER_MARKER_SIZE
-    for state, color in SLIDER_MARKER.items():
-        out.append((f"GOSliderThumb{state}", mw, mh, flat_piece(mw, mh, color)))
-    # list scroll bar: a channel the thumb fills, like the slider track, then the arrow chevrons and the separator
-    pw, ph = SCROLL_PILL_ART
-    for part in ("Top", "Center", "Bottom"):
-        out.append((f"GOScrollTrack{part}", pw, ph, flat_piece(pw, ph, SCROLL_TRACK)))
-        for state, color in SCROLL_PILLS.items():
-            out.append((f"GOScrollThumb{state}{part}", pw, ph, flat_piece(pw, ph, color)))
-    cw, ch = SCROLL_CHEVRON_ART
-    for state, glyph in SCROLL_ARROWS.items():
-        out.append((f"GOScrollUp{state}", cw, ch, scroll_chevron_piece(cw, ch, True, glyph)))
-        out.append((f"GOScrollDown{state}", cw, ch, scroll_chevron_piece(cw, ch, False, glyph)))
-    out.append(("GOScrollLine", 4, 4, flat_piece(4, 4, SCROLL_LINE)))
     return out
 
 
@@ -699,23 +747,63 @@ DOCK_ICONS = {
 
 
 def pieces2():
-    """The second atlas: map preview icons and the favourite stars."""
+    """The second atlas: the slider, the map preview icons and the favourite stars."""
     out = []
-    for name in genonline_map_icons.ICONS:
+    # track and fill: one height, flat, square ends
+    th = SLIDER_TRACK_HEIGHT
+    for part in ("Left", "Center", "Right"):
+        out.append((f"GOSliderTrack{part}", th // 2, th, flat_piece(th // 2, th, SLIDER_TRACK)))
+        out.append((f"GOSliderFill{part}", th // 2, th, flat_piece(th // 2, th, SLIDER_FILL)))
+    mw, mh = SLIDER_MARKER_SIZE
+    for state, color in SLIDER_MARKER.items():
+        out.append((f"GOSliderThumb{state}", mw, mh, flat_piece(mw, mh, color)))
+    for name in (*genonline_map_icons.ICONS, *genonline_map_icons.GAME_ICONS):
         out.append((name, MAP_ICON_SIZE, MAP_ICON_SIZE, map_icon_art(name)))
     out.append(("GOMapFavouriteOn", STAR_SIZE, STAR_SIZE, map_star_piece(STAR_SIZE, STAR_ON[0], STAR_ON[1], 1.0)))
     # the inside band shows the inner half of a centred 2 unit stroke plus a little, so the outline star stays open
     out.append(("GOMapFavouriteOff", STAR_SIZE, STAR_SIZE, map_star_piece(STAR_SIZE, None, STAR_OFF, 1.25)))
-    for name, state in KEEP_OUT_BUTTONS.items():
-        out.append((name, 21, 21, symbol_piece(21, 21, state, keep_out_glyph(21, 21))))
-    for name, state in REPORT_BUTTONS.items():
-        out.append((name, 21, 21, symbol_piece(21, 21, state, warning_glyph(21, 21))))
-    for name, state in EDIT_LOBBY_BUTTONS.items():
-        out.append((name, 24, 24, symbol_piece(24, 24, state, edit_glyph(24, 24))))
     # white, so the game setup slot cell tints it with the notice colour of the theme
     warning = warning_glyph(DOCK_ICON_SIZE, DOCK_ICON_SIZE)
     out.append(("GOConnectionWarning", DOCK_ICON_SIZE, DOCK_ICON_SIZE,
                 paint(DOCK_ICON_SIZE, DOCK_ICON_SIZE, lambda x, y: GLYPH_ACTIVE if warning(x, y) else TRANSPARENT)))
+    # white discs and rings of the presence status, tinted with the status colour at draw time
+    out.append(("GODotDisc", DOCK_ICON_SIZE, DOCK_ICON_SIZE,
+                paint(DOCK_ICON_SIZE, DOCK_ICON_SIZE, lambda x, y: GLYPH_ACTIVE if math.hypot(x - 8.0, y - 8.0) <= 7.75 else TRANSPARENT)))
+    out.append(("GODotRing", DOCK_ICON_SIZE, DOCK_ICON_SIZE,
+                paint(DOCK_ICON_SIZE, DOCK_ICON_SIZE, lambda x, y: GLYPH_ACTIVE if 4.75 <= math.hypot(x - 8.0, y - 8.0) <= 7.75 else TRANSPARENT)))
+    return out
+
+
+# The icon buttons and the dock icons live in their own atlas, together with the list scroll bar.
+ICON_TEXTURE_NAME = "GenOnline_Icons.tga"
+ICON_TEXTURE_PATH = DATA / "Art" / "Textures" / ICON_TEXTURE_NAME
+ICON_INI_PATH = DATA / "Data" / "INI" / "MappedImages" / "TextureSize_512" / "ZZ_GenOnline_Icons.INI"
+ICON_ATLAS_WIDTH = 128  # in retail pixels
+ICON_TITLE = "the icon buttons, the dock icons and the list scroll bar"
+
+
+def icon_pieces():
+    """The icon atlas: the list scroll bar, the icon buttons and the dock icons."""
+    out = []
+    # list scroll bar: a channel the thumb fills, like the slider track, then the arrow chevrons and the separator
+    pw, ph = SCROLL_PILL_ART
+    for part in ("Top", "Center", "Bottom"):
+        out.append((f"GOScrollTrack{part}", pw, ph, flat_piece(pw, ph, SCROLL_TRACK)))
+        for state, color in SCROLL_PILLS.items():
+            out.append((f"GOScrollThumb{state}{part}", pw, ph, flat_piece(pw, ph, color)))
+    cw, ch = SCROLL_CHEVRON_ART
+    for state, glyph in SCROLL_ARROWS.items():
+        out.append((f"GOScrollUp{state}", cw, ch, scroll_chevron_piece(cw, ch, True, glyph)))
+        out.append((f"GOScrollDown{state}", cw, ch, scroll_chevron_piece(cw, ch, False, glyph)))
+    out.append(("GOScrollLine", 4, 4, flat_piece(4, 4, SCROLL_LINE)))
+    for name, state in KEEP_OUT_BUTTONS.items():
+        out.append((name, 21, 21, symbol_piece(21, 21, state, keep_out_glyph(21, 21))))
+    for name, state in BLOCK_BUTTONS.items():
+        out.append((name, 21, 21, symbol_piece(21, 21, state, block_glyph(21, 21))))
+    for name, state in REPORT_BUTTONS.items():
+        out.append((name, 21, 21, symbol_piece(21, 21, state, warning_glyph(21, 21))))
+    for name, state in EDIT_LOBBY_BUTTONS.items():
+        out.append((name, 24, 24, symbol_piece(24, 24, state, edit_glyph(24, 24))))
     for name, glyph in DOCK_ICONS.items():
         hit = glyph(DOCK_ICON_SIZE, DOCK_ICON_SIZE)
         for state, color in (("Enabled", GLYPH), ("Hilite", GLYPH_HOVER)):
@@ -729,7 +817,7 @@ def pieces2():
 # =================================================================================================
 # Load road: the GO shell load bar drawn as a road seen from the side, the ground the radar van drives on. Asphalt between
 # two kit lines (the three pieces carry Border = LINE_LAYOUT, so the lines keep the kit weight), a dashed centre line, and
-# a bronze tint with lit dashes behind the van. Its own atlas. The Retail style leaves the files out and keeps the retail bar. LoadScreen.cpp drawGoShellLoadBar draws it over the
+# a bronze tint with lit dashes behind the van. Its own atlas. LoadScreen.cpp drawGoShellLoadBar draws it over the
 # window ShellGameLoadScreen::init sets to LOAD_ROAD_RECT, load_road_dashes mirrors where the dashes go.
 # =================================================================================================
 
@@ -820,7 +908,7 @@ def load_road_dashes(x, y, width, height, screen_height):
 # the radar van of the GO logo in a speech bubble whose tail points at its dish. LoadScreen.cpp GENONLINE_LOAD_SPLASHES holds the
 # same lines as FETCH_OR_SUBSTITUTE labels, drawGoLogoBubble draws the bubble from ShellGameLoadScreen::drawCredit and
 # bubble_layout mirrors it with an estimated text size. The bubble art is its own atlas, as it pairs
-# with the van art, the Retail style leaves it out.
+# with the van art.
 # =================================================================================================
 
 LOAD_SPLASHES = (
@@ -1281,151 +1369,177 @@ class VanBar:
 
 # =================================================================================================
 # Unit info: the rank chevrons and the ammo and contain pips the game draws over selected units (Drawable.cpp drawVeterancy,
-# drawAmmo, drawContained). The retail names at the retail sizes: filled chevrons, pointed shells and the retail lozenge
-# pips in the bright retail colours, hard edges on the texel grid with the retail shading in crisp steps, empty
-# slots a dark well, and one dark outline so they read on any terrain. Both games share them. The engine tints a full
-# contain pip green or blue, so that pip is near white. Drawable.cpp draws them a touch smaller,
-# GENONLINE_UNIT_INFO_ICON_SCALE. Its own atlas, the Retail style
-# leaves the files out and keeps the retail art.
+# drawAmmo, drawContained), under the retail names at the retail sizes. All are smooth shapes inside one thin dark outline, so
+# they stay clean at any size: the rank chevrons a light top edge over the retail yellow and orange, the ammo pips a lit gold
+# shell and the contain pips one lozenge for full and empty. Its own atlas.
 # =================================================================================================
 
 UNIT_INFO_TEXTURE_NAME = "GenOnline_UnitInfo.tga"
 UNIT_INFO_TEXTURE_PATH = DATA / "Art" / "Textures" / UNIT_INFO_TEXTURE_NAME
 UNIT_INFO_INI_PATH = DATA / "Data" / "INI" / "MappedImages" / "TextureSize_512" / "ZZ_GenOnline_UnitInfo.INI"
-UNIT_INFO_ATLAS_WIDTH = 32
-UNIT_INFO_TITLE = "the unit info chevrons and pips"
+UNIT_INFO_ATLAS_WIDTH = 64
+UNIT_INFO_SCALE = 3  # texels per retail px, about the screen px the engine draws one at, which it shrinks without mipmaps, so no texel is skipped
+UNIT_INFO_TITLE = "the unit rank chevrons and ammo and contain pips"
 
-# A chevron band is a raised metal strip, as retail: (retail px down from its top edge, colour), a light edge, the yellow,
-# a gold step and the orange underside of the retail chevron yellow F9F400 and orange EE8900
-UNIT_GOLD = ((0.25, rgba("#FFFBB0")), (0.75, rgba("#FFE800")), (1.0, rgba("#FFC000")), (None, rgba("#EE8900")))
-# Shells and pips are round bodies, as retail: (light facet row, tones from the centre column out to the sides, bottom row)
-UNIT_AMMO = (rgba("#FFFBC0"), (rgba("#FFF200"), rgba("#FFD000"), rgba("#F7A81D"), rgba("#F08A15")), rgba("#C96E0C"))
-# luminance only, so the infantry or vehicle colour the engine multiplies in keeps its hue: retail FFFFFF centre, CDCDCD sides
-UNIT_TINTED = (rgba("#FFFFFF"), (rgba("#FFFFFF"), rgba("#E6E6E6"), rgba("#CDCDCD"), rgba("#B0B0B0")), rgba("#999999"))
-UNIT_TONE_WIDTH = 0.5      # retail px of each tone from the centre column out
-UNIT_WELL = rgba("#14120E", 0.55)  # an empty slot shows the ground through a dark well
-UNIT_WELL_EDGE = rgba("#6A5E54", 0.9)  # the rim of a well, so an empty slot still reads as a slot on dark ground
-UNIT_OUTLINE = rgba("#0A0B08", 0.92)
-UNIT_ROW = 1.0 / SCALE     # one texel, the unit of every edge below so the cells stay hard under filtering
-UNIT_OUTLINE_WIDTH = 2 * UNIT_ROW  # about one screen pixel at 1080p
-UNIT_EDGE_ROW = 2 * UNIT_ROW       # the light top row and the darker bottom row, one screen pixel at 1080p
-UNIT_WELL_RIM = UNIT_ROW
-UNIT_INSET = UNIT_ROW      # one clear texel around each sprite, so filtering never pulls in a neighbour
-UNIT_CHEVRON_RISE = 2.25   # retail px from the tips of a chevron up to its apex, a steep pointed angle
-UNIT_CHEVRON_BAND = 1.5    # retail px of gold under the top edge of a chevron, measured straight down
-UNIT_CHEVRON_STEP = 3.0    # retail px between stacked chevrons, as retail
+# A rank chevron is a gold band bent up to a point inside a thin outline, drawn as a smooth shape so it stays clean at any size:
+# a light top edge, the retail yellow and the retail orange underside. Each is measured in retail px.
+UNIT_CHEVRON_LIGHT = rgba("#FFFBB0")
+UNIT_CHEVRON_GOLD = rgba("#F9EC00")
+UNIT_CHEVRON_ORANGE = rgba("#EE8900")
+UNIT_CHEVRON_OUTLINE = rgba("#0A0B08", 0.95)
+UNIT_CHEVRON_APEX = 0.85     # from the top of a chevron down to its point
+UNIT_CHEVRON_SLOPE = 1.0     # down per across along each wing, a right angle at the point
+UNIT_CHEVRON_INSET = 0.65    # from the sides in to the straight cut wing ends, so the outline stays inside the image
+UNIT_CHEVRON_BAND = 1.3      # of gold under the top edge, measured straight down
+UNIT_CHEVRON_LIGHT_DEPTH = 0.3  # of the light top edge, measured straight down
+UNIT_CHEVRON_EDGE = 0.55     # of outline around the gold, mitred so the point stays sharp
+UNIT_CHEVRON_STEP = 2.5      # between stacked chevrons
+UNIT_SAMPLES = 3             # samples per texel and axis, so smooth shapes keep soft edges
 
 
-def paint_hard(w, h, sample):
-    """sample(x, y) once at each texel centre, so every edge on the texel grid stays hard."""
-    step = 1.0 / SCALE
-    return [[sample((tx + 0.5) * step, (ty + 0.5) * step) for tx in range(w * SCALE)] for ty in range(h * SCALE)]
+def unit_polygon_distance(x, y, points):
+    """Signed distance from a point to a polygon, negative inside."""
+    d = map_edge_distance(x, y, points)
+    inside = False
+    for (ax, ay), (bx, by) in zip(points, points[1:] + points[:1]):
+        if (ay > y) != (by > y) and x < ax + (y - ay) * (bx - ax) / (by - ay):
+            inside = not inside
+    return -d if inside else d
 
 
-def unit_bevel(from_top):
-    """The colour of a chevron band from_top retail px under its top edge."""
-    for depth, color in UNIT_GOLD:
-        if depth is None or from_top < depth:
-            return color
+def unit_smooth_piece(w, h, sample):
+    """sample(x, y) -> rgba or None in retail px, averaged over UNIT_SAMPLES squared points in each texel."""
+    step = 1.0 / (UNIT_INFO_SCALE * UNIT_SAMPLES)
+    texels = []
+    for ty in range(h * UNIT_INFO_SCALE):
+        row = []
+        for tx in range(w * UNIT_INFO_SCALE):
+            hits = [sample((tx * UNIT_SAMPLES + sx + 0.5) * step, (ty * UNIT_SAMPLES + sy + 0.5) * step)
+                    for sy in range(UNIT_SAMPLES) for sx in range(UNIT_SAMPLES)]
+            hits = [c for c in hits if c is not None]
+            if not hits:
+                row.append(TRANSPARENT)
+                continue
+            a = sum(c[3] for c in hits)
+            row.append(tuple(sum(c[i] * c[3] for c in hits) / a for i in range(3)) + (a / UNIT_SAMPLES ** 2,))
+        texels.append(row)
+    return texels
 
 
-def unit_inside(x, y, polygon):
-    """Whether a point lies inside a convex polygon listed clockwise on screen, edges included."""
-    for (ax, ay), (bx, by) in zip(polygon, polygon[1:] + polygon[:1]):
-        if (bx - ax) * (y - ay) - (by - ay) * (x - ax) < 0.0:
-            return False
-    return True
+def unit_chevrons_height(count):
+    """The image height in retail px of count stacked chevrons."""
+    return round(5 + (count - 1) * UNIT_CHEVRON_STEP)
 
 
-def unit_shape_piece(w, h, polygon, upper, lower, shades, seam=None):
-    """A convex shape inside the outline, sampled per texel so its edges stay hard. The body steps from its centre column
-    out to its sides like a lit cylinder, the light row follows the upper facets and the darker row the lower facets, a well when shades is None, with an outline seam seam retail px from the top."""
-    def facet_distance(x, y, points):
-        return min(map_edge_distance(x, y, [a, b]) for a, b in zip(points, points[1:]))
+def unit_chevrons_piece(count, w=5):
+    """count rank chevrons stacked UNIT_CHEVRON_STEP apart, each wing cut straight down at its end. The outline is the gold
+    widened by UNIT_CHEVRON_EDGE along every edge, so it meets in sharp mitres."""
+    middle = w / 2.0
+    rise = UNIT_CHEVRON_EDGE * math.hypot(1.0, UNIT_CHEVRON_SLOPE)
 
     def sample(x, y):
-        if not unit_inside(x, y, polygon):
-            return TRANSPARENT
-        d = map_edge_distance(x, y, polygon)
-        if d < UNIT_OUTLINE_WIDTH or (seam is not None and abs(y - seam) < UNIT_OUTLINE_WIDTH / 2.0):
-            return UNIT_OUTLINE
-        if shades is None:
-            return UNIT_WELL_EDGE if d < UNIT_OUTLINE_WIDTH + UNIT_WELL_RIM else UNIT_WELL
-        if facet_distance(x, y, upper) < UNIT_OUTLINE_WIDTH + UNIT_EDGE_ROW:
-            return shades[0]
-        if facet_distance(x, y, lower) < UNIT_OUTLINE_WIDTH + UNIT_EDGE_ROW:
-            return shades[2]
-        tones = shades[1]
-        return tones[min(int(abs(x - w / 2.0) / UNIT_TONE_WIDTH), len(tones) - 1)]
+        across = abs(x - middle)
+        reach = middle - UNIT_CHEVRON_INSET
+        for i in range(count):
+            depth = y - (i * UNIT_CHEVRON_STEP + UNIT_CHEVRON_APEX + UNIT_CHEVRON_SLOPE * across)
+            if 0.0 <= depth <= UNIT_CHEVRON_BAND and across <= reach:
+                return UNIT_CHEVRON_LIGHT if depth < UNIT_CHEVRON_LIGHT_DEPTH else UNIT_CHEVRON_GOLD if depth < 0.8 else UNIT_CHEVRON_ORANGE
+            # Past the wing end the outline keeps the depth the wing has at its end, so it closes the cut square.
+            end_depth = y - (i * UNIT_CHEVRON_STEP + UNIT_CHEVRON_APEX + UNIT_CHEVRON_SLOPE * min(across, reach))
+            if -rise <= depth and end_depth <= UNIT_CHEVRON_BAND + rise and across <= reach + UNIT_CHEVRON_EDGE:
+                return UNIT_CHEVRON_OUTLINE
+        return None
 
-    return paint_hard(w, h, sample)
+    return unit_smooth_piece(w, unit_chevrons_height(count), sample)
 
 
-UNIT_PIP_TIP = 1.75  # retail px from a point of a contain pip to its straight sides, as the retail lozenge
+# A full contain pip is near white because the engine tints it green or blue: a white centre column, light grey sides, the
+# retail grey V across the upper body and a grey lower facet. An empty one is the retail warm grey, a little see
+# through so it sits on the ground.
+UNIT_PIP_WHITE = rgba("#FFFFFF")
+UNIT_PIP_SIDE = rgba("#CDCDCD")
+UNIT_PIP_SHADE = rgba("#818181")
+UNIT_PIP_WELL = rgba("#736356", 0.75)
+UNIT_PIP_OUTLINE = rgba("#0A0B08", 0.92)
+UNIT_PIP_OUTLINE_WIDTH = 0.55  # retail px, about one screen pixel at 1080p
+UNIT_PIP_TIP = 1.75            # retail px from a point of the lozenge to its straight sides
+UNIT_PIP_V = (3.75, 4.6, 0.45)  # retail px from the top to the centre of the V at the sides and at the middle, and its half thickness
+UNIT_PIP_INSET = (0.25, 0.4)   # retail px from the sides and from the ends of the image, so the outline stays inside it
 
 
-def unit_pip_piece(w, h, shades):
-    """A contain pip: the retail lozenge, a narrow vertical hexagon with pointed ends."""
-    left, right, top, bottom, middle = UNIT_INSET, w - UNIT_INSET, UNIT_INSET, h - UNIT_INSET, w / 2.0
+def unit_pip_piece(w, h, full):
+    """A contain pip, a narrow vertical hexagon with pointed ends, drawn smooth so its outline is even on every side."""
+    left, right, top, bottom, middle = UNIT_PIP_INSET[0], w - UNIT_PIP_INSET[0], UNIT_PIP_INSET[1], h - UNIT_PIP_INSET[1], w / 2.0
     hexagon = [(middle, top), (right, top + UNIT_PIP_TIP), (right, bottom - UNIT_PIP_TIP),
                (middle, bottom), (left, bottom - UNIT_PIP_TIP), (left, top + UNIT_PIP_TIP)]
-    return unit_shape_piece(w, h, hexagon, [hexagon[5], hexagon[0], hexagon[1]], [hexagon[2], hexagon[3], hexagon[4]], shades)
-
-
-UNIT_SHELL_TIP = 2.75       # retail px from the point of a shell to its straight sides
-UNIT_SHELL_SHOULDER = 1.0   # retail px below the point where the ogive bends towards the sides
-UNIT_SHELL_SEAM = 3.5       # retail px from the top to the case mouth, as the retail seam
-
-
-def unit_shell_piece(w, h, shades):
-    """An ammo pip: a square cut case under a pointed ogive tip, the retail shell, a well when shades is None."""
-    left, right, top, bottom, middle = UNIT_INSET, w - UNIT_INSET, UNIT_INSET, h - UNIT_INSET, w / 2.0
-    bend = (middle - left) * 0.4
-    shell = [(middle, top), (middle + bend, top + UNIT_SHELL_SHOULDER), (right, top + UNIT_SHELL_TIP),
-             (right, bottom - UNIT_ROW), (right - UNIT_ROW, bottom), (left + UNIT_ROW, bottom), (left, bottom - UNIT_ROW),
-             (left, top + UNIT_SHELL_TIP), (middle - bend, top + UNIT_SHELL_SHOULDER)]
-    upper = shell[7:] + shell[:3]
-    lower = shell[3:7]
-    return unit_shape_piece(w, h, shell, upper, lower, shades, None if shades is None else UNIT_SHELL_SEAM)
-
-
-def unit_chevrons_piece(w, h, count):
-    """count filled rank chevrons pointing up, UNIT_CHEVRON_STEP apart, each a gold band inside the outline. Sampled per
-    texel, so the diagonals read as clean hard steps at 1080p."""
-    left, right = UNIT_INSET + UNIT_OUTLINE_WIDTH, w - UNIT_INSET - UNIT_OUTLINE_WIDTH
-    middle = w / 2.0
-    slope = UNIT_CHEVRON_RISE / (middle - left)
-    bands = []
-    for i in range(count):
-        top = UNIT_INSET + UNIT_OUTLINE_WIDTH + i * UNIT_CHEVRON_STEP
-        outer = [(left, top + UNIT_CHEVRON_RISE), (middle, top), (right, top + UNIT_CHEVRON_RISE)]
-        inner = [(px, py + UNIT_CHEVRON_BAND) for px, py in reversed(outer)]
-        bands.append((top, outer + inner))
+    lower = hexagon[2:5]
 
     def sample(x, y):
-        best = TRANSPARENT
-        for top, polygon in bands:
-            edge_y = top + slope * abs(x - middle)
-            if left <= x <= right and edge_y <= y <= edge_y + UNIT_CHEVRON_BAND:
-                return unit_bevel(y - edge_y)
-            if map_edge_distance(x, y, polygon) < UNIT_OUTLINE_WIDTH:
-                best = UNIT_OUTLINE
-        return best
+        d = unit_polygon_distance(x, y, hexagon)
+        if d >= 0.0:
+            return None
+        if d > -UNIT_PIP_OUTLINE_WIDTH:
+            return UNIT_PIP_OUTLINE
+        if not full:
+            return UNIT_PIP_WELL
+        v = UNIT_PIP_V[1] - (UNIT_PIP_V[1] - UNIT_PIP_V[0]) * abs(x - middle) / (middle - left)
+        if abs(y - v) < UNIT_PIP_V[2] or min(map_edge_distance(x, y, [a, b]) for a, b in zip(lower, lower[1:])) < 2 * UNIT_PIP_OUTLINE_WIDTH:
+            return UNIT_PIP_SHADE
+        return UNIT_PIP_WHITE if abs(x - middle) < 0.5 else UNIT_PIP_SIDE
 
-    return paint_hard(w, h, sample)
+    return unit_smooth_piece(w, h, sample)
+
+
+# An ammo pip is a shell: a pointed tip over a straight case with a dark seam between them, inside the same thin outline as the
+# contain pips. A full shell is gold lit from the left with a near white highlight down its upper middle, an empty one the see
+# through warm grey of an empty contain pip.
+UNIT_AMMO_LIT = rgba("#FFD85A")
+UNIT_AMMO_GOLD = rgba("#FFF200")
+UNIT_AMMO_SHADE = rgba("#D06A00")
+UNIT_AMMO_TIP = rgba("#FF9A10")
+UNIT_AMMO_HIGHLIGHT = rgba("#FFFCC8")
+UNIT_AMMO_BASE = rgba("#FBAF5D")
+UNIT_AMMO_INSET = (0.25, 0.4)  # retail px from the sides and from the ends of the image, so the outline stays inside it
+UNIT_AMMO_SHOULDER = 2.1       # retail px from the top to where the tip reaches the full width
+UNIT_AMMO_SEAM = (3.0, 3.45)   # retail px from the top to the top and the bottom of the seam
+UNIT_AMMO_BASE_HEIGHT = 0.7    # retail px of the lighter base ring
+
+
+def unit_ammo_piece(w, h, full):
+    """An ammo pip, a shell with a pointed tip, drawn smooth so its outline is even on every side."""
+    left, right, top, bottom, middle = UNIT_AMMO_INSET[0], w - UNIT_AMMO_INSET[0], UNIT_AMMO_INSET[1], h - UNIT_AMMO_INSET[1], w / 2.0
+    shell = [(left, bottom), (left, top + UNIT_AMMO_SHOULDER), (middle - 0.48, top + 0.4), (middle, top), (middle + 0.48, top + 0.4),
+             (right, top + UNIT_AMMO_SHOULDER), (right, bottom)]
+
+    def sample(x, y):
+        d = unit_polygon_distance(x, y, shell)
+        if d >= 0.0:
+            return None
+        if d > -UNIT_PIP_OUTLINE_WIDTH or UNIT_AMMO_SEAM[0] <= y <= UNIT_AMMO_SEAM[1]:
+            return UNIT_PIP_OUTLINE
+        if not full:
+            return UNIT_PIP_WELL
+        share = (x - left) / (right - left)
+        if y < UNIT_AMMO_SEAM[0]:
+            return UNIT_AMMO_HIGHLIGHT if abs(x - middle) < 0.35 else UNIT_AMMO_TIP if share > 0.5 else UNIT_AMMO_LIT
+        if y > bottom - UNIT_PIP_OUTLINE_WIDTH - UNIT_AMMO_BASE_HEIGHT:
+            return UNIT_AMMO_BASE
+        if share < 0.3:
+            return UNIT_AMMO_LIT
+        if share > 0.68:
+            return UNIT_AMMO_SHADE
+        return UNIT_AMMO_HIGHLIGHT if y < UNIT_AMMO_SEAM[1] + 1.6 else UNIT_AMMO_GOLD
+
+    return unit_smooth_piece(w, h, sample)
 
 
 def unit_info_pieces():
     """The retail image names at the retail sizes in retail px."""
-    return [
-        ("SCVeter1", 5, 5, unit_chevrons_piece(5, 5, 1)),
-        ("SCVeter2", 5, 8, unit_chevrons_piece(5, 8, 2)),
-        ("SCVeter3", 5, 11, unit_chevrons_piece(5, 11, 3)),
-        ("SCPAmmoFull", 5, 10, unit_shell_piece(5, 10, UNIT_AMMO)),
-        ("SCPAmmoEmpty", 5, 10, unit_shell_piece(5, 10, None)),
-        ("SCPPipFull", 5, 12, unit_pip_piece(5, 12, UNIT_TINTED)),
-        ("SCPPipEmpty", 5, 12, unit_pip_piece(5, 12, None)),
-    ]
+    chevrons = [(f"SCVeter{count}", 5, unit_chevrons_height(count), unit_chevrons_piece(count)) for count in (1, 2, 3)]
+    pips = [("SCPPipFull", 4, 10, unit_pip_piece(4, 10, True)), ("SCPPipEmpty", 4, 10, unit_pip_piece(4, 10, False))]
+    # As retail, an ammo pip is as wide as a contain pip and five sixths of its height.
+    ammo = [("SCPAmmoFull", 4, 8, unit_ammo_piece(4, 8, True)), ("SCPAmmoEmpty", 4, 8, unit_ammo_piece(4, 8, False))]
+    return chevrons + ammo + pips
 
 # ============================== end of the unit info section ==============================
 
@@ -1451,19 +1565,19 @@ def pack(items, atlas_width=ATLAS_WIDTH):
     return placements, height
 
 
-def build(items=None, texture_name=TEXTURE_NAME, atlas_width=ATLAS_WIDTH, title="the shell gadget images"):
-    """Return the atlas TGA and the INI text."""
+def build(items=None, texture_name=TEXTURE_NAME, atlas_width=ATLAS_WIDTH, title="the shell gadget images", scale=SCALE):
+    """Return the atlas TGA and the INI text, the texels of items at scale texels per retail px."""
     if items is None:
         items = pieces()
     names = [it[0] for it in items]
     if len(names) != len(set(names)):
         raise SystemExit("duplicate image names")
     placements, height = pack(items, atlas_width)
-    atlas = [[TRANSPARENT] * (atlas_width * SCALE) for _ in range(height * SCALE)]
-    pad = EXTRUDE * SCALE
+    atlas = [[TRANSPARENT] * (atlas_width * scale) for _ in range(height * scale)]
+    pad = EXTRUDE * scale
     for name, w, h, texels in items:
-        left, top = placements[name][0] * SCALE, placements[name][1] * SCALE
-        tw, th = w * SCALE, h * SCALE
+        left, top = placements[name][0] * scale, placements[name][1] * scale
+        tw, th = w * scale, h * scale
         for ty in range(-pad, th + pad):
             for tx in range(-pad, tw + pad):
                 atlas[top + ty][left + tx] = texels[min(max(ty, 0), th - 1)][min(max(tx, 0), tw - 1)]
@@ -1477,7 +1591,7 @@ def build(items=None, texture_name=TEXTURE_NAME, atlas_width=ATLAS_WIDTH, title=
             if ax - EXTRUDE < bx + b[1] + EXTRUDE and bx - EXTRUDE < ax + a[1] + EXTRUDE and ay - EXTRUDE < by + b[2] + EXTRUDE and by - EXTRUDE < ay + a[2] + EXTRUDE:
                 raise SystemExit(f"{a[0]} overlaps {b[0]}")
 
-    return tga_bytes(atlas), ini_text(items, placements, height, texture_name, atlas_width, title)
+    return tga_bytes(atlas), ini_text(items, placements, height, texture_name, atlas_width, title, scale)
 
 
 def tga_bytes(atlas):
@@ -1507,10 +1621,10 @@ def tga_bytes(atlas):
     return header + bytes(body)
 
 
-def ini_text(items, placements, height, texture_name=TEXTURE_NAME, atlas_width=ATLAS_WIDTH, title="the shell gadget images"):
+def ini_text(items, placements, height, texture_name=TEXTURE_NAME, atlas_width=ATLAS_WIDTH, title="the shell gadget images", scale=SCALE):
     lines = [
         f"; Generals Online UI kit: points {title} at {texture_name}.",
-        f"; Generated by GenOnline/tools/genonline_ui_kit.py; edit the script, not this file. The texture holds {SCALE} texels per pixel.",
+        f"; Generated by GenOnline/tools/genonline_ui_kit.py; edit the script, not this file. The texture holds {scale} texels per pixel.",
         "",
     ]
     for name, w, h, _ in sorted(items, key=lambda it: it[0].lower()):
@@ -1530,12 +1644,14 @@ def ini_text(items, placements, height, texture_name=TEXTURE_NAME, atlas_width=A
 
 
 def border_of(name):
-    """The Border of a bordered image in layout pixels: the accent weight for the open tab, else the kit line."""
-    return ACCENT_LINE if name.startswith(ACCENT_BORDER_PREFIXES) else LINE_LAYOUT
+    """The Border of a bordered image in layout pixels: the tab weight for tabs, else the kit line."""
+    # every tab carries the closed tab's clear inset and top line as its Border, so open and closed tabs round their
+    # lines to the same pixel width
+    return TAB_WEIGHT + TAB_INSET if name.startswith("RadioButton") else LINE_LAYOUT
 
 
 # the atlases that take the colours of a theme, they go into the folder of the theme
-THEME_TEXTURES = (TEXTURE_PATH, TEXTURE2_PATH, LOAD_ROAD_TEXTURE_PATH)
+THEME_TEXTURES = (TEXTURE_PATH, TEXTURE2_PATH, LOAD_ROAD_TEXTURE_PATH, ICON_TEXTURE_PATH)
 
 
 def write_outputs(outputs, check):
@@ -1561,7 +1677,8 @@ def main():
         texture2, _ = build(pieces2(), TEXTURE2_NAME, ATLAS2_WIDTH, TITLE2)
         road_texture, _ = build(load_road_pieces(), LOAD_ROAD_TEXTURE_NAME, LOAD_ROAD_ATLAS_WIDTH, LOAD_ROAD_TITLE)
         themed = ROOT / "GenOnline" / "data" / THEME
-        textures = (texture, texture2, road_texture)
+        icon_texture, _ = build(icon_pieces(), ICON_TEXTURE_NAME, ICON_ATLAS_WIDTH, ICON_TITLE)
+        textures = (texture, texture2, road_texture, icon_texture)
         return write_outputs([(themed / path.relative_to(DATA), data) for path, data in zip(THEME_TEXTURES, textures)], args.check)
 
     _, ini = build()
@@ -1569,8 +1686,11 @@ def main():
     van_texture, van_ini, _ = build_van()
     _, road_ini = build(load_road_pieces(), LOAD_ROAD_TEXTURE_NAME, LOAD_ROAD_ATLAS_WIDTH, LOAD_ROAD_TITLE)
     bubble_texture, bubble_ini = build(bubble_pieces(), BUBBLE_TEXTURE_NAME, BUBBLE_ATLAS_WIDTH, BUBBLE_TITLE)
-    unit_texture, unit_ini = build(unit_info_pieces(), UNIT_INFO_TEXTURE_NAME, UNIT_INFO_ATLAS_WIDTH, UNIT_INFO_TITLE)
-    outputs = [(UNIT_INFO_TEXTURE_PATH, unit_texture), (UNIT_INFO_INI_PATH, unit_ini.encode("ascii")),(INI_PATH, ini.encode("ascii")), (INI2_PATH, ini2.encode("ascii")),
+    unit_texture, unit_ini = build(unit_info_pieces(), UNIT_INFO_TEXTURE_NAME, UNIT_INFO_ATLAS_WIDTH, UNIT_INFO_TITLE, UNIT_INFO_SCALE)
+    _, icon_ini = build(icon_pieces(), ICON_TEXTURE_NAME, ICON_ATLAS_WIDTH, ICON_TITLE)
+    outputs = [(ICON_INI_PATH, icon_ini.encode("ascii")),
+               (UNIT_INFO_TEXTURE_PATH, unit_texture), (UNIT_INFO_INI_PATH, unit_ini.encode("ascii")),
+               (INI_PATH, ini.encode("ascii")), (INI2_PATH, ini2.encode("ascii")),
                (VAN_TEXTURE_PATH, van_texture), (VAN_INI_PATH, van_ini.encode("ascii")),
                (LOAD_ROAD_INI_PATH, road_ini.encode("ascii")),
                (BUBBLE_TEXTURE_PATH, bubble_texture), (BUBBLE_INI_PATH, bubble_ini.encode("ascii"))]

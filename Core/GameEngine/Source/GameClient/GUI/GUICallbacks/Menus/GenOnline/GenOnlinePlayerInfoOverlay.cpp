@@ -31,6 +31,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "GameClient/GenOnlineMenus.h"
+#include "GameClient/GenOnlineRankProgress.h"
 
 #include "Common/PlayerTemplate.h"
 #include "Common/BattleHonors.h"
@@ -64,6 +65,8 @@
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
 #include "GameNetwork/GenOnline/GenOnlineInclude.h"
 #include "GameNetwork/GenOnline/GenOnlineInit.h"
+#include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeStaffActions.h"
 
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
@@ -356,8 +359,9 @@ void GenOnlineInsertBattleHonor(GameWindow *list, const Image *image, Bool enabl
 	Int width = MAX_BATTLE_HONOR_IMAGE_WIDTH * (TheDisplay->getWidth() / 800.0f);
 	Int height = MAX_BATTLE_HONOR_IMAGE_HEIGHT * (TheDisplay->getHeight() / 600.0f);
 #else
-	Int width = MAX_BATTLE_HONOR_IMAGE_WIDTH * (TheDisplay->getWidth() / GENONLINE_WIDESCREEN_X_SCALE);
-	Int height = MAX_BATTLE_HONOR_IMAGE_HEIGHT * (TheDisplay->getHeight() / GENONLINE_WIDESCREEN_Y_SCALE);
+	// GenOnline @bugfix arcticdolphin 30/11/2026 An honor image is sized in layout units, like the list cell it sits in. A size from the screen width and height left it small and out of shape.
+	Int width = GameWindowManager::winScaleLayoutSize( MAX_BATTLE_HONOR_IMAGE_WIDTH );
+	Int height = GameWindowManager::winScaleLayoutSize( MAX_BATTLE_HONOR_IMAGE_HEIGHT );
 #endif
 
 	
@@ -564,56 +568,32 @@ Int GenOnlineGetFavoriteSide( const PSPlayerStats& stats )
 	return favorite;
 }
 
+static Int sumOfGeneralMap( const PerGeneralMap& map )
+{
+	Int total = 0;
+	for (PerGeneralMap::const_iterator it = map.begin(); it != map.end(); ++it)
+		total += it->second;
+	return total;
+}
+
 // TODO_GENONLINE: Calculate and store this on the server too, so the website can show it.
 Int GenOnlineCalculateRank( const PSPlayerStats& stats )
 {
 	if(stats.id == 0 || !TheRankPointValues)	
 		return 0;
-	PerGeneralMap::const_iterator it;
-	Int rankPoints = 0;
-	Int numGames = 0;
-
-	for(it =stats.wins.begin(); it != stats.wins.end(); ++it)
-	{
-		numGames += it->second;
-	}
-	rankPoints += (numGames * TheRankPointValues->m_winMultiplier);
-	
-	numGames = 0;
-	for(it =stats.losses.begin(); it != stats.losses.end(); ++it)
-	{
-		numGames += it->second;
-	}
-	rankPoints += (numGames * TheRankPointValues->m_lostMultiplier);
-
-	numGames = 0;
-	for(it =stats.duration.begin(); it != stats.duration.end(); ++it)
-	{
-		numGames += it->second;
-	}
-	rankPoints += (numGames / 60) * TheRankPointValues->m_hourSpentOnlineMultiplier;
-
-	numGames = 0;
-	for(it =stats.discons.begin(); it != stats.discons.end(); ++it)
-	{
-		numGames += it->second;
-	}
-	for(it =stats.desyncs.begin(); it != stats.desyncs.end(); ++it)
-	{
-		numGames += it->second;
-	}
-	rankPoints += numGames * TheRankPointValues->m_disconnectMultiplier;
-
-	if(BitIsSet(stats.battleHonors, BATTLE_HONOR_CAMPAIGN_USA | BATTLE_HONOR_CAMPAIGN_CHINA |BATTLE_HONOR_CAMPAIGN_GLA))
-	{
-		rankPoints += 1 * TheRankPointValues->m_completedSoloCampaigns;
-	}
-
-	rankPoints = max(0, rankPoints); // clip off negative values, since discons can push us below 0.
-
-	return rankPoints;
-
-
+	GenOnlineRankStatTotals totals;
+	totals.wins = sumOfGeneralMap(stats.wins);
+	totals.losses = sumOfGeneralMap(stats.losses);
+	totals.duration = sumOfGeneralMap(stats.duration);
+	totals.disconnects = sumOfGeneralMap(stats.discons) + sumOfGeneralMap(stats.desyncs);
+	totals.soloCampaigns = BitIsSet(stats.battleHonors, BATTLE_HONOR_CAMPAIGN_USA | BATTLE_HONOR_CAMPAIGN_CHINA |BATTLE_HONOR_CAMPAIGN_GLA);
+	GenOnlineRankWeights weights;
+	weights.win = TheRankPointValues->m_winMultiplier;
+	weights.lost = TheRankPointValues->m_lostMultiplier;
+	weights.hourOnline = TheRankPointValues->m_hourSpentOnlineMultiplier;
+	weights.soloCampaigns = TheRankPointValues->m_completedSoloCampaigns;
+	weights.disconnect = TheRankPointValues->m_disconnectMultiplier;
+	return GenOnlineRankPoints(totals, weights);
 }
 
 // Picks the images the welcome screen shows in its WinRank, FactionImage and StaticTextRank windows.
@@ -624,10 +604,7 @@ void GenOnlineGetPersona( const PSPlayerStats& stats, const Image **rankImage, c
 	Int rank = 0;
 	const Int rankPoints = GenOnlineCalculateRank(stats);
 	if (TheRankPointValues)
-	{
-		while (rank + 1 < MAX_RANKS && rankPoints >= TheRankPointValues->m_ranks[rank + 1])
-			++rank;
-	}
+		rank = GenOnlineRankProgressOf(rankPoints, TheRankPointValues->m_ranks, MAX_RANKS).rank;
 	AsciiString rankKey;
 	rankKey.format("GUI:GSRank%d", rank);
 	*rankName = TheGameText->fetch(rankKey);
@@ -950,6 +927,19 @@ void GenOnlinePopulatePlayerInfoWindows( AsciiString parentWindowName )
 			win = findWindow(parentWindow, parentWindowName, "StaticTextRank");
 			if (win)
 			{
+				// The persona popup shows its user ID to its own player and to staff who may inspect players. The welcome and quick match screens leave it out.
+				GenOnlineAuthInterface *selfAuth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
+				if (parentWindowName == "PopupPlayerInfo.wnd" && GenOnlineRealtime::ShowsUserIDOnPersona(lookAtPlayerID, selfAuth != nullptr ? selfAuth->GetUserID() : -1,
+					GenOnlineRealtimeBridge::HasPermission(GenOnlineRealtime::PERMISSION_INSPECT_PLAYERS)))
+				{
+					UnicodeString id;
+					id.format(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOUserIDShort", L"GenID %lld"), static_cast<long long>(lookAtPlayerID));
+					if (!rankStr.isEmpty())
+					{
+						rankStr.concat(L" \x00B7 ");
+					}
+					rankStr.concat(id);
+				}
 				GadgetStaticTextSetText(win, rankStr);  //just rank
 				//x		win->setTooltipText(sideRankStr);  //ex: Toxin General - Corporal
 			}

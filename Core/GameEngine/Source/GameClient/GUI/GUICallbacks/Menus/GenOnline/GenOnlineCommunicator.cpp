@@ -181,7 +181,7 @@ const StatusSpec STATUSES[] = {
 	{ "online", "GUI:GOPresenceOnline", L"Online" },
 	{ "idle", "GUI:GOPresenceAway", L"Away" },
 	{ "do_not_disturb", "GUI:GOPresenceDoNotDisturb", L"Do not disturb" },
-	{ "invisible", "GUI:GOPresenceAppearOffline", L"Appear offline" },
+	{ "invisible", "GUI:GOPresenceInvisible", L"Invisible" },
 };
 constexpr Int STATUS_COUNT = 4;
 
@@ -397,9 +397,7 @@ void drawEmblemWithDot(int64_t user, const std::wstring &name, const std::string
 	drawEmblem(user, name, x, y, size);
 	if (!dot.empty())
 	{
-		const Int dotSize = scaleY(7);
-		TheWindowManager->winFillRect(BLACK, 1.0f, x + size - dotSize, y + size - dotSize, x + size + 1, y + size + 1);
-		GenOnlineDrawPresenceDot(dot.c_str(), x + size - dotSize, y + size - dotSize, dotSize);
+		GenOnlineDrawPresenceBadge(dot.c_str(), x + size, y + size, scaleY(8));
 	}
 }
 
@@ -1121,7 +1119,7 @@ void drawTabs(const Rect &window, Int mouseX, Int mouseY)
 	for (Int tab = 0; tab < GENONLINE_COMMUNICATOR_TABS; ++tab)
 	{
 		const Int tabLeft = stripLeft + tab * width;
-		Hit hit = { { tabLeft, top, tab == GENONLINE_COMMUNICATOR_TABS - 1 ? stripRight : tabLeft + width, bottom }, HIT_TAB, -1, tab };
+		Hit hit = { { tabLeft, top, tab == GENONLINE_COMMUNICATOR_TABS - 1 ? stripRight : stripLeft + (tab + 1) * width, bottom }, HIT_TAB, -1, tab };
 		s_hits.push_back(hit);
 		const Bool open = tab == s_tab;
 		const UnicodeString label = TheGameText->FETCH_OR_SUBSTITUTE(specs[tab].key, specs[tab].text);
@@ -1129,7 +1127,7 @@ void drawTabs(const Rect &window, Int mouseX, Int mouseY)
 		const Int labelWidth = textWidth(s_textSmall, label);
 		const Int left = hit.rect.left + (hit.rect.right - hit.rect.left - labelWidth - badge) / 2;
 		const Bool lit = !open && hit.rect.contains(mouseX, mouseY);
-		GenOnlineDrawKitTab(hit.rect.left, top, hit.rect.right - hit.rect.left, bottom - top, open, lit);
+		GenOnlineDrawKitTab(hit.rect.left, top, hit.rect.right - hit.rect.left, bottom - top, open, lit, tab > 0, tab == s_tab - 1);
 		drawText(s_textSmall, label, left, top, bottom, hit.rect.right, GenOnlineKitTextColor(lit));
 		if (badge > 0)
 		{

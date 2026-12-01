@@ -36,6 +36,7 @@
 #include <chrono>
 #include <deque>
 #include <vector>
+#include "GameNetwork/GenOnline/Realtime/RealtimeStaffActions.h"
 
 namespace
 {
@@ -52,13 +53,14 @@ constexpr Int MARKER_PADDING = 3;
 constexpr Int COMMUNICATOR_GAP = 4;
 constexpr Int PEERS_REFRESH_MS = 500;
 
-constexpr Int PANEL_WIDTH = 210;
+constexpr Int PANEL_MIN_WIDTH = 120;
 constexpr Int PANEL_PADDING = 8;
 constexpr Int PANEL_ROW = 16;
 constexpr Int PANEL_BUTTON_HEIGHT = 20;
 constexpr Int PANEL_PERSONA = 36;
 constexpr Int PANEL_STATS = 26;
 constexpr Int PANEL_EDIT_ICON = 14;
+constexpr Int PANEL_BUTTONS = 3;
 constexpr Int NAME_MIN_LENGTH = 3;
 constexpr Int NAME_MAX_LENGTH = 16;
 
@@ -79,8 +81,10 @@ enum PanelAction
 {
 	ACTION_EDIT_NAME,
 	ACTION_PROFILE,
+	ACTION_OPTIONS,
 	ACTION_SIGN_OUT,
-	ACTION_STATUS
+	ACTION_STATUS,
+	ACTION_STATUS_MENU
 };
 
 struct StatusSpec
@@ -92,7 +96,7 @@ struct StatusSpec
 
 const StatusSpec STATUSES[] = {
 	{ "online", "GUI:GOPresenceOnline", L"Online" },
-	{ "idle", "GUI:GOPresenceIdle", L"Idle" },
+	{ "idle", "GUI:GOPresenceAway", L"Away" },
 	{ "do_not_disturb", "GUI:GOPresenceDoNotDisturb", L"Do not disturb" },
 	{ "invisible", "GUI:GOPresenceInvisible", L"Invisible" },
 };
@@ -110,6 +114,8 @@ GameWindow *s_communicator = nullptr;
 GameWindow *s_catcher = nullptr;
 GameWindow *s_panel = nullptr;
 GameWindow *s_nameEntry = nullptr;
+GameWindow *s_statusPopup = nullptr;
+GameWindow *s_statusCatcher = nullptr;
 GameWindow *s_tabs = nullptr;
 GameWindow *s_chat = nullptr;
 GameWindow *s_chatLog = nullptr;
@@ -137,6 +143,10 @@ std::wstring s_displayName;
 std::string s_localStatus;
 UnicodeString s_nameError;
 std::vector<PanelHit> s_hits;
+std::vector<PanelHit> s_popupHits;
+PanelHit s_pillBadgeHit = {};
+Int s_popupLeft = 0;
+Int s_popupBottom = 0;
 
 struct ConversationLine
 {
@@ -255,8 +265,24 @@ void refresh()
 	s_marker->setText(marker);
 }
 
+void closeStatusPopup()
+{
+	if (s_statusPopup != nullptr)
+	{
+		TheWindowManager->winDestroy(s_statusPopup);
+		s_statusPopup = nullptr;
+	}
+	if (s_statusCatcher != nullptr)
+	{
+		TheWindowManager->winDestroy(s_statusCatcher);
+		s_statusCatcher = nullptr;
+	}
+	s_popupHits.clear();
+}
+
 void closeDropdown()
 {
+	closeStatusPopup();
 	if (s_panel != nullptr)
 	{
 		TheWindowManager->winDestroy(s_panel);
@@ -370,6 +396,8 @@ WindowMsgHandledType systemPanel(GameWindow *window, UnsignedInt msg, WindowMsgD
 	return MSG_IGNORED;
 }
 
+void openStatusPopup(const PanelHit &badge);
+
 void runAction(const PanelHit &hit)
 {
 	GenOnlineSocialInterface *social = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
@@ -380,6 +408,9 @@ void runAction(const PanelHit &hit)
 		{
 			social->SetLocalPresenceStatus(STATUSES[hit.userID].value);
 		}
+		return;
+	case ACTION_STATUS_MENU:
+		openStatusPopup(hit);
 		return;
 	case ACTION_EDIT_NAME:
 		if (s_nameEntry != nullptr)
@@ -402,6 +433,10 @@ void runAction(const PanelHit &hit)
 		}
 		return;
 	}
+	case ACTION_OPTIONS:
+		closeDropdown();
+		GameSpyOpenOverlay(GSOVERLAY_OPTIONS);
+		return;
 	case ACTION_SIGN_OUT:
 		closeDropdown();
 		MessageBoxYesNo(UnicodeString(L"Log Out"), UnicodeString(L"Are you sure you want to log out?"), signOutConfirmed, nullptr);
@@ -464,38 +499,42 @@ Color statusColor(const std::string &status)
 	return GameMakeColor(56, 224, 122, 255);
 }
 
-// Corners are cut by one pixel to look round, the invisible and offline statuses are a hollow ring.
+// The invisible and offline statuses are a ring so the dot never reads as a checkbox.
 void drawStatusDot(const std::string &status, Int x, Int y, Int size)
 {
-	// The dot is a disc drawn row by row, and an invisible or offline status leaves a ring so the dot never reads as a checkbox.
-	const Color color = statusColor(status);
 	const Bool ring = status == "invisible" || status == "offline";
-	const Real radius = size * 0.5f;
-	const Real inner = radius - (std::max)(1.5f, size * 0.2f);
-	for (Int row = 0; row < size; ++row)
+	const Image *image = TheMappedImageCollection->findImageByName(ring ? "GODotRing" : "GODotDisc");
+	if (image != nullptr)
 	{
-		const Real dy = row + 0.5f - radius;
-		const Int outerHalf = static_cast<Int>(sqrtf((std::max)(0.0f, radius * radius - dy * dy)) + 0.5f);
-		if (outerHalf <= 0)
-		{
-			continue;
-		}
-		const Int center = x + size / 2;
-		const Int left = x + (size - 2 * outerHalf) / 2;
-		const Int right = left + 2 * outerHalf;
-		const Int innerHalf = ring && inner > 0.0f && fabsf(dy) < inner ? static_cast<Int>(sqrtf(inner * inner - dy * dy) + 0.5f) : 0;
-		if (innerHalf <= 0)
-		{
-			TheWindowManager->winFillRect(color, 1.0f, left, y + row, right, y + row + 1);
-			continue;
-		}
-		TheWindowManager->winFillRect(color, 1.0f, left, y + row, center - innerHalf, y + row + 1);
-		TheWindowManager->winFillRect(color, 1.0f, center + innerHalf, y + row, right, y + row + 1);
+		TheDisplay->drawImage(image, x, y, x + size, y + size, statusColor(status));
 	}
 }
 
-void drawButton(const PanelHit &hit, const UnicodeString &label, Int mouseX, Int mouseY)
+// The dot sits on the bottom right corner of an image inside a dark ring, and the returned rectangle is what a click can hit.
+PanelHit drawStatusBadge(const std::string &status, Int imageRight, Int imageBottom, Int size)
 {
+	const Int ring = (std::max)(1, size / 5);
+	PanelHit hit = {};
+	hit.action = ACTION_STATUS_MENU;
+	hit.left = imageRight - size - ring;
+	hit.top = imageBottom - size - ring;
+	hit.right = imageRight + ring;
+	hit.bottom = imageBottom + ring;
+	if (const Image *disc = TheMappedImageCollection->findImageByName("GODotDisc"))
+	{
+		TheDisplay->drawImage(disc, hit.left, hit.top, hit.right, hit.bottom, GameMakeColor(5, 7, 15, 255));
+	}
+	drawStatusDot(status, imageRight - size, imageBottom - size, size);
+	return hit;
+}
+
+void drawButton(const PanelHit &hit, const UnicodeString &text, Int mouseX, Int mouseY)
+{
+	UnicodeString label;
+	for (Int i = 0; i < text.getLength(); ++i)
+	{
+		label.concat((WideChar)towupper(text.getCharAt(i)));
+	}
 	const Bool hot = inside(hit, mouseX, mouseY);
 	GenOnlineDrawKitButton(hit.left, hit.top, hit.right - hit.left, hit.bottom - hit.top, hot);
 	const Int width = textWidth(s_textSmall, label);
@@ -511,6 +550,157 @@ Bool localStats(PSPlayerStats &stats)
 	return auth != nullptr && pStats != nullptr && pStats->getPlayerStatsFromCache(auth->GetUserID(), &stats) && stats.id != 0;
 }
 
+void drawStatusPopup(GameWindow *window, WinInstanceData *)
+{
+	if (s_textRegular == nullptr)
+	{
+		return;
+	}
+	const MouseIO *mouse = TheMouse->getMouseStatus();
+	const Color line = GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 55, 168, 255));
+	const Int padding = scaleX(PANEL_PADDING);
+	const Int row = scaleY(PANEL_ROW);
+	const Int dot = scaleY(7);
+	const Int regularHeight = textHeight(s_textRegular);
+	Int widest = 0;
+	for (Int i = 0; i < STATUS_COUNT; ++i)
+	{
+		widest = (std::max)(widest, textWidth(s_textRegular, TheGameText->FETCH_OR_SUBSTITUTE(STATUSES[i].key, STATUSES[i].text)));
+	}
+	const Int width = 2 * padding + dot + scaleX(6) + widest;
+	const Int height = STATUS_COUNT * row + 2 * scaleY(3);
+	const Int left = (std::max<Int>)(0, (std::min<Int>)(s_popupLeft, (Int)TheDisplay->getWidth() - width));
+	const Int top = (std::max<Int>)(0, s_popupBottom - height);
+	window->winSetPosition(left, top);
+	window->winSetSize(width, height);
+
+	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 242), 1.0f, left, top, left + width, top + height);
+	GadgetListBoxDrawKitFrame(line, left, top, width, height);
+
+	s_popupHits.clear();
+	Int y = top + scaleY(3);
+	for (Int i = 0; i < STATUS_COUNT; ++i)
+	{
+		PanelHit hit = {};
+		hit.left = left + scaleX(2);
+		hit.right = left + width - scaleX(2);
+		hit.top = y;
+		hit.bottom = y + row;
+		hit.action = ACTION_STATUS;
+		hit.userID = i;
+		s_popupHits.push_back(hit);
+		const Bool current = s_localStatus == STATUSES[i].value;
+		const Bool hot = inside(hit, mouse->pos.x, mouse->pos.y);
+		if (current || hot)
+		{
+			GenOnlineDrawKitRow(hit.left, hit.top, hit.right, hit.bottom, hot);
+		}
+		drawStatusDot(STATUSES[i].value, left + padding, y + (row - dot) / 2, dot);
+		drawText(s_textRegular, TheGameText->FETCH_OR_SUBSTITUTE(STATUSES[i].key, STATUSES[i].text), left + padding + dot + scaleX(6), y + (row - regularHeight) / 2, left + width - padding, GenOnlineKitTextColor(hot));
+		y += row;
+	}
+}
+
+WindowMsgHandledType inputStatusPopup(GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2)
+{
+	switch (msg)
+	{
+	case GWM_CHAR:
+		if (mData1 == KEY_ESC)
+		{
+			if (BitIsSet(mData2, KEY_STATE_UP))
+			{
+				closeStatusPopup();
+			}
+			return MSG_HANDLED;
+		}
+		return MSG_IGNORED;
+	case GWM_LEFT_DOWN:
+	{
+		const MouseIO *mouse = TheMouse->getMouseStatus();
+		for (const PanelHit &hit : s_popupHits)
+		{
+			if (inside(hit, mouse->pos.x, mouse->pos.y))
+			{
+				GenOnlinePlayKitClick();
+				break;
+			}
+		}
+		return MSG_HANDLED;
+	}
+	case GWM_LEFT_UP:
+	{
+		const MouseIO *mouse = TheMouse->getMouseStatus();
+		for (const PanelHit &hit : s_popupHits)
+		{
+			if (inside(hit, mouse->pos.x, mouse->pos.y))
+			{
+				const PanelHit chosen = hit;
+				runAction(chosen);
+				closeStatusPopup();
+				break;
+			}
+		}
+		return MSG_HANDLED;
+	}
+	}
+	return MSG_IGNORED;
+}
+
+// A full screen window under the popup, a click anywhere else closes only the popup.
+WindowMsgHandledType inputStatusCatcher(GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2)
+{
+	switch (msg)
+	{
+	case GWM_LEFT_DOWN:
+	case GWM_RIGHT_DOWN:
+		return MSG_HANDLED;
+	case GWM_LEFT_UP:
+	case GWM_RIGHT_UP:
+		closeStatusPopup();
+		return MSG_HANDLED;
+	}
+	return MSG_IGNORED;
+}
+
+// The popup opens above the badge and takes the keyboard focus so Esc reaches it.
+void openStatusPopup(const PanelHit &badge)
+{
+	if (s_window == nullptr || s_statusPopup != nullptr)
+	{
+		return;
+	}
+	GameWindow *parent = s_window->winGetParent();
+	s_popupLeft = badge.left;
+	s_popupBottom = badge.top - scaleY(2);
+	s_statusCatcher = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS, 0, 0, TheDisplay->getWidth(), TheDisplay->getHeight(), nullptr, nullptr);
+	s_statusPopup = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED, 0, 0, scaleX(PANEL_MIN_WIDTH), scaleY(PANEL_ROW), nullptr, nullptr);
+	if (s_statusCatcher != nullptr)
+	{
+		s_statusCatcher->winSetInputFunc(inputStatusCatcher);
+	}
+	if (s_statusPopup != nullptr)
+	{
+		s_statusPopup->winSetInputFunc(inputStatusPopup);
+		s_statusPopup->winSetDrawFunc(drawStatusPopup);
+		TheWindowManager->winSetFocus(s_statusPopup);
+	}
+}
+
+void badgeTooltip(GameWindow *, WinInstanceData *, UnsignedInt)
+{
+	const MouseIO *mouse = TheMouse->getMouseStatus();
+	Bool onBadge = inside(s_pillBadgeHit, mouse->pos.x, mouse->pos.y);
+	for (const PanelHit &hit : s_hits)
+	{
+		onBadge = onBadge || (hit.action == ACTION_STATUS_MENU && inside(hit, mouse->pos.x, mouse->pos.y));
+	}
+	if (onBadge)
+	{
+		TheMouse->setCursorTooltip(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOChangeStatus", L"Change status"));
+	}
+}
+
 void drawPanel(GameWindow *window, WinInstanceData *)
 {
 	if (s_textRegular == nullptr || s_textSmall == nullptr || s_textTiny == nullptr || s_nameErrorText == nullptr)
@@ -523,9 +713,9 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 	const Color white = GameMakeColor(255, 255, 255, 255);
 	const Color line = GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 55, 168, 255));
 	const Int padding = scaleX(PANEL_PADDING);
-	const Int row = scaleY(PANEL_ROW);
 	const Int gap = scaleY(4);
-	const Int width = scaleX(PANEL_WIDTH);
+	// The panel spans the dock under it, from the communicator button to the right edge of the name.
+	const Int width = (std::max)(scaleX(PANEL_MIN_WIDTH), s_pillRight - s_communicatorLeft);
 	const Int left = (std::max<Int>)(0, s_pillRight - width);
 	const Int textLeft = left + padding;
 	const Int textRight = left + width - padding;
@@ -544,7 +734,7 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 	}
 
 	// The window grows with the error, so its height comes first.
-	const Int height = padding + persona + errorHeight + gap + scaleY(PANEL_STATS) + 2 * gap + STATUS_COUNT * row + gap + buttonHeight + padding;
+	const Int height = padding + persona + errorHeight + gap + scaleY(PANEL_STATS) + gap + PANEL_BUTTONS * buttonHeight + (PANEL_BUTTONS - 1) * gap + padding;
 	// The panel opens upwards from the pill and stays on screen.
 	const Int top = (std::max<Int>)(0, s_sectionBottom - scaleY(SECTION_HEIGHT) - scaleY(2) - height);
 	window->winSetPosition(left, top);
@@ -562,6 +752,7 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 	// The header shows the persona of the welcome screen, the name with its edit icon and the rank.
 	Int y = top + padding;
 	GenOnlineDrawPersona(hasStats ? &stats : nullptr, textLeft, y, persona);
+	s_hits.push_back(drawStatusBadge(s_localStatus, textLeft + persona, y + persona, scaleY(9)));
 	const Int nameLeft = textLeft + persona + scaleX(8);
 	const Int half = persona / 2;
 	const Int iconSize = scaleY(PANEL_EDIT_ICON);
@@ -606,6 +797,17 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 		GenOnlineGetPersona(stats, &rankImage, &generalImage, &rankName);
 		drawText(s_textSmall, rankName, nameLeft, y + half + (half - smallHeight) / 2, textRight, muted);
 	}
+	{
+		// The player sees the own user ID here and on the own persona, nobody else does without the inspect permission.
+		GenOnlineAuthInterface *self = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
+		if (self != nullptr && self->GetUserID() > 0)
+		{
+			UnicodeString id;
+			id.format(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOUserIDShort", L"GenID %lld"), static_cast<long long>(self->GetUserID()));
+			const Int idWidth = textWidth(s_textSmall, id);
+			drawText(s_textSmall, id, textRight - idWidth, y + half + (half - smallHeight) / 2, textRight, muted);
+		}
+	}
 	y += persona;
 	if (errorHeight > 0)
 	{
@@ -616,31 +818,6 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 	y += gap;
 	y = GenOnlineDrawProfileStats(hasStats ? &stats : nullptr, s_textRegular, s_textTiny, left, y, left + width);
 	y += gap;
-	TheWindowManager->winDrawLine(line, 1.0f, left, y, left + width, y);
-	y += gap;
-
-	const Int dot = scaleY(7);
-	for (Int i = 0; i < STATUS_COUNT; ++i)
-	{
-		PanelHit hit;
-		hit.left = left + scaleX(2);
-		hit.right = left + width - scaleX(2);
-		hit.top = y;
-		hit.bottom = y + row;
-		hit.action = ACTION_STATUS;
-		hit.userID = i;
-		s_hits.push_back(hit);
-		const Bool current = s_localStatus == STATUSES[i].value;
-		const Bool hot = inside(hit, mouse->pos.x, mouse->pos.y);
-		if (current || hot)
-		{
-			GenOnlineDrawKitRow(hit.left, hit.top, hit.right, hit.bottom, hot);
-		}
-		drawStatusDot(STATUSES[i].value, textLeft, y + (row - dot) / 2, dot);
-		drawText(s_textRegular, TheGameText->FETCH_OR_SUBSTITUTE(STATUSES[i].key, STATUSES[i].text), textLeft + dot + scaleX(6), y + (row - regularHeight) / 2, textRight, GenOnlineKitTextColor(hot));
-		y += row;
-	}
-	y += gap;
 
 	struct ButtonSpec
 	{
@@ -648,19 +825,19 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 		const char *key;
 		const WideChar *text;
 	};
-	const ButtonSpec specs[] = {
-		{ ACTION_PROFILE, "GUI:GOUserMyProfile", L"My profile" },
+	const ButtonSpec specs[PANEL_BUTTONS] = {
+		{ ACTION_PROFILE, "GUI:GOUserMyPersona", L"My persona" },
+		{ ACTION_OPTIONS, "GUI:Options", L"Options" },
 		{ ACTION_SIGN_OUT, "GUI:GOUserSignOut", L"Sign out" },
 	};
-	const Int buttonGap = scaleX(4);
-	const Int cell = (textRight - textLeft - buttonGap) / 2;
-	for (Int i = 0; i < 2; ++i)
+	// The buttons stack at full width, so the panel stays about as wide as the dock under it.
+	for (Int i = 0; i < PANEL_BUTTONS; ++i)
 	{
 		PanelHit hit;
-		hit.left = textLeft + i * (cell + buttonGap);
-		hit.right = hit.left + cell;
-		hit.top = y;
-		hit.bottom = hit.top + buttonHeight - scaleY(2);
+		hit.left = textLeft;
+		hit.right = textRight;
+		hit.top = y + i * (buttonHeight + gap);
+		hit.bottom = hit.top + buttonHeight;
 		hit.action = specs[i].action;
 		hit.userID = 0;
 		s_hits.push_back(hit);
@@ -731,7 +908,7 @@ void openDropdown()
 	GameSpyCloseOverlay(GSOVERLAY_BUDDY);
 	GameWindow *parent = s_window->winGetParent();
 	s_catcher = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS, 0, 0, TheDisplay->getWidth(), TheDisplay->getHeight(), nullptr, nullptr);
-	s_panel = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS, 0, 0, scaleX(PANEL_WIDTH), scaleY(PANEL_ROW), systemPanel, nullptr);
+	s_panel = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS, 0, 0, scaleX(PANEL_MIN_WIDTH), scaleY(PANEL_ROW), systemPanel, nullptr);
 	if (s_catcher != nullptr)
 	{
 		s_catcher->winSetInputFunc(inputCatcher);
@@ -740,6 +917,7 @@ void openDropdown()
 	{
 		s_panel->winSetInputFunc(inputPanel);
 		s_panel->winSetDrawFunc(drawPanel);
+		s_panel->winSetTooltipFunc(badgeTooltip);
 	}
 	s_nameError.clear();
 	GenOnlineAuthInterface *auth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
@@ -750,16 +928,22 @@ void openDropdown()
 	}
 }
 
-// The arrow cell has the 21 by 22 proportion of the kit combo drop-down button.
+// The chevron is a little over half the dock height, so it reads as a hint next to the name.
+Int chevronSize(Int height)
+{
+	return (height * 9 + 8) / 16;
+}
+
 Int arrowWidth(Int height)
 {
-	return (height * 21 + 11) / 22;
+	return chevronSize(height) + height / 4;
 }
 
 // The dropdown opens upwards, so the chevron points up and has no box of its own.
 void drawArrow(Int left, Int top, Int height, Bool lit)
 {
-	GenOnlineDrawDockIcon("GenOnlineDockChevronUp", lit, left + (arrowWidth(height) - height) / 2, top, height);
+	const Int size = chevronSize(height);
+	GenOnlineDrawDockIcon("GenOnlineDockChevronUp", lit, left + (arrowWidth(height) - size) / 2, top + (height - size) / 2, size);
 }
 
 Bool chatDockReady()
@@ -827,14 +1011,14 @@ Bool isOwnLine(int64_t peer, uint32_t key)
 	return message != nullptr && message->author.id == auth->GetUserID();
 }
 
-// The lines of the other player use the kit text colour, the own lines the self colour and the notes of the service the muted one.
+// Notes of the service are muted and messages take the text colour after the name span of GetChatLineText.
 Color lineColor(int64_t peer, uint32_t key)
 {
 	if (key == 0)
 	{
 		return GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255));
 	}
-	return isOwnLine(peer, key) ? GameSpyColor[GSCOLOR_CHAT_SELF] : GOUIColor(GOUICOLOR_TEXT, GameMakeColor(255, 255, 255, 255));
+	return GOUIColor(GOUICOLOR_TEXT, GameMakeColor(255, 255, 255, 255));
 }
 
 void refreshPeer(Conversation &conversation)
@@ -847,7 +1031,8 @@ void refreshPeer(Conversation &conversation)
 	}
 	else if (conversation.name.isEmpty())
 	{
-		conversation.name.format(L"Player %I64d", conversation.peer);
+		// A peer whose name is not known yet shows no account detail.
+		conversation.name = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOUnknownPlayer", L"Player");
 	}
 }
 
@@ -1745,8 +1930,17 @@ void drawUserSection(GameWindow *window, WinInstanceData *instData)
 	const Int arrow = arrowWidth(height);
 	Int nameWidth, nameHeight;
 	s_name->getSize(&nameWidth, &nameHeight);
-	const Int dot = scaleY(7);
-	const Int fixed = padding + dot + gap + gap + arrow;
+	const Int dot = scaleY(8);
+	PSPlayerStats stats;
+	const Image *rankImage = TheMappedImageCollection->findImageByName("NewPlayer");
+	if (localStats(stats))
+	{
+		const Image *generalImage;
+		UnicodeString rankName;
+		GenOnlineGetPersona(stats, &rankImage, &generalImage, &rankName);
+	}
+	const Int rank = height - scaleY(8);
+	const Int fixed = padding + rank + 2 * gap + arrow;
 	const Int width = (std::min)(scaleX(SECTION_MAX_WIDTH), fixed + nameWidth);
 
 	s_pillRight = s_sectionRight;
@@ -1769,8 +1963,13 @@ void drawUserSection(GameWindow *window, WinInstanceData *instData)
 	drawArrow(x + width - arrow, y, height, lit);
 	Int right = x + width - arrow - gap;
 
-	drawStatusDot(s_localStatus, x + padding, y + (height - dot) / 2, dot);
-	const Int nameX = x + padding + dot + gap;
+	Int nameX = x + padding;
+	if (rankImage != nullptr)
+	{
+		TheWindowManager->winDrawImage(rankImage, nameX, y + (height - rank) / 2, nameX + rank, y + (height + rank) / 2);
+	}
+	s_pillBadgeHit = drawStatusBadge(s_localStatus, nameX + rank, y + (height + rank) / 2, dot);
+	nameX += rank + gap;
 	IRegion2D clip;
 	clip.lo.x = nameX;
 	clip.lo.y = y;
@@ -1892,7 +2091,17 @@ WindowMsgHandledType inputUserSection(GameWindow *window, UnsignedInt msg, Windo
 	case GWM_LEFT_UP:
 		if (!s_displayName.empty())
 		{
-			openDropdown();
+			const MouseIO *mouse = TheMouse->getMouseStatus();
+			if (inside(s_pillBadgeHit, mouse->pos.x, mouse->pos.y))
+			{
+				closeChat();
+				closeOverflow();
+				openStatusPopup(s_pillBadgeHit);
+			}
+			else
+			{
+				openDropdown();
+			}
 		}
 		return MSG_HANDLED;
 	}
@@ -1904,6 +2113,11 @@ WindowMsgHandledType inputUserSection(GameWindow *window, UnsignedInt msg, Windo
 void GenOnlineDrawPresenceDot(const char *status, Int x, Int y, Int size)
 {
 	drawStatusDot(status != nullptr ? status : "offline", x, y, size);
+}
+
+void GenOnlineDrawPresenceBadge(const char *status, Int imageRight, Int imageBottom, Int size)
+{
+	drawStatusBadge(status != nullptr ? status : "offline", imageRight, imageBottom, size);
 }
 
 UnicodeString GenOnlineRolePrefix(int64_t userID)
@@ -1984,6 +2198,10 @@ void GenOnlineUserSectionShow(GameWindow *parent)
 	s_panel = nullptr;
 	s_nameEntry = nullptr;
 	s_catcher = nullptr;
+	s_statusPopup = nullptr;
+	s_statusCatcher = nullptr;
+	s_popupHits.clear();
+	s_pillBadgeHit = {};
 	s_tabs = nullptr;
 	s_chat = nullptr;
 	s_chatLog = nullptr;
@@ -2025,6 +2243,7 @@ void GenOnlineUserSectionShow(GameWindow *parent)
 	s_localStatus.clear();
 	s_window->winSetInputFunc(inputUserSection);
 	s_window->winSetDrawFunc(drawUserSection);
+	s_window->winSetTooltipFunc(badgeTooltip);
 
 	s_sectionLeft = 0;
 	s_communicatorHovered = FALSE;
