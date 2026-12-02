@@ -170,6 +170,76 @@ Bool UserPreferences::load(AsciiString fname)
 	return false;
 }
 
+#ifdef __APPLE__
+static const char *const keysInheritedFromBaseGame[] = {
+	"UserName", "Color", "StartingCash", "FPS",
+	"DisallowAsianText", "DisallowNonAsianText", "LastLobbyName"
+};
+
+static void inheritMissingKey(UserPreferences &modPreferences, const UserPreferences &basePreferences, const AsciiString &key)
+{
+	if (modPreferences.find(key) != modPreferences.end())
+	{
+		return;
+	}
+
+	UserPreferences::const_iterator it = basePreferences.find(key);
+	if (it == basePreferences.end())
+	{
+		return;
+	}
+
+	modPreferences[key] = it->second;
+}
+
+static void inheritRemoteIPList(UserPreferences &modPreferences, const UserPreferences &basePreferences)
+{
+	if (modPreferences.find("NumRemoteIPs") != modPreferences.end())
+	{
+		return;
+	}
+
+	const Int remoteIPCount = basePreferences.getInt("NumRemoteIPs", 0);
+	inheritMissingKey(modPreferences, basePreferences, "NumRemoteIPs");
+
+	for (Int i = 0; i < remoteIPCount; ++i)
+	{
+		AsciiString key;
+		key.format("RemoteIP%d", i);
+		inheritMissingKey(modPreferences, basePreferences, key);
+	}
+}
+
+static void inheritMissingKeysFromBaseGame(UserPreferences &modPreferences, AsciiString baseFname)
+{
+	UserPreferences basePreferences;
+	basePreferences.load(baseFname);
+
+	for (const char *key : keysInheritedFromBaseGame)
+	{
+		inheritMissingKey(modPreferences, basePreferences, key);
+	}
+
+	inheritRemoteIPList(modPreferences, basePreferences);
+}
+#endif
+
+Bool UserPreferences::loadForActiveMod(AsciiString fname)
+{
+#ifdef __APPLE__
+	const AsciiString modSubdir = TheGlobalData->getModUserDataSubdir();
+	if (modSubdir.isNotEmpty())
+	{
+		AsciiString modFname;
+		modFname.format("ModData\\%s%s", modSubdir.str(), fname.str());
+		const Bool loaded = load(modFname);
+		inheritMissingKeysFromBaseGame(*this, fname);
+		return loaded;
+	}
+#endif
+	return load(fname);
+}
+
 Bool UserPreferences::write()
 {
 	if (m_filename.isEmpty())
@@ -501,7 +571,7 @@ CustomMatchPreferences::CustomMatchPreferences()
 	Int localProfile = TheGameSpyInfo->getLocalProfileID();
 	userPrefFilename.format("GeneralsOnline\\CustomPref%.ini", localProfile);
 #endif
-	load(userPrefFilename);
+	loadForActiveMod(userPrefFilename);
 }
 
 CustomMatchPreferences::~CustomMatchPreferences()

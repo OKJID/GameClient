@@ -93,10 +93,10 @@ Bool SkirmishBattleHonors::loadFromIniFile()
 	{
 		AsciiString fname;
 		fname.format("SkirmishStats_Instance%.2u.ini", rts::ClientInstance::getInstanceId());
-		return load(fname);
+		return loadForActiveMod(fname);
 	}
 
-	return load("SkirmishStats.ini");
+	return loadForActiveMod("SkirmishStats.ini");
 }
 
 void SkirmishBattleHonors::setWins(Int val)

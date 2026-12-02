@@ -54,6 +54,7 @@ public:
 
 	// Loads or creates a file with the given name in the user data directory.
 	virtual Bool load(AsciiString fname);
+	Bool loadForActiveMod(AsciiString fname);
 	virtual Bool write();
 
 	Bool getBool(AsciiString key, Bool defaultValue) const;

@@ -87,10 +87,10 @@ Bool LANPreferences::loadFromIniFile()
 	{
 		AsciiString fname;
 		fname.format("Network_Instance%.2u.ini", rts::ClientInstance::getInstanceId());
-		return load(fname);
+		return loadForActiveMod(fname);
 	}
 
-	return load("Network.ini");
+	return loadForActiveMod("Network.ini");
 }
 
 UnicodeString LANPreferences::getUserName()

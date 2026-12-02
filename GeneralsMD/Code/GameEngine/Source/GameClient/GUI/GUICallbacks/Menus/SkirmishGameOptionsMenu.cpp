@@ -183,10 +183,10 @@ Bool SkirmishPreferences::loadFromIniFile()
 	{
 		AsciiString fname;
 		fname.format("Skirmish_Instance%.2u.ini", rts::ClientInstance::getInstanceId());
-		return load(fname);
+		return loadForActiveMod(fname);
 	}
 
-	return load("Skirmish.ini");
+	return loadForActiveMod("Skirmish.ini");
 }
 
 AsciiString SkirmishPreferences::getSlotList()
