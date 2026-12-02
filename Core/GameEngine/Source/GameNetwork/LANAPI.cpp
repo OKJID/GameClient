@@ -30,6 +30,9 @@
 #include "Common/GameState.h"
 #include "Common/Registry.h"
 #include "GameNetwork/LANAPI.h"
+#ifdef __APPLE__
+#include "GameNetwork/IPEnumeration.h"
+#endif
 #include "GameNetwork/networkutil.h"
 #include "Common/GlobalData.h"
 #include "Common/RandomValue.h"
@@ -1277,6 +1280,11 @@ Bool LANAPI::SetLocalIP(UnsignedInt localIP)
 {
 	Bool retval = TRUE;
 	m_localIP = localIP;
+#ifdef __APPLE__
+	m_broadcastAddr = IPEnumeration::getSubnetBroadcastAddress(m_localIP);
+	DEBUG_NETWORK_MAC(("LAN: local IP %d.%d.%d.%d, broadcast %d.%d.%d.%d",
+		PRINTF_IP_AS_4_INTS(m_localIP), PRINTF_IP_AS_4_INTS(m_broadcastAddr)));
+#endif
 
 	m_transport->reset();
 #ifdef _WIN32

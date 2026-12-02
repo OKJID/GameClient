@@ -182,6 +182,54 @@ EnumeratedIP * IPEnumeration::getAddresses()
 	return m_IPlist;
 }
 
+#ifdef __APPLE__
+static Bool findInterfaceNetmask( UnsignedInt localIP, UnsignedInt &netmask )
+{
+	struct ifaddrs *ifaddrList = nullptr;
+	if (getifaddrs(&ifaddrList) != 0)
+	{
+		return false;
+	}
+
+	Bool isFound = false;
+	for (struct ifaddrs *ifa = ifaddrList; ifa != nullptr && !isFound; ifa = ifa->ifa_next)
+	{
+		if (ifa->ifa_addr == nullptr || ifa->ifa_addr->sa_family != AF_INET || ifa->ifa_netmask == nullptr)
+		{
+			continue;
+		}
+
+		const UnsignedInt ifaceIP = ntohl(((const struct sockaddr_in *)ifa->ifa_addr)->sin_addr.s_addr);
+		if (ifaceIP != localIP)
+		{
+			continue;
+		}
+
+		netmask = ntohl(((const struct sockaddr_in *)ifa->ifa_netmask)->sin_addr.s_addr);
+		isFound = true;
+	}
+
+	freeifaddrs(ifaddrList);
+	return isFound;
+}
+
+UnsignedInt IPEnumeration::getSubnetBroadcastAddress( UnsignedInt localIP )
+{
+	if (localIP == 0)
+	{
+		return INADDR_BROADCAST;
+	}
+
+	UnsignedInt netmask = 0;
+	if (!findInterfaceNetmask(localIP, netmask))
+	{
+		return INADDR_BROADCAST;
+	}
+
+	return (localIP & netmask) | (~netmask);
+}
+#endif
+
 void IPEnumeration::addNewIP( UnsignedByte a, UnsignedByte b, UnsignedByte c, UnsignedByte d )
 {
 	EnumeratedIP *newIP = newInstance(EnumeratedIP);

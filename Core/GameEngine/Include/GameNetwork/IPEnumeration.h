@@ -69,6 +69,10 @@ public:
 	EnumeratedIP * getAddresses();		///< Return a linked list of local IP addresses
 	AsciiString getMachineName();			///< Return the Network Neighborhood machine name
 
+#ifdef __APPLE__
+	static UnsignedInt getSubnetBroadcastAddress( UnsignedInt localIP );	///< Return the subnet broadcast address of the interface that owns localIP
+#endif
+
 protected:
 	void addNewIP( UnsignedByte a, UnsignedByte b, UnsignedByte c, UnsignedByte d );
 
