@@ -228,6 +228,57 @@ UnsignedInt IPEnumeration::getSubnetBroadcastAddress( UnsignedInt localIP )
 
 	return (localIP & netmask) | (~netmask);
 }
+
+static Bool isUpIPv4Interface( const struct ifaddrs *ifa )
+{
+	if (ifa->ifa_addr == nullptr || ifa->ifa_addr->sa_family != AF_INET)
+	{
+		return false;
+	}
+
+	return (ifa->ifa_flags & IFF_UP) != 0 && (ifa->ifa_flags & IFF_LOOPBACK) == 0;
+}
+
+static AsciiString describeInterface( const struct ifaddrs *ifa )
+{
+	const UnsignedInt addr = ntohl(((const struct sockaddr_in *)ifa->ifa_addr)->sin_addr.s_addr);
+	const UnsignedInt netmask = ifa->ifa_netmask != nullptr ? ntohl(((const struct sockaddr_in *)ifa->ifa_netmask)->sin_addr.s_addr) : 0;
+
+	AsciiString description;
+	description.format("%s %d.%d.%d.%d/%d", ifa->ifa_name,
+		(int)(addr >> 24), (int)((addr >> 16) & 0xFF), (int)((addr >> 8) & 0xFF), (int)(addr & 0xFF),
+		__builtin_popcount(netmask));
+	return description;
+}
+
+AsciiString IPEnumeration::describeInterfaces()
+{
+	struct ifaddrs *ifaddrList = nullptr;
+	if (getifaddrs(&ifaddrList) != 0)
+	{
+		AsciiString failure;
+		failure.format("getifaddrs failed: %s", strerror(errno));
+		return failure;
+	}
+
+	AsciiString description;
+	for (struct ifaddrs *ifa = ifaddrList; ifa != nullptr; ifa = ifa->ifa_next)
+	{
+		if (!isUpIPv4Interface(ifa))
+		{
+			continue;
+		}
+
+		if (!description.isEmpty())
+		{
+			description.concat(", ");
+		}
+		description.concat(describeInterface(ifa));
+	}
+
+	freeifaddrs(ifaddrList);
+	return description.isEmpty() ? AsciiString("none") : description;
+}
 #endif
 
 void IPEnumeration::addNewIP( UnsignedByte a, UnsignedByte b, UnsignedByte c, UnsignedByte d )

@@ -34,6 +34,9 @@
 #include "Common/GameEngine.h"
 //#include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/udp.h"
+#ifdef __APPLE__
+#include "GameNetwork/NetworkDefs.h"
+#endif
 
 
 //-------------------------------------------------------------------------
@@ -168,6 +171,10 @@ Int UDP::Bind(UnsignedInt IP,UnsignedShort Port)
   if (fd==SOCKET_ERROR)
     fd=-1;
   #endif
+#ifdef __APPLE__
+  if (fd==-1)
+    DEBUG_NETWORK_MAC(("UDP: socket failed: %s", strerror(errno)));
+#endif
   if (fd==-1)
     return(UNKNOWN);
 
@@ -192,6 +199,9 @@ Int UDP::Bind(UnsignedInt IP,UnsignedShort Port)
   #endif
   if (retval==-1)
   {
+#ifdef __APPLE__
+    DEBUG_NETWORK_MAC(("UDP: bind to port %d failed: %s", (int)ntohs(Port), strerror(errno)));
+#endif
     status=GetStatus();
     //CERR("Bind failure (" << status << ") IP " << IP << " PORT " << Port )
     return(status);
@@ -283,6 +293,12 @@ Int UDP::Write(const unsigned char *msg,UnsignedInt len,UnsignedInt IP,UnsignedS
 		DEBUG_ASSERTLOG(errCount++ > 100, ("UDP::Write() - WSA error is %s", GetWSAErrorString(WSAGetLastError()).str()));
 	}
   #endif
+#ifdef __APPLE__
+  if (retval == -1)
+  {
+    DEBUG_NETWORK_MAC(("UDP: send %u bytes to %d.%d.%d.%d:%d failed: %s", len, PRINTF_IP_AS_4_INTS(IP), (int)port, strerror(errno)));
+  }
+#endif
 
   return(retval);
 }
@@ -325,6 +341,9 @@ Int UDP::Read(unsigned char *msg,UnsignedInt len,sockaddr_in *from)
       else
       {
         m_lastError = errno;
+#ifdef __APPLE__
+        DEBUG_NETWORK_MAC(("UDP: receive failed: %s", strerror(errno)));
+#endif
       }
     }
     #endif
@@ -358,6 +377,9 @@ Int UDP::Read(unsigned char *msg,UnsignedInt len,sockaddr_in *from)
       else
       {
         m_lastError = errno;
+#ifdef __APPLE__
+        DEBUG_NETWORK_MAC(("UDP: receive failed: %s", strerror(errno)));
+#endif
       }
     }
     #endif

@@ -194,7 +194,8 @@ void NetworkLog(ELogVerbosity logVerbosity, const char* fmt, ...)
 		}
 	}
 
-	auto const rawNow = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+	auto const logTime = std::chrono::system_clock::now();
+	auto const rawNow = std::chrono::system_clock::to_time_t(logTime);
 	struct tm localNow = {};
 #ifdef __APPLE__
 	localtime_r(&rawNow, &localNow);
@@ -203,6 +204,11 @@ void NetworkLog(ELogVerbosity logVerbosity, const char* fmt, ...)
 #endif
 	char timebuf[32];
 	strftime(timebuf, sizeof(timebuf), "%Y-%m-%d %H:%M:%S", &localNow);
+#ifdef __APPLE__
+	const long long millisecond = std::chrono::duration_cast<std::chrono::milliseconds>(logTime.time_since_epoch()).count() % 1000;
+	const size_t timeLength = strlen(timebuf);
+	snprintf(timebuf + timeLength, sizeof(timebuf) - timeLength, ".%03lld", millisecond);
+#endif
 
 	char buffer[8192];
 	va_list args;
