@@ -193,9 +193,6 @@ void LANAPI::sendMessage(LANMessage* msg, UnsignedInt ip /* = 0 */)
 
 	if (ip != 0)
 	{
-#ifdef __APPLE__
-		DEBUG_NETWORK_MAC(("LAN: send %s to %d.%d.%d.%d", GetMessageTypeString(msg->messageType).str(), PRINTF_IP_AS_4_INTS(ip)));
-#endif
 		m_transport->queueSend(ip, lobbyPort, payload, payloadSize /*, 0, 0 */);
 	}
 	else if ((m_currentGame != nullptr) && (m_currentGame->getIsDirectConnect()))
@@ -206,9 +203,6 @@ void LANAPI::sendMessage(LANMessage* msg, UnsignedInt ip /* = 0 */)
 			if (i != localSlot) {
 				GameSlot* slot = m_currentGame->getSlot(i);
 				if ((slot != nullptr) && (slot->isHuman())) {
-#ifdef __APPLE__
-					DEBUG_NETWORK_MAC(("LAN: send %s to direct connect slot %d at %d.%d.%d.%d", GetMessageTypeString(msg->messageType).str(), i, PRINTF_IP_AS_4_INTS(slot->getIP())));
-#endif
 					m_transport->queueSend(slot->getIP(), lobbyPort, payload, payloadSize /*, 0, 0 */);
 				}
 			}
@@ -216,9 +210,6 @@ void LANAPI::sendMessage(LANMessage* msg, UnsignedInt ip /* = 0 */)
 	}
 	else
 	{
-#ifdef __APPLE__
-		DEBUG_NETWORK_MAC(("LAN: send %s to broadcast %d.%d.%d.%d", GetMessageTypeString(msg->messageType).str(), PRINTF_IP_AS_4_INTS(m_broadcastAddr)));
-#endif
 		m_transport->queueSend(m_broadcastAddr, lobbyPort, payload, payloadSize /*, 0, 0 */);
 	}
 }
@@ -1291,8 +1282,8 @@ Bool LANAPI::SetLocalIP(UnsignedInt localIP)
 	m_localIP = localIP;
 #ifdef __APPLE__
 	m_broadcastAddr = IPEnumeration::getSubnetBroadcastAddress(m_localIP);
-	DEBUG_NETWORK_MAC(("LAN: local IP %d.%d.%d.%d, broadcast %d.%d.%d.%d, interfaces: %s",
-		PRINTF_IP_AS_4_INTS(m_localIP), PRINTF_IP_AS_4_INTS(m_broadcastAddr), IPEnumeration::describeInterfaces().str()));
+	DEBUG_NETWORK_MAC(("LAN: local IP %d.%d.%d.%d, broadcast %d.%d.%d.%d",
+		PRINTF_IP_AS_4_INTS(m_localIP), PRINTF_IP_AS_4_INTS(m_broadcastAddr)));
 #endif
 
 	m_transport->reset();

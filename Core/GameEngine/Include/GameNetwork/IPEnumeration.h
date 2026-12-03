@@ -71,7 +71,6 @@ public:
 
 #ifdef __APPLE__
 	static UnsignedInt getSubnetBroadcastAddress( UnsignedInt localIP );	///< Return the subnet broadcast address of the interface that owns localIP
-	static AsciiString describeInterfaces();	///< Return every up IPv4 interface as "name address/prefix", virtual ones included
 #endif
 
 protected:

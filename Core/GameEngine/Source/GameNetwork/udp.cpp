@@ -36,6 +36,8 @@
 #include "GameNetwork/udp.h"
 #ifdef __APPLE__
 #include "GameNetwork/NetworkDefs.h"
+#include <chrono>
+#include <ctime>
 #endif
 
 
@@ -117,6 +119,100 @@ AsciiString GetWSAErrorString( Int error )
 
 //-------------------------------------------------------------------------
 
+#ifdef __APPLE__
+
+static const Int64 TRAFFIC_WINDOW_MS = 1000;
+
+static Int64 steadyNowMs()
+{
+  return std::chrono::duration_cast<std::chrono::milliseconds>(
+    std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+static AsciiString describeWallClock()
+{
+  struct timeval now;
+  gettimeofday(&now, nullptr);
+  struct tm local;
+  localtime_r(&now.tv_sec, &local);
+
+  AsciiString text;
+  text.format("%02d:%02d:%02d.%03d", local.tm_hour, local.tm_min, local.tm_sec, (Int)(now.tv_usec / 1000));
+  return text;
+}
+
+static UnsignedInt64 peerKey(UnsignedInt ip, UnsignedShort port)
+{
+  return ((UnsignedInt64)ip << 16) | port;
+}
+
+UDPTrafficLog::PeerTraffic& UDPTrafficLog::peer(UnsignedInt ip, UnsignedShort port)
+{
+  return m_peers[peerKey(ip, port)];
+}
+
+void UDPTrafficLog::noteSend(UnsignedInt ip, UnsignedShort port, Int error)
+{
+  PeerTraffic& traffic = peer(ip, port);
+  if (error == 0)
+  {
+    ++traffic.sent;
+    return;
+  }
+
+  ++traffic.failed;
+  traffic.lastError = error;
+}
+
+void UDPTrafficLog::noteReceived(UnsignedInt ip, UnsignedShort port)
+{
+  ++peer(ip, port).received;
+}
+
+void UDPTrafficLog::flushIfDue(UnsignedShort localPort)
+{
+  const Int64 now = steadyNowMs();
+  if (m_windowStartMs == 0)
+  {
+    m_windowStartMs = now;
+    return;
+  }
+
+  if (now - m_windowStartMs < TRAFFIC_WINDOW_MS)
+  {
+    return;
+  }
+
+  flush(localPort);
+  m_windowStartMs = now;
+}
+
+void UDPTrafficLog::flush(UnsignedShort localPort)
+{
+  if (m_peers.empty())
+  {
+    return;
+  }
+
+  const AsciiString wallClock = describeWallClock();
+  for (const auto& entry : m_peers)
+  {
+    const UnsignedInt ip = (UnsignedInt)(entry.first >> 16);
+    const Int port = (Int)(entry.first & 0xFFFF);
+    const PeerTraffic& traffic = entry.second;
+    const char* lastError = traffic.failed > 0 ? strerror(traffic.lastError) : "-";
+    DEBUG_NETWORK_MAC(("UDP :%d %s %d.%d.%d.%d:%d sent %u, failed %u (%s), received %u",
+      (Int)localPort, wallClock.str(), PRINTF_IP_AS_4_INTS(ip), port,
+      traffic.sent, traffic.failed, lastError, traffic.received));
+  }
+
+  m_peers.clear();
+}
+
+#endif
+
+//-------------------------------------------------------------------------
+
 UDP::UDP()
 {
   fd=0;
@@ -124,6 +220,9 @@ UDP::UDP()
 
 UDP::~UDP()
 {
+#ifdef __APPLE__
+	m_trafficLog.flush(myPort);
+#endif
 	if (fd)
 #ifdef __APPLE__
 		close(fd);
@@ -171,10 +270,6 @@ Int UDP::Bind(UnsignedInt IP,UnsignedShort Port)
   if (fd==SOCKET_ERROR)
     fd=-1;
   #endif
-#ifdef __APPLE__
-  if (fd==-1)
-    DEBUG_NETWORK_MAC(("UDP: socket failed: %s", strerror(errno)));
-#endif
   if (fd==-1)
     return(UNKNOWN);
 
@@ -199,9 +294,6 @@ Int UDP::Bind(UnsignedInt IP,UnsignedShort Port)
   #endif
   if (retval==-1)
   {
-#ifdef __APPLE__
-    DEBUG_NETWORK_MAC(("UDP: bind to port %d failed: %s", (int)ntohs(Port), strerror(errno)));
-#endif
     status=GetStatus();
     //CERR("Bind failure (" << status << ") IP " << IP << " PORT " << Port )
     return(status);
@@ -294,10 +386,9 @@ Int UDP::Write(const unsigned char *msg,UnsignedInt len,UnsignedInt IP,UnsignedS
 	}
   #endif
 #ifdef __APPLE__
-  if (retval == -1)
-  {
-    DEBUG_NETWORK_MAC(("UDP: send %u bytes to %d.%d.%d.%d:%d failed: %s", len, PRINTF_IP_AS_4_INTS(IP), (int)port, strerror(errno)));
-  }
+  const Int sendError = retval == -1 ? errno : 0;
+  m_trafficLog.noteSend(IP, port, sendError);
+  m_trafficLog.flushIfDue(myPort);
 #endif
 
   return(retval);
@@ -341,9 +432,6 @@ Int UDP::Read(unsigned char *msg,UnsignedInt len,sockaddr_in *from)
       else
       {
         m_lastError = errno;
-#ifdef __APPLE__
-        DEBUG_NETWORK_MAC(("UDP: receive failed: %s", strerror(errno)));
-#endif
       }
     }
     #endif
@@ -377,13 +465,17 @@ Int UDP::Read(unsigned char *msg,UnsignedInt len,sockaddr_in *from)
       else
       {
         m_lastError = errno;
-#ifdef __APPLE__
-        DEBUG_NETWORK_MAC(("UDP: receive failed: %s", strerror(errno)));
-#endif
       }
     }
     #endif
   }
+#ifdef __APPLE__
+  if (from != nullptr && retval > 0)
+  {
+    m_trafficLog.noteReceived(ntohl(from->sin_addr.s_addr), ntohs(from->sin_port));
+  }
+  m_trafficLog.flushIfDue(myPort);
+#endif
   return(retval);
 }
 

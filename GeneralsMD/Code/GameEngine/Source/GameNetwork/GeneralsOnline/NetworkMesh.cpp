@@ -5,8 +5,6 @@
 
 #ifndef __APPLE__
 #include <ws2ipdef.h>
-#else
-#include "GameNetwork/IPEnumeration.h"
 #endif
 #include "GameNetwork/NetworkDefs.h"
 #include "GameNetwork/NetworkInterface.h"
@@ -511,9 +509,6 @@ public:
 		// FIXME - here we really ought to confirm that the string version of the
 		// identity does not have spaces, since our protocol doesn't permit it.
 		NetworkLog(ELogVerbosity::LOG_DEBUG, "Creating signaling session for peer '%s'\n", sIdentityPeer.c_str());
-#ifdef __APPLE__
-		NetworkLog(ELogVerbosity::LOG_RELEASE, "[P2P] Local interfaces: %s", IPEnumeration::describeInterfaces().str());
-#endif
 
 		// Silence warnings
 		(void)errMsg;

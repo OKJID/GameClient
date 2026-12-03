@@ -53,10 +53,39 @@
 
 #include "Lib/BaseType.h"
 
+#ifdef __APPLE__
+#include <map>
+#endif
+
 #define DEFAULT_PROTOCOL 0
 
 //#include "wlib/wstypes.h"
 //#include "wlib/wtime.h"
+
+#ifdef __APPLE__
+class UDPTrafficLog
+{
+ public:
+  void noteSend(UnsignedInt ip, UnsignedShort port, Int error);
+  void noteReceived(UnsignedInt ip, UnsignedShort port);
+  void flushIfDue(UnsignedShort localPort);
+  void flush(UnsignedShort localPort);
+
+ private:
+  struct PeerTraffic
+  {
+    UnsignedInt sent = 0;
+    UnsignedInt failed = 0;
+    UnsignedInt received = 0;
+    Int lastError = 0;
+  };
+
+  PeerTraffic& peer(UnsignedInt ip, UnsignedShort port);
+
+  std::map<UnsignedInt64, PeerTraffic> m_peers;
+  Int64 m_windowStartMs = 0;
+};
+#endif
 
 class UDP
 {
@@ -97,6 +126,9 @@ class UDP
   Int           SetBlocking(Int block);
 
 	Int m_lastError;
+#ifdef __APPLE__
+	UDPTrafficLog m_trafficLog;
+#endif
 
  public:
                    UDP();
