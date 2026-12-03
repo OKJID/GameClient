@@ -249,6 +249,7 @@ cp $API_SNAPSHOTS "$RESOURCES_DIR/api/"
 ls "$RESOURCES_DIR/api" | sed 's/^/   API snapshot: /'
 
 PLIST_FILE="$CONTENTS_DIR/Info.plist"
+APP_BUNDLE_IDENTIFIER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$PLIST_FILE")
 /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable $LAUNCHER_NAME" "$PLIST_FILE"
 /usr/libexec/PlistBuddy -c "Set :CFBundleName $FINAL_APP_NAME" "$PLIST_FILE"
 /usr/libexec/PlistBuddy -c "Delete :CFBundleIconFile" "$PLIST_FILE" 2>/dev/null || true
@@ -313,9 +314,24 @@ notarize() {
     fi
 }
 
+is_game_binary() {
+    [ "$1" = "$GAME_BINARY" ] || { [ -n "$VANILLA_BINARY" ] && [ "$1" = "$VANILLA_BINARY" ]; }
+}
+
+sign_game_binary_as_app() {
+    sign --identifier "$APP_BUNDLE_IDENTIFIER" "$1"
+}
+
 sign_nested_code() {
     for item in "$FRAMEWORKS_DIR"/*.dylib "$MACOS_DIR"/plugins/*/*.dylib "$MACOS_DIR"/*; do
         if [ ! -f "$item" ] || [ "$item" = "$MACOS_DIR/$LAUNCHER_NAME" ] || [ "$item" = "$FRAMEWORKS_DIR/$EOS_SDK_NAME" ]; then
+            continue
+        fi
+
+        if is_game_binary "$item"; then
+            if ! sign_game_binary_as_app "$item"; then
+                return 1
+            fi
             continue
         fi
 
