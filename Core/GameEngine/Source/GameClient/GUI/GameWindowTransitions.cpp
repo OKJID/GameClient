@@ -178,6 +178,13 @@ Bool TransitionWindow::init()
 //		return FALSE;
 
 	delete m_transition;
+#ifdef __APPLE__
+	if(m_win == nullptr && m_winName.isNotEmpty())
+	{
+		m_transition = nullptr;
+		return TRUE;
+	}
+#endif
 	m_transition = getTransitionForStyle( m_style );
 	m_transition->init(m_win);
 
@@ -190,6 +197,10 @@ Bool TransitionWindow::init()
 
 void TransitionWindow::update( Int frame )
 {
+#ifdef __APPLE__
+	if(m_transition == nullptr)
+		return;
+#endif
 	if(frame < m_currentFrameDelay || frame > (m_currentFrameDelay + m_transition->getFrameLength()))
 		return;
 
