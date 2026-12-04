@@ -35,12 +35,12 @@
 // takes an integer and returns an ASCII representation
 static char intToHexDigit(int num)
 {
-	if (num < 0 || num >15) return '\0';
-	if (num < 10)
+	if (num<0 || num >15) return '\0';
+	if (num<10)
 	{
 		return '0' + num;
 	}
-	return 'A' + (num - 10);
+	return 'A' + (num-10);
 }
 
 // convert an ASCII representation of a hex digit into the digit itself
@@ -87,32 +87,32 @@ AsciiString UnicodeStringToQuotedPrintable(UnicodeString original)
 AsciiString UnicodeStringToQuotedPrintable(UnicodeString original)
 {
 	static char dest[1024];
-	const unsigned char* src = reinterpret_cast<const unsigned char*>(original.str());
-	int i = 0;
-	while (!(src[0] == '\0' && src[1] == '\0') && i < 1021)
+	const unsigned char *src = reinterpret_cast<const unsigned char *>(original.str());
+	int i=0;
+	while ( !(src[0]=='\0' && src[1]=='\0') && i<1021 )
 	{
 		if (!isalnum(*src))
 		{
 			dest[i++] = MAGIC_CHAR;
-			dest[i++] = intToHexDigit((*src) >> 4);
-			dest[i++] = intToHexDigit((*src) & 0xf);
+			dest[i++] = intToHexDigit((*src)>>4);
+			dest[i++] = intToHexDigit((*src)&0xf);
 		}
 		else
 		{
 			dest[i++] = *src;
 		}
-		src++;
+		src ++;
 		if (!isalnum(*src))
 		{
 			dest[i++] = MAGIC_CHAR;
-			dest[i++] = intToHexDigit((*src) >> 4);
-			dest[i++] = intToHexDigit((*src) & 0xf);
+			dest[i++] = intToHexDigit((*src)>>4);
+			dest[i++] = intToHexDigit((*src)&0xf);
 		}
 		else
 		{
 			dest[i++] = *src;
 		}
-		src++;
+		src ++;
 	}
 	dest[i] = '\0';
 
@@ -124,21 +124,21 @@ AsciiString UnicodeStringToQuotedPrintable(UnicodeString original)
 AsciiString AsciiStringToQuotedPrintable(AsciiString original)
 {
 	static char dest[1024];
-	const unsigned char* src = reinterpret_cast<const unsigned char*>(original.str());
-	int i = 0;
-	while (src[0] != '\0' && i < 1021)
+	const unsigned char *src = reinterpret_cast<const unsigned char *>(original.str());
+	int i=0;
+	while ( src[0]!='\0' && i<1021 )
 	{
 		if (!isalnum(*src))
 		{
 			dest[i++] = MAGIC_CHAR;
-			dest[i++] = intToHexDigit((*src) >> 4);
-			dest[i++] = intToHexDigit((*src) & 0xf);
+			dest[i++] = intToHexDigit((*src)>>4);
+			dest[i++] = intToHexDigit((*src)&0xf);
 		}
 		else
 		{
 			dest[i++] = *src;
 		}
-		src++;
+		src ++;
 	}
 	dest[i] = '\0';
 
@@ -194,12 +194,12 @@ UnicodeString QuotedPrintableToUnicodeString(AsciiString original)
 UnicodeString QuotedPrintableToUnicodeString(AsciiString original)
 {
 	static WideChar dest[1024];
-	int i = 0;
+	int i=0;
 
-	unsigned char* c = (unsigned char*)dest;
-	const unsigned char* src = (const unsigned char*)original.str();
+	unsigned char *c = reinterpret_cast<unsigned char *>(dest);
+	const unsigned char *src = reinterpret_cast<const unsigned char *>(original.str());
 
-	while (*src && i < 1023)
+	while (*src && i<1023)
 	{
 		if (*src == MAGIC_CHAR)
 		{
@@ -212,7 +212,7 @@ UnicodeString QuotedPrintableToUnicodeString(AsciiString original)
 			src++;
 			if (src[1] != '\0')
 			{
-				*c = *c << 4;
+				*c = *c<<4;
 				*c = *c | hexDigitToInt(src[1]);
 				src++;
 			}
@@ -226,7 +226,7 @@ UnicodeString QuotedPrintableToUnicodeString(AsciiString original)
 	}
 
 	// Fixup odd-length strings
-	if ((c - (unsigned char*)dest) % 2)
+	if ((c-(unsigned char *)dest)%2)
 	{
 		// OK
 	}
@@ -238,21 +238,20 @@ UnicodeString QuotedPrintableToUnicodeString(AsciiString original)
 
 	*c = 0;
 
-	UnicodeString out(dest);
-	return out;
+	return dest;
 }
 #endif
 
 // Convert ascii quoted-printable strings into ascii strings
 AsciiString QuotedPrintableToAsciiString(AsciiString original)
 {
-	static unsigned char dest[1024];
-	int i = 0;
+	static char dest[1024];
+	int i=0;
 
-	unsigned char* c = (unsigned char*)dest;
-	const unsigned char* src = (const unsigned char*)original.str();
+	unsigned char *c = reinterpret_cast<unsigned char *>(dest);
+	const unsigned char *src = reinterpret_cast<const unsigned char *>(original.str());
 
-	while (*src && i < 1023)
+	while (*src && i<1023)
 	{
 		if (*src == MAGIC_CHAR)
 		{
@@ -265,7 +264,7 @@ AsciiString QuotedPrintableToAsciiString(AsciiString original)
 			src++;
 			if (src[1] != '\0')
 			{
-				*c = *c << 4;
+				*c = *c<<4;
 				*c = *c | hexDigitToInt(src[1]);
 				src++;
 			}
@@ -280,5 +279,6 @@ AsciiString QuotedPrintableToAsciiString(AsciiString original)
 
 	*c = 0;
 
-	return AsciiString((const char*)dest);
+	return dest;
 }
+

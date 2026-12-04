@@ -49,7 +49,7 @@ class MacOSGameEngine : public GameEngine {
     GameClient*        createGameClient()        → W3DGameClient
     ModuleFactory*     createModuleFactory()     → W3DModuleFactory
     LocalFileSystem*   createLocalFileSystem()   → MacOSLocalFileSystem
-    ArchiveFileSystem* createArchiveFileSystem() → StdBIGFileSystem
+    ArchiveFileSystem* createArchiveFileSystem() → BIGFileSystem
     AudioManager*      createAudioManager()      → MacOSAudioManager  // AVAudioEngine
     Network*           createNetwork()           → NetworkInterface::createNetwork
     WebBrowser*        createWebBrowser()        → nullptr

@@ -97,7 +97,6 @@ set(WORLDBUILDER_SRC
     "src/wbview3d.cpp"
     "src/WHeightMapEdit.cpp"
     "src/WorldBuilder.cpp"
-    "src/WorldBuilderCommandLineInfo.cpp"
     "src/WorldBuilderDoc.cpp"
     "src/WorldBuilderView.cpp"
     "include/addplayerdialog.h"
@@ -196,7 +195,6 @@ set(WORLDBUILDER_SRC
     "include/wbview3d.h"
     "include/WHeightMapEdit.h"
     "include/WorldBuilder.h"
-    "include/WorldBuilderCommandLineInfo.h"
     "include/WorldBuilderDoc.h"
     "include/WorldBuilderPlatform.h"
     "include/WorldBuilderView.h"
@@ -229,7 +227,7 @@ target_include_directories(z_worldbuilder PRIVATE
 )
 
 target_precompile_headers(z_worldbuilder PRIVATE
-    [["Utility/CppMacros.h"]] # Must be first, to be removed when abandoning VC6
+    [["Precompiled/BasePrecomp.h"]] # Must be first
     [["WWLib/always.h"]]
     [["Common/STLTypedefs.h"]]
     [["StdAfx.h"]]
@@ -237,14 +235,9 @@ target_precompile_headers(z_worldbuilder PRIVATE
 )
 
 target_link_libraries(z_worldbuilder PRIVATE
-    core_debug
-    core_profile_legacy
-    d3d8lib
     imm32
     vfw32
     winmm
-    core_browserdispatch
-    z_gameengine
     z_gameenginedevice
     zi_always
 )

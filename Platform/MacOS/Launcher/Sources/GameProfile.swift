@@ -44,6 +44,7 @@ enum SettingKey: String, CaseIterable, Identifiable {
     case showHotkeyLabels
     case wasdMapScroll
     case commandAsControl
+    case genOnlineMenusOverMods
     case cameraMaxHeight
     case cameraMaxHeightLocal
     case cameraMinHeight
@@ -183,6 +184,10 @@ struct GameProfile: Identifiable {
         FolderLocations.shared.location(of: .playerData).appendingPathComponent(userDataDirName)
     }
 
+    var onlineDataDirURL: URL {
+        userDataDirURL.appendingPathComponent(GameProfile.onlineDataDirName, isDirectory: true)
+    }
+
     func matchesInstall(at directory: URL) -> Bool {
         let fm = FileManager.default
         guard let entries = try? fm.contentsOfDirectory(atPath: directory.path) else {
@@ -277,6 +282,8 @@ struct GameProfile: Identifiable {
 }
 
 extension GameProfile {
+    static let onlineDataDirName = "GeneralsOnlineData"
+
     static let patchLanguages = [
         "English", "German", "French", "Spanish", "Italian",
         "Korean", "Chinese", "Polish", "Brazilian",
@@ -436,11 +443,13 @@ extension GameProfile {
             localeDirName: localeDirName,
             localeFileName: localeFileName,
             onlineSettingsRelativePath: onlineSettingsRelativePath,
-            supportedSettings: supportedSettings,
+            supportedSettings: kind == .base ? supportedSettings : supportedSettings + GameProfile.modOnlySettings,
             kind: kind,
             mod: mod
         )
     }
+
+    static let modOnlySettings: [SettingKey] = [.genOnlineMenusOverMods]
 
     static let baseGames: [GameProfile] = [.generals, .zeroHour]
 

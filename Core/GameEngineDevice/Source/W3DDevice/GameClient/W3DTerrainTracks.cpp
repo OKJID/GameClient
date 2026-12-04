@@ -55,6 +55,7 @@
 #include "WW3D2/camera.h"
 #include "WW3D2/assetmgr.h"
 #include "WW3D2/dx8wrapper.h"
+#include "WW3D2/Renderer.h"
 #include "WW3D2/scene.h"
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/Object.h"
@@ -97,7 +98,8 @@ TerrainTracksRenderObjClass::TerrainTracksRenderObjClass()
 /** WW3D method that returns object bounding sphere used in frustum culling*/
 //=============================================================================
 void TerrainTracksRenderObjClass::Get_Obj_Space_Bounding_Sphere(SphereClass & sphere) const
-{	/// @todo: Add code to cull track marks to screen by constantly updating bounding volumes
+{
+	/// @todo: Add code to cull track marks to screen by constantly updating bounding volumes
 	sphere=m_boundingSphere;
 }
 
@@ -185,12 +187,14 @@ void TerrainTracksRenderObjClass::addCapEdgeToTrack(Real x, Real y)
 	/// @todo: Have object pass its height and orientation so we can remove extra calls.
 
 	if (m_haveCap)
-	{	//we already have a cap or there are no segments to cap
+	{
+		//we already have a cap or there are no segments to cap
 		return;
 	}
 
 	if (m_activeEdgeCount == 1)
-	{	//if we only have one edge, then it must be the current anchor edge.
+	{
+		//if we only have one edge, then it must be the current anchor edge.
 		//since achnors are caps, there is not point in adding another.
 		m_haveCap=TRUE;
 		m_haveAnchor=false;	//recreate a new anchor when track resumes.
@@ -220,7 +224,8 @@ void TerrainTracksRenderObjClass::addCapEdgeToTrack(Real x, Real y)
 
 	//avoid sqrt() by checking distance squared since last track mark
 	if (vDir.Length2() < sqr(m_length))
-	{	//not far enough from anchor to add track
+	{
+		//not far enough from anchor to add track
 		//since this is a  cap, we'll force the previous segment to transparent
 		Int lastAddedEdge=m_topIndex-1;
 		if (lastAddedEdge < 0)
@@ -232,7 +237,8 @@ void TerrainTracksRenderObjClass::addCapEdgeToTrack(Real x, Real y)
 	}
 
 	if (m_activeEdgeCount >= maxEdgeCount)
-	{	//no more room in buffer so release oldest edge
+	{
+		//no more room in buffer so release oldest edge
 		m_bottomIndex++;
 		m_activeEdgeCount--;
 
@@ -307,7 +313,8 @@ void TerrainTracksRenderObjClass::addEdgeToTrack(Real x, Real y)
 	/// @todo: Have object pass its height and orientation so we can remove extra calls.
 
 	if (!m_haveAnchor)
-	{	//no anchor yet, make this point an anchor.
+	{
+		//no anchor yet, make this point an anchor.
 		PathfindLayerEnum objectLayer;
 		if (m_ownerDrawable && (objectLayer=m_ownerDrawable->getObject()->getLayer()) != LAYER_GROUND)
 			m_lastAnchor=Vector3(x,y,TheTerrainLogic->getLayerHeight(x,y,objectLayer)+BRIDGE_OFFSET_FACTOR);
@@ -349,7 +356,8 @@ void TerrainTracksRenderObjClass::addEdgeToTrack(Real x, Real y)
 	Int maxEdgeCount=TheTerrainTracksRenderObjClassSystem->m_maxTankTrackEdges;
 
 	if (m_activeEdgeCount >= maxEdgeCount)
-	{	//no more room in buffer so release oldest edge
+	{
+		//no more room in buffer so release oldest edge
 		m_bottomIndex++;
 		m_activeEdgeCount--;
 
@@ -422,7 +430,8 @@ void TerrainTracksRenderObjClass::addEdgeToTrack(Real x, Real y)
 */
 //=============================================================================
 void TerrainTracksRenderObjClass::Render(RenderInfoClass & rinfo)
-{	///@todo: After adding track mark visibility tests, add visible marks to another list.
+{
+	///@todo: After adding track mark visibility tests, add visible marks to another list.
 	if (TheGlobalData->m_makeTrackMarks && m_activeEdgeCount >= 2)
 		TheTerrainTracksRenderObjClassSystem->m_edgesToFlush += m_activeEdgeCount;
 }
@@ -440,7 +449,8 @@ static Real computeTrackSpacing(RenderObjClass *renderObj)
 	Int rightTrack;
 
 	if ((leftTrack=renderObj->Get_Bone_Index( "TREADFX01" )) != 0 && (rightTrack=renderObj->Get_Bone_Index( "TREADFX02" )) != 0)
-	{	//both bones found, determine distance between them.
+	{
+		//both bones found, determine distance between them.
 		Vector3 leftPos,rightPos;
 		leftPos=renderObj->Get_Bone_Transform( leftTrack ).Get_Translation();
 		rightPos=renderObj->Get_Bone_Transform( rightTrack ).Get_Translation();
@@ -767,7 +777,8 @@ void TerrainTracksRenderObjClassSystem::update()
 			}
 
 			if (iDiff == 0.0f)
-			{	//this edge was invisible, we can remove it
+			{
+				//this edge was invisible, we can remove it
 				mod->m_bottomIndex++;
 				mod->m_activeEdgeCount--;
 
@@ -823,6 +834,7 @@ Try improving the fit to vertical surfaces like cliffs.
 	//check if there is anything to draw and fill vertex buffer
 	if (m_edgesToFlush >= 2)
 	{
+#if defined(GENONLINE)
 		// Guard against a null vertex buffer (e.g. if ReleaseResources() was called
 		// without a matching ReAcquireResources() during a device reset).
 		if (!m_vertexBuffer)
@@ -831,8 +843,10 @@ Try improving the fit to vertical surfaces like cliffs.
 			return;
 		}
 
+#endif
 		DX8VertexBufferClass::WriteLockClass lockVtxBuffer(m_vertexBuffer);
 		VertexFormatXYZDUV1 *verts = (VertexFormatXYZDUV1*)lockVtxBuffer.Get_Vertex_Array();
+#if defined(GENONLINE)
 
 		// Guard against a failed buffer lock returning a null pointer.
 		if (!verts)
@@ -841,6 +855,7 @@ Try improving the fit to vertical surfaces like cliffs.
 			return;
 		}
 
+#endif
 		trackStartIndex=0;
 
 		mod=m_usedModules;
@@ -851,6 +866,7 @@ Try improving the fit to vertical surfaces like cliffs.
 			Vector3 *endPoint;
 			Vector2 *endPointUV;
 
+#if defined(GENONLINE)
 			// Clamp activeEdgeCount to m_maxTankTrackEdges to prevent writing past the
 			// end of the vertex buffer when m_maxTankTrackEdges was reduced (e.g. by a
 			// graphics-detail change) while tracks still hold edges from the old, larger
@@ -860,8 +876,15 @@ Try improving the fit to vertical surfaces like cliffs.
 				activeEdgeCount = m_maxTankTrackEdges;
 
 			if (activeEdgeCount >= 2 && mod->Is_Really_Visible())
+#else
+			if (mod->m_activeEdgeCount >= 2 && mod->Is_Really_Visible())
+#endif
 			{
+#if defined(GENONLINE)
 				for (i=0,index=mod->m_bottomIndex; i<activeEdgeCount; i++,index++)
+#else
+				for (i=0,index=mod->m_bottomIndex; i<mod->m_activeEdgeCount; i++,index++)
+#endif
 				{
 					if (index >= m_maxTankTrackEdges)
 						index=0;
@@ -871,10 +894,20 @@ Try improving the fit to vertical surfaces like cliffs.
 
 					distanceFade=1.0f;
 
+#if defined(GENONLINE)
 					if ((activeEdgeCount -1 -i) >= m_maxTankTrackOpaqueEdges)// && i < (MAX_PER_TRACK_EDGE_COUNT-FORCE_FADE_AT_EDGE))
 					{	//we're getting close to the limit on the number of track pieces allowed
+#else
+					if ((mod->m_activeEdgeCount -1 -i) >= m_maxTankTrackOpaqueEdges)// && i < (MAX_PER_TRACK_EDGE_COUNT-FORCE_FADE_AT_EDGE))
+					{
+						//we're getting close to the limit on the number of track pieces allowed
+#endif
 						//so force it to fade out.
+#if defined(GENONLINE)
 						distanceFade=1.0f-(float)((activeEdgeCount -i)-m_maxTankTrackOpaqueEdges)/numFadedEdges;
+#else
+						distanceFade=1.0f-(float)((mod->m_activeEdgeCount -i)-m_maxTankTrackOpaqueEdges)/numFadedEdges;
+#endif
 					}
 
 					distanceFade *= mod->m_edges[index].alpha;	//adjust fade with distance from start of track
@@ -919,9 +952,10 @@ Try improving the fit to vertical surfaces like cliffs.
 
 		trackStartIndex=0;
 		mod=m_usedModules;
-		DX8Wrapper::Set_Transform(D3DTS_WORLD,mod->Transform);
+		Renderer::Set_Transform(RenderTransform_World,mod->Transform);
 		while (mod)
 		{
+#if defined(GENONLINE)
 			// Use the same clamped edge count as the vertex-fill pass above so that
 			// trackStartIndex stays consistent and we don't read past the index buffer
 			// (which is only allocated for m_maxTankTrackEdges-1 segments).
@@ -930,12 +964,23 @@ Try improving the fit to vertical surfaces like cliffs.
 				activeEdgeCount = m_maxTankTrackEdges;
 
 			if (activeEdgeCount >= 2 && mod->Is_Really_Visible())
+#else
+			if (mod->m_activeEdgeCount >= 2 && mod->Is_Really_Visible())
+#endif
 			{
 				DX8Wrapper::Set_Texture(0,mod->m_stageZeroTexture);
 				DX8Wrapper::Set_Index_Buffer_Index_Offset(trackStartIndex);
+#if defined(GENONLINE)
 				DX8Wrapper::Draw_Triangles(	0,(activeEdgeCount-1)*2, 0, activeEdgeCount*2);
+#else
+				DX8Wrapper::Draw_Triangles(	0,(mod->m_activeEdgeCount-1)*2, 0, mod->m_activeEdgeCount*2);
+#endif
 
+#if defined(GENONLINE)
 				trackStartIndex += activeEdgeCount*2;
+#else
+				trackStartIndex += mod->m_activeEdgeCount*2;
+#endif
 			}
 			mod=mod->m_nextSystem;
 		}

@@ -30,9 +30,12 @@
 
 #include "Common/Registry.h"
 
-#include "../NGMP_include.h"
+#if defined(GENONLINE)
+#include "../GenOnlineInclude.h"
 #include <format>
 #include <filesystem>
+
+#endif
 
 #ifndef __APPLE__
 
@@ -260,7 +263,7 @@ AsciiString GetRegistryLanguage()
 		cached = TRUE;
 	}
 
-#if defined(GENERALS_ONLINE)
+#if defined(GENONLINE)
 	bool bExistsInRegistry = GetStringFromRegistry("", "Language", val);
 	
 	if (!bExistsInRegistry)
@@ -270,19 +273,11 @@ AsciiString GetRegistryLanguage()
 
 #ifndef __APPLE__
 		// get current process dir
+		// the working directory is the retail folder, also when the client runs from another folder with -setCwd
 		char szProcessDir[MAX_PATH] = { 0 };
-		DWORD length = GetModuleFileNameA(NULL, szProcessDir, MAX_PATH);
-		if (length > 0 && length != MAX_PATH)
+		DWORD length = GetCurrentDirectoryA(MAX_PATH, szProcessDir);
+		if (length > 0 && length < MAX_PATH)
 		{
-			// Remove the executable name to get the directory
-			for (int i = length - 1; i >= 0; --i) {
-				if (szProcessDir[i] == '\\' || szProcessDir[i] == '/')
-				{
-					szProcessDir[i] = '\0';
-					break;
-				}
-			}
-
 			// now check which language exists
 			std::map<std::string, AsciiString> languageFiles = {
 				{"GermanZH", AsciiString("german")},

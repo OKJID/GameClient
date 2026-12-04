@@ -1,0 +1,3 @@
+# vcpkg applies these with git apply, so a checkout must keep their line endings.
+*.patch -text
+*.diff -text

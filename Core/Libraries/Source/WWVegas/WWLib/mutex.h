@@ -81,10 +81,14 @@ public:
 
 class CriticalSectionClass
 {
+#if defined(GENONLINE)
 	// Inline storage for CRITICAL_SECTION to avoid heap allocation entirely.
 	// CRITICAL_SECTION is 40 bytes on x64 and 24 bytes on x86; 40 bytes with
 	// 8-byte alignment is sufficient for both platforms.
 	alignas(8) char handle[40];
+#else
+	void* handle;
+#endif
 	unsigned locked;
 
 	// Lock and unlock are private so that you can't use them directly. Use LockClass as a sentry instead!
@@ -163,21 +167,27 @@ public:
       // ASM statements because sometimes the jump
       // would be 1 byte off....
 
-		  __asm mov ebx, [nFlag]
-		  __asm ts_lock
-		  __asm bts dword ptr [ebx], 0
-		  __asm jnc BitSet
+		  __asm
+		  {
+		    mov ebx, [nFlag]
+		    ts_lock
+		    bts dword ptr [ebx], 0
+		    jnc BitSet
+		  }
       //__asm _emit 0x73
       //__asm _emit 0x0f
 
 		  The_Bit_Was_Previously_Set_So_Try_Again:
 		    ThreadClass::Switch_Thread();
-		  __asm mov ebx, [nFlag]
-		  __asm ts_lock
-		  __asm bts dword ptr [ebx], 0
-		  __asm jc  The_Bit_Was_Previously_Set_So_Try_Again
-      //_asm _emit 0x72
-      //_asm _emit 0xf1
+		  __asm
+		  {
+		    mov ebx, [nFlag]
+		    ts_lock
+		    bts dword ptr [ebx], 0
+		    jc  The_Bit_Was_Previously_Set_So_Try_Again
+		  }
+      //__asm _emit 0x72
+      //__asm _emit 0xf1
 
       BitSet:
         ;

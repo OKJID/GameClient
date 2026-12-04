@@ -53,14 +53,30 @@
 #include "Common/Language.h"
 #include "Common/Debug.h"
 #include "Common/GameAudio.h"
+#if defined(GENONLINE)
+#include "Common/GOUIColors.h"
+#include "GameClient/Display.h"
+#endif
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/GameWindow.h"
 #include "GameClient/Gadget.h"
 #include "GameClient/GameWindowManager.h"
+#if defined(GENONLINE)
+#include "GameClient/GadgetComboBox.h"
+#endif
 #include "GameClient/GadgetListBox.h"
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GadgetSlider.h"
+#if defined(GENONLINE)
+#include "GameClient/GadgetTextEntry.h"
+#endif
 #include "GameClient/GameWindowGlobal.h"
+#if defined(GENONLINE)
+#include "GameClient/GenOnlineMenus.h"
+#include "GameClient/GenOnlineUIKit.h"
+#include "GameClient/HeaderTemplate.h"
+#include "GameClient/Image.h"
+#endif
 #include "GameClient/Keyboard.h"
 
 
@@ -92,6 +108,7 @@ typedef struct _TextAndColor
 // PRIVATE DATA ///////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////
 
+#if defined(GENONLINE)
 // Listbox inside a Begin/EndBatchAdd bracket; layout recompute is skipped until End.
 static GameWindow *s_batchAddListbox = nullptr;
 
@@ -100,6 +117,108 @@ static inline Bool listboxLayoutDeferred( GameWindow *window )
 	return s_batchAddListbox != nullptr && s_batchAddListbox == window;
 }
 
+// GenOnline @feature arcticdolphin 08/11/2026 Kit list scroll bar art: a flush column with a rounded track, a pill thumb and arrow cells.
+static const char *const s_kitScrollImageNames[KIT_SCROLL_IMAGE_COUNT] =
+{
+	"GOScrollTrackTop",
+	"GOScrollTrackCenter",
+	"GOScrollTrackBottom",
+	"GOScrollThumbTop",
+	"GOScrollThumbCenter",
+	"GOScrollThumbBottom",
+	"GOScrollThumbHiliteTop",
+	"GOScrollThumbHiliteCenter",
+	"GOScrollThumbHiliteBottom",
+	"GOScrollThumbDisabledTop",
+	"GOScrollThumbDisabledCenter",
+	"GOScrollThumbDisabledBottom",
+	"GOScrollUp",
+	"GOScrollUpHilite",
+	"GOScrollUpPushed",
+	"GOScrollUpDisabled",
+	"GOScrollDown",
+	"GOScrollDownHilite",
+	"GOScrollDownPushed",
+	"GOScrollDownDisabled",
+	"GOScrollLine"
+};
+
+static const Image *s_kitScrollImages[KIT_SCROLL_IMAGE_COUNT];
+
+// GenOnline @tweak arcticdolphin 08/11/2026 A slim kit scroll column with square arrow boxes.
+static const Int KIT_SCROLL_COLUMN_WIDTH = 14;
+// shortest kit thumb, the retail GADGET_SIZE thumb scaled from the 21 unit column to the kit column
+static const Int KIT_SCROLL_THUMB_MIN_HEIGHT = 11;
+// GenOnline @tweak arcticdolphin 08/11/2026 The kit pill fills its channel, like the kit slider fill.
+static const Int KIT_SCROLL_CHANNEL_WIDTH = 6;
+// GenOnline @bugfix arcticdolphin 08/11/2026 Kit scroll chevrons take the same share of their square as the combo arrow chevron.
+static const Real KIT_SCROLL_CHEVRON_SHARE = 0.526f;
+// GenOnline @tweak arcticdolphin 08/11/2026 Compact kit combo drop-down rows trim an eighth of the font height off their blank top.
+static const Int KIT_COMBO_ROW_TRIM_DIVISOR = 8;
+// rows of a colour drawn list start this far into it (W3DGadgetListBoxDraw)
+static const Int KIT_COMBO_TEXT_TOP = 4;
+// GenOnline @bugfix arcticdolphin 09/11/2026 Kit frame colours compare without alpha.
+static Bool sameKitFrameRGB( Color a, Color b )
+{
+	return (a & 0x00FFFFFF) == (b & 0x00FFFFFF);
+}
+
+// GenOnline @feature arcticdolphin 08/11/2026 A kit combo drop-down scroll column is as wide as the combo arrow button above it.
+static void fitKitComboScrollColumn( GameWindow *listbox, ListboxData *list )
+{
+	GameWindow *button = GadgetComboBoxGetDropDownButton( listbox->winGetParent() );
+	if( button == nullptr || list->upButton == nullptr || list->downButton == nullptr || list->slider == nullptr )
+		return;
+
+	ICoord2D buttonSize, upSize, downSize, sliderSize;
+	button->winGetSize( &buttonSize.x, &buttonSize.y );
+	list->upButton->winGetSize( &upSize.x, &upSize.y );
+	list->downButton->winGetSize( &downSize.x, &downSize.y );
+	list->slider->winGetSize( &sliderSize.x, &sliderSize.y );
+	Int width = buttonSize.x;
+	if( width < 1 )
+		return;
+
+	if( upSize.x != width || upSize.y != width )
+		list->upButton->winSetSize( width, width );
+	if( downSize.x != width || downSize.y != width )
+		list->downButton->winSetSize( width, width );
+	if( sliderSize.x != width )
+		list->slider->winSetSize( width, sliderSize.y );
+}
+
+static void getScrollbarGaps( Int &edgeGap, Int &sliderGap )
+{
+	if( GadgetListBoxHasKitScrollBar() )
+	{
+		edgeGap = 0;
+		sliderGap = GameWindowManager::winScaleLayoutSize( 2 );
+	}
+	else
+	{
+		edgeGap = GameWindowManager::winScaleLayoutSize( 2 );
+		sliderGap = GameWindowManager::winScaleLayoutSize( 3 );
+	}
+}
+
+static Int getKitThumbHeight( const ListboxData *list, Int trackHeight )
+{
+	Int visible = list->displayHeight - TOTAL_OUTLINE_HEIGHT;
+	Int thumbHeight = trackHeight;
+	if( list->totalHeight > visible && list->totalHeight > 0 && visible > 0 )
+		thumbHeight = REAL_TO_INT( (Real)trackHeight * (Real)visible / (Real)list->totalHeight + 0.5f );
+
+	Int minHeight = GameWindowManager::winScaleLayoutSize( KIT_SCROLL_THUMB_MIN_HEIGHT );
+	if( thumbHeight < minHeight )
+		thumbHeight = minHeight;
+	if( thumbHeight > trackHeight )
+		thumbHeight = trackHeight;
+	if( thumbHeight < 1 )
+		thumbHeight = 1;
+	return thumbHeight;
+}
+
+#endif
 static void doAudioFeedback(GameWindow *window)
 {
 	if (!window)
@@ -205,6 +324,7 @@ static Int getListboxBottomEntry( ListboxData *list )
 {
 	Int entry;
 
+#if defined(GENONLINE)
 	// Safety checks to prevent access violations during screen transitions
 	if( list == NULL )
 		return 0;
@@ -213,6 +333,7 @@ static Int getListboxBottomEntry( ListboxData *list )
 	if( list->endPos <= 0 )
 		return 0;
 
+#endif
 	// determine which entry is at the top of the display area
 	for( entry=list->endPos - 1; ; entry-- )
 	{
@@ -274,11 +395,13 @@ static void adjustDisplay( GameWindow *window, Int adjustment,
 		GameWindow *child;
 
 		sData = (SliderData *)list->slider->winGetUserData();
+#if defined(GENONLINE)
 		
 		// Safety check: ensure slider data is valid before accessing it
 		if( sData == NULL )
 			return;
 		
+#endif
 		list->slider->winGetSize( &sliderSize.x, &sliderSize.y );
 		// Take into account that there is a line-drawn outline surrounding listbox
 		sData->maxVal = list->totalHeight - ( list->displayHeight - TOTAL_OUTLINE_HEIGHT ) + 1;
@@ -289,14 +412,35 @@ static void adjustDisplay( GameWindow *window, Int adjustment,
 		}
 
 		child = list->slider->winGetChild();
+#if defined(GENONLINE)
 		if( child == NULL )
 		{
 			// Slider thumb button is missing - cannot adjust display properly
 			DEBUG_LOG(( "adjustDisplay: slider child is NULL, skipping slider adjustment" ));
 			return;
 		}
+#endif
 		child->winGetSize( &sliderChildSize.x, &sliderChildSize.y );
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 08/11/2026 The kit thumb length follows the visible part of the list.
+		Bool kitScrollBar = GadgetListBoxHasKitScrollBar();
+		if( kitScrollBar )
+		{
+			Int thumbHeight = getKitThumbHeight( list, sliderSize.y );
+			if( thumbHeight != sliderChildSize.y )
+			{
+				child->winSetSize( sliderChildSize.x, thumbHeight );
+				sliderChildSize.y = thumbHeight;
+			}
+		}
+		// a kit thumb filling the track has no travel
+		if( kitScrollBar && sliderChildSize.y >= sliderSize.y )
+			sData->numTicks = 0.0f;
+		else
+			sData->numTicks = (float)((sliderSize.y - sliderChildSize.y) / (float)sData->maxVal);
+#else
 		sData->numTicks = (float)((sliderSize.y - sliderChildSize.y) / (float)sData->maxVal);
+#endif
 
 		if( updateSlider )
 			TheWindowManager->winSendSystemMsg( list->slider,
@@ -316,6 +460,9 @@ static void computeTotalHeight( GameWindow *window )
 	Int tempHeight;
 	ListboxData *list = (ListboxData *)window->winGetUserData();
 	WinInstanceData *instData = window->winGetInstanceData();
+#if defined(GENONLINE)
+	const Int textTrim = GadgetListBoxGetKitComboRowTrim( window );
+#endif
 
 	for( i=0; i<list->endPos; i++ )
 	{
@@ -339,6 +486,9 @@ static void computeTotalHeight( GameWindow *window )
 					if(displayString)
 						displayString->getSize( nullptr, &cellHeight );
 				}
+#if defined(GENONLINE)
+				cellHeight -= textTrim;
+#endif
 			}
 			else if(list->listData[i].cell[j].cellType == LISTBOX_IMAGE)
 			{
@@ -406,8 +556,12 @@ static Int addImageEntry( const Image *image, Color color, Int row, Int column, 
 	listRow->cell[column].height = height;
 	listRow->cell[column].width = width;
 
+#if defined(GENONLINE)
 	if( !listboxLayoutDeferred( window ) )
 		computeTotalHeight( window );
+#else
+	computeTotalHeight( window );
+#endif
 
 	return (row);
 
@@ -489,7 +643,12 @@ static Int addEntry( UnicodeString *string, Int color, Int row, Int column, Game
 	if( column == -1 )
 		column = 0;
 
+#if defined(GENONLINE)
+	// GenOnline @tweak arcticdolphin 08/11/2026 The text margin scales with the screen height.
+	width = list->columnWidth[column] - GameWindowManager::winScaleLayoutSize( TEXT_WIDTH_OFFSET );
+#else
 	width = list->columnWidth[column] - TEXT_WIDTH_OFFSET;
+#endif
 
 	Int rowsAdded = 0;
 
@@ -543,20 +702,31 @@ static Int addEntry( UnicodeString *string, Int color, Int row, Int column, Game
 		}
 
 		displayString->getSize( nullptr, &rowHeight );
+#if defined(GENONLINE)
+		rowHeight -= GadgetListBoxGetKitComboRowTrim( window );
+#endif
 		if (rowHeight > oldRowHeight)
 		{
 			totalHeight = oldTotalHeight + (rowHeight - oldRowHeight);
 			listRow->height = rowHeight;
 			listRow->listHeight = totalHeight + rowsAdded;
 			list->totalHeight += (rowHeight - oldRowHeight) + rowsAdded;
+#if defined(GENONLINE)
 			if( !listboxLayoutDeferred( window ) )
 				adjustDisplay( window, 0, TRUE );
+#else
+			adjustDisplay( window, 0, TRUE );
+#endif
 		}
 	}
 	else
 	{
+#if defined(GENONLINE)
 		if( !listboxLayoutDeferred( window ) )
 			computeTotalHeight( window );
+#else
+		computeTotalHeight( window );
+#endif
 	}
 
 	return (row);
@@ -1432,7 +1602,12 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 
 			ListEntryCell *cells = list->listData[mData1].cell;
 			if(cells)
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 23/11/2026 The cell array holds columns entries, so the last column is columns - 1.
+				for( i = 0; i < list->columns; i ++ )
+#else
 				for( i = 0; i <= list->columns; i ++ )
+#endif
 				{
 					if( cells[i].cellType == LISTBOX_TEXT && cells[i].data )
 						TheDisplayStringManager->freeDisplayString((DisplayString *) cells[i].data );
@@ -1443,8 +1618,17 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 			delete[](list->listData[mData1].cell);
 			list->listData[mData1].cell = nullptr;
 
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 23/11/2026 The rows overlap, and the vacated last row is cleared so that no two rows share a cell array that the destroy and reset paths delete.
+			memmove( &list->listData[mData1], &list->listData[(mData1+1)],
+							(list->endPos - mData1 - 1) * sizeof(ListEntryRow) );
+#else
 			memcpy( &list->listData[mData1], &list->listData[(mData1+1)],
 							(list->endPos - mData1 - 1) * sizeof(ListEntryRow) );
+#endif
+#if defined(GENONLINE)
+			memset( &list->listData[(list->endPos - 1)], 0, sizeof(ListEntryRow) );
+#endif
 
 			list->endPos--;
 			list->insertPos = list->endPos;
@@ -1475,6 +1659,14 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 			}
 
 			computeTotalHeight( window );
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 24/11/2026 A list scrolled to its end follows the shorter list, so no empty space shows below the last row.
+			if( list->displayPos > 0 && list->displayPos + list->displayHeight > list->totalHeight + 1 )
+			{
+				list->displayPos = (std::max)( 0, list->totalHeight - list->displayHeight + 1 );
+				adjustDisplay( window, 0, TRUE );
+			}
+#endif
 			break;
 
 		}
@@ -1528,7 +1720,11 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 			if( success )
 			{
 
+#if defined(GENONLINE)
 				if( list->autoScroll && !listboxLayoutDeferred( window ) )
+#else
+				if( list->autoScroll )
+#endif
 				{
 
 					while( TRUE )
@@ -1861,6 +2057,13 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 			ICoord2D sliderSize = {0, 0};
 			GameWindow *child = nullptr;
 			ICoord2D sliderChildSize = {0, 0};
+#if defined(GENONLINE)
+			Int edgeGap, sliderGap;
+			getScrollbarGaps( edgeGap, sliderGap );
+			const Int comboFrame = GadgetListBoxGetKitComboFrame( window );
+			if( comboFrame > 0 )
+				fitKitComboScrollColumn( window, list );
+#endif
 
 			// get needed window sizes
 			if (list->downButton)
@@ -1878,23 +2081,38 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 			if( list->upButton )
 			{
 
+#if defined(GENONLINE)
+				list->upButton->winSetPosition( width - upSize.x - edgeGap, edgeGap );
+#else
 				list->upButton->winSetPosition( width - upSize.x - 2, 2 );
+#endif
 
 			}
 
 			if( list->downButton )
 			{
 
+#if defined(GENONLINE)
+				list->downButton->winSetPosition( width - downSize.x - edgeGap,
+																					height - downSize.y - edgeGap );
+#else
 				list->downButton->winSetPosition( width - downSize.x - 2,
 																					height - downSize.y - 2 );
+#endif
 
 			}
 
 			if( list->slider )
 			{
+#if defined(GENONLINE)
+				list->slider->winSetSize( sliderSize.x,
+																	height - (2 * upSize.y) - (2 * sliderGap) );
+				list->slider->winSetPosition( width - sliderSize.x - edgeGap, upSize.y + sliderGap );
+#else
 				list->slider->winSetSize( sliderSize.x,
 																	height - (2 * upSize.y) -6 );
 				list->slider->winSetPosition( width - sliderSize.x -2, upSize.y + 3 );
+#endif
 
 			}
 
@@ -1904,6 +2122,15 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 			{
 				list->displayHeight -= TheWindowManager->winFontHeight( instData->getFont() );
 			}
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 08/11/2026 A kit combo drop-down scrolls its last row fully above the bottom frame line.
+			if( comboFrame > 0 )
+				list->displayHeight -= KIT_COMBO_TEXT_TOP + comboFrame - TOTAL_OUTLINE_HEIGHT;
+#endif
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 22/11/2026 The last row stays inside the area the list text is drawn in.
+			list->displayHeight -= GadgetListBoxGetTextInset( window );
+#endif
 
 			//
 			// Setup listbox Columns
@@ -2005,11 +2232,13 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 			if( list->multiSelect )
 				delete[]( list->selections );
 
+#if defined(GENONLINE)
 			// Clear child window pointers to prevent dangling pointer access
 			list->slider = NULL;
 			list->upButton = NULL;
 			list->downButton = NULL;
 
+#endif
 			delete (ListboxData *)window->winGetUserData();
 			window->winSetUserData( nullptr );
 			list = nullptr;
@@ -2347,6 +2576,9 @@ void GadgetListboxCreateScrollbar( GameWindow *listbox )
 	SliderData sData = { 0 };
 	Int buttonWidth, buttonHeight;
 	Int sliderButtonWidth, sliderButtonHeight;
+#if defined(GENONLINE)
+	Int edgeGap, sliderGap;
+#endif
 	Int fontHeight;
 	Int top;
 	Int bottom;
@@ -2374,6 +2606,17 @@ void GadgetListboxCreateScrollbar( GameWindow *listbox )
 	// size of button
 	buttonWidth = 21;//GADGET_SIZE;
 	buttonHeight = 22;//GADGET_SIZE;
+#if defined(GENONLINE)
+	// GenOnline @tweak arcticdolphin 08/11/2026 The scroll bar parts scale with the screen height and keep their shape.
+	buttonWidth = GameWindowManager::winScaleLayoutSize( buttonWidth );
+	buttonHeight = GameWindowManager::winScaleLayoutSize( buttonHeight );
+	getScrollbarGaps( edgeGap, sliderGap );
+	if( GadgetListBoxHasKitScrollBar() )
+	{
+		buttonWidth = GameWindowManager::winScaleLayoutSize( KIT_SCROLL_COLUMN_WIDTH );
+		buttonHeight = buttonWidth;
+	}
+#endif
 
 	// ----------------------------------------------------------------------
 	// Create Top Button
@@ -2388,11 +2631,19 @@ void GadgetListboxCreateScrollbar( GameWindow *listbox )
 		BitSet( winInstData.m_style, GWS_MOUSE_TRACK );
 
 	listData->upButton =
+#if defined(GENONLINE)
+		 TheWindowManager->gogoGadgetPushButton( listbox,
+																						 status | WIN_STATUS_ACTIVE | WIN_STATUS_ENABLED,
+																						 width - buttonWidth - edgeGap, top + edgeGap,
+																						 buttonWidth, buttonHeight,
+																						 &winInstData, nullptr, TRUE );
+#else
 		 TheWindowManager->gogoGadgetPushButton( listbox,
 																						 status | WIN_STATUS_ACTIVE | WIN_STATUS_ENABLED,
 																						 width - buttonWidth -2, top+2,
 																						 buttonWidth, buttonHeight,
 																						 &winInstData, nullptr, TRUE );
+#endif
 
 	// ----------------------------------------------------------------------
 	// Create Bottom Button
@@ -2407,12 +2658,21 @@ void GadgetListboxCreateScrollbar( GameWindow *listbox )
 		BitSet( winInstData.m_style, GWS_MOUSE_TRACK );
 
 	listData->downButton =
+#if defined(GENONLINE)
+			 TheWindowManager->gogoGadgetPushButton( listbox,
+																							 status | WIN_STATUS_ACTIVE | WIN_STATUS_ENABLED,
+																							 width - buttonWidth - edgeGap,
+																							 (top + bottom - buttonHeight - edgeGap),
+																							 buttonWidth, buttonHeight,
+																							 &winInstData, nullptr, TRUE );
+#else
 			 TheWindowManager->gogoGadgetPushButton( listbox,
 																							 status | WIN_STATUS_ACTIVE | WIN_STATUS_ENABLED,
 																							 width - buttonWidth -2,
 																							 (top + bottom - buttonHeight -2),
 																							 buttonWidth, buttonHeight,
 																							 &winInstData, nullptr, TRUE );
+#endif
 
 	// ----------------------------------------------------------------------
 	// create the slider
@@ -2420,7 +2680,11 @@ void GadgetListboxCreateScrollbar( GameWindow *listbox )
 
 	// size of button
 	sliderButtonWidth = buttonWidth;//GADGET_SIZE;
+#if defined(GENONLINE)
+	sliderButtonHeight = GameWindowManager::winScaleLayoutSize( GADGET_SIZE );
+#else
 	sliderButtonHeight = GADGET_SIZE;
+#endif
 
 	// initialize instData
 	winInstData.init();
@@ -2436,18 +2700,350 @@ void GadgetListboxCreateScrollbar( GameWindow *listbox )
 
 	// Create Slider
 	listData->slider =
+#if defined(GENONLINE)
+			TheWindowManager->gogoGadgetSlider( listbox,
+																					status | WIN_STATUS_ACTIVE | WIN_STATUS_ENABLED,
+																					width - sliderButtonWidth - edgeGap,
+																					(top + buttonHeight + sliderGap),
+																					sliderButtonWidth, bottom - (2 * buttonHeight) - (2 * sliderGap),
+																					&winInstData, &sData, nullptr, TRUE );
+#else
 			TheWindowManager->gogoGadgetSlider( listbox,
 																					status | WIN_STATUS_ACTIVE | WIN_STATUS_ENABLED,
 																					width - sliderButtonWidth - 2,
 																					(top + buttonHeight + 3),
 																					sliderButtonWidth, bottom - (2 * buttonHeight) - 6,
 																					&winInstData, &sData, nullptr, TRUE );
+#endif
 
 	// we now have all the scrollbar parts, this better be set :)
 	listData->scrollBar = TRUE;
 
 }
 
+#if defined(GENONLINE)
+//=============================================================================
+Bool GadgetListBoxHasKitScrollBar( void )
+{
+	if( TheMappedImageCollection == nullptr )
+		return FALSE;
+
+	Int i;
+	for( i = 0; i < KIT_SCROLL_IMAGE_COUNT; ++i )
+	{
+		if( s_kitScrollImages[i] == nullptr )
+			s_kitScrollImages[i] = TheMappedImageCollection->findImageByName( s_kitScrollImageNames[i] );
+
+		if( s_kitScrollImages[i] == nullptr )
+			return FALSE;
+	}
+	return TRUE;
+}
+
+//=============================================================================
+const Image *GadgetListBoxGetKitScrollImage( KitScrollImage which )
+{
+	if( which < 0 || which >= KIT_SCROLL_IMAGE_COUNT || GadgetListBoxHasKitScrollBar() == FALSE )
+		return nullptr;
+
+	return s_kitScrollImages[which];
+}
+
+//=============================================================================
+// GenOnline @tweak arcticdolphin 08/11/2026 Kit lists with a layout border draw it at the kit line weight.
+// Kit frame of a colour drawn list: the combo field border for drop-downs, the kit line for bordered lists, else 0
+Int GadgetListBoxGetKitListFrame( GameWindow *window )
+{
+	if( BitIsSet( window->winGetStatus(), WIN_STATUS_IMAGE ) )
+		return 0;
+
+	Int comboFrame = GadgetListBoxGetKitComboFrame( window );
+	if( comboFrame > 0 )
+		return comboFrame;
+
+	Color border = GadgetListBoxGetEnabledBorderColor( window );
+	if( border == WIN_COLOR_UNDEFINED )
+		return 0;
+
+	UnsignedByte red, green, blue, alpha;
+	GameGetColorComponents( border, &red, &green, &blue, &alpha );
+	if( alpha == 0 )
+		return 0;
+
+	return GadgetListBoxGetKitScrollLineWidth();
+}
+
+// GenOnline @bugfix arcticdolphin 22/11/2026 The list text draws below a 4 unit top inset and above the kit frame, so the display height loses both.
+Int GadgetListBoxGetTextInset( GameWindow *listbox )
+{
+	if( GadgetListBoxGetKitComboFrame( listbox ) > 0 )
+		return 0;
+
+	return 4 + GadgetListBoxGetKitListFrame( listbox );
+}
+
+//=============================================================================
+// GenOnline @tweak arcticdolphin 08/11/2026 The kit scroll column has one separator line like the combo arrow join.
+Int GadgetListBoxGetKitScrollLineWidth( void )
+{
+	const Image *line = GadgetListBoxGetKitScrollImage( KIT_SCROLL_LINE );
+	if( line == nullptr || TheDisplay == nullptr )
+		return 0;
+
+	Real layoutScale = (Real)TheDisplay->getHeight() / 600.0f;
+	Int width = REAL_TO_INT_CEIL( line->getBorder() * layoutScale - 0.01f );
+	if( width < 1 )
+		width = 1;
+	return width;
+}
+
+//=============================================================================
+// GenOnline @bugfix arcticdolphin 08/11/2026 The kit scroll chevrons, track and thumb share one centre line at every scale.
+void GadgetListBoxGetKitScrollSpan( KitScrollSpan which, Int columnX, Int columnWidth, Int *spanX, Int *spanWidth )
+{
+	Int separator = GadgetListBoxGetKitScrollLineWidth();
+	if( separator > columnWidth / 2 )
+		separator = 0;
+	Int contentWidth = columnWidth - separator;
+	if( contentWidth < 1 )
+		contentWidth = 1;
+
+	Int width = contentWidth;
+	if( which != KIT_SCROLL_SPAN_CONTENT )
+	{
+		width = GameWindowManager::winScaleLayoutSize( KIT_SCROLL_CHANNEL_WIDTH );
+		if( which == KIT_SCROLL_SPAN_CHEVRON )
+		{
+			Int chevronWidth = REAL_TO_INT_FLOOR( contentWidth * KIT_SCROLL_CHEVRON_SHARE + 0.5f );
+			if( chevronWidth > width )
+				width = chevronWidth;
+		}
+
+		Int widest = contentWidth - 2 * separator;
+		if( widest < 1 )
+			widest = contentWidth;
+		if( width > widest )
+			width = widest;
+		if( width < 1 )
+			width = 1;
+		// same parity as the column, so every span centres on the same line without rounding
+		if( (contentWidth - width) % 2 != 0 )
+			width += 1;
+	}
+
+	// GenOnline @tweak arcticdolphin 08/11/2026 Centred left of the list frame on the right, as thick as the separator, like the arrow chevrons.
+	*spanX = columnX + (contentWidth - width) / 2;
+	*spanWidth = width;
+}
+
+//=============================================================================
+// GenOnline @tweak arcticdolphin 08/11/2026 Kit list frames, scroll cells and the separator share one line weight.
+void GadgetListBoxDrawKitLines( Int x, Int y, Int width, Int height,
+																Bool left, Bool top, Bool right, Bool bottom )
+{
+	const Image *line = GadgetListBoxGetKitScrollImage( KIT_SCROLL_LINE );
+	Int thickness = GadgetListBoxGetKitScrollLineWidth();
+	if( line == nullptr || thickness <= 0 || width <= 0 || height <= 0 )
+		return;
+
+	Int across = thickness;
+	if( across > width )
+		across = width;
+	Int down = thickness;
+	if( down > height )
+		down = height;
+
+	if( top )
+		TheWindowManager->winDrawImage( line, x, y, x + width, y + down );
+	if( bottom )
+		TheWindowManager->winDrawImage( line, x, y + height - down, x + width, y + height );
+	if( left )
+		TheWindowManager->winDrawImage( line, x, y, x + across, y + height );
+	if( right )
+		TheWindowManager->winDrawImage( line, x + width - across, y, x + width, y + height );
+}
+
+//=============================================================================
+// GenOnline @tweak arcticdolphin 26/11/2026 Every sortable list header cell fills the same dark strip with a muted label, the active sort label is white with a chevron.
+void GadgetListBoxDrawHeaderCell( GameWindow *cell, WinInstanceData *instData, Int labelInset, Int sort,
+																	Bool left, Bool right )
+{
+	Int x, y, width, height, textWidth, textHeight;
+	cell->winGetScreenPosition( &x, &y );
+	cell->winGetSize( &width, &height );
+
+	const Int lineWidth = min( 2, max( 1, GadgetListBoxGetKitScrollLineWidth() ) );
+	TheWindowManager->winFillRect( GOUIColor( GOUICOLOR_FIELD_FILL, GameMakeColor( 5, 7, 15, 255 ) ), 1.0f, x, y, x + width, y + height );
+	// The list frame below draws the line that separates the header, so the strip only adds the top and the outer sides.
+	GadgetListBoxDrawKitLines( x, y, width, height, left, TRUE, right, FALSE );
+
+	DisplayString *text = instData->getTextDisplayString();
+	if( text == nullptr || text->getTextLength() == 0 )
+		return;
+	GameFont *font = TheHeaderTemplateManager->getFontFromTemplate( "GOLabelSmall" );
+	if( font == nullptr )
+		font = cell->winGetFont();
+	if( text->getFont() != font )
+		text->setFont( font );
+	text->setWordWrap( 0 );
+
+	// GenOnline @tweak arcticdolphin 01/12/2026 A sortable header under the mouse lights in the kit hover colour like every other clickable label.
+	const Bool hovered = BitIsSet( instData->getState(), WIN_STATE_HILITED );
+	Color textColor = GOUIColor( GOUICOLOR_MUTED, GameMakeColor( 154, 163, 199, 255 ) );
+	if( hovered )
+		textColor = GenOnlineKitTextColor( TRUE );
+	else if( sort != 0 )
+		textColor = GameMakeColor( 255, 255, 255, 255 );
+
+	text->getSize( &textWidth, &textHeight );
+	IRegion2D clipRegion;
+	clipRegion.lo.x = x;
+	clipRegion.lo.y = y;
+	clipRegion.hi.x = x + width;
+	clipRegion.hi.y = y + height;
+	text->setClipRegion( &clipRegion );
+	const Int textX = x + labelInset + GameWindowManager::winScaleLayoutSize( TEXT_X_OFFSET );
+	text->draw( textX, y + (height - textHeight) / 2, textColor, GameMakeColor( 0, 0, 0, 255 ) );
+	if( sort == 0 )
+		return;
+
+	// GenOnline @tweak arcticdolphin 01/12/2026 The sort direction is the kit chevron after the label, pointing down for a descending sort.
+	const Int size = textHeight;
+	GenOnlineDrawDockIcon( sort == 2 ? "GODockChevronDown" : "GenOnlineDockChevronUp", hovered,
+		textX + textWidth + GameWindowManager::winScaleLayoutSize( 2 ), y + (height - lineWidth - size) / 2, size );
+}
+
+//=============================================================================
+// GenOnline @tweak arcticdolphin 08/11/2026 Window frames drawn from the layout border colour use the kit line weight.
+Bool GadgetListBoxGetKitFrameColor( Color layoutBorder, Color *frameColor )
+{
+	if( layoutBorder == WIN_COLOR_UNDEFINED || GadgetListBoxGetKitScrollLineWidth() <= 0 )
+		return FALSE;
+
+	UnsignedByte red, green, blue, alpha;
+	GameGetColorComponents( layoutBorder, &red, &green, &blue, &alpha );
+	if( alpha == 0 )
+		return FALSE;
+
+	// GenOnline @tweak arcticdolphin 27/11/2026 A layout border in the control edge or the accent colour of the kit takes that colour of the theme.
+	const Bool isEdge = red == 98 && green == 109 && blue == 250;
+	if( isEdge || (red == 186 && green == 255 && blue == 12) )
+	{
+		Color themed;
+		if( GOUIColorFind( isEdge ? GOUICOLOR_LINE_HILITE : GOUICOLOR_HILITE, &themed ) )
+		{
+			*frameColor = (themed & 0x00FFFFFF) | (layoutBorder & 0xFF000000);
+			return TRUE;
+		}
+		*frameColor = layoutBorder;
+		return TRUE;
+	}
+
+	// older retail blues left in the layouts take the kit line colour
+	if( red < 64 && green < 64 && blue >= 150 )
+	{
+		Color themed;
+		if( GOUIColorFind( GOUICOLOR_LINE, &themed ) )
+		{
+			*frameColor = (themed & 0x00FFFFFF) | (layoutBorder & 0xFF000000);
+			return TRUE;
+		}
+		*frameColor = GameMakeColor( 47, 55, 168, alpha );
+		return TRUE;
+	}
+
+	// GenOnline @bugfix arcticdolphin 09/11/2026 A border in the palette line or hilite colour keeps its colour at the kit line weight.
+	Color paletteLine;
+	Color paletteHilite;
+	if( (GOUIColorFind( GOUICOLOR_LINE, &paletteLine ) && sameKitFrameRGB( layoutBorder, paletteLine ))
+		|| (GOUIColorFind( GOUICOLOR_HILITE, &paletteHilite ) && sameKitFrameRGB( layoutBorder, paletteHilite )) )
+	{
+		*frameColor = layoutBorder;
+		return TRUE;
+	}
+
+	return FALSE;
+}
+
+//=============================================================================
+void GadgetListBoxDrawKitFrame( Color color, Int x, Int y, Int width, Int height )
+{
+	Int thickness = GadgetListBoxGetKitScrollLineWidth();
+	if( thickness <= 0 )
+		return;
+
+	if( height < 2 * thickness + 1 && width >= height )
+	{
+		Int top = y + height / 2 - thickness / 2;
+		TheWindowManager->winFillRect( color, 1.0f, x, top, x + width, top + thickness );
+		return;
+	}
+
+	if( width < 2 * thickness + 1 )
+	{
+		Int left = x + width / 2 - thickness / 2;
+		TheWindowManager->winFillRect( color, 1.0f, left, y, left + thickness, y + height );
+		return;
+	}
+
+	TheWindowManager->winFillRect( color, 1.0f, x, y, x + width, y + thickness );
+	TheWindowManager->winFillRect( color, 1.0f, x, y + height - thickness, x + width, y + height );
+	TheWindowManager->winFillRect( color, 1.0f, x, y + thickness, x + thickness, y + height - thickness );
+	TheWindowManager->winFillRect( color, 1.0f, x + width - thickness, y + thickness, x + width, y + height - thickness );
+}
+
+//=============================================================================
+Int GadgetListBoxGetKitComboFrame( GameWindow *listbox )
+{
+	if( listbox == nullptr || TheDisplay == nullptr || GadgetListBoxHasKitScrollBar() == FALSE )
+		return 0;
+
+	GameWindow *combo = listbox->winGetParent();
+	if( combo == nullptr || BitIsSet( combo->winGetStyle(), GWS_COMBO_BOX ) == FALSE ||
+			GadgetComboBoxGetListBox( combo ) != listbox )
+		return 0;
+
+	GameWindow *editBox = GadgetComboBoxGetEditBox( combo );
+	if( editBox == nullptr )
+		return 0;
+
+	// the field art must carry border rows, like the bordered three piece draw
+	const Image *left = GadgetTextEntryGetEnabledImageLeft( editBox );
+	const Image *center = GadgetTextEntryGetEnabledImageCenter( editBox );
+	const Image *right = GadgetTextEntryGetEnabledImageRight( editBox );
+	if( left == nullptr || center == nullptr || right == nullptr ||
+			left->getBorder() <= 0.0f || center->getBorder() <= 0.0f || right->getBorder() <= 0.0f )
+		return 0;
+
+	Real layoutScale = (Real)TheDisplay->getHeight() / 600.0f;
+	Int frame = REAL_TO_INT_CEIL( left->getBorder() * layoutScale - 0.01f );
+	if( frame < 1 )
+		frame = 1;
+	return frame;
+}
+
+//=============================================================================
+Int GadgetListBoxGetKitComboRowTrim( GameWindow *listbox )
+{
+	if( GadgetListBoxGetKitComboFrame( listbox ) <= 0 )
+		return 0;
+
+	// the UI fonts leave a quarter of their height blank above the capitals
+	return TheWindowManager->winFontHeight( listbox->winGetFont() ) / KIT_COMBO_ROW_TRIM_DIVISOR;
+}
+
+//=============================================================================
+Int GadgetListBoxGetKitComboHeight( GameWindow *listbox, Int rows )
+{
+	Int frame = GadgetListBoxGetKitComboFrame( listbox );
+	if( frame <= 0 )
+		return 0;
+
+	Int pitch = TheWindowManager->winFontHeight( listbox->winGetFont() ) + 1 - GadgetListBoxGetKitComboRowTrim( listbox );
+	return KIT_COMBO_TEXT_TOP + rows * pitch + frame;
+}
+
+#endif
 // GadgetListBoxAddMultiSelect ================================================
 /** Enable multi selections for a listbox
 	*
@@ -2551,8 +3147,13 @@ void GadgetListBoxSetListLength( GameWindow *listbox, Int newLength )
     if(listboxData->insertPos > newLength)
 			listboxData->insertPos = newLength;
 
-		if( listboxData->endPos > newLength )
-			listboxData->endPos = newLength;
+#if defined(GENONLINE)
+    // GenOnline @bugfix arcticdolphin 08/11/2026 Keep the end of a shorter or empty list in place because appends past it read beyond the rows.
+    if( listboxData->endPos > newLength )
+    	listboxData->endPos = newLength;
+#else
+    listboxData->endPos = newLength;
+#endif
 		//copy only the data that we'll be needing.
 		memcpy(newData,listboxData->listData,newLength * sizeof( ListEntryRow ) );
 	}
@@ -2712,6 +3313,7 @@ void GadgetListBoxReset( GameWindow *listbox )
 
 }
 
+#if defined(GENONLINE)
 //-------------------------------------------------------------------------------------------------
 /** Suppress per-entry height/scrollbar recompute until GadgetListBoxEndBatchAdd. */
 //-------------------------------------------------------------------------------------------------
@@ -2735,6 +3337,7 @@ void GadgetListBoxEndBatchAdd( GameWindow *listbox )
 		computeTotalHeight( listbox );
 }
 
+#endif
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 void GadgetListBoxSetItemData( GameWindow *listbox, void *data, Int row, Int column )
@@ -2808,6 +3411,21 @@ void GadgetListBoxSetBottomVisibleEntry( GameWindow *window, Int newPos )
 	if (!listData)
 		return;
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 22/11/2026 Scrolling to the last entry moves the top by the height of that entry, so a wrapped last entry is not clipped.
+	if( newPos == listData->endPos - 1 && newPos > 0 )
+	{
+		Int top = 0;
+		while( top < newPos && listData->listData[newPos].listHeight > ( top > 0 ? listData->listData[top - 1].listHeight + 1 : 0 ) + listData->displayHeight )
+			++top;
+
+		adjustDisplay( window, top - getListboxTopEntry( listData ), true );
+		return;
+	}
+#endif
+#if defined(GENONLINE)
+
+#endif
 	int prevPos = GadgetListBoxGetBottomVisibleEntry( window );
 
 	adjustDisplay(window, newPos - prevPos + 1, true);
@@ -2884,34 +3502,46 @@ Int GadgetListBoxGetColumnWidth( GameWindow *listbox, Int column )
 	return listboxData->columnWidth[column];
 }
 
+#if defined(GENONLINE)
 //=============================================================================
 // ListBox row entry animation
 // each listbox must opt in by calling SetListBoxRowAnimMode.
+// Only a row that is new, or that moves to another position, is animated. A row that scrolls into view and a list
+// that opens again are drawn in place.
 //=============================================================================
 struct RowAnimState
 {
-	Real        currentIndex;   // where the row is drawn right now, catches up to targetIndex over time
-	Real        targetIndex;    // where the row actually belongs in the list
+	Real        offset;         // rows between where the row is drawn and where it belongs, eases to zero
+	Real        lastIndex;      // the row position at the last draw
 	UnsignedInt lastUpdateTime; // last time this row was drawn
-	Bool        initialized;    // false until this row is seen for the first time
-
-	RowAnimState()
-	{
-		currentIndex = 0.f;
-		targetIndex = 0.f;
-		lastUpdateTime = 0;
-		initialized = FALSE;
-	}
 };
 
-static std::map<GameWindow*, ListRowAnimMode> theListAnimMode;
-static std::map<Int, RowAnimState> theRowAnimState;
+struct ListAnimState
+{
+	ListRowAnimMode mode;
+	UnsignedInt frameTime;      // the time of the draw pass in progress
+	Int count;                  // entries in the list in this draw pass
+	Int previousCount;          // entries in the list in the draw pass before
+	Bool reopened;              // this draw pass follows a pause, so nothing in it counts as new
+	std::map<Int, RowAnimState> rows;
+};
+
+static std::map<GameWindow*, ListAnimState> theListAnimState;
+
+static const UnsignedInt ROW_ANIM_PAUSE_MS = 100;  // a longer gap between draws means the row or the list was out of sight
+static const Real ROW_ANIM_ENTRY_OFFSET = 0.5f;    // a new row starts this many rows below its place
+static const Real ROW_ANIM_RATE = 18.0f;           // the share of the remaining offset that is closed per second, as an exponent
+static const Real ROW_ANIM_SNAP = 0.02f;           // an offset below this many rows is drawn in place
 
 void SetListBoxRowAnimMode(GameWindow *window, ListRowAnimMode mode)
 {
 	if (!window)
 		return;
-	theListAnimMode[window] = mode;
+
+	// A new window can reuse the address of a destroyed one, so its state starts empty.
+	ListAnimState &list = theListAnimState[window];
+	list = ListAnimState();
+	list.mode = mode;
 }
 
 void ApplyListBoxRowAnimation(GameWindow *window, Int rowIndex, Int rowHeight, Int &drawY)
@@ -2920,53 +3550,61 @@ void ApplyListBoxRowAnimation(GameWindow *window, Int rowIndex, Int rowHeight, I
 		return;
 
 	// only animate listboxes that have explicitly opted in
-	std::map<GameWindow*, ListRowAnimMode>::iterator it = theListAnimMode.find(window);
-	if (it == theListAnimMode.end())
+	std::map<GameWindow*, ListAnimState>::iterator it = theListAnimState.find(window);
+	if (it == theListAnimState.end())
 		return;
 
-	Int animKey;
-	if (it->second == LIST_ROW_ANIM_ID)
+	ListAnimState &list = it->second;
+	const UnsignedInt now = timeGetTime();
+	if (now != list.frameTime)
 	{
-		Int itemID = (Int)(size_t)GadgetListBoxGetItemData(window, rowIndex);
-		if (itemID <= 0)
+		const Int count = GadgetListBoxGetNumEntries(window);
+		list.reopened = list.frameTime == 0 || now - list.frameTime > ROW_ANIM_PAUSE_MS;
+		list.previousCount = (list.reopened || count < list.count) ? count : list.count;
+		list.count = count;
+		list.frameTime = now;
+	}
+
+	Int key = rowIndex;
+	if (list.mode == LIST_ROW_ANIM_ID)
+	{
+		key = (Int)(intptr_t)GadgetListBoxGetItemData(window, rowIndex);
+		if (key <= 0)
 			return;
-
-		animKey = (window->winGetWindowId() << 16) + itemID;
-	}
-	else // LIST_ROW_ANIM_SLOT
-	{
-		animKey = (window->winGetWindowId() << 16) + rowIndex;
 	}
 
-	RowAnimState	&anim = theRowAnimState[animKey];
-	Real		   rowPos = (Real)rowIndex;
-	UnsignedInt		  now = timeGetTime();
-	Real		deltaTime = 0.f;
-
-	if (anim.lastUpdateTime != 0)
+	const Real rowPos = (Real)rowIndex;
+	std::map<Int, RowAnimState>::iterator rowIt = list.rows.find(key);
+	if (rowIt == list.rows.end())
 	{
-		UnsignedInt elapsedMs = now - anim.lastUpdateTime;
-		if (elapsedMs < 100)
-			deltaTime = elapsedMs / (Real)MSEC_PER_SECOND;
-		else
-			anim.initialized = FALSE; // listbox was closed, re-animate on next open
+		// An append only list knows a new row by its index. A keyed list knows it by an unseen key while the list grows,
+		// which leaves out a row that only scrolls into view.
+		const Bool isNew = !list.reopened && (list.mode == LIST_ROW_ANIM_ID ? list.count > list.previousCount : rowIndex >= list.previousCount);
+		RowAnimState state;
+		state.offset = isNew ? ROW_ANIM_ENTRY_OFFSET : 0.0f;
+		state.lastIndex = rowPos;
+		state.lastUpdateTime = now;
+		rowIt = list.rows.insert(std::make_pair(key, state)).first;
 	}
-	anim.lastUpdateTime = now;
 
-	if (!anim.initialized)
+	RowAnimState &row = rowIt->second;
+	const UnsignedInt elapsedMs = now - row.lastUpdateTime;
+	row.lastUpdateTime = now;
+	if (list.reopened || elapsedMs > ROW_ANIM_PAUSE_MS)
 	{
-		// first time this row is drawn, start one row below and slides up into place
-		anim.currentIndex = rowPos + 1.f;
-		anim.targetIndex = rowPos;
-		anim.initialized = TRUE;
+		row.offset = 0.0f;
 	}
 	else
 	{
-		anim.targetIndex = rowPos;
+		// A keyed row that changed position keeps its place on screen and glides to the new one.
+		if (list.mode == LIST_ROW_ANIM_ID)
+			row.offset += row.lastIndex - rowPos;
+		row.offset *= (Real)exp(-ROW_ANIM_RATE * (elapsedMs / (Real)MSEC_PER_SECOND));
+		if (fabs(row.offset) < ROW_ANIM_SNAP)
+			row.offset = 0.0f;
 	}
+	row.lastIndex = rowPos;
 
-	const Real animSpeed = 15.f;
-	anim.currentIndex += (anim.targetIndex - anim.currentIndex) * animSpeed * deltaTime;
-
-	drawY += (Int)((anim.currentIndex - rowPos) * (Real)rowHeight);
+	drawY += (Int)floor(row.offset * (Real)rowHeight + 0.5f);
 }
+#endif

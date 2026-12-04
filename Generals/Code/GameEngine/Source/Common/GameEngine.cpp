@@ -68,6 +68,9 @@
 #include "Common/Xfer.h"
 #include "Common/XferCRC.h"
 #include "Common/GameLOD.h"
+#if defined(GENONLINE)
+#include "Common/AdaptiveQuality.h"
+#endif
 #include "Common/Registry.h"
 
 #include "GameLogic/Armor.h"
@@ -84,7 +87,9 @@
 #include "GameLogic/SidesList.h"
 
 #include "GameClient/ClientInstance.h"
+#if defined(GENONLINE)
 #include "GameClient/Display.h"
+#endif
 #include "GameClient/FXList.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/Keyboard.h"
@@ -101,9 +106,15 @@
 #include "GameClient/GUICallbacks.h"
 
 #include "GameNetwork/NetworkInterface.h"
-#include "GameNetwork/WOLBrowser/WebBrowser.h"
 #include "GameNetwork/LANAPI.h"
 #include "GameNetwork/GameSpy/GameResultsThread.h"
+#if defined(GENONLINE)
+#include "GameNetwork/Online/OnlineProviderFactory.h"
+#include "GameNetwork/Online/IOnlineGameHooks.h"
+#endif
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineInit.h"
+#endif
 #include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
 #include "Common/Player.h"
@@ -111,6 +122,10 @@
 
 #include "Common/version.h"
 
+#if defined(GENONLINE)
+#include "Common/LocalApiReaders.h"
+#include "Common/LocalApiLive.h"
+#endif
 
 //-------------------------------------------------------------------------------------------------
 
@@ -171,12 +186,6 @@ void initSubsystem(
 }
 
 //-------------------------------------------------------------------------------------------------
-extern HINSTANCE ApplicationHInstance;  ///< our application instance
-#ifndef __APPLE__
-extern CComModule _Module;
-#endif
-
-//-------------------------------------------------------------------------------------------------
 static void updateTGAtoDDS();
 
 //-------------------------------------------------------------------------------------------------
@@ -206,11 +215,10 @@ static void updateWindowTitle()
 	}
 
 #if RTS_GENERALS
-	const WideChar* defaultGameTitle = L"Command and Conquer Generals";
+	UnicodeString gameTitle = TheGameText->FETCH_OR_SUBSTITUTE("GUI:Command&ConquerGenerals", L"Command and Conquer Generals");
 #elif RTS_ZEROHOUR
-	const WideChar* defaultGameTitle = L"Command and Conquer Generals Zero Hour";
+	UnicodeString gameTitle = TheGameText->FETCH_OR_SUBSTITUTE("GUI:Command&ConquerGenerals", L"Command and Conquer Generals Zero Hour");
 #endif
-	UnicodeString gameTitle = TheGameText->FETCH_OR_SUBSTITUTE("GUI:Command&ConquerGenerals", defaultGameTitle);
 
 	if (!gameTitle.isEmpty())
 	{
@@ -257,15 +265,16 @@ GameEngine::GameEngine()
 	m_logicTimeAccumulator = 0.0f;
 	m_quitting = FALSE;
 	m_isActive = FALSE;
-
-#ifndef __APPLE__
-	_Module.Init(nullptr, ApplicationHInstance, nullptr);
-#endif
 }
 
 //-------------------------------------------------------------------------------------------------
 GameEngine::~GameEngine()
 {
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 21/11/2026 Stop the stats readers feed before the state it samples is torn down
+	LocalApiReadersShutdown();
+
+#endif
 	//extern std::vector<std::string>	preloadTextureNamesGlobalHack;
 	//preloadTextureNamesGlobalHack.clear();
 
@@ -300,17 +309,22 @@ GameEngine::~GameEngine()
 	delete TheFileSystem;
 	TheFileSystem = nullptr;
 
-	Drawable::killStaticImages();
-
-#ifndef __APPLE__
-	_Module.Term();
+#if defined(GENONLINE)
+	GetOnlineGameHooks()->onEngineShutdown();
 #endif
+	Drawable::killStaticImages();
 
 #ifdef PERF_TIMERS
 	PerfGather::termPerfDump();
 #endif
+#if defined(GENONLINE)
+	GetOnlineGameHooks()->onEngineExit();
+#endif
 }
 
+#if !defined(GENONLINE)
+//-------------------------------------------------------------------------------------------------
+#endif
 Bool GameEngine::isTimeFrozen()
 {
 	// TheSuperHackers @fix The time can no longer be frozen in Network games. It would disconnect the player.
@@ -394,17 +408,25 @@ void GameEngine::init()
 		xferCRC.open("lightCRC");
 
 		initSubsystem(TheLocalFileSystem, "TheLocalFileSystem", createLocalFileSystem(), nullptr);
+#if defined(GENONLINE)
+
+		GetOnlineGameHooks()->loadSettings();
+
+#endif
 		initSubsystem(TheArchiveFileSystem, "TheArchiveFileSystem", createArchiveFileSystem(), nullptr); // this MUST come after TheLocalFileSystem creation
 
 		DEBUG_ASSERTCRASH(TheWritableGlobalData,("TheWritableGlobalData expected to be created"));
-		initSubsystem(TheWritableGlobalData, "TheWritableGlobalData", TheWritableGlobalData, &xferCRC, "Data\\INI\\Default\\GameData.ini", "Data\\INI\\GameData.ini");
+		initSubsystem(TheWritableGlobalData, "TheWritableGlobalData", TheWritableGlobalData, &xferCRC, "Data\\INI\\Default\\GameData", "Data\\INI\\GameData");
 		TheWritableGlobalData->parseCustomDefinition();
+#if defined(GENONLINE)
 
-		// TheSuperHackers @bugfix helmutbuhler 14/04/2025
-		// Pump messages during startup to ensure that the application window is correctly
-		// positioned on slower computers and in debug builds by a later call to SetWindowPos.
-		// It is unclear what the issue with SetWindowPos is when it fails to reposition the window.
-		serviceWindowsOS();
+#if defined(GENONLINE)
+		TheWritableGlobalData->applyGenOnlineClientSettings();
+#endif
+
+		GetOnlineGameHooks()->onGlobalDataLoaded();
+#endif
+
 
 
 	#if defined(RTS_DEBUG)
@@ -415,8 +437,10 @@ void GameEngine::init()
 		// special-case: parse command-line parameters after loading global data
 		CommandLine::parseCommandLineForEngineInit();
 
+#ifdef __APPLE__
 		TheArchiveFileSystem->loadModPackages();
-		TheArchiveFileSystem->loadCommunityPatch();
+#endif
+		TheArchiveFileSystem->loadMods();
 
 		// doesn't require resets so just create a single instance here.
 		TheGameLODManager = MSGNEW("GameEngineSubsystem") GameLODManager;
@@ -452,10 +476,9 @@ void GameEngine::init()
 #endif
 
 		initSubsystem(TheScienceStore,"TheScienceStore", MSGNEW("GameEngineSubsystem") ScienceStore(), &xferCRC, "Data\\INI\\Default\\Science", "Data\\INI\\Science");
-		initSubsystem(TheScienceStore,"TheScienceStore", MSGNEW("GameEngineSubsystem") ScienceStore(), &xferCRC, "Data\\INI\\Default\\Science.ini", "Data\\INI\\Science.ini");
-		initSubsystem(TheMultiplayerSettings,"TheMultiplayerSettings", MSGNEW("GameEngineSubsystem") MultiplayerSettings(), &xferCRC, "Data\\INI\\Default\\Multiplayer.ini", "Data\\INI\\Multiplayer.ini");
-		initSubsystem(TheTerrainTypes,"TheTerrainTypes", MSGNEW("GameEngineSubsystem") TerrainTypeCollection(), &xferCRC, "Data\\INI\\Default\\Terrain.ini", "Data\\INI\\Terrain.ini");
-		initSubsystem(TheTerrainRoads,"TheTerrainRoads", MSGNEW("GameEngineSubsystem") TerrainRoadCollection(), &xferCRC, "Data\\INI\\Default\\Roads.ini", "Data\\INI\\Roads.ini");
+		initSubsystem(TheMultiplayerSettings,"TheMultiplayerSettings", MSGNEW("GameEngineSubsystem") MultiplayerSettings(), &xferCRC, "Data\\INI\\Default\\Multiplayer", "Data\\INI\\Multiplayer");
+		initSubsystem(TheTerrainTypes,"TheTerrainTypes", MSGNEW("GameEngineSubsystem") TerrainTypeCollection(), &xferCRC, "Data\\INI\\Default\\Terrain", "Data\\INI\\Terrain");
+		initSubsystem(TheTerrainRoads,"TheTerrainRoads", MSGNEW("GameEngineSubsystem") TerrainRoadCollection(), &xferCRC, "Data\\INI\\Default\\Roads", "Data\\INI\\Roads");
 		initSubsystem(TheGlobalLanguageData,"TheGlobalLanguageData",MSGNEW("GameEngineSubsystem") GlobalLanguage, nullptr); // must be before the game text
 		TheGlobalLanguageData->parseCustomDefinition();
 		initSubsystem(TheAudio,"TheAudio", createAudioManager(TheGlobalData->m_headless), nullptr);
@@ -487,13 +510,16 @@ void GameEngine::init()
 			TheNameKeyGenerator->verifyNameKeyID(1586);
 #endif
 
-		initSubsystem(TheThingFactory,"TheThingFactory", createThingFactory(), &xferCRC, "Data\\INI\\Default\\Object", "Data\\INI\\Object");
 		initSubsystem(TheUpgradeCenter,"TheUpgradeCenter", MSGNEW("GameEngineSubsystem") UpgradeCenter, &xferCRC, "Data\\INI\\Default\\Upgrade", "Data\\INI\\Upgrade");
 		initSubsystem(TheGameClient,"TheGameClient", createGameClient(), nullptr);
-		initSubsystem(TheAI,"TheAI", MSGNEW("GameEngineSubsystem") AI(), &xferCRC,  "Data\\INI\\Default\\AIData.ini", "Data\\INI\\AIData.ini");
+#if defined(GENONLINE)
+
+		GetOnlineGameHooks()->onDisplayCreated();
+#endif
+		initSubsystem(TheAI,"TheAI", MSGNEW("GameEngineSubsystem") AI(), &xferCRC,  "Data\\INI\\Default\\AIData", "Data\\INI\\AIData");
 		initSubsystem(TheGameLogic,"TheGameLogic", createGameLogic(), nullptr);
 		initSubsystem(TheTeamFactory,"TheTeamFactory", MSGNEW("GameEngineSubsystem") TeamFactory(), nullptr);
-		initSubsystem(TheCrateSystem,"TheCrateSystem", MSGNEW("GameEngineSubsystem") CrateSystem(), &xferCRC, "Data\\INI\\Default\\Crate.ini", "Data\\INI\\Crate.ini");
+		initSubsystem(TheCrateSystem,"TheCrateSystem", MSGNEW("GameEngineSubsystem") CrateSystem(), &xferCRC, "Data\\INI\\Default\\Crate", "Data\\INI\\Crate");
 		initSubsystem(ThePlayerList,"ThePlayerList", MSGNEW("GameEngineSubsystem") PlayerList(), nullptr);
 		initSubsystem(TheRecorder,"TheRecorder", createRecorder(), nullptr);
 		initSubsystem(TheRadar,"TheRadar", createRadar(TheGlobalData->m_headless), nullptr);
@@ -507,16 +533,30 @@ void GameEngine::init()
 		ini.loadFileDirectory("Data\\INI\\CommandMapDebug", INI_LOAD_MULTIFILE, nullptr);
 #endif
 
+#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
+		ini.loadFileDirectory("Data\\INI\\CommandMapDemo", INI_LOAD_MULTIFILE, nullptr, INI::LoadFlags_SearchSubDirs); // Added in Zero Hour
+#endif
+
 		TheMetaMap->generateMetaMap();
 		TheMetaMap->verifyMetaMap();
 
 		initSubsystem(TheActionManager,"TheActionManager", MSGNEW("GameEngineSubsystem") ActionManager(), nullptr);
-		//initSubsystem((CComObject<WebBrowser> *)TheWebBrowser,"(CComObject<WebBrowser> *)TheWebBrowser", (CComObject<WebBrowser> *)createWebBrowser(), nullptr);
 		initSubsystem(TheGameStateMap,"TheGameStateMap", MSGNEW("GameEngineSubsystem") GameStateMap, nullptr );
 		initSubsystem(TheGameState,"TheGameState", MSGNEW("GameEngineSubsystem") GameState, nullptr );
 
+#if defined(GENONLINE)
+		// The subsystem list owns this instance for the engine lifetime and Online never replaces it.
+		OnlineProviderFactory *resultsFactory = nullptr;
+		IOnlineResults *results = CreateOnlineResults(&resultsFactory);
+		if (results == nullptr)
+			RELEASE_CRASH(("Unable to create the selected online results provider."));
+		initSubsystem(TheGameResultsQueue,"TheGameResultsQueue", results, nullptr);
+		if (!BindOnlineResultsProvider(resultsFactory))
+			RELEASE_CRASH(("Unable to bind the selected online results provider."));
+#else
 		// Create the interface for sending game results
 		initSubsystem(TheGameResultsQueue,"TheGameResultsQueue", GameResultsInterface::createNewGameResultsInterface(), nullptr);
+#endif
 
 		xferCRC.close();
 		TheWritableGlobalData->m_iniCRC = xferCRC.getCRC();
@@ -618,6 +658,10 @@ void GameEngine::init()
 	resetSubsystems();
 
 	HideControlBar();
+#if defined(GENONLINE)
+
+	GetOnlineGameHooks()->onEngineInitialized();
+#endif
 }
 
 /** -----------------------------------------------------------------------------------------------
@@ -714,8 +758,21 @@ Bool GameEngine::canUpdateRegularGameLogic(UnsignedInt logicTimeQueryFlags)
 	const Bool useFastMode = TheGlobalData->m_TiVOFastMode && TheGameLogic->isInReplayGame();
 #endif
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 21/11/2026 A logic rate at or above the render limit stays in lock step, so every drawn frame steps the logic once and
+	// the draw modules and particles keep an even rhythm. Only a drawn frame that took longer than a logic frame hands the missed frames to the catch-up loop.
+	const Int catchUpFrames = getCatchUpFrames();
+#endif
 	if (useFastMode || logicTimeScaleFps >= maxRenderFps)
 	{
+#if defined(GENONLINE)
+		if (catchUpFrames > 1 && logicTimeScaleFps < (Int)RenderFpsPreset::UncappedFpsValue)
+		{
+			const Real targetFrameTime = 1.0f / logicTimeScaleFps;
+			const Real owed = TheFramePacer->getUpdateTime() - targetFrameTime;
+			m_logicTimeAccumulator = owed >= targetFrameTime ? min(owed, targetFrameTime * (catchUpFrames - 1)) : 0.0f;
+		}
+#endif
 		// Logic time scale is uncapped or larger equal Render FPS. Update straight away.
 		return true;
 	}
@@ -724,7 +781,13 @@ Bool GameEngine::canUpdateRegularGameLogic(UnsignedInt logicTimeQueryFlags)
 		// TheSuperHackers @tweak xezon 06/08/2025
 		// The logic time step is now decoupled from the render update.
 		const Real targetFrameTime = 1.0f / logicTimeScaleFps;
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 21/11/2026 One drawn frame credits up to catch up frames and the bound only holds a backlog the loop could not spend
+		const Real maxCredit = targetFrameTime * catchUpFrames;
+		m_logicTimeAccumulator = min(m_logicTimeAccumulator + min(TheFramePacer->getUpdateTime(), maxCredit), maxCredit + targetFrameTime);
+#else
 		m_logicTimeAccumulator += min(TheFramePacer->getUpdateTime(), targetFrameTime);
+#endif
 
 		if (m_logicTimeAccumulator >= targetFrameTime)
 		{
@@ -736,47 +799,202 @@ Bool GameEngine::canUpdateRegularGameLogic(UnsignedInt logicTimeQueryFlags)
 	return false;
 }
 
+#if defined(GENONLINE)
+/// -----------------------------------------------------------------------------------------------
+Bool GameEngine::canUpdateGameLogicFromBacklog()
+{
+	// GenOnline @bugfix arcticdolphin 21/11/2026 The logic already stepped in this drawn frame and preUpdate clears hasUpdated, which the W3D sync and the frame pacer read, so preUpdate only runs before a frame that is due.
+	TheFramePacer->setTimeFrozen(isTimeFrozen());
+	TheFramePacer->setGameHalted(isGameHalted());
+	Bool due = FALSE;
+	if (TheNetwork != nullptr)
+	{
+		due = canUpdateNetworkGameLogic();
+	}
+	else
+	{
+		// offline: spend time the drawn frame already credited, never credit it again
+		const Int logicTimeScaleFps = TheFramePacer->getActualLogicTimeScaleFps(FramePacer::IgnoreFrozenTime);
+		if (logicTimeScaleFps > 0 && logicTimeScaleFps < (Int)RenderFpsPreset::UncappedFpsValue)
+		{
+			const Real targetFrameTime = 1.0f / logicTimeScaleFps;
+			if (m_logicTimeAccumulator >= targetFrameTime)
+			{
+				m_logicTimeAccumulator -= targetFrameTime;
+				due = TRUE;
+			}
+		}
+	}
+	if (!due)
+	{
+		return false;
+	}
+	TheGameLogic->preUpdate();
+	return !isGameHalted();
+}
+
+/// -----------------------------------------------------------------------------------------------
+Int GameEngine::getCatchUpFrames() const
+{
+	if (TheGameLogic == nullptr || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame() || TheGameLogic->isInReplayGame())
+	{
+		return 1;
+	}
+	return AdaptiveQuality::get().catchUpFrames();
+}
+
+#endif
 /// -----------------------------------------------------------------------------------------------
 DECLARE_PERF_TIMER(GameEngine_update)
 
+#if defined(GENONLINE)
 /** -----------------------------------------------------------------------------------------------
  * Update the game engine by updating the GameClient and GameLogic singletons.
  * @todo Allow the client to run as fast as possible, but limit the execution
  * of TheNetwork and TheGameLogic to a fixed framerate.
  */
+#else
+/** -----------------------------------------------------------------------------------------------
+ * Update the game engine by updating the GameClient and GameLogic singletons.
+ */
+#endif
 void GameEngine::update()
 {
 	USE_PERF_TIMER(GameEngine_update)
 	{
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 21/11/2026 Keeps the stats readers feed up so a reader can connect from the shell
+		LocalApiReadersStart();
+		LocalApiLiveTick();
 
+#endif
 		{
-
 			// VERIFY CRC needs to be in this code block.  Please to not pull TheGameLogic->update() inside this block.
 			VERIFY_CRC
+#if defined(GENONLINE)
+
+#endif
+#if defined(GENONLINE)
+			// GenOnline @feature arcticdolphin 21/11/2026 The shell map stays at the logic rate and a match uses the provider limit
+			Int matchFpsLimit = 0;
+			if (GetOnlineGameHooks()->getMatchFrameRateLimit(matchFpsLimit) && TheGameLogic->isInGame() && !TheShell->isShellActive())
+			{
+				// GenOnline @bugfix arcticdolphin 27/11/2026 The online limit applies only during the match and offline games keep the render limit of the player.
+				TheFramePacer->setMatchFramesPerSecondLimit(matchFpsLimit);
+			}
+			else
+			{
+				TheFramePacer->endMatchFramesPerSecondLimit();
+			}
+#endif
 
 			TheRadar->UPDATE();
 
 			/// @todo Move audio init, update, etc, into GameClient update
 
 			TheAudio->UPDATE();
+#if defined(GENONLINE)
+			{
+				// GenOnline @feature arcticdolphin 21/11/2026 Count the client update as own cost for adaptive quality
+				const long long aqClientStart = AdaptiveQuality::now();
+				TheGameClient->UPDATE();
+				AdaptiveQuality::get().addOwn(AdaptiveQuality::now() - aqClientStart);
+			}
+			// GenOnline @feature arcticdolphin 21/11/2026 Sends the camera frame after the client update has moved the views
+			LocalApiLiveCamera();
+#else
 			TheGameClient->UPDATE();
+#endif
 			TheMessageStream->propagateMessages();
 
 			if (TheNetwork != nullptr)
 			{
 				TheNetwork->UPDATE();
 			}
+#if defined(GENONLINE)
+
+			GetOnlineGameHooks()->onEngineUpdate();
+#endif
 		}
+#if defined(GENONLINE)
+
+#endif
+#if defined(GENONLINE)
+		if (TheNetwork != nullptr && TheNetwork->isGameExitPending()) {
+			// Teardown can delete Network and must not run another gameplay update.
+			TheGameLogic->processPendingGameExit();
+			return;
+		}
+#endif
 
 		// TheSuperHackers @info Ignores frozen time because the script engine needs updating in the logic update regardless.
 		if (canUpdateGameLogic(FramePacer::IgnoreFrozenTime))
 		{
+#if defined(GENONLINE)
+			// GenOnline @feature arcticdolphin 21/11/2026 Catch up logic frames a slow drawn frame missed and count the logic cost
+			const long long aqLogicStart = AdaptiveQuality::now();
+#endif
 			TheGameLogic->UPDATE();
 
 			if (!TheFramePacer->isTimeFrozen())
 			{
 				TheGameClient->step();
 			}
+#if defined(GENONLINE)
+
+			const long long aqCatchUpStart = AdaptiveQuality::now();
+			Int caughtUp = 0;
+			const Int catchUpFrames = getCatchUpFrames();
+			static LARGE_INTEGER s_catchUpFrequency = {};
+			if (s_catchUpFrequency.QuadPart == 0)
+			{
+				QueryPerformanceFrequency(&s_catchUpFrequency);
+			}
+			for (Int i = 1; i < catchUpFrames; ++i)
+			{
+				// frame 1 runs from the main step, whose frame tick lets the network leave pregame
+				if (TheGameLogic->getFrame() <= 1)
+				{
+					break;
+				}
+				// later catch-up frames only run while the logic of this drawn frame has time left, so a slow machine still draws
+				if (i >= 2)
+				{
+					const double logicMs = (double)(AdaptiveQuality::now() - aqLogicStart) * 1000.0 / (double)s_catchUpFrequency.QuadPart;
+					if (logicMs >= AdaptiveQuality::get().catchUpBudgetMs())
+					{
+						break;
+					}
+				}
+				// hands on what the last logic frame queued (its CRC), so it reaches the same frame as without catch-up
+				TheMessageStream->propagateMessages();
+				if (TheNetwork != nullptr)
+				{
+					TheNetwork->UPDATE();
+					if (TheNetwork->isGameExitPending())
+					{
+						TheGameLogic->processPendingGameExit();
+						return;
+					}
+				}
+				if (!canUpdateGameLogicFromBacklog())
+				{
+					break;
+				}
+				TheGameLogic->UPDATE();
+				if (!TheFramePacer->isTimeFrozen())
+				{
+					TheGameClient->step();
+				}
+				++caughtUp;
+			}
+			AdaptiveQuality::get().addOwn(aqCatchUpStart - aqLogicStart);
+			AdaptiveQuality::get().addCatchUp(AdaptiveQuality::now() - aqCatchUpStart, caughtUp);
+		}
+		else if (TheNetwork != nullptr && TheNetwork->isStalling())
+		{
+			AdaptiveQuality::get().noteNetworkWait();
+#endif
 		}
 	}
 }
@@ -830,6 +1048,10 @@ void GameEngine::execute()
 #endif
 
 			{
+#if defined(GENONLINE)
+				// GenOnline @feature arcticdolphin 21/11/2026 Frame accounting for adaptive quality
+				AdaptiveQuality::get().frameBegin();
+#endif
 				try
 				{
 					// compute a frame
@@ -859,6 +1081,9 @@ void GameEngine::execute()
 			}
 
 			TheFramePacer->update();
+#if defined(GENONLINE)
+			AdaptiveQuality::get().frameEnd();
+#endif
 		}
 
 #ifdef PERF_TIMERS
@@ -907,7 +1132,8 @@ exit the app.
 void GameEngine::checkAbnormalQuitting()
 {
 	if (TheRecorder->isMultiplayer() && TheGameLogic->isInInternetGame())
-	{	//Should not be quitting at this time, record it as a cheat.
+	{
+		//Should not be quitting at this time, record it as a cheat.
 
 		Int localID = TheGameSpyInfo->getLocalProfileID();
 		PSPlayerStats stats = TheGameSpyPSMessageQueue->findPlayerStatsByID(localID);

@@ -51,6 +51,7 @@
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/GameWindow.h"
 #include "GameClient/Gadget.h"
+#include "GameClient/GadgetTextEntry.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/IMEManager.h"
 
@@ -134,6 +135,9 @@ WindowMsgHandledType GadgetTextEntryInput( GameWindow *window, UnsignedInt msg,
 						e->text->appendChar( ch );
 						e->sText->appendChar( L'*' );
 						e->charPos++;
+#if defined(GENONLINE)
+						e->completionHint->setText( UnicodeString::TheEmptyString );
+#endif
 						TheWindowManager->winSendSystemMsg( window->winGetOwner(),
 																						GEM_UPDATE_TEXT,
 																						(WindowMsgData)window,
@@ -170,8 +174,31 @@ WindowMsgHandledType GadgetTextEntryInput( GameWindow *window, UnsignedInt msg,
 					break;
 				 */
 				// --------------------------------------------------------------------
-				// Don't process these keys
+#if defined(GENONLINE)
+				// GenOnline @feature arcticdolphin 01/12/2026 Escape clears a filled field before the menu sees it
 				case KEY_ESC:
+				{
+					// The release of the clearing press is swallowed too because menus back out on release.
+					static GameWindow *s_escClearedWindow = nullptr;
+					if( BitIsSet( mData2, KEY_STATE_DOWN ) && !e->text->getText().isEmpty() )
+					{
+						GadgetTextEntrySetText( window, UnicodeString::TheEmptyString );
+						TheWindowManager->winSendSystemMsg( window->winGetOwner(), GEM_UPDATE_TEXT, (WindowMsgData)window, 0 );
+						s_escClearedWindow = window;
+						return MSG_HANDLED;
+					}
+					if( BitIsSet( mData2, KEY_STATE_UP ) && s_escClearedWindow == window )
+					{
+						s_escClearedWindow = nullptr;
+						return MSG_HANDLED;
+					}
+					return MSG_IGNORED;
+				}
+#endif
+				// Don't process these keys
+#if !defined(GENONLINE)
+				case KEY_ESC:
+#endif
 				case KEY_PGUP:
 				case KEY_PGDN:
 				case KEY_HOME:
@@ -193,9 +220,28 @@ WindowMsgHandledType GadgetTextEntryInput( GameWindow *window, UnsignedInt msg,
 					return MSG_IGNORED;
 
 				// --------------------------------------------------------------------
+#if defined(GENONLINE)
+				case KEY_TAB:
+
+					if( e->completionEnabled )
+					{
+						if( BitIsSet( mData2, KEY_STATE_DOWN ) )
+						{
+							TheWindowManager->winSendSystemMsg( window->winGetOwner(),
+																									GEM_TAB_COMPLETE,
+																									(WindowMsgData)window,
+																									BitIsSet( mData2, KEY_STATE_SHIFT ) );
+						}
+						break;
+					}
+					FALLTHROUGH;
+
+#endif
 				case KEY_DOWN:
 				case KEY_RIGHT:
+#if !defined(GENONLINE)
 				case KEY_TAB:
+#endif
 
 					if( BitIsSet( mData2, KEY_STATE_DOWN ) )
 					{
@@ -243,6 +289,9 @@ WindowMsgHandledType GadgetTextEntryInput( GameWindow *window, UnsignedInt msg,
 								e->text->removeLastChar();
 								e->sText->removeLastChar();
 								e->charPos--;
+#if defined(GENONLINE)
+								e->completionHint->setText( UnicodeString::TheEmptyString );
+#endif
 								TheWindowManager->winSendSystemMsg( window->winGetOwner(),
 																								GEM_UPDATE_TEXT,
 																								(WindowMsgData)window,
@@ -335,6 +384,9 @@ WindowMsgHandledType GadgetTextEntrySystem( GameWindow *window, UnsignedInt msg,
 			e->charPos = ustr->getLength();
 			e->constructText->setText( UnicodeString::TheEmptyString );
 			e->conCharPos = 0;
+#if defined(GENONLINE)
+			e->completionHint->setText( UnicodeString::TheEmptyString );
+#endif
 
 			// set our secret text string to be filled with '*' the same length
 			e->sText->setText( UnicodeString::TheEmptyString );
@@ -358,6 +410,9 @@ WindowMsgHandledType GadgetTextEntrySystem( GameWindow *window, UnsignedInt msg,
 			TheDisplayStringManager->freeDisplayString( e->text );
 			TheDisplayStringManager->freeDisplayString( e->sText );
 			TheDisplayStringManager->freeDisplayString( e->constructText );
+#if defined(GENONLINE)
+			TheDisplayStringManager->freeDisplayString( e->completionHint );
+#endif
 
 			// delete construct list
 			if( e->constructList )
@@ -596,3 +651,46 @@ void GadgetTextEntrySetMaxLen( GameWindow *g, Short length )
 
 	data->maxTextLen = length;
 }
+#if defined(GENONLINE)
+
+//=============================================================================
+void GadgetTextEntrySetCompletionEnabled( GameWindow *g, Bool enabled )
+{
+	if( g == nullptr )
+		return;
+
+	EntryData *data = static_cast<EntryData *>( g->winGetUserData() );
+	data->completionEnabled = enabled;
+	data->completionHint->setText( UnicodeString::TheEmptyString );
+}
+
+//=============================================================================
+Bool GadgetTextEntryIsCompletionEnabled( GameWindow *g )
+{
+	if( g == nullptr )
+		return FALSE;
+
+	EntryData *data = static_cast<EntryData *>( g->winGetUserData() );
+	return data->completionEnabled;
+}
+
+//=============================================================================
+void GadgetTextEntrySetCompletionHint( GameWindow *g, const UnicodeString &hint )
+{
+	if( g == nullptr )
+		return;
+
+	EntryData *data = static_cast<EntryData *>( g->winGetUserData() );
+	data->completionHint->setText( hint );
+}
+
+//=============================================================================
+void GadgetTextEntrySetPrefixImage( GameWindow *g, const Image *image )
+{
+	if( g == nullptr )
+		return;
+
+	EntryData *data = static_cast<EntryData *>( g->winGetUserData() );
+	data->prefixImage = image;
+}
+#endif

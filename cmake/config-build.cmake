@@ -7,12 +7,9 @@ option(RTS_BUILD_OPTION_PROFILE "Build code with the \"Profile\" configuration."
 option(RTS_BUILD_OPTION_PROFILE_TRACY "Build code with Tracy profiling enabled." OFF)
 option(RTS_BUILD_OPTION_DEBUG "Build code with the \"Debug\" configuration." OFF)
 option(RTS_BUILD_OPTION_ASAN "Build code with Address Sanitizer." OFF)
-option(RTS_BUILD_OPTION_OPTIMIZED "Enable aggressive MSVC Release optimizations." OFF)
-set(RTS_BUILD_OPTION_PGO "OFF" CACHE STRING "MSVC profile-guided optimization mode.")
-set_property(CACHE RTS_BUILD_OPTION_PGO PROPERTY STRINGS OFF GENERATE USE)
-set(RTS_PGO_FILE "${CMAKE_BINARY_DIR}/genzh.pgd" CACHE FILEPATH "MSVC PGO database path.")
 option(RTS_BUILD_OPTION_VC6_FULL_DEBUG "Build VC6 with full debug info." OFF)
-option(RTS_BUILD_OPTION_FFMPEG "Enable FFmpeg support" OFF)
+cmake_dependent_option(RTS_BUILD_OPTION_TESTS "Build the unit tests." OFF "NOT IS_VS6_BUILD" OFF)
+cmake_dependent_option(RTS_BUILD_OPTION_BENCHMARKS "Build the benchmarks." OFF "NOT IS_VS6_BUILD" OFF)
 
 if(APPLE)
     set(RTS_BUILD_GENERALS ON CACHE BOOL "" FORCE)
@@ -38,55 +35,11 @@ add_feature_info(GeneralsStuff RTS_BUILD_GENERALS "Build Generals code")
 add_feature_info(ProfileBuild RTS_BUILD_OPTION_PROFILE "Building as a \"Profile\" build")
 add_feature_info(DebugBuild RTS_BUILD_OPTION_DEBUG "Building as a \"Debug\" build")
 add_feature_info(AddressSanitizer RTS_BUILD_OPTION_ASAN "Building with address sanitizer")
-add_feature_info(OptimizedBuild RTS_BUILD_OPTION_OPTIMIZED "Aggressive Release optimization")
-add_feature_info(PGO RTS_BUILD_OPTION_PGO "Profile-guided optimization mode")
-
-if(MSVC AND RTS_BUILD_OPTION_OPTIMIZED AND NOT IS_VS6_BUILD)
-    target_compile_options(core_config INTERFACE
-        $<$<CONFIG:Release>:/O2>
-        $<$<CONFIG:Release>:/Ob3>
-        $<$<CONFIG:Release>:/Oi>
-        $<$<CONFIG:Release>:/Ot>
-        $<$<CONFIG:Release>:/Gy>
-        $<$<CONFIG:Release>:/Gw>
-        $<$<CONFIG:Release>:/GL>
-        $<$<CONFIG:Release>:/arch:SSE2>
-    )
-    target_link_options(core_config INTERFACE
-        $<$<CONFIG:Release>:/LTCG>
-        $<$<CONFIG:Release>:/OPT:REF>
-        $<$<CONFIG:Release>:/OPT:ICF>
-    )
-endif()
-
-if(MSVC AND NOT IS_VS6_BUILD)
-    target_compile_options(core_config INTERFACE
-        $<$<CONFIG:Release>:/guard:cf>
-    )
-    target_link_options(core_config INTERFACE
-        $<$<CONFIG:Release>:/DYNAMICBASE>
-        $<$<CONFIG:Release>:/NXCOMPAT>
-        $<$<CONFIG:Release>:/guard:cf>
-    )
-endif()
-
-if(NOT "${RTS_BUILD_OPTION_PGO}" MATCHES "^(OFF|GENERATE|USE)$")
-    message(FATAL_ERROR "RTS_BUILD_OPTION_PGO must be OFF, GENERATE, or USE")
-elseif(MSVC AND NOT "${RTS_BUILD_OPTION_PGO}" STREQUAL "OFF" AND NOT IS_VS6_BUILD)
-    target_compile_options(core_config INTERFACE $<$<CONFIG:Release>:/GL>)
-    target_link_options(core_config INTERFACE $<$<CONFIG:Release>:/LTCG>)
-    if("${RTS_BUILD_OPTION_PGO}" STREQUAL "GENERATE")
-        target_link_options(core_config INTERFACE
-            $<$<CONFIG:Release>:/GENPROFILE:PGD=${RTS_PGO_FILE}>
-        )
-    else()
-        target_link_options(core_config INTERFACE
-            $<$<CONFIG:Release>:/USEPROFILE:PGD=${RTS_PGO_FILE}>
-        )
-    endif()
-endif()
+include(${CMAKE_SOURCE_DIR}/GenOnline/cmake/config-build.cmake)
 add_feature_info(Vc6FullDebug RTS_BUILD_OPTION_VC6_FULL_DEBUG "Building VC6 with full debug info")
 add_feature_info(FFmpegSupport RTS_BUILD_OPTION_FFMPEG "Building with FFmpeg support")
+add_feature_info(Tests RTS_BUILD_OPTION_TESTS "Building the unit tests")
+add_feature_info(Benchmarks RTS_BUILD_OPTION_BENCHMARKS "Building the benchmarks")
 
 set(RTS_BUILD_OUTPUT_SUFFIX "" CACHE STRING "Suffix appended to output names of installable targets")
 
@@ -110,24 +63,26 @@ if(RTS_BUILD_GENERALS)
     add_feature_info(GeneralsDocs RTS_BUILD_GENERALS_DOCS "Build Generals Documentation")
 endif()
 
+
 if(NOT IS_VS6_BUILD)
     # Because we set CMAKE_CXX_STANDARD_REQUIRED and CMAKE_CXX_EXTENSIONS in the compilers.cmake this should be enforced.
-    target_compile_features(core_config INTERFACE cxx_std_20)
+    target_compile_features(deps_config INTERFACE cxx_std_20)
 endif()
 
 if(IS_VS6_BUILD AND RTS_BUILD_OPTION_VC6_FULL_DEBUG)
-    target_compile_options(core_config INTERFACE ${RTS_FLAGS} /Zi)
+    target_compile_options(deps_config INTERFACE ${RTS_FLAGS} /Zi)
 else()
-    target_compile_options(core_config INTERFACE ${RTS_FLAGS})
+    target_compile_options(deps_config INTERFACE ${RTS_FLAGS})
 endif()
+
+if(UNIX)
+    target_compile_definitions(deps_config INTERFACE _UNIX)
+endif()
+
 
 # This disables a lot of warnings steering developers to use windows only functions/function names.
 if(MSVC)
     target_compile_definitions(core_config INTERFACE _CRT_NONSTDC_NO_WARNINGS _CRT_SECURE_NO_WARNINGS $<$<CONFIG:DEBUG>:_DEBUG_CRT>)
-endif()
-
-if(UNIX)
-    target_compile_definitions(core_config INTERFACE _UNIX)
 endif()
 
 if(RTS_BUILD_OPTION_DEBUG)
@@ -138,13 +93,6 @@ endif()
 
 if(RTS_BUILD_OPTION_PROFILE)
     target_compile_definitions(core_config INTERFACE RTS_PROFILE_LEGACY)
-endif()
-
-# Define a dummy Tracy target when the build option is disabled.
-if(RTS_BUILD_OPTION_PROFILE_TRACY)
-    include(cmake/tracy.cmake)
-else()
-    add_library(core_profile_tracy INTERFACE)
 endif()
 
 if(APPLE)

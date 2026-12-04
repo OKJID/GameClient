@@ -59,6 +59,9 @@
 #include "Common/Registry.h"
 #include "GameClient/HeaderTemplate.h"
 #include "GameClient/GameFont.h"
+#if defined(GENONLINE)
+#include "GameClient/GameWindowManager.h"
+#endif
 #include "GameClient/GlobalLanguage.h"
 //-----------------------------------------------------------------------------
 // DEFINES ////////////////////////////////////////////////////////////////////
@@ -137,6 +140,15 @@ void HeaderTemplateManager::init()
 		INI ini;
 		ini.loadFileDirectory( fname, INI_LOAD_OVERWRITE, nullptr );
 	}
+#if defined(GENONLINE)
+	{
+		// GenOnline @tweak arcticdolphin 08/11/2026 GO copies of the templates for the GO menu layouts, which a mod
+		// replacing the language HeaderTemplate.ini does not resize
+		INI ini;
+		// GenOnline @bugfix arcticdolphin 30/11/2026 Data without the GenOnline pack has no such file, so none is expected. Expecting one ended the game at startup.
+		ini.loadFileDirectory( AsciiString("Data\\GenOnline\\HeaderTemplate"), INI_LOAD_OVERWRITE, nullptr, INI::LoadFlags_SearchSubDirs );
+	}
+#endif
 
 	populateGameFonts();
 }
@@ -220,7 +232,16 @@ void HeaderTemplateManager::populateGameFonts()
 	while(it != m_headerTemplateList.end())
 	{
 		HeaderTemplate *hTemplate = *it;
+#if defined(GENONLINE)
+		// GenOnline @tweak arcticdolphin 08/11/2026 Window header fonts scale with the screen height like the layout rows.
+		Int pointSize;
+		if (GameWindowManager::winUseLegacyLayoutFonts())
+			pointSize = TheGlobalLanguageData->adjustFontSize(hTemplate->m_point);
+		else
+			pointSize = GameWindowManager::winScaleLayoutFontSize(hTemplate->m_point);
+#else
 		Real pointSize = TheGlobalLanguageData->adjustFontSize(hTemplate->m_point);
+#endif
 		GameFont *font = TheFontLibrary->getFont(hTemplate->m_fontName, pointSize,hTemplate->m_bold);
 		DEBUG_ASSERTCRASH(font,("HeaderTemplateManager::populateGameFonts - Could not find font %s %d",hTemplate->m_fontName.str(), hTemplate->m_point));
 

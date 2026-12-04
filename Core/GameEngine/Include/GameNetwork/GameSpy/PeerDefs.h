@@ -1,3 +1,4 @@
+#if !defined(GENONLINE)
 /*
 **	Command & Conquer Generals Zero Hour(tm)
 **	Copyright 2025 Electronic Arts Inc.
@@ -26,7 +27,12 @@
 // Generals GameSpy Peer (chat) definitions
 // Author: Matthew D. Campbell, June 2002
 
+#endif
 #pragma once
+#if defined(GENONLINE)
+#include "GameNetwork/Online/IOnlineLobbyState.h"
+typedef IOnlineLobbyState GameSpyInfoInterface;
+#else
 
 #include "gamespy/peer/peer.h"
 #include "gamespy/gp/gp.h"
@@ -104,9 +110,8 @@ typedef std::map<Int, GameSpyStagingRoom *> StagingRoomMap;
 class PlayerInfo
 {
 public:
-	PlayerInfo() { m_nameUni = UnicodeString::TheEmptyString; m_name = m_locale = AsciiString::TheEmptyString; m_wins = m_losses = m_rankPoints = m_side = m_preorder = m_profileID = m_flags = 0; }
+	PlayerInfo() { m_name = m_locale = AsciiString::TheEmptyString; m_wins = m_losses = m_rankPoints = m_side = m_preorder = m_profileID = m_flags = 0; }
 	AsciiString m_name;
-	UnicodeString m_nameUni;
 	AsciiString m_locale;
 	Int m_wins;
 	Int m_losses;
@@ -156,7 +161,7 @@ enum GameSpyColors CPP_11(: Int) {
 	GSCOLOR_MAX
 };
 
-extern Color GameSpyColor[GSCOLOR_MAX];
+extern Color GameSpyColor[];
 
 enum GameSpyBuddyStatus CPP_11(: Int) {
 	BUDDY_OFFLINE,
@@ -296,3 +301,4 @@ extern Int GetAdditionalDisconnectsFromUserFile(Int playerID);
 
 void SetUpGameSpy( const char *motdBuffer, const char *configBuffer );
 void TearDownGameSpy();
+#endif

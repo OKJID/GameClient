@@ -35,7 +35,9 @@
 #include "Common/crc.h"
 #include "Common/Snapshot.h"
 #include "Common/System/NativeFileSystem.h"
+#if RETAIL_COMPATIBLE_CRC
 #include "Utility/endian_compat.h"
+#endif
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
@@ -96,7 +98,11 @@ void XferCRC::endBlock()
 void XferCRC::addCRC( UnsignedInt val )
 {
 
+#if RETAIL_COMPATIBLE_CRC
 	m_crc = (m_crc << 1) + htobe(val) + ((m_crc >> 31) & 0x01);
+#else
+	m_crc = (m_crc << 1) + val + ((m_crc >> 31) & 0x01);
+#endif
 
 }
 
@@ -166,7 +172,11 @@ void XferCRC::skip( Int dataSize )
 UnsignedInt XferCRC::getCRC()
 {
 
+#if RETAIL_COMPATIBLE_CRC
 	return htobe(m_crc);
+#else
+	return m_crc;
+#endif
 
 }
 

@@ -1,7 +1,7 @@
 #include "StdAfx.h"
 #include "WorldBuilderPlatform.h"
 
-#include "StdDevice/Common/StdBIGFileSystem.h"
+#include "Common/BIGFileSystem.h"
 
 #include "MacOSAudioManager.h"
 #include "MacOSCrashHandler.h"
@@ -39,7 +39,7 @@ LocalFileSystem* WorldBuilderCreateLocalFileSystem()
 
 ArchiveFileSystem* WorldBuilderCreateArchiveFileSystem()
 {
-	return new StdBIGFileSystem;
+	return new BIGFileSystem;
 }
 
 AudioManager* WorldBuilderCreateAudioManager()

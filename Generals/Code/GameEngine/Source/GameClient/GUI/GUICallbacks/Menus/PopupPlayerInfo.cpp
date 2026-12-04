@@ -49,7 +49,6 @@
 #include "GameClient/Display.h"
 #include "GameClient/MessageBox.h"
 #include "GameNetwork/GameSpyOverlay.h"
-#include "GameNetwork/GeneralsOnline/NGMP_include.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameNetwork/GameSpy/PeerThread.h"
 #include "GameNetwork/GameSpy/PersistentStorageDefs.h"
@@ -59,6 +58,10 @@
 #include "GameNetwork/GameSpy/GSConfig.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineDefines.h"
+
+#endif
 #include "WWDownload/Registry.h"
 
 
@@ -246,6 +249,7 @@ void GetAdditionalDisconnectsFromUserFile(PSPlayerStats *stats)
 // default values
 RankPoints::RankPoints()
 {
+#if defined(GENONLINE)
 	m_ranks[RANK_PRIVATE] = 0;
 	// Use default values if TheGameSpyConfig is NULL (can happen if called during teardown)
 	if (TheGameSpyConfig != NULL)
@@ -273,6 +277,18 @@ RankPoints::RankPoints()
 		m_ranks[RANK_GENERAL]							= 1000;
 		m_ranks[RANK_COMMANDER_IN_CHIEF]	= 2000;
 	}
+#else
+	m_ranks[RANK_PRIVATE]							= 0;
+	m_ranks[RANK_CORPORAL]						= TheGameSpyConfig->getPointsForRank(RANK_CORPORAL); // 5
+	m_ranks[RANK_SERGEANT]						= TheGameSpyConfig->getPointsForRank(RANK_SERGEANT); // 10
+	m_ranks[RANK_LIEUTENANT]					= TheGameSpyConfig->getPointsForRank(RANK_LIEUTENANT); // 20
+	m_ranks[RANK_CAPTAIN]							= TheGameSpyConfig->getPointsForRank(RANK_CAPTAIN); // 50
+	m_ranks[RANK_MAJOR]								= TheGameSpyConfig->getPointsForRank(RANK_MAJOR); // 100
+	m_ranks[RANK_COLONEL]							= TheGameSpyConfig->getPointsForRank(RANK_COLONEL); // 200
+	m_ranks[RANK_BRIGADIER_GENERAL]		= TheGameSpyConfig->getPointsForRank(RANK_BRIGADIER_GENERAL); // 500
+	m_ranks[RANK_GENERAL]							= TheGameSpyConfig->getPointsForRank(RANK_GENERAL); // 1000
+	m_ranks[RANK_COMMANDER_IN_CHIEF]	= TheGameSpyConfig->getPointsForRank(RANK_COMMANDER_IN_CHIEF); // 2000
+#endif
 
 	m_winMultiplier = 3.0f;
 	m_lostMultiplier = 0.0f;
@@ -295,19 +311,11 @@ RankPoints::RankPoints()
 
 RankPoints *TheRankPointValues = nullptr;
 
-#if defined(GENERALS_ONLINE)
-void SetLookAtPlayer(int64_t id, UnicodeString nick)
-{
-	lookAtPlayerID = id;
-	lookAtPlayerName = to_utf8(nick.str());
-}
-#else
-void SetLookAtPlayer(int64_t id, AsciiString nick)
+void SetLookAtPlayer( Int id, AsciiString nick)
 {
 	lookAtPlayerID = id;
 	lookAtPlayerName = nick.str();
 }
-#endif
 
 //	BATTLE_HONOR_LADDER_CHAMP		= 0x0000001,
 //	BATTLE_HONOR_STREAK_3				= 0x0000002,
@@ -477,6 +485,7 @@ void BattleHonorTooltip(GameWindow *window,
 
 }
 
+#if defined(GENONLINE)
 static Int rowsToSkip = 0;
 void ResetBattleHonorInsertion()
 {
@@ -484,10 +493,30 @@ void ResetBattleHonorInsertion()
 }
 void InsertBattleHonor(GameWindow *list, const Image *image, Bool enabled, Int itemData, Int& row, Int& column, UnicodeString text = UnicodeString::TheEmptyString)
 {
-	Int width = MAX_BATTLE_HONOR_IMAGE_WIDTH * (TheDisplay->getWidth() / 800.0f);
-	Int height = MAX_BATTLE_HONOR_IMAGE_HEIGHT * (TheDisplay->getHeight() / 600.0f);
+#if !defined(GENONLINE_WIDESCREEN)
+	Int width = MAX_BATTLE_HONOR_IMAGE_WIDTH * (TheDisplay->getWidth() / (Real)DEFAULT_DISPLAY_WIDTH);
+	Int height = MAX_BATTLE_HONOR_IMAGE_HEIGHT * (TheDisplay->getHeight() / (Real)DEFAULT_DISPLAY_HEIGHT);
+#else
+	// GenOnline @tweak arcticdolphin 21/11/2026 Scale the honor images against the widescreen layout size.
+	// GenOnline @bugfix arcticdolphin 30/11/2026 An honor image is sized in layout units, like the list cell it sits in. A size from the screen width and height left it small and out of shape.
+	Int width = GameWindowManager::winScaleLayoutSize( MAX_BATTLE_HONOR_IMAGE_WIDTH );
+	Int height = GameWindowManager::winScaleLayoutSize( MAX_BATTLE_HONOR_IMAGE_HEIGHT );
+#endif
 
 	static Int enabledColor = 0xFFFFFFFF;
+#else
+static Int rowsToSkip = 0;
+void ResetBattleHonorInsertion()
+{
+	rowsToSkip = 0;
+}
+void InsertBattleHonor(GameWindow *list, const Image *image, Bool enabled, Int itemData, Int& row, Int& column, UnicodeString text = UnicodeString::TheEmptyString)
+{
+	Int width = MAX_BATTLE_HONOR_IMAGE_WIDTH * (TheDisplay->getWidth() / (Real)DEFAULT_DISPLAY_WIDTH);
+	Int height = MAX_BATTLE_HONOR_IMAGE_HEIGHT * (TheDisplay->getHeight() / (Real)DEFAULT_DISPLAY_HEIGHT);
+
+	static Int enabledColor = 0xFFFFFFFF;
+#endif
 	static Int disabledColor = GameMakeColor(80, 80, 80, 255);
 	Int color;
 	if (enabled)
@@ -765,13 +794,16 @@ static GameWindow* findWindow(GameWindow *parent, AsciiString baseWindow, AsciiS
 void PopulatePlayerInfoWindows( AsciiString parentWindowName )
 {
 	Int lookupID = TheGameSpyInfo->getLocalProfileID();
+#if defined(GENONLINE)
 	GameWindow *parentWindow = nullptr;
-	
+
+#endif
 	if(parentWindowName == "PopupPlayerInfo.wnd")
 	{
 		lookupID = lookAtPlayerID;
 		if (lookAtPlayerID <= 0 || !parent)
 			return;
+#if defined(GENONLINE)
 		parentWindow = parent;
 	}
 	else if(parentWindowName == "WOLWelcomeMenu.wnd")
@@ -785,6 +817,7 @@ void PopulatePlayerInfoWindows( AsciiString parentWindowName )
 		parentWindow = TheWindowManager->winGetWindowFromId(nullptr, NAMEKEY("WOLQuickMatchMenu.wnd:WOLQuickMatchMenuParent"));
 		if (!parentWindow)
 			return;
+#endif
 	}
 
 	PSPlayerStats stats = TheGameSpyPSMessageQueue->findPlayerStatsByID(lookupID);
@@ -834,7 +867,11 @@ void PopulatePlayerInfoWindows( AsciiString parentWindowName )
 
 	GameWindow *win = nullptr;
 	UnicodeString uStr;
+#if defined(GENONLINE)
 	win = findWindow(parentWindow, parentWindowName, "StaticTextPlayerStatisticsLabel");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextPlayerStatisticsLabel");
+#endif
 	if(win)
 	{
 		AsciiString localeID = "WOL:Locale00";
@@ -843,39 +880,63 @@ void PopulatePlayerInfoWindows( AsciiString parentWindowName )
 		uStr.format(TheGameText->fetch("GUI:PlayerStatistics"), lookAtPlayerName.c_str(), TheGameText->fetch(localeID).str());
 		GadgetStaticTextSetText(win, uStr);
 	}
+#if defined(GENONLINE)
 	win = findWindow(parentWindow, parentWindowName, "StaticTextGamesPlayedValue");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextGamesPlayedValue");
+#endif
 	if(win)
 	{
 		uStr.format(L"%d", numGames);
 		GadgetStaticTextSetText(win, uStr);
 	}
+#if defined(GENONLINE)
 	win = findWindow(parentWindow, parentWindowName, "StaticTextWinsValue");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextWinsValue");
+#endif
 	if(win)
 	{
 		uStr.format(L"%d", numWins);
 		GadgetStaticTextSetText(win, uStr);
 	}
+#if defined(GENONLINE)
 	win = findWindow(parentWindow, parentWindowName, "StaticTextLossesValue");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextLossesValue");
+#endif
 	if(win)
 	{
 		uStr.format(L"%d", numLosses);
 		GadgetStaticTextSetText(win, uStr);
 	}
+#if defined(GENONLINE)
 	win = findWindow(parentWindow, parentWindowName, "StaticTextDisconnectsValue");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextDisconnectsValue");
+#endif
 	if(win)
 	{
 		uStr.format(L"%d", numDiscons);
 		GadgetStaticTextSetText(win, uStr);
 	}
 
+#if defined(GENONLINE)
 	win = findWindow(parentWindow, parentWindowName, "StaticTextBestStreakValue");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextBestStreakValue");
+#endif
 	if (win)
 	{
 		uStr.format(L"%d", stats.maxWinsInARow);
 		GadgetStaticTextSetText(win, uStr);
 	}
 
+#if defined(GENONLINE)
 	win = findWindow(parentWindow, parentWindowName, "StaticTextStreak");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextStreak");
+#endif
 	if (win)
 	{
 		if (stats.lossesInARow > 0)
@@ -887,7 +948,11 @@ void PopulatePlayerInfoWindows( AsciiString parentWindowName )
 			GadgetStaticTextSetText(win, TheGameText->fetch("GUI:CurrentWinStreak"));
 		}
 	}
+#if defined(GENONLINE)
 	win = findWindow(parentWindow, parentWindowName, "StaticTextStreakValue");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextStreakValue");
+#endif
 	if(win)
 	{
 		Int streak = max(stats.lossesInARow, stats.winsInARow);
@@ -896,7 +961,11 @@ void PopulatePlayerInfoWindows( AsciiString parentWindowName )
 	}
 
 	AsciiString favoriteSide = "Random";
+#if defined(GENONLINE)
 	win = findWindow(parentWindow, parentWindowName, "StaticTextFavoriteSideValue");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextFavoriteSideValue");
+#endif
 	{
 		Int numGames = 0;
 		Int favorite = 0;
@@ -927,7 +996,11 @@ void PopulatePlayerInfoWindows( AsciiString parentWindowName )
 		}
 	}
 
+#if defined(GENONLINE)
 	win = findWindow(parentWindow, parentWindowName, "StaticTextTotalKillsValue");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextTotalKillsValue");
+#endif
 	if(win)
 	{
 		Int numGames = 0;
@@ -938,7 +1011,11 @@ void PopulatePlayerInfoWindows( AsciiString parentWindowName )
 		uStr.format(L"%d", numGames);
 		GadgetStaticTextSetText(win, uStr);
 	}
+#if defined(GENONLINE)
 	win = findWindow(parentWindow, parentWindowName, "StaticTextTotalDeathsValue");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextTotalDeathsValue");
+#endif
 	if(win)
 	{
 		Int numGames = 0;
@@ -949,7 +1026,11 @@ void PopulatePlayerInfoWindows( AsciiString parentWindowName )
 		uStr.format(L"%d", numGames);
 		GadgetStaticTextSetText(win, uStr);
 	}
+#if defined(GENONLINE)
 	win = findWindow(parentWindow, parentWindowName, "StaticTextTotalBuiltValue");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextTotalBuiltValue");
+#endif
 	if(win)
 	{
 		Int numGames = 0;
@@ -960,7 +1041,11 @@ void PopulatePlayerInfoWindows( AsciiString parentWindowName )
 		uStr.format(L"%d", numGames);
 		GadgetStaticTextSetText(win, uStr);
 	}
+#if defined(GENONLINE)
 	win = findWindow(parentWindow, parentWindowName, "StaticTextBuildingsKilledValue");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextBuildingsKilledValue");
+#endif
 	if(win)
 	{
 		Int numGames = 0;
@@ -971,7 +1056,11 @@ void PopulatePlayerInfoWindows( AsciiString parentWindowName )
 		uStr.format(L"%d", numGames);
 		GadgetStaticTextSetText(win, uStr);
 	}
+#if defined(GENONLINE)
 	win = findWindow(parentWindow, parentWindowName, "StaticTextBuildingsLostValue");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextBuildingsLostValue");
+#endif
 	if(win)
 	{
 		Int numGames = 0;
@@ -982,7 +1071,11 @@ void PopulatePlayerInfoWindows( AsciiString parentWindowName )
 		uStr.format(L"%d", numGames);
 		GadgetStaticTextSetText(win, uStr);
 	}
+#if defined(GENONLINE)
 	win = findWindow(parentWindow, parentWindowName, "StaticTextBuildingsBuiltValue");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextBuildingsBuiltValue");
+#endif
 	if(win)
 	{
 		Int numGames = 0;
@@ -994,14 +1087,22 @@ void PopulatePlayerInfoWindows( AsciiString parentWindowName )
 		GadgetStaticTextSetText(win, uStr);
 	}
 
+#if defined(GENONLINE)
 	win = findWindow(parentWindow, parentWindowName, "StaticTextWinPercentValue");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextWinPercentValue");
+#endif
 	if(win)
 	{
 		uStr.format(TheGameText->fetch("GUI:WinPercent"), REAL_TO_INT(numWins/(Real)numGames*100.0f));
 		GadgetStaticTextSetText(win, uStr);
 	}
 
+#if defined(GENONLINE)
 	win = findWindow(parentWindow, parentWindowName, "ProgressBarRank");
+#else
+	win = findWindow(nullptr, parentWindowName, "ProgressBarRank");
+#endif
 	if(win && TheRankPointValues)
 	{
 		if( currentRank == MAX_RANKS - 1)
@@ -1014,7 +1115,11 @@ void PopulatePlayerInfoWindows( AsciiString parentWindowName )
 			GadgetProgressBarSetProgress(win, 100 * INT_TO_REAL(rankPoints - TheRankPointValues->m_ranks[currentRank])/( TheRankPointValues->m_ranks[currentRank + 1] - TheRankPointValues->m_ranks[currentRank]));
 		}
 	}
+#if defined(GENONLINE)
 	win = findWindow(parentWindow, parentWindowName, "WinRank");
+#else
+	win = findWindow(nullptr, parentWindowName, "WinRank");
+#endif
 	if(win && TheRankPointValues)
 	{
 		if (rankPoints == 0)
@@ -1022,7 +1127,11 @@ void PopulatePlayerInfoWindows( AsciiString parentWindowName )
 		else
 			win->winSetEnabledImage(0, lookupRankImage(favoriteSide, currentRank));
 	}
+#if defined(GENONLINE)
 	win = findWindow(parentWindow, parentWindowName, "StaticTextRank");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextRank");
+#endif
 	if(win)
 	{
 		AsciiString rankStr;
@@ -1030,7 +1139,11 @@ void PopulatePlayerInfoWindows( AsciiString parentWindowName )
 		GadgetStaticTextSetText(win, TheGameText->fetch(rankStr));
 	}
 
+#if defined(GENONLINE)
 	win = findWindow(parentWindow, parentWindowName, "StaticTextInProgress");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextInProgress");
+#endif
 	if (win)
 	{
 		if (weHaveStats)
@@ -1044,7 +1157,11 @@ void PopulatePlayerInfoWindows( AsciiString parentWindowName )
 		}
 	}
 
+#if defined(GENONLINE)
 	win = findWindow(parentWindow, parentWindowName, "ListboxInfo");
+#else
+	win = findWindow(nullptr, parentWindowName, "ListboxInfo");
+#endif
 	if(win)
 	{
 		populateBattleHonors(stats, stats.battleHonors,stats.gamesInRowWithLastGeneral,stats.lastGeneral,stats.challengeMedals, win);
@@ -1275,7 +1392,8 @@ void GameSpyPlayerInfoOverlayInit( WindowLayout *layout, void *userData )
 	OSVERSIONINFO	osvi;
 	osvi.dwOSVersionInfoSize=sizeof(OSVERSIONINFO);
 	if (GetVersionEx(&osvi))
-	{	//check if we're running Win9x variant since they may need different fonts
+	{
+		//check if we're running Win9x variant since they may need different fonts
 		if (osvi.dwPlatformId == VER_PLATFORM_WIN32_WINDOWS)
 		{
 			if (checkBoxAsianFont)

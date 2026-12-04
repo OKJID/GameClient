@@ -5,7 +5,6 @@ enum FolderClearScope: String, Identifiable {
     case logs
     case caches
 
-    private static let onlineDataDirName = "GeneralsOnlineData"
     private static let logFileMarkers = ["MacCrash.txt", "MacDebug.txt"]
     private static let logEntryNames: Set<String> = ["GeneralsOnlineCrashData", "GeneralsOnline.log"]
     private static let crashInfoPrefix = "ReleaseCrashInfo"
@@ -20,7 +19,7 @@ enum FolderClearScope: String, Identifiable {
             return [root]
         }
 
-        return [root, root.appendingPathComponent(Self.onlineDataDirName, isDirectory: true)]
+        return [root, root.appendingPathComponent(GameProfile.onlineDataDirName, isDirectory: true)]
     }
 
     func matches(_ entryName: String) -> Bool {

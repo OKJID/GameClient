@@ -132,6 +132,15 @@ enum SaveCode CPP_11(: Int)
 	SC_ERROR,
 };
 
+struct SaveResult
+{
+	explicit SaveResult( SaveCode code ) : saveCode(code) { }
+	SaveResult( SaveCode code, const AsciiString &file ) : saveCode(code), filename(file) { }
+
+	SaveCode saveCode;
+	AsciiString filename;	///< the file that was written, empty when no filename could be found
+};
+
 enum SnapshotType CPP_11(: Int) {
 	SNAPSHOT_SAVELOAD,
 	SNAPSHOT_DEEPCRC_LOGICONLY,
@@ -156,11 +165,11 @@ public:
 	virtual void update() override { }
 
 	// save game methods
-	SaveCode saveGame( AsciiString filename,
+	SaveResult saveGame( AsciiString filename,
 										 UnicodeString desc,
 										 SaveFileType saveType,
-										 SnapshotType which = SNAPSHOT_SAVELOAD  );  ///< save a game
-	SaveCode missionSave();																	 ///< do a in between mission save
+										 SnapshotType which = SNAPSHOT_SAVELOAD );  ///< save a game
+	SaveResult missionSave();																 ///< do a in between mission save
 	SaveCode loadGame( AvailableGameInfo gameInfo );							 ///< load a save file
 	void loadQueuedSaveGame();																 ///< load the save file requested on startup
 	SaveGameInfo *getSaveGameInfo() { return &m_gameInfo; }
@@ -171,7 +180,11 @@ public:
 	// manipulating files
 	Bool doesSaveGameExist( AsciiString filename );							///< does the save file exist
 	void populateSaveGameListbox( GameWindow *listbox, SaveLoadLayoutType layoutType );	///< populate listbox with available save games
+#if defined(GENONLINE)
 	Bool getSaveGameInfoFromFile( AsciiString filename, SaveGameInfo *saveGameInfo );		///< get save game info from file, false if it can't be read
+#else
+	void getSaveGameInfoFromFile( AsciiString filename, SaveGameInfo *saveGameInfo );		///< get save game info from file
+#endif
 
 	void friend_xferSaveDataForCRC( Xfer *xfer, SnapshotType which );		///< This should only be called to DeepCRC sanity checking
 
@@ -182,6 +195,7 @@ public:
 
 	AsciiString getSaveDirectory() const;
 	AsciiString getFilePathInSaveDirectory(const AsciiString& leaf) const;
+	AsciiString getSaveGamePathForRead(const AsciiString& filenameOrPath) const;
 	Bool isInSaveDirectory(const AsciiString& path) const;
 
 	AsciiString realMapPathToPortableMapPath(const AsciiString& in) const;

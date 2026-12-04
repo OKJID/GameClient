@@ -24,7 +24,7 @@
 #include <io.h>
 #include "Win32Device/GameClient/Win32Mouse.h"
 #include "Win32Device/Common/Win32LocalFileSystem.h"
-#include "Win32Device/Common/Win32BIGFileSystem.h"
+#include "Common/BIGFileSystem.h"
 
 #include "Common/StackDump.h"
 
@@ -49,7 +49,7 @@ void WorldBuilderPrepareWorkingDirectory()
 	// Set the current directory to the app directory.
 	char buf[_MAX_PATH];
 	GetModuleFileName(nullptr, buf, sizeof(buf));
-	if (char *pEnd = strrchr(buf, '\\')) {
+	if (char *pEnd = getLastPathSeparator(buf)) {
 		*pEnd = 0;
 	}
 	::SetCurrentDirectory(buf);
@@ -67,7 +67,7 @@ LocalFileSystem* WorldBuilderCreateLocalFileSystem()
 
 ArchiveFileSystem* WorldBuilderCreateArchiveFileSystem()
 {
-	return new Win32BIGFileSystem;
+	return new BIGFileSystem;
 }
 
 AudioManager* WorldBuilderCreateAudioManager()

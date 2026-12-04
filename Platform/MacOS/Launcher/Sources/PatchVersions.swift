@@ -1,7 +1,7 @@
 import Foundation
 
 struct PatchVersions {
-    static let current = "7"
+    static let current = "8"
     static let markerFileName = "MacPatch.version"
 
     static func isCurrent(at directory: URL) -> Bool {

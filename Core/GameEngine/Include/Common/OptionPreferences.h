@@ -91,8 +91,8 @@ public:
 	Real getMaxCameraHeight(Real iniHeight) const;
 	Bool getCommandAsControl() const;
 	Bool getMacFullscreen() const;
+	Bool getGenOnlineMenusOverMods() const;
 #endif
-	Bool getSendDelay();
 	Int getFirewallBehavior();
 	Short getFirewallPortAllocationDelta();
 	UnsignedShort getFirewallPortOverride();
@@ -140,11 +140,4 @@ public:
 	Bool getShowMoneyPerMinute() const;
 
 	Real getGameWindowTransitionSpeedMultiplier() const;
-	Real getCameraRotateSpeedMultiplier() const;
-	Real getCameraPitchSpeedMultiplier() const;
-
-    Int getObserverStatsFontSize(void);
-    Int getObserverNotificationFontSize(void);
-	Bool getObserverNotificationSpecialPowerUsage(void);
-	Bool getObserverNotificationSpecialPowerPurchase(void);
-	Bool getObserverNotificationMilestone(void);};
+};

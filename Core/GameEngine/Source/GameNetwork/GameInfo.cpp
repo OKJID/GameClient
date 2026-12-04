@@ -44,6 +44,7 @@
 #include "GameNetwork/LANAPI.h"						// for testing packet size
 #include "GameNetwork/LANAPICallbacks.h"	// for testing packet size
 #include "WWLib/strtok_r.h"
+#include "WWLib/utf8.h"
 
 #ifdef __APPLE__
 #include <execinfo.h>
@@ -108,6 +109,7 @@ void GameSlot::reset()
 	m_NATBehavior = FirewallHelperClass::FIREWALL_TYPE_SIMPLE;
 	m_lastFrameInGame = 0;
 	m_disconnected = FALSE;
+	m_IP = 0;
 	m_port = 0;
 	m_isMuted = FALSE;
 	m_hasSavedOriginalSetup = FALSE;
@@ -333,7 +335,6 @@ GameInfo::GameInfo()
 	reset();
 }
 
-// TheSuperHackers @fix arcticdolphin 19/09/2026 Clear TheGameInfo on destruction to prevent dangling pointer use.
 GameInfo::~GameInfo()
 {
 	DEBUG_NETWORK_MAC(("GAMEINFO: delete %p, current %p", (void*)this, (void*)TheGameInfo));
@@ -580,9 +581,35 @@ void GameInfo::setMap( AsciiString mapName )
 				fp = nullptr;
 			}
 
+#ifdef __APPLE__
 			path = GetINIFromMap(m_mapName);
 			DEBUG_LOG(("GameInfo::setMap() - Looking for '%s'", path.str()));
 			fp = TheFileSystem->openFile(path.str());
+#else
+			AsciiString newMapName;
+			if (!mapName.isEmpty())
+			{
+				AsciiString token;
+				mapName.nextToken(&token, "\\/");
+				// add all the tokens except the last one.
+				// that way we don't add the filename, just the
+				// directory name, we can do this since the filename
+				// is just the directory name with the file extention
+				// added onto it.
+				while (getLastPathSeparator(mapName.str()) != nullptr)
+				{
+					if (!newMapName.isEmpty())
+					{
+						newMapName.concat('/');
+					}
+					newMapName.concat(token);
+					mapName.nextToken(&token, "\\/");
+				}
+			}
+			newMapName.concat("/map.ini");
+			DEBUG_LOG(("GameInfo::setMap() - Looking for '%s'", newMapName.str()));
+			fp = TheFileSystem->openFile(newMapName.str());
+#endif
 			if (fp)
 			{
 				m_mapMask |= 4;
@@ -924,12 +951,137 @@ Bool GameInfo::isSandbox()
 
 static const char slotListID		= 'S';
 
-AsciiString GameInfoToAsciiString( const GameInfo *game )
+#if defined(GENONLINE)
+// GenOnline @bugfix arcticdolphin 22/11/2026 A player name with a field delimiter broke the slot list and the replay left the replay list, so names are percent escaped in the options string.
+static Bool isEscapedNameChar(const unsigned char c)
 {
-	if (!game)
-		return AsciiString::TheEmptyString;
+	return c < ' ' || c == 0x7F || c == '%' || c == ',' || c == ':' || c == ';';
+}
 
-	AsciiString mapName = game->getMap();
+static AsciiString escapePlayerName(const AsciiString& name)
+{
+	AsciiString escaped;
+	for (const char* c = name.str(); *c != '\0'; ++c)
+	{
+		if (isEscapedNameChar(static_cast<unsigned char>(*c)))
+		{
+			AsciiString piece;
+			piece.format("%%%02X", static_cast<unsigned char>(*c));
+			escaped.concat(piece);
+		}
+		else
+		{
+			escaped.concat(*c);
+		}
+	}
+	return escaped;
+}
+
+static Int hexDigitValue(const char c)
+{
+	if (c >= '0' && c <= '9')
+		return c - '0';
+	if (c >= 'A' && c <= 'F')
+		return c - 'A' + 10;
+	if (c >= 'a' && c <= 'f')
+		return c - 'a' + 10;
+	return -1;
+}
+
+// Only the sequences that escapePlayerName writes are decoded, so any other percent sign stays as typed.
+static AsciiString unescapePlayerName(const char* escaped)
+{
+	AsciiString name;
+	while (*escaped != '\0')
+	{
+		if (escaped[0] == '%')
+		{
+			const Int high = hexDigitValue(escaped[1]);
+			const Int low = high >= 0 ? hexDigitValue(escaped[2]) : -1;
+			if (low >= 0 && isEscapedNameChar(static_cast<unsigned char>(high * 16 + low)))
+			{
+				name.concat(static_cast<char>(high * 16 + low));
+				escaped += 3;
+				continue;
+			}
+		}
+		name.concat(*escaped++);
+	}
+	return name;
+}
+#endif
+#if defined(GENONLINE)
+
+#endif
+// Shorten player names without cutting a UTF-8 character in half.
+static void truncatePlayerNameToByteCount(AsciiString& name, Int maxByteCount)
+{
+	const size_t truncatedLength = Utf8_Truncate_Len(name.str(), name.getLength(), maxByteCount);
+	name.truncateTo(static_cast<Int>(truncatedLength));
+}
+
+static Int getMinPlayerNameLength(const AsciiString& name)
+{
+	for (Int maxByteCount = 1; maxByteCount <= name.getLength(); ++maxByteCount)
+	{
+		const size_t truncatedLength = Utf8_Truncate_Len(name.str(), name.getLength(), maxByteCount);
+		if (truncatedLength > 0)
+		{
+			return static_cast<Int>(truncatedLength);
+		}
+	}
+
+	return 0;
+}
+
+static Bool truncatePlayerNames(const GameInfo& game, AsciiString playerNames[MAX_SLOTS], Int maxPlayerNamesLength)
+{
+	Int minLengths[MAX_SLOTS] = { 0 };
+	Int minTotalLength = 0;
+	Int playerCount = 0;
+	Int i;
+
+	for (i = 0; i < MAX_SLOTS; ++i)
+	{
+		const GameSlot *slot = game.getConstSlot(i);
+		if (slot && slot->isHuman())
+		{
+			minLengths[i] = getMinPlayerNameLength(playerNames[i]);
+			if (minLengths[i] == 0)
+			{
+				// Every serialized human must retain at least one complete UTF-8 character.
+				return false;
+			}
+			minTotalLength += minLengths[i];
+			++playerCount;
+		}
+	}
+
+	if (playerCount == 0 || maxPlayerNamesLength < minTotalLength)
+	{
+		return false;
+	}
+
+	Int remainingLength = maxPlayerNamesLength;
+	for (i = 0; i < MAX_SLOTS; ++i)
+	{
+		const GameSlot *slot = game.getConstSlot(i);
+		if (slot && slot->isHuman())
+		{
+			const Int extraLength = (remainingLength - minTotalLength) / playerCount;
+			truncatePlayerNameToByteCount(playerNames[i], minLengths[i] + extraLength);
+			remainingLength -= playerNames[i].getLength();
+			minTotalLength -= minLengths[i];
+			--playerCount;
+		}
+	}
+
+	return true;
+}
+
+static AsciiString buildGameInfoAsciiString(const GameInfo& game, const AsciiString playerNames[MAX_SLOTS])
+{
+	AsciiString mapName = game.getMap();
 	mapName = TheGameState->realMapPathToPortableMapPath(mapName);
 	AsciiString newMapName;
 	if (!mapName.isEmpty())
@@ -941,7 +1093,7 @@ AsciiString GameInfoToAsciiString( const GameInfo *game )
 		// directory name, we can do this since the filename
 		// is just the directory name with the file extention
 		// added onto it.
-		while (mapName.find('\\') != nullptr)
+		while (getLastPathSeparator(mapName.str()) != nullptr)
 		{
 			if (!newMapName.isEmpty())
 			{
@@ -955,12 +1107,12 @@ AsciiString GameInfoToAsciiString( const GameInfo *game )
 
 	AsciiString optionsString;
 #if RTS_GENERALS
-	optionsString.format("M=%2.2x%s;MC=%X;MS=%d;SD=%d;C=%d;", game->getMapContentsMask(), newMapName.str(),
-		game->getMapCRC(), game->getMapSize(), game->getSeed(), game->getCRCInterval());
+	optionsString.format("M=%2.2x%s;MC=%X;MS=%d;SD=%d;C=%d;", game.getMapContentsMask(), newMapName.str(),
+		game.getMapCRC(), game.getMapSize(), game.getSeed(), game.getCRCInterval());
 #else
-	optionsString.format("US=%d;M=%2.2x%s;MC=%X;MS=%d;SD=%d;C=%d;SR=%u;SC=%u;O=%c;", game->getUseStats(), game->getMapContentsMask(), newMapName.str(),
-		game->getMapCRC(), game->getMapSize(), game->getSeed(), game->getCRCInterval(), game->getSuperweaponRestriction(),
-		game->getStartingCash().countMoney(), game->oldFactionsOnly() ? 'Y' : 'N' );
+	optionsString.format("US=%d;M=%2.2x%s;MC=%X;MS=%d;SD=%d;C=%d;SR=%u;SC=%u;O=%c;", game.getUseStats(), game.getMapContentsMask(), newMapName.str(),
+		game.getMapCRC(), game.getMapSize(), game.getSeed(), game.getCRCInterval(), game.getSuperweaponRestriction(),
+		game.getStartingCash().countMoney(), game.oldFactionsOnly() ? 'Y' : 'N' );
 #endif
 
 	//add player info for each slot
@@ -968,7 +1120,7 @@ AsciiString GameInfoToAsciiString( const GameInfo *game )
 	optionsString.concat('=');
 	for (Int i=0; i<MAX_SLOTS; ++i)
 	{
-		const GameSlot *slot = game->getConstSlot(i);
+		const GameSlot *slot = game.getConstSlot(i);
 
 		AsciiString str;
 		if (slot && slot->isHuman())
@@ -981,15 +1133,8 @@ AsciiString GameInfoToAsciiString( const GameInfo *game )
 				slot->getColor(), slot->getPlayerTemplate(),
 				slot->getStartPos(), slot->getTeamNumber(),
 				slot->getNATBehavior() );
-			//make sure name doesn't cause overflow of m_lanMaxOptionsLength
-			int lenCur = tmp.getLength() + optionsString.getLength() + 2;  //+2 for H and trailing ;
-			int lenRem = m_lanMaxOptionsLength - lenCur;  //length remaining before overflowing
-			int lenMax = lenRem / (MAX_SLOTS-i);  //share lenRem with all remaining slots
-			AsciiString name = WideCharStringToMultiByte(slot->getName().str()).c_str();
-			while( name.getLength() > lenMax )
-				name.removeLastChar();  //what a horrible way to truncate.  I hate AsciiString.
 
-			str.format( "H%s%s", name.str(), tmp.str() );
+			str.format( "H%s%s", playerNames[i].str(), tmp.str() );
 		}
 		else if (slot && slot->isAI())
 		{
@@ -1021,9 +1166,53 @@ AsciiString GameInfoToAsciiString( const GameInfo *game )
 	}
 	optionsString.concat(';');
 
-	DEBUG_ASSERTCRASH(!TheLAN || (optionsString.getLength() < m_lanMaxOptionsLength),
-		("WARNING: options string is longer than expected!  Length is %d, but max is %d!",
-		optionsString.getLength(), m_lanMaxOptionsLength));
+	return optionsString;
+}
+
+AsciiString GameInfoToAsciiString( const GameInfo *game )
+{
+	if (!game)
+	{
+		return AsciiString::TheEmptyString;
+	}
+
+	AsciiString playerNames[MAX_SLOTS];
+	Int playerNamesLength = 0;
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+	{
+		const GameSlot *slot = game->getConstSlot(i);
+		if (slot && slot->isHuman())
+		{
+#if defined(GENONLINE)
+			playerNames[i] = escapePlayerName(AsciiString(WideCharStringToMultiByte(slot->getName().str()).c_str()));
+#else
+			playerNames[i] = WideCharStringToMultiByte(slot->getName().str()).c_str();
+#endif
+			playerNamesLength += playerNames[i].getLength();
+		}
+	}
+
+	// TheSuperHackers @bugfix bobtista 23/08/2026 Prevent an infinite loop when player names exceed
+	// the LAN options limit by rebuilding the payload with bounded UTF-8 names.
+	AsciiString optionsString = buildGameInfoAsciiString(*game, playerNames);
+	Bool optionsFit = TheLAN == nullptr || optionsString.getLength() <= m_lanMaxOptionsLength;
+	if (!optionsFit)
+	{
+		const Int fixedLength = optionsString.getLength() - playerNamesLength;
+		const Int maxPlayerNamesLength = m_lanMaxOptionsLength - fixedLength;
+		if (truncatePlayerNames(*game, playerNames, maxPlayerNamesLength))
+		{
+			optionsString = buildGameInfoAsciiString(*game, playerNames);
+			optionsFit = optionsString.getLength() <= m_lanMaxOptionsLength;
+		}
+	}
+
+	if (!optionsFit)
+	{
+		DEBUG_CRASH(("WARNING: options string cannot fit within the expected length!  Length is %d, but max is %d!",
+			optionsString.getLength(), m_lanMaxOptionsLength));
+		return AsciiString::TheEmptyString;
+	}
 
 	return optionsString;
 }
@@ -1205,7 +1394,11 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 								break;
 							}
 							UnicodeString name;
+#if defined(GENONLINE)
+              				name.set(MultiByteToWideCharSingleLine(unescapePlayerName(slotValue.str() +1).str()).c_str());
+#else
               				name.set(MultiByteToWideCharSingleLine(slotValue.str() +1).c_str());
+#endif
 
 							//DEBUG_LOG(("ParseAsciiStringToGameInfo - name is %s", slotValue.str()+1));
 
@@ -1584,8 +1777,10 @@ void SkirmishGameInfo::xfer( Xfer *xfer )
 
 	xfer->xferInt(&m_preorderMask);
 	xfer->xferInt(&m_crcInterval);
+#if defined(GENONLINE)
 	if (m_crcInterval <= 0)
 		m_crcInterval = NET_CRC_INTERVAL;
+#endif
 	xfer->xferBool(&m_inGame);
 	xfer->xferBool(&m_inProgress);
 	xfer->xferBool(&m_surrendered);
@@ -1685,3 +1880,4 @@ void SkirmishGameInfo::xfer( Xfer *xfer )
 void SkirmishGameInfo::loadPostProcess()
 {
 }
+

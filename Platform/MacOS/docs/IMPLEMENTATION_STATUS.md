@@ -101,7 +101,7 @@
 | ✅ | `createThingFactory()` | W3DThingFactory |
 | ✅ | `createFunctionLexicon()` | W3DFunctionLexicon |
 | ✅ | `createLocalFileSystem()` | MacOSLocalFileSystem |
-| ✅ | `createArchiveFileSystem()` | StdBIGFileSystem |
+| ✅ | `createArchiveFileSystem()` | BIGFileSystem |
 | ✅ | `createRadar()` | W3DRadar |
 | ✅ | `createParticleSystemManager()` | W3DParticleSystemManager |
 | ✅ | `createNetwork()` | NetworkInterface::createNetwork |

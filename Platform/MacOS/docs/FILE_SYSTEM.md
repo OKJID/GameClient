@@ -15,16 +15,16 @@ C:\EA Games\
     └── Data/...
 ```
 
-`Win32BIGFileSystem::init()`:
-1. `loadBigFilesFromDirectory("", "*.big")` → CWD = ZH
+`BIGFileSystem::init()`:
+1. `loadArchiveFilesFromDirectory("", "*.big")` → CWD = ZH
 2. `GetStringFromGeneralsRegistry("", "InstallPath")` → path to Base from registry
-3. `loadBigFilesFromDirectory(installPath, "*.big")` → Base
+3. `loadArchiveFilesFromDirectory(installPath, "*.big")` → Base
 
 **Priority (first loaded wins):** `Loose CWD > BIG CWD > BIG Base`
 
 ## macOS: Mirroring Windows via `chdir()`
 
-On macOS the binary lives inside an `.app` bundle or the build directory — **not** in the game data folder. To make the shared engine code (`StdBIGFileSystem::init`) work identically to Windows without any `#ifdef`, the Windows environment is recreated at startup.
+On macOS the binary lives inside an `.app` bundle or the build directory — **not** in the game data folder. To make the shared engine code (`BIGFileSystem::init`) work identically to Windows without any `#ifdef`, the Windows environment is recreated at startup.
 
 ### `GENERALS_INSTALL_PATH` Variable
 
@@ -36,7 +36,7 @@ Points to the **root** directory containing subdirectories for each game mode.
 
 ### User Data Folder (Replays, Maps, Cache)
 
-User data (custom maps, `MapCache.ini` cache, replays, saves) is stored in the home directory. The path is derived from the `UserDataLeafName` registry key (set in `GlobalData::BuildUserDataPathFromRegistry()`).
+User data (custom maps, `MapCache.ini` cache, replays, saves) is stored in the home directory. The leaf name comes from the `UserDataLeafName` key of `GameData.ini`, then the registry key of the same name (set in `GlobalData::BuildUserDataPath()`).
 The `SHGetSpecialFolderPath` shim with `CSIDL_PERSONAL` flag resolves to the home directory root (`~/`) on macOS.
 
 Example path: `~/Command and Conquer Generals Zero Hour Data/`
@@ -72,17 +72,17 @@ Before calling `GameEngine::init()`:
 3. `chdir(zhPath)` — CWD is now ZH, identical to Windows
 4. `basePath` is saved for `registry.cpp`
 
-After this, `GameEngine::init()` → `StdBIGFileSystem::init()` works **identically to Windows**:
-- `loadBigFilesFromDirectory("", "*.big")` → CWD = ZH ✅
+After this, `GameEngine::init()` → `BIGFileSystem::init()` works **identically to Windows**:
+- `loadArchiveFilesFromDirectory("", "*.big")` → CWD = ZH ✅
 - `GetStringFromGeneralsRegistry("", "InstallPath")` → `basePath` ✅
-- `loadBigFilesFromDirectory(basePath, "*.big")` → Base ✅
+- `loadArchiveFilesFromDirectory(basePath, "*.big")` → Base ✅
 
 ## Architecture
 
 | Component | Class | Purpose |
 |-----------|-------|---------|
 | `TheLocalFileSystem` | `MacOSLocalFileSystem` | Loose files on disk + slash normalization + case-insensitive lookup |
-| `TheArchiveFileSystem` | `StdBIGFileSystem` | Files inside `.big` archives |
+| `TheArchiveFileSystem` | `BIGFileSystem` | Files inside `.big` archives |
 
 When `TheFileSystem->openFile(path)` is called:
 1. First searches for a **loose file** via `TheLocalFileSystem->openFile`

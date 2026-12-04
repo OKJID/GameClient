@@ -33,8 +33,6 @@
  *                    $Revision:: 26                                                          $*
  *                                                                                             *
  * 06/26/02 KM VB Vertex format size update for shaders                                       *
- *---------------------------------------------------------------------------------------------*
- * Functions:                                                                                  *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #pragma once
@@ -142,6 +140,10 @@ class DynamicVBAccessClass
 	void Allocate_Sorting_Dynamic_Buffer();
 	void Allocate_DX8_Dynamic_Buffer();
 public:
+#if defined(GENONLINE)
+	enum { MAX_VERTEX_COUNT = 0xffff }; ///< vertex_count is an unsigned short
+
+#endif
 	// Type parameter can be either BUFFER_TYPE_DYNAMIC_DX8 or BUFFER_TYPE_DYNAMIC_SORTING.
 
 	// Note: Even though the constructor takes fvf as a parameter, currently the

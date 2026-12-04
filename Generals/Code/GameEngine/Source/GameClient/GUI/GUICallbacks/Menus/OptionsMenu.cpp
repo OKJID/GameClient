@@ -45,6 +45,7 @@
 #include "GameClient/ClientInstance.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/LookAtXlat.h"
 #include "GameClient/WindowLayout.h"
 #include "GameClient/Gadget.h"
 #include "GameClient/GadgetCheckBox.h"
@@ -67,6 +68,9 @@
 #include "GameNetwork/FirewallHelper.h"
 #include "GameNetwork/IPEnumeration.h"
 #include "GameNetwork/GameSpyOverlay.h"
+#if defined(GENONLINE)
+#include "GameNetwork/Online/IOnlineGameHooks.h"
+#endif
 #include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/ScriptEngine.h"
@@ -110,9 +114,6 @@ static GameWindow *		checkUseCamera			= nullptr;
 
 static NameKeyType		checkSaveCameraID		= NAMEKEY_INVALID;
 static GameWindow *		checkSaveCamera			= nullptr;
-
-static NameKeyType		checkSendDelayID		= NAMEKEY_INVALID;
-static GameWindow *		checkSendDelay			= nullptr;
 
 static NameKeyType		checkDrawAnchorID		= NAMEKEY_INVALID;
 static GameWindow *		checkDrawAnchor			= nullptr;
@@ -222,11 +223,10 @@ static void setDefaults()
 
 	//-------------------------------------------------------------------------------------------------
 	// language filter
+	// GenOnline @tweak arcticdolphin 28/11/2026 The chat filter selector of settings.client.json replaces the language filter check box.
+#if !defined(GENONLINE)
 	GadgetCheckBoxSetChecked( checkLanguageFilter, TRUE );
-
-	//-------------------------------------------------------------------------------------------------
-	// send Delay
-	GadgetCheckBoxSetChecked(checkSendDelay, FALSE);
+#endif
 
 	if constexpr (ModifyDisplaySettings)
 	{
@@ -246,7 +246,7 @@ static void setDefaults()
 		for( Int i = 0; i < numResolutions; ++i )
 		{	Int xres,yres,bitDepth;
 			TheDisplay->getDisplayModeDescription(i,&xres,&yres,&bitDepth);
-			if (xres == 800 && yres == 600)	//keep track of default mode in case we need it.
+			if (xres == DEFAULT_DISPLAY_WIDTH && yres == DEFAULT_DISPLAY_HEIGHT)	//keep track of default mode in case we need it.
 			{	defaultResIndex=i;
 				break;
 			}
@@ -375,6 +375,8 @@ static void saveOptions()
 	//
 	//-------------------------------------------------------------------------------------------------
 	// language filter
+	// GenOnline @tweak arcticdolphin 28/11/2026 The chat filter selector of settings.client.json replaces the language filter check box.
+#if !defined(GENONLINE)
 	if( GadgetCheckBoxIsChecked( checkLanguageFilter ) )
 	{
 			//GadgetCheckBoxSetChecked( checkLanguageFilter, true);
@@ -387,18 +389,7 @@ static void saveOptions()
 			TheWritableGlobalData->m_languageFilterPref = false;
 			(*pref)["LanguageFilter"] = "false";
 	}
-
-	//-------------------------------------------------------------------------------------------------
-	// send Delay
-	if (checkSendDelay && checkSendDelay->winGetEnabled())
-	{
-		TheWritableGlobalData->m_firewallSendDelay = GadgetCheckBoxIsChecked(checkSendDelay);
-		if (TheGlobalData->m_firewallSendDelay) {
-			(*pref)["SendDelay"] = "yes";
-		} else {
-			(*pref)["SendDelay"] = "no";
-		}
-	}
+#endif
 
 	//-------------------------------------------------------------------------------------------------
 	// Custom game detail settings.
@@ -483,7 +474,7 @@ static void saveOptions()
 		GadgetComboBoxGetSelectedPos(comboBoxLANIP, &index);
 		if (index>=0 && TheGlobalData)
 		{
-			ip = (UnsignedInt)(size_t)GadgetComboBoxGetItemData(comboBoxLANIP, index);
+			ip = (UnsignedInt)(uintptr_t)GadgetComboBoxGetItemData(comboBoxLANIP, index);
 			TheWritableGlobalData->m_defaultIP = ip;
 			pref->setLANIPAddress(ip);
 		}
@@ -495,21 +486,9 @@ static void saveOptions()
 		GadgetComboBoxGetSelectedPos(comboBoxOnlineIP, &index);
 		if (index>=0)
 		{
-			ip = (UnsignedInt)(size_t)GadgetComboBoxGetItemData(comboBoxOnlineIP, index);
+			ip = (UnsignedInt)(uintptr_t)GadgetComboBoxGetItemData(comboBoxOnlineIP, index);
 			pref->setOnlineIPAddress(ip);
 		}
-	}
-
-	//-------------------------------------------------------------------------------------------------
-	// HTTP Proxy
-	GameWindow *textEntryHTTPProxy = TheWindowManager->winGetWindowFromId(nullptr, NAMEKEY("OptionsMenu.wnd:TextEntryHTTPProxy"));
-	if (textEntryHTTPProxy && textEntryHTTPProxy->winGetEnabled())
-	{
-		UnicodeString uStr = GadgetTextEntryGetText(textEntryHTTPProxy);
-		AsciiString aStr;
-		aStr.translate(uStr);
-		SetStringInRegistry("", "Proxy", aStr.str());
-		ghttpSetProxy(aStr.str());
 	}
 
 	//-------------------------------------------------------------------------------------------------
@@ -595,10 +574,13 @@ static void saveOptions()
 		TheMouse->setCursorCaptureMode(mode);
 	}
 
-	// TODO(PS_PATH): Screen edge scrolling is not ported to Generals yet.
-	// The LookAtTranslator in this tree has no ScreenEdgeScrollMode support and no
-	// SCROLL_SCREENEDGE handling, so applying the preference would be a no-op.
-	// Port the feature from GeneralsMD/LookAtXlat before restoring this block.
+	// TheSuperHackers @todo Add combo box ?
+	{
+		ScreenEdgeScrollMode mode = pref->getScreenEdgeScrollMode();
+		(*pref)["ScreenEdgeScrollEnabledInWindowedApp"] = (mode & ScreenEdgeScrollMode_EnabledInWindowedApp) ? "yes" : "no";
+		(*pref)["ScreenEdgeScrollEnabledInFullscreenApp"] = (mode & ScreenEdgeScrollMode_EnabledInFullscreenApp) ? "yes" : "no";
+		TheLookAtTranslator->setScreenEdgeScrollMode(mode);
+	}
 
 	// TheSuperHackers @todo Add checkbox ?
 	{
@@ -624,6 +606,24 @@ static void saveOptions()
 		AsciiString prefString;
 		prefString.format("%d", val);
 		(*pref)["ScrollFactor"] = prefString;
+	}
+
+	//-------------------------------------------------------------------------------------------------
+	// draw scroll anchor
+	{
+		if( TheInGameUI->getDrawRMBScrollAnchor() )
+				(*pref)["DrawScrollAnchor"] = "yes";
+		else
+				(*pref)["DrawScrollAnchor"] = "no";
+	}
+
+	//-------------------------------------------------------------------------------------------------
+	// move scroll anchor
+	{
+		if( TheInGameUI->getMoveRMBScrollAnchor() )
+				(*pref)["MoveScrollAnchor"] = "yes";
+		else
+				(*pref)["MoveScrollAnchor"] = "no";
 	}
 
 	//-------------------------------------------------------------------------------------------------
@@ -701,7 +701,8 @@ static void saveOptions()
 		Real gammaval=1.0f;
 		//generate a value between 0.6 and 2.0.
 		if (val < 50)
-		{	//darker gamma
+		{
+			//darker gamma
 			if (val <= 0)
 				gammaval = 0.6f;
 			else
@@ -778,6 +779,10 @@ static void saveOptions()
 
 	//-------------------------------------------------------------------------------------------------
 	// Set User Font Scaling Percentage
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 01/12/2026 Remembers the text scale so a change rebuilds the screens at the end.
+	const Real oldFontAdjustment = TheGlobalLanguageData->m_userResolutionFontSizeAdjustment;
+#endif
 	val = pref->getResolutionFontAdjustment() * 100.0f; // TheSuperHackers @todo replace with options input when applicable
 	if (val >= 0 || val == -100)
 	{
@@ -825,6 +830,11 @@ static void saveOptions()
 	// Options Menu and therefore prevent any further ui gadget interactions afterwards.
 
 	GadgetComboBoxGetSelectedPos( comboBoxResolution, &index );
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 01/12/2026 The resolution list is filtered by aspect ratio, so each entry carries its display mode index.
+	if (comboBoxResolution && index >= 0)
+		index = static_cast<Int>(reinterpret_cast<intptr_t>(GadgetComboBoxGetItemData( comboBoxResolution, index )));
+#endif
 	Int xres, yres, bitDepth;
 
 	oldDispSettings.xRes = TheDisplay->getWidth();
@@ -843,6 +853,11 @@ static void saveOptions()
 				TheWritableGlobalData->m_xResolution = xres;
 				TheWritableGlobalData->m_yResolution = yres;
 
+#ifndef __APPLE__
+				TheHeaderTemplateManager->onResolutionChanged();
+				TheMouse->onResolutionChanged();
+
+#endif
 				//Save new settings for a dialog box confirmation after options are accepted
 				newDispSettings.xRes = xres;
 				newDispSettings.yRes = yres;
@@ -852,10 +867,34 @@ static void saveOptions()
 				AsciiString prefString;
 				prefString.format("%d %d", xres, yres );
 				(*pref)["Resolution"] = prefString;
+#ifndef __APPLE__
+
+				TheShell->recreateWindowLayouts();
+
+				TheInGameUI->recreateControlBar();
+				TheInGameUI->refreshCustomUiResources();
+				TheInGameUI->calcUnitInfoScaleFactor();
+#endif
 			}
 		}
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 01/12/2026 A new text scale rebuilds the screens like a resolution change, so it applies while running.
+	if (TheGlobalLanguageData->m_userResolutionFontSizeAdjustment != oldFontAdjustment)
+	{
+#ifdef __APPLE__
+		TheDisplay->applyResolutionToInterface();
+#else
+		TheShell->recreateWindowLayouts();
+
+		TheInGameUI->recreateControlBar();
+		TheInGameUI->refreshCustomUiResources();
+		TheInGameUI->calcUnitInfoScaleFactor();
+#endif
+	}
+
+#endif
 	// MUST NEVER ADD ANOTHER OPTION HERE AT THE END !
 }
 
@@ -938,10 +977,17 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 
 	checkLanguageFilterID  = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:CheckLanguageFilter" );
 	checkLanguageFilter    = TheWindowManager->winGetWindowFromId( nullptr, checkLanguageFilterID );
-	checkSendDelayID       = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:CheckSendDelay" );
-	checkSendDelay				 = TheWindowManager->winGetWindowFromId( nullptr, checkSendDelayID);
 	buttonFirewallRefreshID	= TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:ButtonFirewallRefresh" );
 	buttonFirewallRefresh		= TheWindowManager->winGetWindowFromId( nullptr, buttonFirewallRefreshID);
+
+#if ENABLE_GUI_HACKS
+	// TheSuperHackers @tweak 26/07/2026 The Send Delay feature was obsoleted because it only worked around
+	// a source port remapping bug in early 2000s Netgear firewalls. Hide the obsoleted UI element accordingly.
+	GameWindow *checkSendDelay = TheWindowManager->winGetWindowFromId(nullptr, NAMEKEY("OptionsMenu.wnd:CheckSendDelay"));
+	if (checkSendDelay)
+		checkSendDelay->winHide(TRUE);
+#endif
+
 	checkDrawAnchorID       = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:CheckBoxDrawAnchor" );
 	checkDrawAnchor				 = TheWindowManager->winGetWindowFromId( nullptr, checkDrawAnchorID);
 	checkMoveAnchorID       = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:CheckBoxMoveAnchor" );
@@ -1095,16 +1141,19 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 		}
 	}
 
-	// HTTP Proxy
-	GameWindow *textEntryHTTPProxy = TheWindowManager->winGetWindowFromId(nullptr, NAMEKEY("OptionsMenu.wnd:TextEntryHTTPProxy"));
+#if ENABLE_GUI_HACKS
+	// TheSuperHackers @tweak 26/07/2026 The http proxy feature was obsoleted because it did nothing for the UDP game traffic or match sockets.
+	// Hide the relevant obsoleted UI elements accordingly.
+	NameKeyType textEntryHTTPProxyID = TheNameKeyGenerator->nameToKey("OptionsMenu.wnd:TextEntryHTTPProxy");
+	GameWindow *textEntryHTTPProxy = TheWindowManager->winGetWindowFromId(nullptr, textEntryHTTPProxyID);
 	if (textEntryHTTPProxy)
-	{
-		UnicodeString uStr;
-		std::string proxy;
-		GetStringFromRegistry("", "Proxy", proxy);
-		uStr.translate(proxy.c_str());
-		GadgetTextEntrySetText(textEntryHTTPProxy, uStr);
-	}
+		textEntryHTTPProxy->winHide(TRUE);
+
+	NameKeyType staticTextHTTPProxyID = TheNameKeyGenerator->nameToKey("OptionsMenu.wnd:StaticTextHTTPProxy");
+	GameWindow *staticTextHTTPProxy = TheWindowManager->winGetWindowFromId(nullptr, staticTextHTTPProxyID);
+	if (staticTextHTTPProxy)
+		staticTextHTTPProxy->winHide(TRUE);
+#endif
 
  	// Firewall Port Override
  	GameWindow *textEntryFirewallPortOverride = TheWindowManager->winGetWindowFromId(nullptr, NAMEKEY("OptionsMenu.wnd:TextEntryFirewallPortOverride"));
@@ -1153,12 +1202,16 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 
 	// get resolution from saved preferences file
 	AsciiString selectedResolution = (*pref) ["Resolution"];
-	Int selectedXRes=800,selectedYRes=600;
+	Int selectedXRes=DEFAULT_DISPLAY_WIDTH;
+	Int selectedYRes=DEFAULT_DISPLAY_HEIGHT;
 	Int selectedResIndex=-1;
 	if (!selectedResolution.isEmpty())
-	{	//try to parse 2 integers out of string
+	{
+		//try to parse 2 integers out of string
 		if (sscanf(selectedResolution.str(),"%d%d", &selectedXRes, &selectedYRes) != 2)
-		{	selectedXRes=800; selectedYRes=600;
+		{
+			selectedXRes=DEFAULT_DISPLAY_WIDTH;
+			selectedYRes=DEFAULT_DISPLAY_HEIGHT;
 		}
 	}
 
@@ -1242,6 +1295,8 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	GadgetSliderSetPosition( sliderParticleCap, TheGlobalData->m_maxParticleCount );
 
 	//set language filter
+	// GenOnline @tweak arcticdolphin 28/11/2026 The chat filter selector of settings.client.json replaces the language filter check box.
+#if !defined(GENONLINE)
 	AsciiString languageFilter = (*pref)["LanguageFilter"];
 	if (languageFilter == "true" )
 	{
@@ -1253,6 +1308,7 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 		GadgetCheckBoxSetChecked( checkLanguageFilter, false);
 		TheWritableGlobalData->m_languageFilterPref = false;
 	}
+#endif
 
 	//set replay camera
 	if (pref->saveCameraInReplays())
@@ -1279,7 +1335,7 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	//set scroll options
 	AsciiString test = (*pref)["DrawScrollAnchor"];
 	DEBUG_LOG(("DrawScrollAnchor == [%s]", test.str()));
-	if (test == "Yes" || (test.isEmpty() && TheInGameUI->getDrawRMBScrollAnchor()))
+	if (test == "yes" || (test.isEmpty() && TheInGameUI->getDrawRMBScrollAnchor()))
 	{
 		GadgetCheckBoxSetChecked( checkDrawAnchor, true);
 		TheInGameUI->setDrawRMBScrollAnchor(true);
@@ -1291,7 +1347,7 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	}
 	test = (*pref)["MoveScrollAnchor"];
 	DEBUG_LOG(("MoveScrollAnchor == [%s]", test.str()));
-	if (test == "Yes" || (test.isEmpty() && TheInGameUI->getMoveRMBScrollAnchor()))
+	if (test == "yes" || (test.isEmpty() && TheInGameUI->getMoveRMBScrollAnchor()))
 	{
 		GadgetCheckBoxSetChecked( checkMoveAnchor, true);
 		TheInGameUI->setMoveRMBScrollAnchor(true);
@@ -1322,9 +1378,6 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	}
 	DEBUG_LOG(("Scroll Speed %d", scrollPos));
 
-	// set the send delay check box
-	GadgetCheckBoxSetChecked(checkSendDelay, TheGlobalData->m_firewallSendDelay);
-
  	// set volume sliders
 
 	// set music volume slider
@@ -1348,7 +1401,11 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	GameWindow *parent = TheWindowManager->winGetWindowFromId( nullptr, parentID );
 	TheWindowManager->winSetFocus( parent );
 
+#if defined(GENONLINE)
+	if( (TheGameLogic->isInGame() && TheGameLogic->getGameMode() != GAME_SHELL) || GetOnlineGameHooks()->isLoggedIn() )
+#else
 	if( (TheGameLogic->isInGame() && TheGameLogic->getGameMode() != GAME_SHELL) || TheGameSpyInfo )
+#endif
 	{
 		// disable controls that you can't change the options for in game
 		comboBoxLANIP->winEnable(FALSE);
@@ -1356,9 +1413,13 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 		if (comboBoxOnlineIP)
 			comboBoxOnlineIP->winEnable(FALSE);
 
-		checkSendDelay->winEnable(FALSE);
-
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 21/11/2026 The GenOnline options layout has no firewall refresh button.
+		if (buttonFirewallRefresh)
+			buttonFirewallRefresh->winEnable(FALSE);
+#else
 		buttonFirewallRefresh->winEnable(FALSE);
+#endif
 
 		if (comboBoxDetail)
 			comboBoxDetail->winEnable(FALSE);
@@ -1369,9 +1430,6 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 		if (textEntryFirewallPortOverride)
 			textEntryFirewallPortOverride->winEnable(FALSE);
 
-		if (textEntryHTTPProxy)
-			textEntryHTTPProxy->winEnable(FALSE);
-
 //		if (checkAudioSurround)
 //			checkAudioSurround->winEnable(FALSE);
 //
@@ -1380,6 +1438,9 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	}
 
 
+#if defined(GENONLINE)
+	GetOnlineGameHooks()->onOptionsMenuInit((TheGameLogic->isInGame() && TheGameLogic->getGameMode() != GAME_SHELL) || GetOnlineGameHooks()->isLoggedIn(), *pref);
+#endif
 	TheWindowManager->winSetModal(parent);
 	ignoreSelected = FALSE;
 }
@@ -1527,6 +1588,10 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 
 				if (controlID == comboBoxDetailID)
 				{
+#if defined(GENONLINE)
+					// GenOnline @feature arcticdolphin 01/12/2026 A preset is shown in the graphics controls.
+					GetOnlineGameHooks()->onOptionsMenuComboSelected(control);
+#endif
 					Int index;
 					GadgetComboBoxGetSelectedPos( comboBoxDetail, &index );
 					if(index != STATIC_GAME_LOD_CUSTOM)
@@ -1534,9 +1599,27 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 
 					showAdvancedOptions();
 				}
+#if defined(GENONLINE)
+				else
+				{
+					GetOnlineGameHooks()->onOptionsMenuComboSelected(control);
+				}
+#endif
 			break;
 		}
 
+#if defined(GENONLINE)
+		//---------------------------------------------------------------------------------------------
+		// GenOnline @feature arcticdolphin 01/12/2026 A graphics slider moved, so the detail level becomes Custom.
+		case GSM_SLIDER_TRACK:
+		{
+			if(ignoreSelected)
+				break;
+			GetOnlineGameHooks()->onOptionsMenuSliderMoved((GameWindow *)mData1);
+			break;
+		}
+
+#endif
 		//---------------------------------------------------------------------------------------------
 		case GBM_SELECTED:
 		{
@@ -1566,6 +1649,11 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 			}
 			else if (controlID == buttonAccept )
 			{
+#if defined(GENONLINE)
+				// Changed connection settings are tested first so a rejected address keeps the menu open.
+				if (!GetOnlineGameHooks()->onOptionsMenuAccept(*pref))
+					break;
+#endif
 				saveOptions();
 
 				if (pref)
@@ -1597,6 +1685,12 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 			else if (controlID == buttonDefaults )
 			{
 				setDefaults();
+#if defined(GENONLINE)
+				GetOnlineGameHooks()->onOptionsMenuDefaults();
+			}
+			else if (GetOnlineGameHooks()->onOptionsMenuButtonSelected(control))
+			{
+#endif
 			}
 			else if (controlID == ButtonAdvancedAcceptID )
 			{
@@ -1616,12 +1710,12 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
         if( GadgetCheckBoxIsChecked( control ) )
         {
           	TheInGameUI->setDrawRMBScrollAnchor(true);
-          	(*pref)["DrawScrollAnchor"] = "Yes";
+          	(*pref)["DrawScrollAnchor"] = "yes";
         }
 				else
         {
           	TheInGameUI->setDrawRMBScrollAnchor(false);
-          	(*pref)["DrawScrollAnchor"] = "No";
+          	(*pref)["DrawScrollAnchor"] = "no";
         }
       }
 			else if(controlID == checkMoveAnchorID )
@@ -1629,12 +1723,12 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
         if( GadgetCheckBoxIsChecked( control ) )
         {
           	TheInGameUI->setMoveRMBScrollAnchor(true);
-          	(*pref)["MoveScrollAnchor"] = "Yes";
+          	(*pref)["MoveScrollAnchor"] = "yes";
         }
 				else
         {
           	TheInGameUI->setMoveRMBScrollAnchor(false);
-          	(*pref)["MoveScrollAnchor"] = "No";
+          	(*pref)["MoveScrollAnchor"] = "no";
         }
       }
 			else if(controlID == checkSaveCameraID )

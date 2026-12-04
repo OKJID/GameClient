@@ -34,13 +34,18 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "Common/GameLOD.h"
+#if defined(GENONLINE)
+#include "AdaptiveQualityLevels.h"
+#endif
 #include "GameClient/TerrainVisual.h"
 #include "GameClient/GameClient.h"
 #include "Common/OptionPreferences.h"
 
 #define DEFINE_PARTICLE_SYSTEM_NAMES
 #include "GameClient/ParticleSys.h"
+#if defined(GENONLINE)
 #include "GameLogic/GameLogic.h"
+#endif
 
 
 #define PROFILE_ERROR_LIMIT	0.94f	//fraction of profiled result needed to get a match.  Allows some room for error/fluctuation.
@@ -71,6 +76,7 @@ static const FieldParse TheStaticGameLODFieldParseTable[] =
 	{ "UseEmissiveNightMaterials",		INI::parseBool,					nullptr,	offsetof( StaticGameLODInfo, m_useEmissiveNightMaterials ) },
 	{ "UseHeatEffects",					INI::parseBool,					nullptr,	offsetof( StaticGameLODInfo, m_useHeatEffects ) },
 	{ "TextureReductionFactor",		INI::parseInt,					nullptr,	offsetof( StaticGameLODInfo, m_textureReduction ) },
+	{ nullptr, nullptr, nullptr, 0 }
 };
 
 static const char *const StaticGameLODNames[]=
@@ -118,6 +124,7 @@ static const FieldParse TheDynamicGameLODFieldParseTable[] =
 	{ "SlowDeathScale",					INI::parseReal,					nullptr,	offsetof( DynamicGameLODInfo, m_slowDeathScale)},
 	{ "MinParticlePriority",			INI::parseIndexList, ParticlePriorityNames,	offsetof( DynamicGameLODInfo, m_minDynamicParticlePriority)},
 	{ "MinParticleSkipPriority",		INI::parseIndexList, ParticlePriorityNames,	offsetof( DynamicGameLODInfo, m_minDynamicParticleSkipPriority)},
+	{ nullptr, nullptr, nullptr, 0 }
 };
 
 static const char *const DynamicGameLODNames[]=
@@ -142,14 +149,34 @@ DynamicGameLODInfo::DynamicGameLODInfo()
 //Keep this in sync with enum in GameLOD.h
 static const char *const CPUNames[] =
 {
-	"XX","P3", "P4","K7", nullptr
+	"XX",
+	"P3",
+	"P4",
+	"K7",
+	nullptr
 };
 static_assert(ARRAY_SIZE(CPUNames) == CPU_MAX + 1, "Incorrect array size");
 
 //Keep this in sync with enum in GameLOD.h
 static const char *const VideoNames[] =
 {
-	"XX","V2","V3","V4","V5","TNT","TNT2","GF2","R100","PS11","GF3","GF4","PS14","R200","PS20","R300", nullptr
+	"XX",
+	"V2",
+	"V3",
+	"V4",
+	"V5",
+	"TNT",
+	"TNT2",
+	"GF2",
+	"R100",
+	"PS11",
+	"GF3",
+	"GF4",
+	"PS14",
+	"R200",
+	"PS20",
+	"R300",
+	nullptr
 };
 static_assert(ARRAY_SIZE(VideoNames) == DC_MAX + 1, "Incorrect array size");
 
@@ -231,11 +258,13 @@ GameLODManager::GameLODManager()
 	m_compositeBenchIndex=0;
 	m_numBenchProfiles=0;
 	m_reallyLowMHz = 400;
-#if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-	m_isQualityReduced = false;
-	m_lowFPSSecondsCount = 0;
-	m_stableFPSSecondsCount = 0;
-	m_userMaxParticleCount = 0;
+#if defined(GENONLINE)
+	m_adaptiveParticleSkipMask = 0;
+	m_adaptiveMinParticlePriority = PARTICLE_PRIORITY_LOWEST;
+	m_adaptiveMinParticleSkipPriority = PARTICLE_PRIORITY_LOWEST;
+	m_effectiveParticleSkipMask = 0;
+	m_effectiveMinParticlePriority = PARTICLE_PRIORITY_LOWEST;
+	m_effectiveMinParticleSkipPriority = PARTICLE_PRIORITY_LOWEST;
 #endif
 
 	for (Int i=0; i<STATIC_GAME_LOD_CUSTOM; i++)
@@ -342,7 +371,8 @@ void GameLODManager::init()
 			testMinimumRequirements(nullptr,nullptr,nullptr,nullptr,&m_intBenchIndex,&m_floatBenchIndex,&m_memBenchIndex);
 
 			if (TheGlobalData->m_forceBenchmark)
-			{	//we want to see the numbers.  So dump them to a logfile.
+			{
+				//we want to see the numbers.  So dump them to a logfile.
 				FILE *fp=fopen("Benchmark.txt","w");
 				if (fp)
 				{
@@ -710,7 +740,8 @@ DynamicGameLODLevel GameLODManager::findDynamicLODLevel(Real averageFPS)
 	Int ifps=(Int)(averageFPS);	//convert to integer.
 
 	for (Int i=DYNAMIC_GAME_LOD_VERY_HIGH; i>=DYNAMIC_GAME_LOD_LOW; i--)
-	{	//check which of the LOD levels matches our fps
+	{
+		//check which of the LOD levels matches our fps
 		if (m_dynamicGameLODInfo[i].m_minFPS < ifps)
 			return (DynamicGameLODLevel)i;
 	}
@@ -741,6 +772,48 @@ void GameLODManager::applyDynamicLODLevel(DynamicGameLODLevel level)
 	m_slowDeathScale=m_dynamicGameLODInfo[level].m_slowDeathScale;
 	m_minDynamicParticlePriority=m_dynamicGameLODInfo[level].m_minDynamicParticlePriority;
 	m_minDynamicParticleSkipPriority=m_dynamicGameLODInfo[level].m_minDynamicParticleSkipPriority;
+#if defined(GENONLINE)
+
+	applyEffectiveParticleLOD();
+}
+
+/**Combine the dynamic LOD with the adaptive quality: skip more, drop more priorities.*/
+void GameLODManager::applyEffectiveParticleLOD()
+{
+	m_effectiveParticleSkipMask = m_dynamicParticleSkipMask | m_adaptiveParticleSkipMask;
+	m_effectiveMinParticlePriority = max(m_minDynamicParticlePriority, m_adaptiveMinParticlePriority);
+	m_effectiveMinParticleSkipPriority = max(m_minDynamicParticleSkipPriority, m_adaptiveMinParticleSkipPriority);
+}
+
+void GameLODManager::setAdaptiveParticleLevel(Int adaptiveQualityLevel)
+{
+	DynamicGameLODLevel source = DYNAMIC_GAME_LOD_UNKNOWN;
+	const Int particleLod = AdaptiveQualityLevels::level(adaptiveQualityLevel).particleLod;
+	if (particleLod == AdaptiveQualityLevels::PARTICLE_LOD_LOW)
+	{
+		source = DYNAMIC_GAME_LOD_LOW;
+	}
+	else if (particleLod == AdaptiveQualityLevels::PARTICLE_LOD_MEDIUM)
+	{
+		source = DYNAMIC_GAME_LOD_MEDIUM;
+	}
+
+	if (source == DYNAMIC_GAME_LOD_UNKNOWN)
+	{
+		m_adaptiveParticleSkipMask = 0;
+		m_adaptiveMinParticlePriority = PARTICLE_PRIORITY_LOWEST;
+		m_adaptiveMinParticleSkipPriority = PARTICLE_PRIORITY_LOWEST;
+	}
+	else
+	{
+		m_adaptiveParticleSkipMask = m_dynamicGameLODInfo[source].m_dynamicParticleSkipMask;
+		m_adaptiveMinParticlePriority = m_dynamicGameLODInfo[source].m_minDynamicParticlePriority;
+		m_adaptiveMinParticleSkipPriority = m_dynamicGameLODInfo[source].m_minDynamicParticleSkipPriority;
+	}
+
+	m_numParticleGenerations = 0;
+	applyEffectiveParticleLOD();
+#endif
 }
 
 Int GameLODManager::getRecommendedTextureReduction()
@@ -786,87 +859,3 @@ Bool GameLODManager::didMemPass()
 {
 	return m_memPassed;
 }
-
-#if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-void GameLODManager::updateGraphicsQualityState(float averageFPS)
-{
-	if (!TheGameLogic || (TheGameLogic->getFrame() % LOGICFRAMES_PER_SECOND) != 0)
-		return;
-
-	if (TheGameLogic->isInShellGame() || TheGameLogic->isInReplayGame() || (TheGameLogic->getFrame() < LOGICFRAMES_PER_SECOND))
-	{
-		if (m_isQualityReduced)
-			restoreQualitySettings();
-		return;
-	}
-
-	if (!m_isQualityReduced)
-	{
-		m_userShadowVolumesEnabled = TheGlobalData->m_useShadowVolumes;
-		m_userShadowDecalsEnabled = TheGlobalData->m_useShadowDecals;
-		m_userHeatEffectsEnabled = TheGlobalData->m_useHeatEffects;
-		m_userMaxParticleCount = TheGlobalData->m_maxParticleCount;
-	}
-
-	// Track how many consecutive seconds FPS is below or above threshold.
-	const float minAcceptedFPS = 58.f;
-	if (averageFPS < minAcceptedFPS)
-	{
-		m_lowFPSSecondsCount++;
-		m_stableFPSSecondsCount = 0;
-	}
-	else
-	{
-		m_stableFPSSecondsCount++;
-		m_lowFPSSecondsCount = 0;
-	}
-
-	bool isInGame = TheGameLogic->isInGame();
-	bool shouldReduceQuality = (m_lowFPSSecondsCount >= 2 && isInGame);
-	if (shouldReduceQuality && !m_isQualityReduced)
-	{
-		TheGameClient->releaseShadows();
-		TheWritableGlobalData->m_useShadowVolumes = false;
-		TheWritableGlobalData->m_useShadowDecals = false;
-		TheWritableGlobalData->m_useHeatEffects = false;
-		m_isQualityReduced = true;
-		m_lowFPSSecondsCount = 0;
-	}
-
-
-	if (m_isQualityReduced)
-	{
-		float particleReductionFactor = max(0.f, min(1.f, (minAcceptedFPS - averageFPS) / minAcceptedFPS * 5.f));
-		int targetCount = max(100, (int)(m_userMaxParticleCount * (1.f - particleReductionFactor)));
-		int current = TheGlobalData->m_maxParticleCount;
-
-		if (targetCount < current)
-			TheWritableGlobalData->m_maxParticleCount = max(100, current + (int)((targetCount - current) * 0.5f));
-
-		if (!shouldReduceQuality && m_stableFPSSecondsCount > 15)
-		{
-			int newCount = current + (int)((m_userMaxParticleCount - current) * 0.3f);
-			if (newCount >= m_userMaxParticleCount || newCount == current)
-				restoreQualitySettings();
-			else
-				TheWritableGlobalData->m_maxParticleCount = newCount;
-
-			DynamicGameLODLevel lod = TheGameLODManager->findDynamicLODLevel(averageFPS);
-			TheGameLODManager->setDynamicLODLevel(lod);
-		}
-	}
-}
-
-void GameLODManager::restoreQualitySettings()
-{
-	TheWritableGlobalData->m_useShadowVolumes = m_userShadowVolumesEnabled;
-	TheWritableGlobalData->m_useShadowDecals = m_userShadowDecalsEnabled;
-	TheWritableGlobalData->m_useHeatEffects = m_userHeatEffectsEnabled;
-	TheWritableGlobalData->m_maxParticleCount = m_userMaxParticleCount;
-	m_stableFPSSecondsCount = 0;
-	m_lowFPSSecondsCount = 0;
-	m_isQualityReduced = false;
-	if (TheGameClient)
-		TheGameClient->allocateShadows();
-}
-#endif // GENERALS_ONLINE_HIGH_FPS_SERVER

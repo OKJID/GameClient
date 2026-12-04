@@ -219,7 +219,15 @@ void PopulateColorComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myG
 		if (!def || availableColors[c] == false)
 			continue;
 
+#if defined(GENONLINE)
+		// GenOnline @tweak arcticdolphin 21/11/2026 Show the raw name for colours that have no localized text.
+		Bool foundColorName = FALSE;
+		colorName = TheGameText->fetch(def->getTooltipName().str(), &foundColorName);
+		if (!foundColorName)
+			colorName.format(L"%hs", def->getTooltipName().str());
+#else
 		colorName = TheGameText->fetch(def->getTooltipName().str());
+#endif
 		newIndex = GadgetComboBoxAddEntry(comboArray[comboBox], colorName, def->getColor());
 		GadgetComboBoxSetItemData(comboArray[comboBox], newIndex, (void *)c);
 	}
@@ -276,6 +284,26 @@ void PopulatePlayerTemplateComboBox(Int comboBox, GameWindow *comboArray[], Game
 
 // -----------------------------------------------------------------------------
 
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 21/11/2026 Team colours for the team combo box and the start position buttons.
+UnsignedInt GetTeamUiColor(Int teamNumber)
+{
+	switch (teamNumber)
+	{
+		case 0:
+			return GameMakeColor(255, 60, 60, 255);
+		case 1:
+			return GameMakeColor(60, 255, 60, 255);
+		case 2:
+			return GameMakeColor(60, 120, 255, 255);
+		case 3:
+			return GameMakeColor(255, 220, 60, 255);
+	}
+
+	return GameMakeColor(255, 255, 255, 255);
+}
+
+#endif
 void PopulateTeamComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool isObserver)
 {
 	Int numTeams = MAX_SLOTS/2;
@@ -298,10 +326,17 @@ void PopulateTeamComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGa
 		AsciiString teamStr;
 		teamStr.format("Team:%d", c + 1);
 		teamName = TheGameText->fetch(teamStr.str());
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 21/11/2026 Colour each team entry.
+		newIndex = GadgetComboBoxAddEntry(comboArray[comboBox], teamName, GetTeamUiColor(c));
+#else
 		newIndex = GadgetComboBoxAddEntry(comboArray[comboBox], teamName, def->getColor());
+#endif
 		GadgetComboBoxSetItemData(comboArray[comboBox], newIndex, (void *)c);
 	}
+#if !defined(GENONLINE)
 	GadgetComboBoxSetSelectedPos(comboArray[comboBox], 0);
+#endif
 }
 
 // -----------------------------------------------------------------------------
@@ -400,6 +435,11 @@ void UpdateSlotList( GameInfo *myGame, GameWindow *comboPlayer[],
 				GadgetComboBoxSetSelectedPos(comboPlayer[i], slot->getState(), TRUE);
         if( buttonAccept &&  buttonAccept[i] )
 				  buttonAccept[i]->winHide(TRUE);
+#if defined(GENONLINE)
+
+				// GenOnline @feature arcticdolphin 21/11/2026 Host migration can rename slots that no human occupies.
+				GadgetComboBoxSetText(comboPlayer[i], slot->getName());
+#endif
 			}
 /*
 			if (myGame->getLocalSlotNum() == i && i!=0)
@@ -420,7 +460,7 @@ void UpdateSlotList( GameInfo *myGame, GameWindow *comboPlayer[],
 				max = GadgetComboBoxGetLength(comboColor[i]);
 				for (idx=0; idx<max; ++idx)
 				{
-					Int color = (Int)(uintptr_t)GadgetComboBoxGetItemData(comboColor[i], idx);
+					Int color = (Int)(intptr_t)GadgetComboBoxGetItemData(comboColor[i], idx);
 					if (color == slot->getColor())
 					{
 						GadgetComboBoxSetSelectedPos(comboColor[i], idx, TRUE);
@@ -433,7 +473,7 @@ void UpdateSlotList( GameInfo *myGame, GameWindow *comboPlayer[],
 				max = GadgetComboBoxGetLength(comboTeam[i]);
 				for (idx=0; idx<max; ++idx)
 				{
-					Int team = (Int)(uintptr_t)GadgetComboBoxGetItemData(comboTeam[i], idx);
+					Int team = (Int)(intptr_t)GadgetComboBoxGetItemData(comboTeam[i], idx);
 					if (team == slot->getTeamNumber())
 					{
 						GadgetComboBoxSetSelectedPos(comboTeam[i], idx, TRUE);
@@ -446,7 +486,7 @@ void UpdateSlotList( GameInfo *myGame, GameWindow *comboPlayer[],
 				max = GadgetComboBoxGetLength(comboPlayerTemplate[i]);
 				for (idx=0; idx<max; ++idx)
 				{
-					Int playerTemplate = (Int)(uintptr_t)GadgetComboBoxGetItemData(comboPlayerTemplate[i], idx);
+					Int playerTemplate = (Int)(intptr_t)GadgetComboBoxGetItemData(comboPlayerTemplate[i], idx);
 					if (playerTemplate == slot->getPlayerTemplate())
 					{
 						GadgetComboBoxSetSelectedPos(comboPlayerTemplate[i], idx, TRUE);

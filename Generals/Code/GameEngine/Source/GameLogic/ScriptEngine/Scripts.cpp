@@ -43,8 +43,6 @@
 //-----------------------------------------------------------------------------
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
-#include "Lib/BaseType.h"
-
 #define DEFINE_BUILDABLE_STATUS_NAMES
 #define DEFINE_OBJECT_STATUS_NAMES
 #define DEFINE_SCIENCE_AVAILABILITY_NAMES
@@ -59,6 +57,7 @@
 #include "Common/Xfer.h"
 
 #include "GameClient/ShellHooks.h"
+#include "GameClient/View.h"
 
 #include "GameLogic/AI.h"
 #include "GameLogic/Object.h"
@@ -127,8 +126,20 @@ void SignalUIInteraction(Int interaction)
 
 // Changing the order or meaning of either of these will require you to update the maps
 // in a meaningful way. If there are new entries, add them to the end, rather than the middle.
-const char *Surfaces[] = { "Ground", "Air", "Ground or Air" };
-const char *ShakeIntensities[] = { "Subtle", "Normal", "Strong", "Severe", "Cine_Extreme", "Cine_Insane" };
+const char *Surfaces[] = {
+	"Ground",
+	"Air",
+	"Ground or Air"
+};
+const char *ShakeIntensities[] = {
+	"Subtle",
+	"Normal",
+	"Strong",
+	"Severe",
+	"Cine_Extreme",
+	"Cine_Insane"
+};
+static_assert(ARRAY_SIZE(ShakeIntensities) == View::SHAKE_COUNT, "Incorrect array size");
 
 enum { K_SCRIPT_LIST_DATA_VERSION_1 = 1,
 			K_SCRIPT_GROUP_DATA_VERSION_1 = 1,
@@ -924,16 +935,10 @@ Script::~Script()
 			cur = next;
 		}
 	}
-	if (m_condition) {
-		deleteInstance(m_condition);
-	}
-	if (m_action) {
-		deleteInstance(m_action);
-	}
 
-	if (m_actionFalse) {
-		deleteInstance(m_actionFalse);
-	}
+	deleteInstance(m_condition);
+	deleteInstance(m_action);
+	deleteInstance(m_actionFalse);
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -947,13 +952,19 @@ void Script::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 /** Xfer method
 	* Version Info:
-	* 1: Initial version */
+	* 1: Initial version
+	* 2: TheSuperHackers @bugfix bobtista 13/08/2026 Save the next evaluation frame of delayed scripts
+	*/
 // ------------------------------------------------------------------------------------------------
 void Script::xfer( Xfer *xfer )
 {
 
 	// version
+#if RETAIL_COMPATIBLE_XFER_SAVE
 	XferVersion currentVersion = 1;
+#else
+	XferVersion currentVersion = 2;
+#endif
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -961,6 +972,11 @@ void Script::xfer( Xfer *xfer )
 	Bool active = isActive();
 	xfer->xferBool( &active );
 	setActive( active );
+
+	if( version >= 2 )
+	{
+		xfer->xferUnsignedInt( &m_frameToEvaluateAt );
+	}
 
 }
 
@@ -980,12 +996,7 @@ void Script::loadPostProcess()
 Script *Script::duplicate() const
 {
 	Script *pNew = newInstance(Script);
-	if (pNew->m_condition) {
-		deleteInstance(pNew->m_condition);
-	}
-	if (pNew->m_action) {
-		deleteInstance(pNew->m_action);
-	}
+
 	pNew->m_scriptName = m_scriptName;
 	pNew->m_comment = m_comment;
 	pNew->m_conditionComment = m_conditionComment;
@@ -997,6 +1008,7 @@ Script *Script::duplicate() const
 	pNew->m_normal = m_normal;
 	pNew->m_hard = m_hard;
 	pNew->m_delayEvaluationSeconds = m_delayEvaluationSeconds;
+
 	if (m_condition) {
 		pNew->m_condition = m_condition->duplicate();
 	}
@@ -1019,12 +1031,7 @@ Script *Script::duplicateAndQualify(const AsciiString& qualifier,
 			const AsciiString& playerTemplateName, const AsciiString& newPlayerName) const
 {
 	Script *pNew = newInstance(Script);
-	if (pNew->m_condition) {
-		deleteInstance(pNew->m_condition);
-	}
-	if (pNew->m_action) {
-		deleteInstance(pNew->m_action);
-	}
+
 	pNew->m_scriptName = m_scriptName;
 	pNew->m_scriptName.concat(qualifier);
 	pNew->m_comment = m_comment;
@@ -1037,6 +1044,7 @@ Script *Script::duplicateAndQualify(const AsciiString& qualifier,
 	pNew->m_normal = m_normal;
 	pNew->m_hard = m_hard;
 	pNew->m_delayEvaluationSeconds = m_delayEvaluationSeconds;
+
 	if (m_condition) {
 		pNew->m_condition = m_condition->duplicateAndQualify(qualifier, playerTemplateName, newPlayerName);
 	}
@@ -1068,19 +1076,16 @@ void Script::updateFrom(Script *pSrc)
 	this->m_easy = pSrc->m_easy;
 	this->m_normal = pSrc->m_normal;
 	this->m_hard = pSrc->m_hard;
-	if (this->m_condition) {
-		deleteInstance(this->m_condition);
-	}
+
+	deleteInstance(this->m_condition);
 	this->m_condition = pSrc->m_condition;
 	pSrc->m_condition = nullptr;
-	if (this->m_action) {
-		deleteInstance(this->m_action);
-	}
+
+	deleteInstance(this->m_action);
 	this->m_action = pSrc->m_action;
 	pSrc->m_action = nullptr;
-	if (this->m_actionFalse) {
-		deleteInstance(this->m_actionFalse);
-	}
+
+	deleteInstance(this->m_actionFalse);
 	this->m_actionFalse = pSrc->m_actionFalse;
 	pSrc->m_actionFalse = nullptr;
 }
@@ -1515,8 +1520,7 @@ void Condition::setConditionType(enum ConditionType type)
 {
 	Int i;
 	for (i=0; i<m_numParms; i++) {
-		if (m_parms[i])
-			deleteInstance(m_parms[i]);
+		deleteInstance(m_parms[i]);
 		m_parms[i] = nullptr;
 	}
 	m_conditionType = type;
@@ -2203,8 +2207,7 @@ void ScriptAction::setActionType(enum ScriptActionType type)
 {
 	Int i;
 	for (i=0; i<m_numParms; i++) {
-		if (m_parms[i])
-			deleteInstance(m_parms[i]);
+		deleteInstance(m_parms[i]);
 		m_parms[i] = nullptr;
 	}
 	m_actionType = type;

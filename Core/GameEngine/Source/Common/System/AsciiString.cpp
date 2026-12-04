@@ -45,9 +45,12 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "Common/CriticalSection.h"
+#include "WWLib/utf8.h"
 
+#if defined(GENONLINE)
 #if defined(_WIN32) && !defined(WC_NO_BEST_FIT_CHARS)
 #define WC_NO_BEST_FIT_CHARS 0x00000400
+#endif
 #endif
 
 // -----------------------------------------------------
@@ -76,7 +79,11 @@ inline char* skipNonSeps(char* p, const char* seps)
 //-----------------------------------------------------------------------------
 inline char* skipWhitespace(char* p)
 {
+#if defined(GENONLINE)
 	while (*p && isspace((unsigned char)*p))
+#else
+	while (*p && isspace(*p))
+#endif
 		++p;
 	return p;
 }
@@ -84,7 +91,11 @@ inline char* skipWhitespace(char* p)
 //-----------------------------------------------------------------------------
 inline char* skipNonWhitespace(char* p)
 {
+#if defined(GENONLINE)
 	while (*p && !isspace((unsigned char)*p))
+#else
+	while (*p && !isspace(*p))
+#endif
 		++p;
 	return p;
 }
@@ -138,8 +149,8 @@ void AsciiString::validate() const
 	DEBUG_ASSERTCRASH(m_data->m_refCount > 0, ("m_refCount is zero"));
 	DEBUG_ASSERTCRASH(m_data->m_refCount < 32000, ("m_refCount is suspiciously large"));
 	DEBUG_ASSERTCRASH(m_data->m_numCharsAllocated > 0, ("m_numCharsAllocated is zero"));
-	//	DEBUG_ASSERTCRASH(m_data->m_numCharsAllocated < 1024, ("m_numCharsAllocated suspiciously large"));
-	DEBUG_ASSERTCRASH(strlen(m_data->peek()) + 1 <= m_data->m_numCharsAllocated, ("str is too long (%d) for storage", strlen(m_data->peek()) + 1));
+//	DEBUG_ASSERTCRASH(m_data->m_numCharsAllocated < 1024, ("m_numCharsAllocated suspiciously large"));
+	DEBUG_ASSERTCRASH(strlen(m_data->peek())+1 <= m_data->m_numCharsAllocated,("str is too long (%d) for storage",strlen(m_data->peek())+1));
 }
 #endif
 
@@ -166,8 +177,8 @@ void AsciiString::ensureUniqueBufferOfSize(int numCharsNeeded, Bool preserveData
 	const int usableNumChars = numCharsNeeded - 1;
 
 	if (m_data &&
-		m_data->m_refCount == 1 &&
-		m_data->m_numCharsAllocated >= numCharsNeeded)
+			m_data->m_refCount == 1 &&
+			m_data->m_numCharsAllocated >= numCharsNeeded)
 	{
 		// no buffer manhandling is needed (it's already large enough, and unique to us)
 		if (strToCopy)
@@ -184,14 +195,11 @@ void AsciiString::ensureUniqueBufferOfSize(int numCharsNeeded, Bool preserveData
 
 	DEBUG_ASSERTCRASH(TheDynamicMemoryAllocator != nullptr, ("Cannot use dynamic memory allocator before its initialization. Check static initialization order."));
 	DEBUG_ASSERTCRASH(numCharsNeeded <= MAX_LEN, ("AsciiString::ensureUniqueBufferOfSize exceeds max string length %d with requested length %d", MAX_LEN, numCharsNeeded));
-	int minBytes = sizeof(AsciiStringData) + numCharsNeeded * sizeof(char);
+	int minBytes = sizeof(AsciiStringData) + numCharsNeeded*sizeof(char);
 	int actualBytes = TheDynamicMemoryAllocator->getActualAllocationSize(minBytes);
 	AsciiStringData* newData = (AsciiStringData*)TheDynamicMemoryAllocator->allocateBytesDoNotZero(actualBytes, "STR_AsciiString::ensureUniqueBufferOfSize");
 	newData->m_refCount = 1;
-	newData->m_numCharsAllocated = (actualBytes - sizeof(AsciiStringData)) / sizeof(char);
-#if defined(RTS_DEBUG)
-	newData->m_debugptr = newData->peek();	// just makes it easier to read in the debugger
-#endif
+	newData->m_numCharsAllocated = (actualBytes - sizeof(AsciiStringData))/sizeof(char);
 
 	if (m_data && preserveData)
 		strcpy(newData->peek(), m_data->peek());
@@ -297,10 +305,10 @@ void AsciiString::set(const char* s, int len)
 }
 
 // -----------------------------------------------------
-char* AsciiString::getBufferForRead(Int len)
+char*  AsciiString::getBufferForRead(Int len)
 {
 	validate();
-	DEBUG_ASSERTCRASH(len > 0, ("No need to allocate 0 len strings."));
+	DEBUG_ASSERTCRASH(len>0, ("No need to allocate 0 len strings."));
 	ensureUniqueBufferOfSize(len + 1, false, nullptr, nullptr);
 	validate();
 	return peek();
@@ -310,45 +318,19 @@ char* AsciiString::getBufferForRead(Int len)
 void AsciiString::translate(const UnicodeString& stringSrc)
 {
 	validate();
-	Int len = stringSrc.getLength();
-#ifdef _WIN32
-	// non-ASCII text becomes process code page bytes (UTF-8 on modern Windows); pure ASCII takes the loop below
-	Bool isAscii = true;
-	for (Int i = 0; i < len; i++)
+	// TheSuperHackers @fix bobtista 02/04/2026 Implement UTF-8 conversion replacing 7-bit ASCII only implementation
+	const WideChar* src = stringSrc.str();
+	const size_t srcLen = wcslen(src);
+	const size_t dstLen = Wide_To_Utf8_Len(src, srcLen);
+	if (dstLen == 0)
 	{
-		if (stringSrc.getCharAt(i) >= 0x80)
-		{
-			isAscii = false;
-			break;
-		}
+		clear();
 	}
-	if (!isAscii)
+	else
 	{
-		// a legacy code page can't hold everything; substitute '_' so generated file names stay valid
-		const Bool isUtf8 = GetACP() == CP_UTF8;
-		const UINT codePage = isUtf8 ? CP_UTF8 : CP_ACP;
-		const DWORD flags = isUtf8 ? 0 : WC_NO_BEST_FIT_CHARS;
-		const char* defaultChar = isUtf8 ? nullptr : "_";
-		const Int narrowLen = WideCharToMultiByte(codePage, flags, stringSrc.str(), len, nullptr, 0, defaultChar, nullptr);
-		if (narrowLen > 0)
-		{
-			char* narrowBuf = new char[narrowLen + 1];
-			const Int written = WideCharToMultiByte(codePage, flags, stringSrc.str(), len, narrowBuf, narrowLen, defaultChar, nullptr);
-			if (written > 0)
-			{
-				narrowBuf[written] = 0;
-				set(narrowBuf);
-				delete[] narrowBuf;
-				validate();
-				return;
-			}
-			delete[] narrowBuf;
-		}
+		ensureUniqueBufferOfSize((Int)dstLen + 1, false, nullptr, nullptr);
+		Wide_To_Utf8(peek(), dstLen + 1, src, srcLen);
 	}
-#endif
-	clear();
-	for (Int i = 0; i < len; i++)
-		concat((char)stringSrc.getCharAt(i));
 	validate();
 }
 
@@ -378,7 +360,7 @@ void AsciiString::trim()
 
 	if (m_data)
 	{
-		char* c = peek();
+		char *c = peek();
 
 		//	Strip leading white space from the string.
 		c = skipWhitespace(c);
@@ -402,7 +384,11 @@ void AsciiString::trimEnd()
 		// Clip trailing white space from the string.
 		const int len = strlen(peek());
 		int index = len;
+#if defined(GENONLINE)
 		while (index > 0 && isspace((unsigned char)getCharAt(index - 1)))
+#else
+		while (index > 0 && isspace(getCharAt(index - 1)))
+#endif
 		{
 			--index;
 		}
@@ -536,9 +522,9 @@ void AsciiString::format(AsciiString format, ...)
 {
 	validate();
 	va_list args;
-	va_start(args, format);
+  va_start(args, format);
 	format_va(format, args);
-	va_end(args);
+  va_end(args);
 	validate();
 }
 
@@ -547,9 +533,9 @@ void AsciiString::format(const char* format, ...)
 {
 	validate();
 	va_list args;
-	va_start(args, format);
+  va_start(args, format);
 	format_va(format, args);
-	va_end(args);
+  va_end(args);
 	validate();
 }
 
@@ -564,7 +550,7 @@ void AsciiString::format_va(const char* format, va_list args)
 {
 	validate();
 	char buf[MAX_FORMAT_BUF_LEN];
-	const int result = vsnprintf(buf, sizeof(buf) / sizeof(char), format, args);
+	const int result = vsnprintf(buf, sizeof(buf)/sizeof(char), format, args);
 	if (result >= 0)
 	{
 		set(buf);
@@ -607,16 +593,21 @@ Bool AsciiString::isNone() const
 }
 
 //-----------------------------------------------------------------------------
-Bool AsciiString::nextToken(AsciiString* tok, const char* seps)
+Bool AsciiString::nextToken(AsciiString* tok, const char* separators)
 {
-	if (this->isEmpty() || tok == this)
+	DEBUG_ASSERTCRASH(tok != this, ("Tokenizer and Token cannot be the same object"));
+
+	if (this->isEmpty())
+	{
+		tok->clear();
 		return false;
+	}
 
-	if (seps == nullptr)
-		seps = " \n\r\t";
+	if (separators == nullptr)
+		separators = " \n\r\t";
 
-	char* start = skipSeps(peek(), seps);
-	char* end = skipNonSeps(start, seps);
+	char* start = skipSeps(peek(), separators);
+	char* end = skipNonSeps(start, separators);
 
 	if (end > start)
 	{

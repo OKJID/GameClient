@@ -74,6 +74,7 @@
 #include "GameLogic/VictoryConditions.h"
 #include "GameClient/Display.h"
 #include "GameClient/GUICallbacks.h"
+#include "GameClient/SaveLoadFeedback.h"
 #include "GameClient/WindowLayout.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/Gadget.h"
@@ -96,6 +97,15 @@
 #include "GameNetwork/GameSpy/BuddyThread.h"
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
 #include "GameClient/InGameUI.h"
+#if defined(GENONLINE)
+#include "Common/LocalApiLive.h"
+
+#endif
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
+#include "GameClient/GenOnlineUserSection.h"
+#include "GameClient/GenOnlineScoreScreenActions.h"
+#endif
 
 
 //-----------------------------------------------------------------------------
@@ -105,7 +115,7 @@ static NameKeyType parentID = NAMEKEY_INVALID;
 static NameKeyType buttonOkID = NAMEKEY_INVALID;
 ///static NameKeyType buttonRehostID = NAMEKEY_INVALID;
 static NameKeyType textEntryChatID = NAMEKEY_INVALID;
-static NameKeyType buttonEmoteID = NAMEKEY_INVALID;
+static NameKeyType buttonChatID = NAMEKEY_INVALID;
 static NameKeyType chatBoxBorderID = NAMEKEY_INVALID;
 static NameKeyType buttonContinueID = NAMEKEY_INVALID;
 static NameKeyType buttonBuddiesID = NAMEKEY_INVALID;
@@ -116,7 +126,7 @@ static GameWindow *buttonOk = nullptr;
 //static GameWindow *buttonRehost = nullptr;
 static GameWindow *buttonContinue = nullptr;
 static GameWindow *textEntryChat = nullptr;
-static GameWindow *buttonEmote = nullptr;
+static GameWindow *buttonChat = nullptr;
 static GameWindow *chatBoxBorder = nullptr;
 static GameWindow *buttonBuddies = nullptr;
 static GameWindow *staticTextGameSaved = nullptr;
@@ -222,6 +232,32 @@ void ScoreScreenEnableControls(Bool enable)
 
 extern Bool DontShowMainMenu; //KRIS
 Bool ReplayWasPressed = FALSE;
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 21/11/2026 The end of game probe screenshot and the lobby leave each run once from the update.
+Bool g_bNeedToTakeDoneEOGScreenshot = FALSE;
+// GenOnline @bugfix arcticdolphin 28/11/2026 The score screen capture waits for a draw after the show transition instead of a second, so a player who leaves quickly still sends a whole screen.
+static Bool s_scoreScreenDrawn = FALSE;
+static Bool s_scoreScreenSettled = FALSE;
+static Bool s_needToLeaveLobby = FALSE;
+#endif
+#if defined(GENONLINE)
+// GenOnline @bugfix arcticdolphin 27/11/2026 The world of the finished match still draws behind the score screen, so the screen gets a black fill under its frame.
+static GameWinDrawFunc s_parentImageDraw = nullptr;
+static void scoreScreenParentDraw( GameWindow *window, WinInstanceData *instData )
+{
+	TheWindowManager->winFillRect( GameMakeColor( 0, 0, 0, 255 ), 1.0f, 0, 0, TheDisplay->getWidth(), TheDisplay->getHeight() );
+	// The first draw can still see the finished transition group of the screen before, so only a later draw counts as settled.
+	if (s_scoreScreenDrawn && TheTransitionHandler->isFinished())
+	{
+		s_scoreScreenSettled = TRUE;
+	}
+	s_scoreScreenDrawn = TRUE;
+	if (s_parentImageDraw != nullptr)
+	{
+		s_parentImageDraw( window, instData );
+	}
+}
+#endif
 /** Initialize the ScoreScreen */
 //-------------------------------------------------------------------------------------------------
 void ScoreScreenInit( WindowLayout *layout, void *userData )
@@ -232,13 +268,18 @@ void ScoreScreenInit( WindowLayout *layout, void *userData )
 	}
 
 	DontShowMainMenu = TRUE; //KRIS
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 21/11/2026 Reset the one shot end of game work for each score screen.
+	g_bNeedToTakeDoneEOGScreenshot = FALSE;
+	s_needToLeaveLobby = TRUE;
+#endif
 	buttonIsFinishCampaign = FALSE;
 
 	//Store the keys so we have them later
 	parentID = TheNameKeyGenerator->nameToKey( "ScoreScreen.wnd:ParentScoreScreen" );
 	buttonOkID = TheNameKeyGenerator->nameToKey( "ScoreScreen.wnd:ButtonOk" );
 	textEntryChatID = TheNameKeyGenerator->nameToKey( "ScoreScreen.wnd:TextEntryChat" );
-	buttonEmoteID = TheNameKeyGenerator->nameToKey( "ScoreScreen.wnd:ButtonEmote" );
+	buttonChatID = TheNameKeyGenerator->nameToKey( "ScoreScreen.wnd:ButtonEmote" ); // TODO Rename ButtonEmote to ButtonChat in .wnd file
 	listboxChatWindowScoreScreenID = TheNameKeyGenerator->nameToKey( "ScoreScreen.wnd:ListboxChatWindowScoreScreen" );
 //	buttonRehostID = TheNameKeyGenerator->nameToKey( "ScoreScreen.wnd:ButtonRehost" );
 	chatBoxBorderID = TheNameKeyGenerator->nameToKey( "ScoreScreen.wnd:ChatBoxBorder" );
@@ -247,9 +288,20 @@ void ScoreScreenInit( WindowLayout *layout, void *userData )
 	buttonSaveReplayID = TheNameKeyGenerator->nameToKey( "ScoreScreen.wnd:ButtonSaveReplay" );
 
 	parent = TheWindowManager->winGetWindowFromId( nullptr, parentID );
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 28/11/2026 The Report and Block buttons of the player rows stay hidden until an online match fills its rows.
+	GenOnlineScoreActionsReset(parent);
+#endif
+#if defined(GENONLINE)
+	if (parent != nullptr && parent->winGetDrawFunc() != scoreScreenParentDraw)
+	{
+		s_parentImageDraw = parent->winGetDrawFunc();
+		parent->winSetDrawFunc( scoreScreenParentDraw );
+	}
+#endif
 	buttonOk = TheWindowManager->winGetWindowFromId( parent, buttonOkID );
 	textEntryChat = TheWindowManager->winGetWindowFromId( parent, textEntryChatID );
-	buttonEmote = TheWindowManager->winGetWindowFromId( parent,buttonEmoteID  );
+	buttonChat = TheWindowManager->winGetWindowFromId( parent,buttonChatID  );
 	listboxChatWindowScoreScreen = TheWindowManager->winGetWindowFromId( parent, listboxChatWindowScoreScreenID );
 //	buttonRehost = TheWindowManager->winGetWindowFromId( parent, buttonRehostID );
 	chatBoxBorder = TheWindowManager->winGetWindowFromId( parent, chatBoxBorderID );
@@ -324,6 +376,41 @@ void ScoreScreenInit( WindowLayout *layout, void *userData )
 		s_blankLayout->hide(FALSE);
 		s_blankLayout->bringForward();
 	}
+#if defined(GENONLINE)
+
+#endif
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 21/11/2026 The buddies button shows the number of pending notifications.
+	GenOnlineSocialInterface* pSocialInterface = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
+	if (pSocialInterface != nullptr)
+	{
+		pSocialInterface->RegisterForCallback_OnNumberGlobalNotificationsChanged([](int numNotifications)
+			{
+				GameWindow *currentButtonBuddies = TheWindowManager->winGetWindowFromId(nullptr, buttonBuddiesID);
+				if (currentButtonBuddies != nullptr)
+				{
+					UnicodeString buttonText;
+
+					if (numNotifications > 0)
+					{
+						buttonText.format(L"%s [%d]", TheGameText->fetch("GUI:Buddies").str(), numNotifications);
+					}
+					else
+					{
+						buttonText.format(L"%s", TheGameText->fetch("GUI:Buddies").str());
+					}
+					currentButtonBuddies->winSetText(buttonText);
+				}
+			});
+
+		if (buttonBuddies != nullptr && pSocialInterface->GetNumTotalNotifications() > 0)
+		{
+			UnicodeString buttonText;
+			buttonText.format(L"%s [%d]", TheGameText->fetch("GUI:Buddies").str(), pSocialInterface->GetNumTotalNotifications());
+			buttonBuddies->winSetText(buttonText);
+		}
+	}
+#endif
 }
 
 void FixupScoreScreenMovieWindow()
@@ -340,18 +427,49 @@ void FixupScoreScreenMovieWindow()
 void ScoreScreenShutdown( WindowLayout *layout, void *userData )
 {
 	DontShowMainMenu = FALSE; //KRIS
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 28/11/2026 The back buffer still holds the last drawn score screen, so a capture that is still pending is taken before the windows go.
+	if (GenOnlineServicesManager::UpdateScoreScreenCapture(g_bNeedToTakeDoneEOGScreenshot, s_scoreScreenDrawn, s_scoreScreenSettled, true))
+	{
+		g_bNeedToTakeDoneEOGScreenshot = FALSE;
+	}
+
+#endif
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 The row buttons forget their players with the score screen.
+	GenOnlineScoreActionsReset(nullptr);
+
+#endif
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 21/11/2026 The notification callback must not outlive the window it updates.
+	GenOnlineSocialInterface* pSocialInterface = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
+	if (pSocialInterface != nullptr)
+		pSocialInterface->RegisterForCallback_OnNumberGlobalNotificationsChanged(nullptr);
+	GenOnlineUserSectionHide();
+	buttonBuddies = nullptr;
+#endif
 
 	// hide the layout
 	layout->hide( TRUE );
 
 	// our shutdown is complete
 	TheShell->shutdownComplete( layout );
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 28/11/2026 A later LAN or skirmish score screen never takes a capture under the match id of this one.
+	g_bNeedToTakeDoneEOGScreenshot = FALSE;
+	s_scoreScreenDrawn = FALSE;
+	s_scoreScreenSettled = FALSE;
+#endif
 }
 
 /** Update the ScoreScreen */
 //-------------------------------------------------------------------------------------------------
 void ScoreScreenUpdate( WindowLayout * layout, void *userData)
 {
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 28/11/2026 The Block labels and the Report buttons follow the block list and the reports sent from the screen.
+	GenOnlineScoreActionsUpdate();
+#endif
 	WindowLayout *popupReplayLayout = TheShell->getPopupReplayLayout();
 	if (popupReplayLayout != nullptr) {
 		if (popupReplayLayout->isHidden() == FALSE) {
@@ -359,11 +477,42 @@ void ScoreScreenUpdate( WindowLayout * layout, void *userData)
 		}
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 21/11/2026 The probe screenshot waits for a draw after the show transition of the screen and the lobby is left after the game data is cleared.
+	if (GenOnlineServicesManager::UpdateScoreScreenCapture(g_bNeedToTakeDoneEOGScreenshot, s_scoreScreenDrawn, s_scoreScreenSettled, false))
+	{
+		g_bNeedToTakeDoneEOGScreenshot = FALSE;
+	}
+#endif
+#if defined(GENONLINE)
+
+#endif
 	if (s_needToFinishSinglePlayerInit)
 	{
 		finishSinglePlayerInit();
 		s_needToFinishSinglePlayerInit = FALSE;
 	}
+#if defined(GENONLINE)
+
+#endif
+#if defined(GENONLINE)
+	if (TheGameInfo && s_needToLeaveLobby)
+	{
+		s_needToLeaveLobby = FALSE;
+
+		GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+		if (pLobbyInterface != nullptr && pLobbyInterface->IsInLobby())
+		{
+			GenOnlineSocialInterface* pSocialInterface = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
+			if (pSocialInterface != nullptr)
+			{
+				pSocialInterface->CommitLobbyPlayerListToRecentlyPlayedWithList();
+			}
+
+			pLobbyInterface->LeaveCurrentLobby();
+		}
+	}
+#endif
 }
 
 /** Input function for the ScoreScreen */
@@ -452,6 +601,11 @@ WindowMsgHandledType ScoreScreenSystem( GameWindow *window, UnsignedInt msg,
 		// --------------------------------------------------------------------------------------------
 		case GBM_SELECTED:
 		{
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 28/11/2026 A row button acts on its player and leaves the screen as it is.
+			if (GenOnlineScoreActionsSelected((GameWindow *)mData1))
+				break;
+#endif
 			TheTransitionHandler->remove("ScoreScreenShow", TRUE);
 			ReplayWasPressed = FALSE;
 
@@ -459,6 +613,10 @@ WindowMsgHandledType ScoreScreenSystem( GameWindow *window, UnsignedInt msg,
 			Int controlID = control->winGetWindowId();
 			if( controlID == buttonOkID )
 			{
+#if defined(GENONLINE)
+				// GenOnline @feature arcticdolphin 21/11/2026 Close the buddies overlay with the score screen.
+				GameSpyCloseOverlay(GSOVERLAY_BUDDY);
+#endif
 				TheShell->pop();
 				TheCampaignManager->setCampaign(AsciiString::TheEmptyString);
 
@@ -508,7 +666,7 @@ WindowMsgHandledType ScoreScreenSystem( GameWindow *window, UnsignedInt msg,
 				saveReplayLayout->bringForward();
 			}
 
-			else if ( controlID == buttonEmoteID )
+			else if ( controlID == buttonChatID )
 			{
 				// read the user's input
 				txtInput.set(GadgetTextEntryGetText( textEntryChat ));
@@ -519,7 +677,9 @@ WindowMsgHandledType ScoreScreenSystem( GameWindow *window, UnsignedInt msg,
 				// Echo the user's input to the chat window
 				if (!txtInput.isEmpty())
 					if(TheLAN)
-						TheLAN->RequestChat(txtInput, LANAPIInterface::LANCHAT_EMOTE);
+					{
+						TheLAN->RequestPlayerChat(txtInput);
+					}
 					//add the gamespy chat request here
 			}
 			for(Int i = 0; i < MAX_SLOTS; ++i)
@@ -576,7 +736,9 @@ WindowMsgHandledType ScoreScreenSystem( GameWindow *window, UnsignedInt msg,
 				// Echo the user's input to the chat window
 				if (!txtInput.isEmpty())
 					if(TheLAN)
-						TheLAN->RequestChat(txtInput, LANAPIInterface::LANCHAT_NORMAL);
+					{
+						TheLAN->RequestPlayerChat(txtInput);
+					}
 					//add the gamespy chat request here
 
 			}
@@ -600,8 +762,8 @@ void initSkirmish()
 	grabMultiPlayerInfo();
 	if (textEntryChat)
 		textEntryChat->winHide(TRUE);
-	if (buttonEmote)
-		buttonEmote->winHide(TRUE);
+	if (buttonChat)
+		buttonChat->winHide(TRUE);
 	if (chatBoxBorder)
 		chatBoxBorder->winHide(TRUE);
 	if (buttonBuddies)
@@ -648,7 +810,11 @@ void PlayMovieAndBlock(AsciiString movieTitle)
 
 	GameWindow *movieWindow = s_blankLayout->getFirstWindow();
 	TheWritableGlobalData->m_loadScreenRender = TRUE;
+#if defined(GENONLINE)
+	while (!videoStream->isPlaybackComplete())
+#else
 	while (videoStream->frameIndex() < videoStream->frameCount() - 1)
+#endif
 	{
 		// TheSuperHackers @feature User can now skip video by pressing ESC
 		if (TheKeyboard)
@@ -739,8 +905,8 @@ void finishSinglePlayerInit()
 					buttonContinue->winHide(TRUE);
 				if (textEntryChat)
 					textEntryChat->winHide(TRUE);
-				if (buttonEmote)
-					buttonEmote->winHide(TRUE);
+				if (buttonChat)
+					buttonChat->winHide(TRUE);
 				if (listboxChatWindowScoreScreen)
 					listboxChatWindowScoreScreen->winHide(TRUE);
 				if (chatBoxBorder)
@@ -773,7 +939,7 @@ void finishSinglePlayerInit()
 			GadgetButtonSetText(buttonContinue, TheGameText->fetch("GUI:SaveAndContinue"));
 
 			// auto save game
-			TheGameState->missionSave();
+			presentSaveResult( TheGameState->missionSave() );
 			if(staticTextGameSaved)
 				staticTextGameSaved->winHide(FALSE);
 		}
@@ -802,8 +968,8 @@ void finishSinglePlayerInit()
 		buttonContinue->winHide(FALSE);
 	if (textEntryChat)
 		textEntryChat->winHide(TRUE);
-	if (buttonEmote)
-		buttonEmote->winHide(TRUE);
+	if (buttonChat)
+		buttonChat->winHide(TRUE);
 	if (listboxChatWindowScoreScreen)
 		listboxChatWindowScoreScreen->winHide(TRUE);
 	if (chatBoxBorder)
@@ -827,8 +993,8 @@ void initReplaySinglePlayer()
 		staticTextGameSaved->winHide(TRUE);
 	if (textEntryChat)
 		textEntryChat->winHide(TRUE);
-	if (buttonEmote)
-		buttonEmote->winHide(TRUE);
+	if (buttonChat)
+		buttonChat->winHide(TRUE);
 	if (chatBoxBorder)
 		chatBoxBorder->winHide(TRUE);
 	if (buttonContinue)
@@ -853,8 +1019,8 @@ void initLANMultiPlayer()
 		staticTextGameSaved->winHide(TRUE);
 	if (textEntryChat)
 		textEntryChat->winHide(FALSE);
-	if (buttonEmote)
-		buttonEmote->winHide(FALSE);
+	if (buttonChat)
+		buttonChat->winHide(FALSE);
 	if (buttonContinue)
 		buttonContinue->winHide(TRUE);
 	if (listboxChatWindowScoreScreen)
@@ -879,17 +1045,47 @@ void initInternetMultiPlayer()
 		buttonContinue->winHide(TRUE);
 	if (textEntryChat)
 		textEntryChat->winHide(TRUE);
-	if (buttonEmote)
-		buttonEmote->winHide(TRUE);
+	if (buttonChat)
+		buttonChat->winHide(TRUE);
 	if (listboxChatWindowScoreScreen)
 		listboxChatWindowScoreScreen->winHide(FALSE);
 	if (chatBoxBorder)
 		chatBoxBorder->winHide(FALSE);
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 21/11/2026 Register the local outcome once, show the buddies button and schedule the probe screenshot.
+	GenOnlineStatsInterface* pStatsInterface = GenOnlineServicesManager::GetInterface<GenOnlineStatsInterface>();
+	if (pStatsInterface != nullptr && TheGenOnlineGame != nullptr)
+	{
+		Player* localPlayer = ThePlayerList->getLocalPlayer();
+
+		if (localPlayer != nullptr)
+		{
+			if (!TheGenOnlineGame->HasCommittedOutcome())
+			{
+				TheGenOnlineGame->SetHasCommittedOutcome();
+				pStatsInterface->CommitMyOutcome(localPlayer->getScoreKeeper(), TheVictoryConditions->isLocalAlliedVictory());
+			}
+		}
+	}
+	// GenOnline @bugfix arcticdolphin 28/11/2026 Close the replay while the lobby still holds the match ID, so the replay and the stats file are cached for the upload.
+	if (TheRecorder && TheRecorder->getMode() == RECORDERMODETYPE_RECORD)
+	{
+		TheRecorder->stopRecording();
+	}
+
+	// GenOnline @feature arcticdolphin 22/11/2026 The user section in the ruler strip replaces the communicator button.
+	GenOnlineUserSectionShow(parent);
+
+	g_bNeedToTakeDoneEOGScreenshot = TRUE;
+	s_scoreScreenDrawn = FALSE;
+	s_scoreScreenSettled = FALSE;
+#else
 	if(TheGameSpyInfo && TheGameSpyInfo->getLocalProfileID() ==0)
 		buttonBuddies->winHide(TRUE);
 	else
 		buttonBuddies->winHide(FALSE);
+#endif
 
 	if (!TheGameSpyBuddyMessageQueue)
 		return;
@@ -911,8 +1107,8 @@ void initReplayMultiPlayer()
 		staticTextGameSaved->winHide(TRUE);
 	if (textEntryChat)
 		textEntryChat->winHide(TRUE);
-	if (buttonEmote)
-		buttonEmote->winHide(TRUE);
+	if (buttonChat)
+		buttonChat->winHide(TRUE);
 	if (listboxChatWindowScoreScreen)
 		listboxChatWindowScoreScreen->winHide(TRUE);
 	if (chatBoxBorder)
@@ -1397,6 +1593,7 @@ winName.format("ScoreScreen.wnd:StaticTextScore%d", pos);
 		stats.write();
 	}
 
+#if !defined(GENONLINE)
 	if ( screenType == SCORESCREEN_INTERNET )
 	{
 		Int localID = TheGameSpyInfo->getLocalProfileID();
@@ -1769,6 +1966,7 @@ winName.format("ScoreScreen.wnd:StaticTextScore%d", pos);
 			}
 		}
 	}
+#endif
 }
 
 /** We Grab information about the players differently in Multiplayer.  We only want the players
@@ -1781,15 +1979,17 @@ void grabMultiPlayerInfo()
 	typedef ScoreMap::reverse_iterator RevScoreMapIt;
 
 	Int playerCount = 0;
-	AsciiString playerName;
-	Player *player;
 	ScoreMap scores;
 	ScoreMapIt it;
 	scores.clear();
 	Int adder = 1; // Varible used to add on an offset to the score to make sure we don't add people to the same map
 
-	player = ThePlayerList->getLocalPlayer();
-	if (player && parent)
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 21/11/2026 The layout keeps its ruler art and its backdrop sits on the ruler frame
+#endif
+#if !defined(GENONLINE)
+	Player *localPlayer = ThePlayerList->getLocalPlayer();
+	if (localPlayer)
 	{
 		const Image *image = TheMappedImageCollection->findImageByName("MutiPlayer_ScoreScreen");
 		if(image)
@@ -1798,12 +1998,12 @@ void grabMultiPlayerInfo()
 			parent->winSetStatus(parent->winGetStatus() | WIN_STATUS_IMAGE );
 		}
 	}
+#endif
 
 	// Add each player and score to the map. THis allows us to sort the players based on score.
 	for( Int i = 0; i < MAX_SLOTS; ++i)
 	{
-		playerName.format("player%d",i);
-		player = ThePlayerList->findPlayerWithNameKey(TheNameKeyGenerator->nameToKey(playerName));
+		Player *player = ThePlayerList->getPlayerFromSlotIndex(i);
 		if(player)
 		{
 			Int score = player->getScoreKeeper()->calculateScore();
@@ -1825,11 +2025,20 @@ void grabMultiPlayerInfo()
 			setObserverWindows( p, count );
 		else
 			populatePlayerInfo( p, count);
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 28/11/2026 Each row keeps its user before the match data is cleared.
+		GenOnlineScoreActionsSetRow(count, p, screenType == SCORESCREEN_INTERNET);
+#endif
 		count ++;
 	}
 
 	DEBUG_ASSERTCRASH(count == playerCount, ("For some reason we added %d players to the scores map, but only read %d", playerCount, count));
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 21/11/2026 This is the last point where every Player and ScoreKeeper is still populated
+	LocalApiLiveMatchSummary();
+
+#endif
 }
 
 enum

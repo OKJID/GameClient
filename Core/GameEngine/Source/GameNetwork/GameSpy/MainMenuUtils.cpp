@@ -53,12 +53,6 @@
 
 #include "WWDownload/Registry.h"
 #include "WWDownload/urlBuilder.h"
-#include "GameNetwork/GeneralsOnline/NGMP_interfaces.h"
-#include "Common/GameEngine.h"
-#include "Common/GlobalData.h"
-#if defined(RTS_ZEROHOUR)
-#include "GameNetwork/GeneralsOnline/PluginInterfaces.h"
-#endif
 
 
 ///////////////////////////////////////////////////////////////////////////////////////
@@ -138,11 +132,6 @@ static void noPatchBeforeOnlineCallback()
 	{
 		// go back to normal
 		HandleCanceledDownload();
-
-		// Patch was cancelled and critical, tear us down
-#if defined(RTS_ZEROHOUR)
-		NGMP_OnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::USER_REQUESTED_SILENT);
-#endif
 	}
 	else
 	{
@@ -153,7 +142,7 @@ static void noPatchBeforeOnlineCallback()
 
 ///////////////////////////////////////////////////////////////////////////////////////
 
-static Bool hasWriteAccess(bool bFileAccessOnly = false)
+static Bool hasWriteAccess()
 {
 	const char* filename = "PatchAccessTest.txt";
 
@@ -176,18 +165,17 @@ static Bool hasWriteAccess(bool bFileAccessOnly = false)
 
 	_close(handle);
 #endif
-	if (!bFileAccessOnly)
-	{
-		unsigned int val;
-		if (!GetUnsignedIntFromRegistry("", "Version", val))
-		{
-			return false;
-		}
+	remove(filename);
 
-		if (!SetUnsignedIntInRegistry("", "Version", val))
-		{
-			return false;
-		}
+	unsigned int val;
+	if (!GetUnsignedIntFromRegistry("", "Version", val))
+	{
+		return false;
+	}
+
+	if (!SetUnsignedIntInRegistry("", "Version", val))
+	{
+		return false;
 	}
 
 	return true;
@@ -238,7 +226,6 @@ static void startOnline()
 
 	TheScriptEngine->signalUIInteract(TheShellHookNames[SHELL_SCRIPT_HOOK_MAIN_MENU_ONLINE_SELECTED]);
 
-#if !defined(GENERALS_ONLINE)
 	DEBUG_ASSERTCRASH( !TheGameSpyBuddyMessageQueue, ("TheGameSpyBuddyMessageQueue exists!") );
 	DEBUG_ASSERTCRASH( !TheGameSpyPeerMessageQueue, ("TheGameSpyPeerMessageQueue exists!") );
 	DEBUG_ASSERTCRASH( !TheGameSpyInfo, ("TheGameSpyInfo exists!") );
@@ -249,7 +236,6 @@ static void startOnline()
 
 	delete[] configBuffer;
 	configBuffer = nullptr;
-
 
 #ifdef ALLOW_NON_PROFILED_LOGIN
 	UserPreferences pref;
@@ -262,9 +248,6 @@ static void startOnline()
 	else
 		TheShell->push( "Menus/GameSpyLoginQuick.wnd" );
 #endif // ALLOW_NON_PROFILED_LOGIN
-#else
-	TheShell->push(AsciiString("Menus/GameSpyLoginProfile.wnd"));
-#endif
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////
@@ -336,7 +319,7 @@ static void queuePatch(Bool mandatory, AsciiString downloadURL)
 static GHTTPBool motdCallback( GHTTPRequest request, GHTTPResult result,
 															char * buffer, GHTTPByteCount bufferLen, void * param )
 {
-	Int run = (Int)(size_t)param;
+	Int run = (Int)(intptr_t)param;
 	if (run != timeThroughOnline)
 	{
 		DEBUG_CRASH(("Old callback being called!"));
@@ -371,7 +354,7 @@ static GHTTPBool motdCallback( GHTTPRequest request, GHTTPResult result,
 static GHTTPBool configCallback( GHTTPRequest request, GHTTPResult result,
 																char * buffer, GHTTPByteCount bufferLen, void * param )
 {
-	Int run = (Int)(size_t)param;
+	Int run = (Int)(intptr_t)param;
 	if (run != timeThroughOnline)
 	{
 		DEBUG_CRASH(("Old callback being called!"));
@@ -433,7 +416,7 @@ static GHTTPBool configCallback( GHTTPRequest request, GHTTPResult result,
 static GHTTPBool configHeadCallback( GHTTPRequest request, GHTTPResult result,
 																		char * buffer, GHTTPByteCount bufferLen, void * param )
 {
-	Int run = (Int)(size_t)param;
+	Int run = (Int)(intptr_t)param;
 	if (run != timeThroughOnline)
 	{
 		DEBUG_CRASH(("Old callback being called!"));
@@ -517,7 +500,7 @@ static GHTTPBool configHeadCallback( GHTTPRequest request, GHTTPResult result,
 
 static GHTTPBool gamePatchCheckCallback( GHTTPRequest request, GHTTPResult result, char * buffer, GHTTPByteCount bufferLen, void * param )
 {
-	Int run = (Int)(size_t)param;
+	Int run = (Int)(intptr_t)param;
 	if (run != timeThroughOnline)
 	{
 		DEBUG_CRASH(("Old callback being called!"));
@@ -577,14 +560,6 @@ void CancelPatchCheckCallbackAndReopenDropdown()
 {
 	HandleCanceledDownload();
 	CancelPatchCheckCallback();
-
-	// Patch was cancelled, tear us down
-#if defined(RTS_ZEROHOUR)
-	if (NGMP_OnlineServicesManager::GetInstance() != nullptr)
-	{
-		NGMP_OnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::USER_REQUESTED_SILENT);
-	}
-#endif
 }
 
 void CancelPatchCheckCallback()
@@ -663,15 +638,15 @@ static GHTTPBool overallStatsCallback( GHTTPRequest request, GHTTPResult result,
 			message.nextToken(&totalLine, "\n");
 			message.nextToken(&winsLine, "\n");
 			message.nextToken(&lossesLine, "\n");
-			while (totalLine.isNotEmpty() && !isdigit((unsigned char)totalLine.getCharAt(0)))
+			while (totalLine.isNotEmpty() && !isdigit(totalLine.getCharAt(0)))
 			{
 				totalLine = totalLine.str()+1;
 			}
-			while (winsLine.isNotEmpty() && !isdigit((unsigned char)winsLine.getCharAt(0)))
+			while (winsLine.isNotEmpty() && !isdigit(winsLine.getCharAt(0)))
 			{
 				winsLine = winsLine.str()+1;
 			}
-			while (lossesLine.isNotEmpty() && !isdigit((unsigned char)lossesLine.getCharAt(0)))
+			while (lossesLine.isNotEmpty() && !isdigit(lossesLine.getCharAt(0)))
 			{
 				lossesLine = lossesLine.str()+1;
 			}
@@ -795,6 +770,7 @@ int asyncGethostbyname(char * szName)
 			/* Thread finished */
 			stat = 0;
 			s_asyncDNSLookupInProgress = FALSE;
+			CloseHandle(s_asyncDNSThreadHandle);
 			s_asyncDNSThreadHandle = nullptr;
 			return( (s_asyncDNSThreadSucceeded)?LOOKUP_SUCCEEDED:LOOKUP_FAILED );
 		}
@@ -819,42 +795,34 @@ void HTTPThinkWrapper()
 		Int ret = asyncGethostbyname(hostname);
 		switch(ret)
 		{
-			case LOOKUP_SUCCEEDED:
-			case LOOKUP_FAILED:
-				// if we failed, we'll try to connect normally and let the connection fail
-				DEBUG_LOG(("Async DNS lookup finished. result = %d", ret));
-				reallyStartPatchCheck();
-				break;
-			case LOOKUP_INPROGRESS:
-				break;
-			default:
-				DEBUG_CRASH(("Unknown status return from async DNS lookup"));
+		case LOOKUP_FAILED:
+			cantConnectBeforeOnline = TRUE;
+			startOnline();
+			break;
+		case LOOKUP_SUCCEEDED:
+			reallyStartPatchCheck();
+			break;
 		}
-
-		return;
 	}
 
-	// Wait, do nothing if HTTP is broken
-	if (!isHttpOk)
-		return;
-
-#ifdef _WIN32
-	__try
+	if (isHttpOk)
 	{
-#endif
-		ghttpThink();
-#ifdef _WIN32
+		try
+		{
+			ghttpThink();
+		}
+		catch (...)
+		{
+			isHttpOk = FALSE; // we can't abort the login, since we might be done with the
+												// required checks and are fetching extras.  If it is a required
+												// check, we'll time out normally.
+		}
 	}
-	__except(1)
-	{
-		isHttpOk = FALSE;
-	}
-#endif
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////
 
-void KillAsyncDNSThread()
+void StopAsyncDNSCheck()
 {
 #ifndef __APPLE__
 	if (s_asyncDNSThreadHandle)
@@ -862,6 +830,7 @@ void KillAsyncDNSThread()
 		MAYBE_UNUSED Int res = TerminateThread(s_asyncDNSThreadHandle, 0);
 		(void)res;
 		DEBUG_ASSERTCRASH(res, ("Could not terminate the Async DNS Lookup thread!"));	// Thread still not killed!
+		CloseHandle(s_asyncDNSThreadHandle);
 	}
 	s_asyncDNSThreadHandle = nullptr;
 #endif
@@ -872,145 +841,14 @@ void KillAsyncDNSThread()
 
 void StartPatchCheck()
 {
-#if defined(RTS_ZEROHOUR)
+	checkingForPatchBeforeGameSpy = TRUE;
+	cantConnectBeforeOnline = FALSE;
+	timeThroughOnline++;
+	checksLeftBeforeOnline = 0;
 
-    checkingForPatchBeforeGameSpy = TRUE;
-    cantConnectBeforeOnline = FALSE;
-    timeThroughOnline++;
-    checksLeftBeforeOnline = 0;
+	onlineCancelWindow = MessageBoxCancel(TheGameText->fetch("GUI:CheckingForPatches"),
+		TheGameText->fetch("GUI:CheckingForPatches"), CancelPatchCheckCallbackAndReopenDropdown);
 
-#ifndef __APPLE__
-    SYSTEM_INFO SystemInfo;
-    GetSystemInfo(&SystemInfo);
-
-	bool bIsARMArchitecture = SystemInfo.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_ARM || SystemInfo.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_ARM64 || SystemInfo.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_ARM32_ON_WIN64;
-	if (bIsARMArchitecture)
-	{
-        MessageBoxOk(TheGameText->fetchOrSubstitute("GUI:NoARMSupportHeader", L"Unsupported System"),
-            TheGameText->fetchOrSubstitute("GUI:NoARMSupport", L"GeneralsOnline does not support ARM processors"),
-            CancelPatchCheckCallbackAndReopenDropdown);
-
-		return;
-	}
-#endif
-
-	// GENERALS ONLINE
-	NGMP_OnlineServicesManager::CreateInstance();
-
-	// online services must be initialized
-	// TODO_NGMP: Uninit this when leaving MP, waste of resources and cycles
-	NGMP_OnlineServicesManager::GetInstance()->Init();
-
-    // if we have an AC plugin loaded but the AC external process isnt running, show an error message
-    if (AnticheatPlugInterface::IsPluginLoaded())
-    {
-        if (!AnticheatPlugInterface::IsExternalProcessRunning())
-        {
-            MessageBoxOk(TheGameText->fetchOrSubstitute("GUI:ACErrorHeader", L"AntiCheat Error"),
-                TheGameText->fetchOrSubstitute("GUI:ACExternalProcessNotRunning", L"The AntiCheat external process is not running"),
-                CancelPatchCheckCallbackAndReopenDropdown);
-
-            return;
-        }
-    }
-	else if (AnticheatPlugInterface::DidPluginFailToLoad()) // Did we have something to load but it failed?
-	{
-        std::string strPlugin = NGMP_OnlineServicesManager::Settings.GetAnticheatPlugin();
-#ifdef __APPLE__
-        std::string pluginPath = GetMacAnticheatPluginPath(strPlugin);
-#else
-        std::string pluginPath = std::format("plugins/{}/{}.dll", strPlugin.c_str(), strPlugin.c_str());
-#endif
-
-		UnicodeString strErrorMssage;
-        strErrorMssage.format(L"Failed to load the AntiCheat plugin from path: %hs. Please make sure the plugin is installed correctly.", pluginPath.c_str());
-
-        MessageBoxOk(TheGameText->fetchOrSubstitute("GUI:ACErrorHeader", L"AntiCheat Error"),
-			strErrorMssage,
-            CancelPatchCheckCallbackAndReopenDropdown);
-
-        return;
-	}
-
-    onlineCancelWindow = MessageBoxCancel(TheGameText->fetch("GUI:CheckingForPatches"),
-        TheGameText->fetch("GUI:CheckingForPatches"), CancelPatchCheckCallbackAndReopenDropdown);
-
-	NGMP_OnlineServicesManager::GetInstance()->StartVersionCheck([](bool bSuccess, bool bNeedsUpdate)
-		{
-#if defined(USE_TEST_ENV) || defined(USE_DEBUG_ON_LIVE_SERVER)
-			bNeedsUpdate = false;
-#endif
-			cantConnectBeforeOnline = !bSuccess;
-			mustDownloadPatch = bNeedsUpdate;
-
-			if (!bSuccess)
-			{
-				if (onlineCancelWindow)
-				{
-					TheWindowManager->winDestroy(onlineCancelWindow);
-					onlineCancelWindow = NULL;
-				}
-
-				// TODO_NGMP: do this everywhere teardowngamespy was called
-				NGMP_OnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::USER_REQUESTED_SILENT);
-
-				MessageBoxOk(TheGameText->fetch("GUI:CannotConnectToServservTitle"),
-					TheGameText->fetch("GUI:CannotConnectToServserv"),
-					noPatchBeforeOnlineCallback);
-			}
-			else
-			{
-				if (!bNeedsUpdate)
-				{
-					startOnline();
-				}
-				else
-				{
-					// TODO_NGMP: Later we should allow in-game updates
-					if (onlineCancelWindow)
-					{
-						TheWindowManager->winDestroy(onlineCancelWindow);
-						onlineCancelWindow = NULL;
-					}
-
-					// NGMP_NOTE: This checks you can write to the local dir, we actually write to my docs data dir now, because it's safer, so we don't really need this chekc
-					/*
-					if (!hasWriteAccess(true))
-					{
-						MessageBoxOk(TheGameText->fetch("GUI:Error"),
-							TheGameText->fetch("GUI:MustHaveAdminRights"),
-							CancelPatchCheckCallbackAndReopenDropdown);
-					}
-					else*/ if (mustDownloadPatch)
-					{
-						// NOTE: we treat all patches as mandatory currently
-						onlineCancelWindow = MessageBoxOkCancel(TheGameText->fetch("GUI:PatchAvailable"),
-							UnicodeString(L"Press OK to begin updating.\n\nOtherwise, you can visit www.playgenerals.online to download the latest update manually."), []()
-							{
-								WindowLayout* layout;
-								layout = TheWindowManager->winCreateLayout(AsciiString("Menus/DownloadMenu.wnd"));
-								layout->runInit();
-								layout->hide(FALSE);
-								layout->bringForward();
-
-								NGMP_OnlineServicesManager::GetInstance()->StartDownloadUpdate([]()
-									{
-										MessageBoxOk(UnicodeString(L"Update Ready"), UnicodeString(L"Press OK to begin installing the patch"), []()
-											{
-												NGMP_OnlineServicesManager::GetInstance()->LaunchPatcher();
-											});
-									});
-
-							}, CancelPatchCheckCallbackAndReopenDropdown);
-					}
-				}
-			}
-		});
-	
-
-	// TODO_NGMP: Impl patch checks again
-
-	/*
 	s_asyncDNSLookupInProgress = TRUE;
 	Char hostname[] = "servserv.generals.ea.com";
 	Int ret = asyncGethostbyname(hostname);
@@ -1024,8 +862,6 @@ void StartPatchCheck()
 		reallyStartPatchCheck();
 		break;
 	}
-	*/
-#endif
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////
@@ -1038,15 +874,6 @@ static void reallyStartPatchCheck()
 	std::string configURL, motdURL;
 
 	FormatURLFromRegistry(gameURL, mapURL, configURL, motdURL);
-
-	std::string proxy;
-	if (GetStringFromRegistry("", "Proxy", proxy))
-	{
-		if (!proxy.empty())
-		{
-			ghttpSetProxy(proxy.c_str());
-		}
-	}
 
 	// check for a patch first
 	DEBUG_LOG(("Game patch check: [%s]", gameURL.c_str()));

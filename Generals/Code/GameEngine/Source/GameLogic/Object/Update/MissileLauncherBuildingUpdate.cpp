@@ -67,10 +67,12 @@ void MissileLauncherBuildingUpdate::switchToState(DoorStateType dst)
 	if (m_doorState == dst)
 		return;
 
+#if defined(GENONLINE)
 	// Safety check: if the object has been destroyed, don't attempt state changes
 	if (!getObject())
 		return;
 
+#endif
 	const MissileLauncherBuildingUpdateModuleData* d = getMissileLauncherBuildingUpdateModuleData();
 	ModelConditionFlags clr, set;
 	UnsignedInt now = TheGameLogic->getFrame();
@@ -204,7 +206,7 @@ void MissileLauncherBuildingUpdate::switchToState(DoorStateType dst)
 //-------------------------------------------------------------------------------------------------
 Bool MissileLauncherBuildingUpdate::initiateIntentToDoSpecialPower( const SpecialPowerTemplate *specialPowerTemplate, const Object *targetObj, const Coord3D *targetPos, const Waypoint *way, UnsignedInt commandOptions )
 {
-#if defined(RTS_DEBUG)
+#if defined(RTS_DEBUG) || defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
 	DEBUG_ASSERTCRASH(!TheGlobalData->m_specialPowerUsesDelay || m_doorState == DOOR_OPEN, ("door is not fully open when specialpower is fired!"));
 #endif
 
@@ -224,10 +226,12 @@ Bool MissileLauncherBuildingUpdate::isPowerCurrentlyInUse( const CommandButton *
 //-------------------------------------------------------------------------------------------------
 UpdateSleepTime MissileLauncherBuildingUpdate::update()
 {
+#if defined(GENONLINE)
 	// Safety check: if the object has been destroyed, don't update
 	if (!getObject())
 		return UPDATE_SLEEP_NONE;
 
+#endif
 	const MissileLauncherBuildingUpdateModuleData* d = getMissileLauncherBuildingUpdateModuleData();
 
 	UnsignedInt now = TheGameLogic->getFrame();
@@ -254,7 +258,7 @@ UpdateSleepTime MissileLauncherBuildingUpdate::update()
 			switchToState(m_timeoutState);
 		}
 
-#if defined(RTS_DEBUG)
+#if defined(RTS_DEBUG) || defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
 		DEBUG_ASSERTCRASH(!TheGlobalData->m_specialPowerUsesDelay || !(m_specialPowerModule->isReady() && m_doorState != DOOR_OPEN), ("door is not fully open when specialpower is ready!"));
 #endif
 

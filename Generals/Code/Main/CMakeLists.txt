@@ -1,4 +1,5 @@
 add_executable(g_generals WIN32)
+include(${CMAKE_SOURCE_DIR}/GenOnline/cmake/generals-main.cmake)
 
 # Use a binary name that doesn't conflict with original game.
 if("${CMAKE_SYSTEM}" MATCHES "Windows")
@@ -8,17 +9,10 @@ else()
 endif()
 
 target_link_libraries(g_generals PRIVATE
-    binkstub
     comctl32
-    d3d8
-    d3dx8
-    dinput8
-    dxguid
-    g_gameengine
     g_gameenginedevice
     gi_always
     imm32
-    milesstub
     vfw32
     winmm
 )

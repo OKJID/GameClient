@@ -1,3 +1,4 @@
+#if !defined(GENONLINE)
 /*
 **	Command & Conquer Generals Zero Hour(tm)
 **	Copyright 2025 Electronic Arts Inc.
@@ -26,8 +27,12 @@
 // Generals GameSpy Peer-to-peer chat thread class interface
 // Author: Matthew D. Campbell, June 2002
 
+#endif
 #pragma once
 
+#if defined(GENONLINE)
+#include "GameNetwork/Online/IOnlineChat.h"
+#else
 #include "gamespy/peer/peer.h"
 #include "GameNetwork/NetworkDefs.h"
 
@@ -69,7 +74,7 @@ public:
 	} peerRequestType;
 
 	std::string nick;	// only used by login, but must be outside the union b/c of copy constructor
-	std::wstring text;  // can't be in a union
+	stl::wstring text;  // can't be in a union
 	std::string password;
 	std::string email;
 	std::string id;
@@ -248,13 +253,13 @@ public:
 
 	std::string nick;   // can't be in a union
 	std::string oldNick;   // can't be in a union
-	std::wstring text;  // can't be in a union
+	stl::wstring text;  // can't be in a union
 	std::string locale; // can't be in a union
 
 	std::string stagingServerGameOptions; // full string from UTMs
 
 	// game opts sent with PEERRESPONSE_STAGINGROOM
-	std::wstring stagingServerName;
+	stl::wstring stagingServerName;
 	std::string stagingServerPingString;
 	std::string stagingServerLadderIP;
 	std::string stagingRoomMapName;
@@ -382,5 +387,10 @@ public:
 
 	static GameSpyPeerMessageQueueInterface* createNewMessageQueue();
 };
+#endif
 
+#if defined(GENONLINE)
+typedef IOnlineChat GameSpyPeerMessageQueueInterface;
+#else
 extern GameSpyPeerMessageQueueInterface *TheGameSpyPeerMessageQueue;
+#endif

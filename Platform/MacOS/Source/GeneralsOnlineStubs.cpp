@@ -6,7 +6,6 @@ bool GetStringFromRegistry(std::string path, std::string key, std::string &val) 
 bool SetUnsignedIntInRegistry(std::string path, std::string key, unsigned int val) { return true; }
 bool GetUnsignedIntFromRegistry(std::string path, std::string key, unsigned int &val) { return false; }
 
-void StopAsyncDNSCheck() {}
 void StackDumpFromAddresses(void**, unsigned int, void (*)(char const*)) {}
 void FillStackAddresses(void**, unsigned int, unsigned int) {}
 void OSDisplaySetBusyState(bool, bool) {}

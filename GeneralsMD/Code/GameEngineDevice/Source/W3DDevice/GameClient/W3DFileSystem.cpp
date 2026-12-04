@@ -300,13 +300,21 @@ char const * GameFileClass::Set_Name( char const *filename )
 	{
 		if( fileType == FILE_TYPE_W3D )
 		{
+#if defined(GENONLINE)
 			snprintf(m_filePath, ARRAY_SIZE(m_filePath), USER_W3D_DIR_PATH, TheGlobalData->getPath_UserData().str());
+#else
+			sprintf(m_filePath,USER_W3D_DIR_PATH, TheGlobalData->getPath_UserData().str());
+#endif
 			strlcat(m_filePath, filename, ARRAY_SIZE(m_filePath));
 
 		}
 		else if( isImageFileType(fileType) )
 		{
+#if defined(GENONLINE)
 			snprintf(m_filePath, ARRAY_SIZE(m_filePath), USER_TGA_DIR_PATH, TheGlobalData->getPath_UserData().str());
+#else
+			sprintf(m_filePath,USER_TGA_DIR_PATH, TheGlobalData->getPath_UserData().str());
+#endif
 			strlcat(m_filePath, filename, ARRAY_SIZE(m_filePath));
 
 		}
@@ -322,7 +330,11 @@ char const * GameFileClass::Set_Name( char const *filename )
 	{
 		if( fileType == FILE_TYPE_TGA ) // just TGA, since we don't do dds previews
 		{
+#if defined(GENONLINE)
 			snprintf(m_filePath, ARRAY_SIZE(m_filePath), MAP_PREVIEW_DIR_PATH, TheGlobalData->getPath_UserData().str());
+#else
+			sprintf(m_filePath,MAP_PREVIEW_DIR_PATH, TheGlobalData->getPath_UserData().str());
+#endif
 			strlcat(m_filePath, filename, ARRAY_SIZE(m_filePath));
 
 		}
@@ -542,9 +554,9 @@ void W3DFileSystem::reprioritizeTexturesBySize(ArchivedDirectoryInfo& dirInfo)
 
 				if (archive0->getFileInfo(filepath, &info0) && archive1->getFileInfo(filepath, &info1))
 				{
-					if (info0.size() < info1.size()
-						&& archive0->getName().endsWithNoCase(inferiorArchive)
-						&& archive1->getName().endsWithNoCase(superiorArchive))
+					if (info0.size() < info1.size() &&
+						archive0->getName().endsWithNoCase(inferiorArchive) &&
+						archive1->getName().endsWithNoCase(superiorArchive))
 					{
 						std::swap(it0->second, it1->second);
 

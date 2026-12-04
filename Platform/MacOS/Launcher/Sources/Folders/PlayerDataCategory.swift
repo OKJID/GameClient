@@ -22,7 +22,7 @@ enum PlayerDataCategory: CaseIterable, Identifiable {
     private static let mapNames: Set<String> = ["Maps", "maps", "MapPreviews", "GeneralsOnlineGameData"]
     private static let settingsExtension = "ini"
     private static let settingsNames: Set<String> = ["Hotkeys"]
-    private static let onlineNames: Set<String> = ["GeneralsOnlineData"]
+    private static let onlineNames: Set<String> = [GameProfile.onlineDataDirName]
     private static let screenshotNames: Set<String> = ["GeneralsOnlineScreenshots", "Screenshots"]
 
     var id: Self { self }

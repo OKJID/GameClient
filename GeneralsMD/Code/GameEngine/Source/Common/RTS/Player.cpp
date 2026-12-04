@@ -48,7 +48,10 @@
 
 #include "Common/ActionManager.h"
 #include "Common/BuildAssistant.h"
-#include "Common/StatsExporter.h"
+#if defined(GENONLINE)
+#include "Common/MatchEvents.h"
+#include "Common/LocalApiLive.h"
+#endif
 #include "Common/CRCDebug.h"
 #include "Common/DisabledTypes.h"
 #include "Common/GameState.h"
@@ -1102,9 +1105,9 @@ void Player::becomingTeamMember(Object *obj, Bool yes)
 	}
 
 
-	if (obj->isKindOf(KINDOF_DOZER)
-			&& obj->getAIUpdateInterface()
-			&& obj->getAIUpdateInterface()->isIdle())
+	if (obj->isKindOf(KINDOF_DOZER) &&
+			obj->getAIUpdateInterface() &&
+			obj->getAIUpdateInterface()->isIdle())
 	{
 		// Need to remove it from the pick a peasant button
 		if (yes)
@@ -1256,11 +1259,11 @@ static void doFindCommandCenter(Object* obj, void* userData)
 {
 	PlayerObjectFindInfo* info = (PlayerObjectFindInfo*)userData;
 
-	if (info->obj == nullptr
-			&& obj->isKindOf(KINDOF_COMMANDCENTER)
-			&& obj->getTemplate()->getDefaultOwningSide() == info->player->getSide()
-			&& !obj->testStatus(OBJECT_STATUS_UNDER_CONSTRUCTION)
-			&& !obj->testStatus(OBJECT_STATUS_SOLD))
+	if (info->obj == nullptr &&
+			obj->isKindOf(KINDOF_COMMANDCENTER) &&
+			obj->getTemplate()->getDefaultOwningSide() == info->player->getSide() &&
+			!obj->testStatus(OBJECT_STATUS_UNDER_CONSTRUCTION) &&
+			!obj->testStatus(OBJECT_STATUS_SOLD))
 	{
 		info->obj = obj;
 	}
@@ -1279,9 +1282,9 @@ static void doFindSpecialPowerSourceObject( Object *obj, void *userData )
 		//We already found the best case scenario, so no need to iterate any more.
 		return;
 	}
-	if( !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION )
-			&& !obj->testStatus( OBJECT_STATUS_SOLD )
-			&& !obj->isEffectivelyDead() )
+	if( !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) &&
+			!obj->testStatus( OBJECT_STATUS_SOLD ) &&
+			!obj->isEffectivelyDead() )
 	{
 		if( info->spType == SPECIAL_INVALID && obj->hasAnySpecialPower() )
 		{
@@ -1341,9 +1344,9 @@ static void doCountSpecialPowersReady( Object *obj, void *userData )
 {
 	PlayerObjectFindInfo* info = (PlayerObjectFindInfo*)userData;
 
-	if( !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION )
-			&& !obj->testStatus( OBJECT_STATUS_SOLD )
-			&& !obj->isEffectivelyDead() )
+	if( !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) &&
+			!obj->testStatus( OBJECT_STATUS_SOLD ) &&
+			!obj->isEffectivelyDead() )
 	{
 		if( obj->hasSpecialPower( info->spType ) )
 		{
@@ -1394,9 +1397,9 @@ static void doFindMostReadyWeaponForThing( Object *obj, void *userData )
 
 	if( info->thing && info->thing->isEquivalentTo( obj->getTemplate() ) )
 	{
-		if( !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION )
-				&& !obj->testStatus( OBJECT_STATUS_SOLD )
-				&& !obj->isEffectivelyDead() )
+		if( !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) &&
+				!obj->testStatus( OBJECT_STATUS_SOLD ) &&
+				!obj->isEffectivelyDead() )
 		{
 			if( obj->hasAnyWeapon() )
 			{
@@ -1426,9 +1429,9 @@ static void doFindMostReadySpecialPowerForThing( Object *obj, void *userData )
 
 	if( info->thing && info->thing->isEquivalentTo( obj->getTemplate() ) )
 	{
-		if( !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION )
-				&& !obj->testStatus( OBJECT_STATUS_SOLD )
-				&& !obj->isEffectivelyDead() )
+		if( !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) &&
+				!obj->testStatus( OBJECT_STATUS_SOLD ) &&
+				!obj->isEffectivelyDead() )
 		{
 			// search the modules for the one with the matching template
 			for( BehaviorModule** m = obj->getBehaviorModules(); *m; ++m )
@@ -1462,9 +1465,9 @@ static void doFindExistingObjectWithThingTemplate( Object *obj, void *userData )
 
 	if( info->thing && info->thing->isEquivalentTo( obj->getTemplate() ) )
 	{
-		if( !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION )
-				&& !obj->testStatus( OBJECT_STATUS_SOLD )
-				&& !obj->isEffectivelyDead() )
+		if( !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) &&
+				!obj->testStatus( OBJECT_STATUS_SOLD ) &&
+				!obj->isEffectivelyDead() )
 		{
 			//We found one.
 			info->obj = obj;
@@ -1605,10 +1608,14 @@ void Player::onUnitCreated( Object *factory, Object *unit )
 
 	// increment our scorekeeper
 	m_scoreKeeper.addObjectBuilt(unit);
-	m_scoreKeeper.addMoneySpent(unit->getTemplate()->calcCostToBuild(this));
+#if defined(GENONLINE)
+	const Int unitCost = unit->getTemplate()->calcCostToBuild(this);
+	m_scoreKeeper.addMoneySpent(unitCost);
+	LocalApiLiveSpend(getPlayerIndex(), LOCAL_API_SPEND_UNITS, unitCost);
 
-	if (TheGlobalData->m_exportStats)
-		StatsExporterRecordBuild(factory, unit);
+	// GenOnline @feature arcticdolphin 21/11/2026 The exporter gates itself on an active recording
+	MatchEvents::objectBuilt(factory, unit);
+#endif
 
 	// ai notification callback
 	if( m_ai )
@@ -1697,9 +1704,15 @@ void Player::onStructureConstructionComplete( Object *builder, Object *structure
 	// increment our scorekeeper
 	if (isRebuild == FALSE) {
 		m_scoreKeeper.addObjectBuilt(structure);
+#if defined(GENONLINE)
+		const Int structureCost = structure->getTemplate()->calcCostToBuild(this);
+		m_scoreKeeper.addMoneySpent(structureCost);
+		LocalApiLiveSpend(getPlayerIndex(), LOCAL_API_SPEND_STRUCTURES, structureCost);
+		// GenOnline @feature arcticdolphin 21/11/2026 The exporter gates itself on an active recording
+		MatchEvents::objectBuilt(builder, structure);
+#else
 		m_scoreKeeper.addMoneySpent(structure->getTemplate()->calcCostToBuild(this));
-		if (TheGlobalData->m_exportStats)
-			StatsExporterRecordBuild(builder, structure);
+#endif
 	}
 
 	structure->friend_adjustPowerForPlayer(TRUE);
@@ -2199,9 +2212,9 @@ void Player::transferAssetsFromThat(Player *that)
 	{
 		const UpgradeTemplate* upgradeTemplate = upgrade->getTemplate();
 
-		if (upgrade->getStatus() == UPGRADE_STATUS_IN_PRODUCTION
-			&& upgradeTemplate->getUpgradeType() == UPGRADE_TYPE_PLAYER
-			&& (hasUpgradeComplete(upgradeTemplate) || hasUpgradeInProduction(upgradeTemplate)))
+		if (upgrade->getStatus() == UPGRADE_STATUS_IN_PRODUCTION &&
+			upgradeTemplate->getUpgradeType() == UPGRADE_TYPE_PLAYER &&
+			(hasUpgradeComplete(upgradeTemplate) || hasUpgradeInProduction(upgradeTemplate)))
 		{
 			upgradesToCancel.push_back(upgradeTemplate);
 		}
@@ -2221,8 +2234,12 @@ void Player::transferAssetsFromThat(Player *that)
 	std::list<Object *> objsToTransfer;
 
 	// let's not transfer beacons
+#if defined(GENONLINE)
 	const PlayerTemplate *thatPlayerTemplate = that->getPlayerTemplate();
 	const ThingTemplate *beaconTemplate = thatPlayerTemplate ? TheThingFactory->findTemplate( thatPlayerTemplate->getBeaconTemplate() ) : nullptr;
+#else
+	const ThingTemplate *beaconTemplate = TheThingFactory->findTemplate( that->getPlayerTemplate()->getBeaconTemplate() );
+#endif
 
 	// transfer all his units.
 	for (PlayerTeamList::iterator it = that->m_playerTeamPrototypes.begin();
@@ -2696,7 +2713,18 @@ Bool Player::attemptToPurchaseScience(ScienceType science)
 
 	Int cost = TheScienceStore->getSciencePurchaseCost(science);
 	addSciencePurchasePoints(-cost);
+#if defined(GENONLINE)
+	LocalApiLiveSpend(getPlayerIndex(), LOCAL_API_SPEND_SCIENCES, cost);
+	if (addScience(science))
+	{
+		// only purchases are events, rank grants and setup grants go through addScience too
+		LocalApiLiveScienceAcquired(
+			getPlayerIndex(), getRankLevel(), getSciencePurchasePoints(),
+			TheScienceStore->getInternalNameForScience(science).str());
+	}
+#else
 	addScience(science);
+#endif
 
 	getAcademyStats()->recordGeneralsPointsSpent( cost );
 
@@ -2705,10 +2733,12 @@ Bool Player::attemptToPurchaseScience(ScienceType science)
 		TheControlBar->markUIDirty();
 	}
 
+#if defined(GENONLINE)
 	if (TheInGameUI) {
 		TheInGameUI->notifyGeneralPromotion(this, science);
 	}
 
+#endif
 	return true;
 }
 
@@ -3129,6 +3159,9 @@ Bool Player::hasUpgradeInProduction( const UpgradeTemplate *upgradeTemplate )
 Upgrade *Player::addUpgrade( const UpgradeTemplate *upgradeTemplate, UpgradeStatusType status )
 {
 	Upgrade *u = findUpgrade( upgradeTemplate );
+#if defined(GENONLINE)
+	const Bool wasComplete = ( u != nullptr && u->getStatus() == UPGRADE_STATUS_COMPLETE );
+#endif
 
 	// if no upgrade instance found, make a new one
 	if( u == nullptr )
@@ -3160,6 +3193,12 @@ Upgrade *Player::addUpgrade( const UpgradeTemplate *upgradeTemplate, UpgradeStat
 		m_upgradesInProgress.clear( newMask );
 		m_upgradesCompleted.set( newMask );
 		onUpgradeCompleted( upgradeTemplate );
+#if defined(GENONLINE)
+		if( !wasComplete )
+		{
+			LocalApiLiveUpgradeComplete( getPlayerIndex(), upgradeTemplate->getUpgradeName().str(), upgradeTemplate->calcCostToBuild( this ), FALSE );
+		}
+#endif
 	}
 
 	if( ThePlayerList->getLocalPlayer() == this )
@@ -3242,11 +3281,11 @@ void Player::removeUpgrade( const UpgradeTemplate *upgradeTemplate )
 Bool Player::okToPlayRadarEdgeSound()
 {
 	return (
-		! TheVictoryConditions->hasSinglePlayerBeenDefeated( this )
-		&& ! m_isPlayerDead
-		&& ! TheInGameUI->isClientQuiet()
-		&& TheGameLogic->isInGameLogicUpdate()
-		&& TheGameLogic->getFrame() > 0 );
+		! TheVictoryConditions->hasSinglePlayerBeenDefeated( this ) &&
+		! m_isPlayerDead &&
+		! TheInGameUI->isClientQuiet() &&
+		TheGameLogic->isInGameLogicUpdate() &&
+		TheGameLogic->getFrame() > 0 );
 
 }
 
@@ -3256,6 +3295,9 @@ Bool Player::okToPlayRadarEdgeSound()
 void Player::addRadar( Bool disableProof )
 {
 	Bool hadRadar = hasRadar();
+#if defined(GENONLINE)
+	const Int radarStateBefore = getRadarStateForStats();
+#endif
 
 	// increment count
 	++m_radarCount;
@@ -3270,6 +3312,10 @@ void Player::addRadar( Bool disableProof )
 		soundToPlay.setPlayerIndex(getPlayerIndex());
 		TheAudio->addAudioEvent(&soundToPlay);
 	}
+#if defined(GENONLINE)
+
+	LocalApiLiveRadarChanged(getPlayerIndex(), radarStateBefore, getRadarStateForStats());
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -3278,6 +3324,9 @@ void Player::addRadar( Bool disableProof )
 void Player::removeRadar( Bool disableProof )
 {
 	Bool hadRadar = hasRadar();
+#if defined(GENONLINE)
+	const Int radarStateBefore = getRadarStateForStats();
+#endif
 
 	// decrement count
 	DEBUG_ASSERTCRASH( m_radarCount > 0, ("removeRadar: An Object is taking its radar away, but the player radar count says they don't have radar!") );
@@ -3293,28 +3342,42 @@ void Player::removeRadar( Bool disableProof )
 		soundToPlay.setPlayerIndex(getPlayerIndex());
 		TheAudio->addAudioEvent(&soundToPlay);
 	}
+#if defined(GENONLINE)
+
+	LocalApiLiveRadarChanged(getPlayerIndex(), radarStateBefore, getRadarStateForStats());
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
 void Player::disableRadar()
 {
 	Bool hadRadar = hasRadar();
+#if defined(GENONLINE)
+	const Int radarStateBefore = getRadarStateForStats();
+#endif
 	m_radarDisabled = TRUE;
 
-	if( hadRadar
-		&& !hasRadar() && okToPlayRadarEdgeSound() )
+	if( hadRadar &&
+		!hasRadar() && okToPlayRadarEdgeSound() )
 	{
 		// This player just lost radar, so play the "You lost Radar!" sound
 		AudioEventRTS soundToPlay = TheAudio->getMiscAudio()->m_radarOfflineSound;
 		soundToPlay.setPlayerIndex(getPlayerIndex());
 		TheAudio->addAudioEvent(&soundToPlay);
 	}
+#if defined(GENONLINE)
+
+	LocalApiLiveRadarChanged(getPlayerIndex(), radarStateBefore, getRadarStateForStats());
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
 void Player::enableRadar()
 {
 	Bool hadRadar = hasRadar();
+#if defined(GENONLINE)
+	const Int radarStateBefore = getRadarStateForStats();
+#endif
 	m_radarDisabled = FALSE;
 
 	if( !hadRadar && hasRadar() && okToPlayRadarEdgeSound() )
@@ -3324,6 +3387,10 @@ void Player::enableRadar()
 		soundToPlay.setPlayerIndex(getPlayerIndex());
 		TheAudio->addAudioEvent(&soundToPlay);
 	}
+#if defined(GENONLINE)
+
+	LocalApiLiveRadarChanged(getPlayerIndex(), radarStateBefore, getRadarStateForStats());
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -3337,6 +3404,36 @@ Bool Player::hasRadar() const
 	return m_radarCount > 0;
 }
 
+#if defined(GENONLINE)
+//-------------------------------------------------------------------------------------------------
+Int Player::getRadarStateForStats() const
+{
+	if( m_radarCount <= 0 )
+	{
+		return 0;
+	}
+	return hasRadar() ? 2 : 1;
+}
+
+//-------------------------------------------------------------------------------------------------
+Int Player::getActiveBattlePlan() const
+{
+	if( m_bombardBattlePlans > 0 )
+	{
+		return PLANSTATUS_BOMBARDMENT;
+	}
+	if( m_holdTheLineBattlePlans > 0 )
+	{
+		return PLANSTATUS_HOLDTHELINE;
+	}
+	if( m_searchAndDestroyBattlePlans > 0 )
+	{
+		return PLANSTATUS_SEARCHANDDESTROY;
+	}
+	return PLANSTATUS_NONE;
+}
+
+#endif
 //-------------------------------------------------------------------------------------------------
 //------------------------------------------------------------------------------------------------
 static void doPowerDisable( Object *obj, void *userData )
@@ -3513,6 +3610,9 @@ Bool Player::doesObjectQualifyForBattlePlan( Object *obj ) const
 //-------------------------------------------------------------------------------------------------
 void Player::changeBattlePlan( BattlePlanStatus plan, Int delta, const BattlePlanBonusesData *bonus )
 {
+#if defined(GENONLINE)
+	const Int battlePlanBefore = getActiveBattlePlan();
+#endif
 	DUMPBATTLEPLANBONUSES(bonus, this, nullptr);
 	Bool addBonus = false;
 	Bool removeBonus = false;
@@ -3584,6 +3684,10 @@ void Player::changeBattlePlan( BattlePlanStatus plan, Int delta, const BattlePla
 
 		applyBattlePlanBonusesForPlayerObjects(&invertedBonus);
 	}
+#if defined(GENONLINE)
+
+	LocalApiLiveBattlePlanChanged(getPlayerIndex(), battlePlanBefore, getActiveBattlePlan());
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------

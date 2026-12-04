@@ -36,10 +36,13 @@
 #include "Common/ObjectStatusTypes.h"
 #include "GameNetwork/NetworkDefs.h"
 #include "GameLogic/AI.h"
+#include "GameLogic/GameMode.h"
 #include "GameLogic/Module/UpdateModule.h"	// needed for DIRECT_UPDATEMODULE_ACCESS
 
-#include "GameNetwork/GeneralsOnline/NextGenMP_defines.h"
+#if defined(GENONLINE)
+#include "../GenOnlineDefines.h"
 
+#endif
 /*
 	At one time, we distinguished between sleepy and nonsleepy
 	update modules, and kept a separate list for each. however,
@@ -70,20 +73,6 @@ enum BuildableStatus CPP_11(: Int);
 
 typedef const CommandButton* ConstCommandButtonPtr;
 
-// What kind of game we're in.
-enum GameMode CPP_11(: Int)
-{
-	GAME_SINGLE_PLAYER,
-		GAME_LAN,
-		GAME_SKIRMISH,
-		GAME_REPLAY,
-		GAME_SHELL,
-		GAME_INTERNET,
-		GAME_NONE
-};
-
-const char* toString(GameMode mode);
-
 enum
 {
 	CRC_CACHED,
@@ -92,9 +81,9 @@ enum
 
 
 /// Function pointers for use by GameLogic callback functions.
-typedef void (*GameLogicFuncPtr)(Object* obj, void* userData);
-//typedef std::hash_map<ObjectID, Object *, rts::hash<ObjectID>, rts::equal_to<ObjectID> > ObjectPtrHash;
-//typedef ObjectPtrHash::const_iterator ObjectPtrIter;
+typedef void (*GameLogicFuncPtr)( Object *obj, void *userData );
+typedef std::hash_map<ObjectID, Object *, rts::hash<ObjectID>, rts::equal_to<ObjectID>/**/> ObjectPtrHash;
+typedef ObjectPtrHash::const_iterator ObjectPtrIter;
 
 typedef std::vector<Object*> ObjectPtrVector;
 
@@ -118,19 +107,19 @@ public:
 	void preUpdate();
 
 #if defined(RTS_DEBUG)
-	Int getNumberSleepyUpdates() const { return m_sleepyUpdates.size(); } //For profiling, so not in Release.
+	Int getNumberSleepyUpdates() const {return m_sleepyUpdates.size();} //For profiling, so not in Release.
 #endif
-	void processCommandList(CommandList* list);		///< process the command list
+	void processCommandList( CommandList *list );		///< process the command list
 
-	void prepareNewGame(GameMode gameMode, GameDifficulty diff, Int rankPoints);						///< prepare for new game
+	void prepareNewGame( GameMode gameMode, GameDifficulty diff, Int rankPoints );						///< prepare for new game
 
-	void logicMessageDispatcher(GameMessage* msg,
-		void* userData);	///< Logic command list processing
+	void logicMessageDispatcher( GameMessage *msg,
+																			 void *userData );	///< Logic command list processing
 
-	void registerObject(Object* obj);							///< Given an object, register it with the GameLogic and give it a unique ID
+	void registerObject( Object *obj );							///< Given an object, register it with the GameLogic and give it a unique ID
 
-	void addObjectToLookupTable(Object* obj);			///< add object ID to hash lookup table
-	void removeObjectFromLookupTable(Object* obj);///< remove object ID from hash lookup table
+	void addObjectToLookupTable( Object *obj );			///< add object ID to hash lookup table
+	void removeObjectFromLookupTable( Object *obj );///< remove object ID from hash lookup table
 
 	/// @todo Change this to refer to a Region3D as an extent of the world
 	void setWidth( Real width );										///< Sets the width of the world
@@ -146,13 +135,12 @@ public:
 	void setObjectIDCounter( ObjectID nextObjID ) { m_nextObjID = nextObjID; }
 	ObjectID getObjectIDCounter() { return m_nextObjID; }
 
-#if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
+#if defined(GENONLINE)
 	UnsignedInt getFrameLegacy(void);
-	UnsignedInt getFrameLegacyLast(void);
 	bool HasLegacyFrameAdvanced(void);
+
+
 #endif
-
-
 	//-----------------------------------------------------------------------------------------------
 	void setBuildableStatusOverride(const ThingTemplate* tt, BuildableStatus bs);
 	Bool findBuildableStatusOverride(const ThingTemplate* tt, BuildableStatus& bs) const;
@@ -169,32 +157,33 @@ public:
 	ObjectID allocateObjectID();							///< Returns a new unique object id
 
 	// super hack
-	void startNewGame(Bool loadSaveGame);
-	void loadMapINI(AsciiString mapName);
+	void startNewGame( Bool loadSaveGame );
+	void loadMapINI( AsciiString mapName );
 
 	void updateLoadProgress( Int progress );
 	void deleteLoadScreen();
+#if defined(GENONLINE)
+	void revealFromLoadScreen(Bool loadingSaveGame);	///< Fades the load screen out and deletes it.
+#endif
 
 	//Kris: Cut setGameLoading() and replaced with setLoadingMap() and setLoadingSave() -- reason: nomenclature
 	//void setGameLoading( Bool loading ) { m_loadingScene = loading; }
-	void setLoadingMap(Bool loading) { m_loadingMap = loading; }
-	void setLoadingSave(Bool loading) { m_loadingSave = loading; }
-	void setClearingGameData(Bool clearing) { m_clearingGameData = clearing; }
+	void setLoadingMap( Bool loading ) { m_loadingMap = loading; }
+	void setLoadingSave( Bool loading ) { m_loadingSave = loading; }
+	void setClearingGameData( Bool clearing ) { m_clearingGameData = clearing; }
 
 	void setGameMode( GameMode mode );
 	GameMode getGameMode();
 
-	Bool isInGame(); // Includes Shell Game
-	Bool isInLanGame();
-	Bool isInSinglePlayerGame();
-	Bool isInSkirmishGame();
-	Bool isInReplayGame();
-	Bool isInInternetGame();
-	Bool isInShellGame();
-	Bool isInMultiplayerGame();
+	Bool isInGame() const; // Includes Shell Game
+	Bool isInLanGame() const;
+	Bool isInSinglePlayerGame() const;
+	Bool isInSkirmishGame() const;
+	Bool isInReplayGame() const;
+	Bool isInInternetGame() const;
+	Bool isInShellGame() const;
+	Bool isInMultiplayerGame() const;
 	Bool isInInteractiveGame() const;
-
-	static Bool isInInteractiveGame(GameMode mode) { return mode != GAME_NONE && mode != GAME_SHELL; }
 
 	//Kris: Cut isLoadingGame() and replaced with isLoadingMap() and isLoadingSave() -- reason: nomenclature
 	//Bool isLoadingGame() const { return m_loadingScene; }		// This is the old function that isn't very clear on it's definition.
@@ -223,16 +212,19 @@ public:
 	UnsignedInt getFrameObjectsChangedTriggerAreas() {return m_frameObjectsChangedTriggerAreas;}
 
 	void exitGame();
+#if defined(GENONLINE)
+	void processPendingGameExit();
+#endif
 	void quit(Bool toDesktop);
 	void clearGameData(Bool showScoreScreen = TRUE);														///< Clear the game data
 	void closeWindows();
 
-	void sendObjectCreated(Object* obj);
-	void sendObjectDestroyed(Object* obj);
+	void sendObjectCreated( Object *obj );
+	void sendObjectDestroyed( Object *obj );
 
 	void bindObjectAndDrawable(Object* obj, Drawable* draw);
 
-	void setGamePausedInFrame(UnsignedInt frame, Bool disableLogicTimeScale);
+	void setGamePausedInFrame( UnsignedInt frame, Bool disableLogicTimeScale );
 	UnsignedInt getGamePauseFrame() const { return m_pauseFrame; }
 	void setGamePaused( Bool paused, Bool pauseMusic = TRUE, Bool pauseInput = TRUE );
 	Bool isGamePaused();
@@ -245,7 +237,7 @@ public:
 	void initTimeOutValues();
 	UnsignedInt getObjectCount();
 
-#if defined(GENERALS_ONLINE)
+#if defined(GENONLINE)
 	bool IsLoadScreenActive() const { return m_loadScreen != nullptr; }
 #endif
 	Int getRankLevelLimit() const { return m_rankLevelLimit; }
@@ -262,7 +254,7 @@ public:
   void setSuperweaponRestriction();
 
 #ifdef DUMP_PERF_STATS
-	void getAIMetricsStatistics(UnsignedInt* numAI, UnsignedInt* numMoving, UnsignedInt* numAttacking, UnsignedInt* numWaitingForPath, UnsignedInt* overallFailedPathfinds);
+	void getAIMetricsStatistics( UnsignedInt *numAI, UnsignedInt *numMoving, UnsignedInt *numAttacking, UnsignedInt *numWaitingForPath, UnsignedInt *overallFailedPathfinds );
 	void resetOverallFailedPathfinds() { m_overallFailedPathfinds = 0; }
 	void incrementOverallFailedPathfinds() { m_overallFailedPathfinds++; }
 	UnsignedInt getOverallFailedPathfinds() const { return m_overallFailedPathfinds; }
@@ -271,13 +263,17 @@ public:
 	// NOTE: selectObject and deselectObject should be called *only* by logical things, NEVER by the
 	// client. These will cause the client to select or deselect the object, if affectClient is true.
 	// If createToSelection is TRUE, this object causes a new group to be selected.
-	void selectObject(Object* obj, Bool createNewSelection, PlayerMaskType playerMask, Bool affectClient = FALSE);
-	void deselectObject(Object* obj, PlayerMaskType playerMask, Bool affectClient = FALSE);
+	void selectObject(Object *obj, Bool createNewSelection, PlayerMaskType playerMask, Bool affectClient = FALSE);
+	void deselectObject(Object *obj, PlayerMaskType playerMask, Bool affectClient = FALSE);
 
 	// this should be called only by UpdateModule, thanks.
 	void friend_awakenUpdateModule(Object* obj, UpdateModulePtr update, UnsignedInt whenToWakeUp);
 
 	Bool isQuitToDesktopRequested() const { return m_quitToDesktopAfterMatch; }
+
+#if RTS_GENERALS && RETAIL_COMPATIBLE_CRC
+	void friend_destroyInTunnelContain(const Object* strandedObject);
+#endif
 
 protected:
 
@@ -309,6 +305,7 @@ private:
 
 	bool onNewGame(GameMessage *msg);
 	bool onClearGameData(GameMessage *msg, AIGroupPtr &currentlySelectedGroup);
+	bool onLogicCrcForPlayback(GameMessage *msg);
 	bool onBeginPathBuild(GameMessage *msg);
 	bool onEndPathBuild(GameMessage *msg);
 	bool onSetRallyPoint(GameMessage *msg);
@@ -399,10 +396,6 @@ private:
 
 	Real m_width, m_height;																	///< Dimensions of the world
 	UnsignedInt m_frame;																		///< Simulation frame number
-#if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-	UnsignedInt m_frameLegacy;
-	UnsignedInt m_frameLegacyLast;
-#endif
 
 	// CRC cache system -----------------------------------------------------------------------------
 	UnsignedInt	m_CRC;																			///< Cache of previous CRC value
@@ -429,11 +422,10 @@ private:
 
 	/// @todo remove this hack
 	Bool m_startNewGame;
-	WindowLayout* m_background;
+	WindowLayout *m_background;
 
 	Object* m_objList;																			///< All of the objects in the world.
-	//	ObjectPtrHash m_objHash;																///< Used for ObjectID lookups
-	ObjectPtrVector m_objVector;
+	ObjectPtrHash m_objHash;																///< Used for ObjectID lookups
 
 	// this is a vector, but is maintained as a priority queue.
 	// never modify it directly; please use the proper access methods.
@@ -453,8 +445,12 @@ private:
 
 	ObjectID m_nextObjID;																		///< For allocating object id's
 
+#if defined(GENONLINE)
 	void setDefaults(Bool loadSaveGame);									///< Set default values of class object
 	void processDestroyList(void);												///< Destroy all pending objects on the destroy list
+#else
+	void processDestroyList();												///< Destroy all pending objects on the destroy list
+#endif
 
 	void destroyAllObjectsImmediate();											///< destroy, and process destroy list immediately
 
@@ -464,10 +460,10 @@ private:
 
 	GameMode m_gameMode;
 	Int m_rankLevelLimit;
-	UnsignedShort m_superweaponRestriction;
+  UnsignedShort m_superweaponRestriction;
 
-	LoadScreen* getLoadScreen(Bool loadSaveGame);
-	LoadScreen* m_loadScreen;
+	LoadScreen *getLoadScreen( Bool loadSaveGame );
+	LoadScreen *m_loadScreen;
 
 	UnsignedInt m_pauseFrame;
 	Bool m_gamePaused;
@@ -479,11 +475,13 @@ private:
 	Bool m_logicTimeScaleEnabledMemory;
 
 	Bool m_progressComplete[MAX_SLOTS];
-#if defined(GENERALS_ONLINE)
+#if defined(GENONLINE)
 	Int m_progressMade[MAX_SLOTS];
 #endif
+#if defined(GENONLINE)
 
-#if defined(GENERALS_ONLINE)
+#endif
+#if defined(GENONLINE)
 	enum { PROGRESS_COMPLETE_TIMEOUT_PROGRESS_MADE = 30000 };							///< Timeout we wait for when we've completed our Load, if they made SOME progress
 	enum { PROGRESS_COMPLETE_TIMEOUT_ZERO_PROGRESS_MADE = 5000 };							///< Timeout we wait for when we've completed our Load, when they made zero progress
 #else
@@ -515,6 +513,11 @@ private:
 	void xferObjectTOC( Xfer *xfer );												///< save/load object TOC for current state of map
 	void prepareLogicForObjectLoad();									///< prepare engine for object data from game file
 
+#if RTS_GENERALS && defined(_MSC_VER) && _MSC_VER < 1300
+public:
+	Bool m_onUnitProducedZeroInit;
+#endif
+
 };
 
 // INLINE /////////////////////////////////////////////////////////////////////////////////////////
@@ -524,21 +527,21 @@ inline void GameLogic::setHeight( Real height ) { m_height = height; }
 inline Real GameLogic::getHeight() { return m_height; }
 inline UnsignedInt GameLogic::getFrame() { return m_frame; }
 
-inline Bool GameLogic::isInGame() { return m_gameMode != GAME_NONE; }
 inline GameMode GameLogic::getGameMode() { return m_gameMode; }
-inline Bool GameLogic::isInLanGame() { return (m_gameMode == GAME_LAN); }
-inline Bool GameLogic::isInSkirmishGame() { return (m_gameMode == GAME_SKIRMISH); }
-inline Bool GameLogic::isInMultiplayerGame() { return (m_gameMode == GAME_LAN) || (m_gameMode == GAME_INTERNET) ; }
+inline Bool GameLogic::isInGame() const { return rts::isGame(m_gameMode); }
+inline Bool GameLogic::isInLanGame() const { return rts::isLanGame(m_gameMode); }
+inline Bool GameLogic::isInSkirmishGame() const { return rts::isSkirmishGame(m_gameMode); }
+inline Bool GameLogic::isInReplayGame() const { return rts::isReplayGame(m_gameMode); }
+inline Bool GameLogic::isInInternetGame() const { return rts::isInternetGame(m_gameMode); }
+inline Bool GameLogic::isInShellGame() const { return rts::isShellGame(m_gameMode); }
+inline Bool GameLogic::isInMultiplayerGame() const { return rts::isMultiplayerGame(m_gameMode); }
+inline Bool GameLogic::isInInteractiveGame() const { return rts::isInteractiveGame(m_gameMode); }
+#if defined(GENONLINE)
 
-#if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-inline UnsignedInt GameLogic::getFrameLegacy(void) { return m_frameLegacy; }
-inline UnsignedInt GameLogic::getFrameLegacyLast(void) { return m_frameLegacyLast; }
-inline bool GameLogic::HasLegacyFrameAdvanced(void) { return m_frameLegacy != m_frameLegacyLast; }
+// The base frame derives from the saved logic frame, so it stays correct after loading a save game.
+inline UnsignedInt GameLogic::getFrameLegacy(void) { return m_frame / LOGICFRAMES_PER_BASEFRAME; }
+inline bool GameLogic::HasLegacyFrameAdvanced(void) { return (m_frame % LOGICFRAMES_PER_BASEFRAME) == 0; }
 #endif
-inline Bool GameLogic::isInInteractiveGame() const { return isInInteractiveGame(m_gameMode); }
-inline Bool GameLogic::isInReplayGame() { return (m_gameMode == GAME_REPLAY); }
-inline Bool GameLogic::isInInternetGame() { return (m_gameMode == GAME_INTERNET); }
-inline Bool GameLogic::isInShellGame() { return (m_gameMode == GAME_SHELL); }
 inline UnsignedShort GameLogic::getSuperweaponRestriction() const { return m_superweaponRestriction; }
 
 inline Object* GameLogic::findObjectByID( ObjectID id )
@@ -546,24 +549,22 @@ inline Object* GameLogic::findObjectByID( ObjectID id )
 	if( id == INVALID_ID )
 		return nullptr;
 
-//	ObjectPtrHash::iterator it = m_objHash.find(id);
-//	if (it == m_objHash.end())
-//		return nullptr;
-//
-//	return (*it).second;
-	if( (size_t)id < m_objVector.size() )
-	//	ObjectPtrHash::iterator it = m_objHash.find(id);
-	//	if (it == m_objHash.end())
-	//		return NULL;
-	//
-	//	return (*it).second;
-	if ((size_t)id < m_objVector.size())
-		return m_objVector[(size_t)id];
+	ObjectPtrHash::iterator it = m_objHash.find(id);
+	if (it == m_objHash.end())
+		return nullptr;
 
-	return NULL;
+	return (*it).second;
 }
 
 
 
+#if defined(GENONLINE)
+class GameInfo;
+class GameSlot;
+
+// Whether this slot is the local player. The initial camera and the stats exporter use the same test.
+extern Bool GameLogicIsLocalSlot(GameInfo* game, GameSlot* slot);
+
+#endif
 // the singleton
-extern GameLogic* TheGameLogic;
+extern GameLogic *TheGameLogic;

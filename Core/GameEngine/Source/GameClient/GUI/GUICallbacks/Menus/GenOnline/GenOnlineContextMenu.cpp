@@ -1,0 +1,222 @@
+#include "PreRTS.h"
+
+#include "GameClient/GenOnlineContextMenu.h"
+
+#include "Common/GOUIColors.h"
+#include "GameClient/Display.h"
+#include "GameClient/DisplayString.h"
+#include "GameClient/Gadget.h"
+#include "GameClient/GadgetListBox.h"
+#include "GameClient/GameWindow.h"
+#include "GameClient/GameWindowManager.h"
+#include "GameClient/HeaderTemplate.h"
+#include "GameClient/GenOnlineUIKit.h"
+
+#include <algorithm>
+#include <cwchar>
+#include <vector>
+
+namespace
+{
+// These sizes are layout units of the 800x600 screen.
+const Int MENU_INSET = 3;
+const Int TEXT_PADDING = 8;
+const Int SHADOW_OFFSET = 3;
+
+Int scaleX(Int units)
+{
+	return GameWindowManager::winScaleRounded(units, TheDisplay->getWidth(), 800);
+}
+
+Int scaleY(Int units)
+{
+	return GameWindowManager::winScaleRounded(units, TheDisplay->getHeight(), 600);
+}
+
+Int textWidth(DisplayString *string)
+{
+	Int width = 0, height = 0;
+	if (string != nullptr)
+	{
+		string->getSize(&width, &height);
+	}
+	return width;
+}
+
+Bool endsWith(const AsciiString &name, const char *suffix)
+{
+	const Int nameLength = name.getLength();
+	const Int suffixLength = static_cast<Int>(strlen(suffix));
+	return nameLength >= suffixLength && strcmp(name.str() + nameLength - suffixLength, suffix) == 0;
+}
+
+// Delete, report, block, remove friend and the staff actions take something away or flag someone, so they read as destructive, while unblock and add friend do not.
+Bool isDestructive(GameWindow *button)
+{
+	WinInstanceData *data = button->winGetInstanceData();
+	const AsciiString &name = data->m_decoratedNameString;
+	if (endsWith(name, ":ButtonDelete") || endsWith(name, ":ButtonReport") || endsWith(name, ":ButtonKick") || endsWith(name, ":ButtonMute") || endsWith(name, ":ButtonBan"))
+	{
+		return TRUE;
+	}
+	if (endsWith(name, ":ButtonIgnore") || endsWith(name, ":ButtonBlock"))
+	{
+		return wcscmp(data->getText().str(), L"Unblock") != 0;
+	}
+	if (endsWith(name, ":ButtonFriend"))
+	{
+		return wcscmp(data->getText().str(), L"Remove friend") == 0;
+	}
+	return FALSE;
+}
+
+void drawMenuPanel(GameWindow *window, WinInstanceData *instData)
+{
+	Int x, y, width, height;
+	window->winGetScreenPosition(&x, &y);
+	window->winGetSize(&width, &height);
+	const Int shadow = scaleX(SHADOW_OFFSET);
+	TheWindowManager->winFillRect(GameMakeColor(0, 0, 0, 128), 1.0f, x + shadow, y + shadow, x + width + shadow, y + height + shadow);
+	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 242), 1.0f, x, y, x + width, y + height);
+	const Color line = GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 55, 168, 255));
+	GadgetListBoxDrawKitFrame(line, x, y, width, height);
+
+	DisplayString *title = instData->getTextDisplayString();
+	if (title == nullptr || title->getTextLength() == 0)
+	{
+		return;
+	}
+	GameWindow *first = window->winGetChild();
+	Int rowTop = y + height;
+	for (GameWindow *child = first; child != nullptr; child = child->winGetNext())
+	{
+		if (!child->winIsHidden())
+		{
+			Int childX, childY;
+			child->winGetScreenPosition(&childX, &childY);
+			rowTop = (std::min)(rowTop, childY);
+		}
+	}
+	Int titleWidth, titleHeight;
+	title->getSize(&titleWidth, &titleHeight);
+	const Int inset = scaleY(MENU_INSET);
+	const Int headerBottom = rowTop - inset;
+	const Int textY = y + inset + (headerBottom - y - inset - titleHeight) / 2;
+	title->draw(x + scaleX(MENU_INSET) + scaleX(TEXT_PADDING), textY, GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255)), GameMakeColor(0, 0, 0, 255));
+	TheWindowManager->winFillRect(line, 1.0f, x + scaleX(MENU_INSET), headerBottom, x + width - scaleX(MENU_INSET), headerBottom + (std::max)(1, scaleY(1) / 2));
+}
+
+void drawMenuItem(GameWindow *window, WinInstanceData *instData)
+{
+	Int x, y, width, height;
+	window->winGetScreenPosition(&x, &y);
+	window->winGetSize(&width, &height);
+	const Bool enabled = BitIsSet(window->winGetStatus(), WIN_STATUS_ENABLED);
+	const Bool lit = enabled && BitIsSet(instData->getState(), WIN_STATE_HILITED);
+	const Bool destructive = isDestructive(window);
+
+	if (lit)
+	{
+		GenOnlineDrawKitRow(x, y, x + width, y + height, TRUE);
+	}
+
+	DisplayString *text = instData->getTextDisplayString();
+	if (text == nullptr)
+	{
+		return;
+	}
+	Int textW, textH;
+	text->getSize(&textW, &textH);
+	Color color = GenOnlineKitTextColor(lit);
+	if (!enabled)
+	{
+		color = GOUIColor(GOUICOLOR_DISABLED, GameMakeColor(127, 127, 127, 255));
+	}
+	else if (destructive)
+	{
+		color = GOUIColor(GOUICOLOR_ERROR, GameMakeColor(255, 94, 94, 255));
+	}
+	text->draw(x + scaleX(TEXT_PADDING), y + (height - textH) / 2, color, GameMakeColor(0, 0, 0, 255));
+}
+}
+
+void GenOnlineStyleContextMenu(GameWindow *menu, const UnicodeString &title)
+{
+	if (menu == nullptr)
+	{
+		return;
+	}
+
+	std::vector<GameWindow *> rows;
+	for (GameWindow *child = menu->winGetChild(); child != nullptr; child = child->winGetNext())
+	{
+		if (BitIsSet(child->winGetStyle(), GWS_PUSH_BUTTON) && !child->winIsHidden())
+		{
+			rows.push_back(child);
+		}
+	}
+	std::sort(rows.begin(), rows.end(), [](GameWindow *a, GameWindow *b)
+		{
+			Int ax, ay, bx, by;
+			a->winGetPosition(&ax, &ay);
+			b->winGetPosition(&bx, &by);
+			return ay < by;
+		});
+
+	// The title and the rows take the regular label font of the online menus, so the menu reads at the size of the lists it opens from.
+	GameFont *font = TheHeaderTemplateManager->getFontFromTemplate("GOLabelRegular");
+	if (font == nullptr && !rows.empty())
+	{
+		font = rows.front()->winGetFont();
+	}
+	for (GameWindow *row : rows)
+	{
+		if (font != nullptr)
+		{
+			row->winSetFont(font);
+		}
+	}
+	menu->winSetText(title);
+	DisplayString *titleString = menu->winGetInstanceData()->getTextDisplayString();
+	if (titleString != nullptr && font != nullptr)
+	{
+		titleString->setFont(font);
+	}
+	menu->winSetDrawFunc(drawMenuPanel);
+
+	const Int insetX = scaleX(MENU_INSET);
+	const Int insetY = scaleY(MENU_INSET);
+	const Int padding = 2 * scaleX(TEXT_PADDING);
+	Int menuWidth, menuHeight;
+	menu->winGetSize(&menuWidth, &menuHeight);
+	Int width = menuWidth - 2 * insetX;
+	Int rowHeight = scaleY(18);
+	for (GameWindow *row : rows)
+	{
+		Int rowWidth, height;
+		row->winGetSize(&rowWidth, &height);
+		Int textW = 0, textH = 0;
+		DisplayString *text = row->winGetInstanceData()->getTextDisplayString();
+		if (text != nullptr)
+		{
+			text->getSize(&textW, &textH);
+		}
+		rowHeight = (std::max)(height, textH + scaleY(6));
+		width = (std::max)(width, textWidth(row->winGetInstanceData()->getTextDisplayString()) + padding);
+	}
+	const Bool hasTitle = title.getLength() > 0;
+	if (hasTitle)
+	{
+		width = (std::max)(width, textWidth(menu->winGetInstanceData()->getTextDisplayString()) + padding);
+	}
+
+	Int top = insetY + (hasTitle ? rowHeight + insetY : 0);
+	for (GameWindow *row : rows)
+	{
+		row->winSetPosition(insetX, top);
+		row->winSetSize(width, rowHeight);
+		row->winSetDrawFunc(drawMenuItem);
+		top += rowHeight;
+	}
+	menu->winSetSize(width + 2 * insetX, top + insetY);
+}

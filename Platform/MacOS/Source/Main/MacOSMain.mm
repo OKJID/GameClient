@@ -51,8 +51,9 @@
 #include "MacOSHotkeyExport.h"
 #include "MacOSHotkeyImport.h"
 
-#if defined(RTS_ZEROHOUR)
-#include "GameNetwork/GeneralsOnline/OnlineServices_Init.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineInit.h"
+#include "GameNetwork/GenOnline/GenOnlineClientFile.h"
 #endif
 
 // ── Globals (mirrors WinMain.cpp lines 77-88) ──
@@ -60,6 +61,9 @@
 HINSTANCE ApplicationHInstance = nullptr;
 HWND ApplicationHWnd = nullptr;
 DWORD TheMessageTime = 0;
+
+int __argc = 0;
+char** __argv = nullptr;
 
 const Char* g_strFile = "data/Generals.str";
 const Char* g_csfFile = "data/%s/Generals.csf";
@@ -85,6 +89,27 @@ static void observeSystemSleep() {
         MacOSCrashTrail::mark("system woke up");
     }];
 }
+
+#if defined(GENONLINE)
+static void applyLauncherGenOnlineRoot() {
+    const char* launcherChoice = getenv("GENONLINE_ROOT_DIR");
+    if (launcherChoice == nullptr || launcherChoice[0] == '\0') {
+        return;
+    }
+
+    std::string enginePath(launcherChoice);
+    ConvertToEnginePath(enginePath.data());
+
+    std::wstring root(enginePath.size(), L'\0');
+    const size_t length = mbstowcs(root.data(), enginePath.c_str(), root.size());
+    if (length == (size_t)-1) {
+        return;
+    }
+
+    root.resize(length);
+    GenOnlineClientFile::SetRootFolderOverride(root);
+}
+#endif
 
 static void installApplicationMenu() {
     NSMenu* menuBar = [[NSMenu alloc] init];
@@ -240,8 +265,8 @@ extern "C" void MacOS_SyncFullscreenWindowLevel();
     }
 
     // 7. Steam (mirrors line 886)
-#if defined(RTS_ZEROHOUR)
-    NGMP_OnlineServicesManager::AttemptLoadSteam();
+#if defined(GENONLINE)
+    GenOnlineServicesManager::AttemptLoadSteam();
 #endif
 
     // 8. ApplicationHInstance (mirrors line 889)
@@ -249,19 +274,9 @@ extern "C" void MacOS_SyncFullscreenWindowLevel();
 
     // 9. Version (mirrors lines 903-918)
     TheVersion = NEW Version;
-#if defined(GENERALS_ONLINE)
-    TheVersion->setVersion(VERSION_MAJOR, VERSION_MINOR, GENERALS_ONLINE_VERSION, GENERALS_ONLINE_NET_VERSION,
-#if !defined(_DEBUG)
-        AsciiString("Generals Online Development Team | GitHub Buildserver"), AsciiString(""),
-#else
-        AsciiString("Generals Online Development Team | Development Test Build"), AsciiString(""),
-#endif
-        AsciiString(__TIME__), AsciiString(__DATE__));
-#else
     TheVersion->setVersion(VERSION_MAJOR, VERSION_MINOR, VERSION_BUILDNUM, VERSION_LOCALBUILDNUM,
         AsciiString(VERSION_BUILDUSER), AsciiString(VERSION_BUILDLOC),
         AsciiString(__TIME__), AsciiString(__DATE__));
-#endif
 
     // 10. Instance check (mirrors lines 922-936)
     // Skip mutex-based instance check on macOS
@@ -430,6 +445,11 @@ GameEngine* CreateGameEngine() {
 int main(int argc, char* argv[]) {
     std::setlocale(LC_CTYPE, "en_US.UTF-8");
     MacOS_StoreCommandLine(argc, argv);
+    __argc = argc;
+    __argv = argv;
+#if defined(GENONLINE)
+    applyLauncherGenOnlineRoot();
+#endif
     @autoreleasepool {
         NSApplication* app = [NSApplication sharedApplication];
         const bool isHotkeyRun = MacOS_GetCommandLineValue(MacOSHotkeyDump::kFlag) != nullptr

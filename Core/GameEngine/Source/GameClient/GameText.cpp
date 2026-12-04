@@ -49,6 +49,9 @@
 #include "Common/Language.h"
 #include "Common/Registry.h"
 #include "GameClient/LanguageFilter.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineModeration.h"
+#endif
 #include "Common/Debug.h"
 #include "Common/UnicodeString.h"
 #include "Common/AsciiString.h"
@@ -951,7 +954,7 @@ void GameTextManager::reverseWord ( Char *file, Char *lp )
 {
 	Int first = TRUE;
 	Char f, l;
-	Int ok = TRUE	;
+	Bool ok = TRUE;
 
 	while ( ok )
 	{
@@ -1117,7 +1120,7 @@ void GameTextManager::translateCopy( WideChar *outbuf, Char *inbuf )
 
 Bool GameTextManager::getStringCount( const char *filename, Int& textCount )
 {
-	Int ok = TRUE;
+	Bool ok = TRUE;
 
 	textCount = 0;
 
@@ -1162,7 +1165,7 @@ Bool GameTextManager::getStringCount( const char *filename, Int& textCount )
 Bool GameTextManager::getCSFInfo ( const Char *filename )
 {
 	CSFHeader header;
-	Int ok = FALSE;
+	Bool ok = FALSE;
 	File *file = openTextFile(filename, File::READ | File::BINARY);
 
 	if ( file != nullptr )
@@ -1339,7 +1342,7 @@ quit:
 Bool GameTextManager::parseStringFile( const char *filename )
 {
 	Int listCount = 0;
-	Int ok = TRUE;
+	Bool ok = TRUE;
 
 	File *file = openTextFile(filename, File::READ | File::TEXT);
 
@@ -1469,7 +1472,7 @@ void GameTextManager::initMapStringFile( const AsciiString& filename )
 Bool GameTextManager::parseMapStringFile( const char *filename )
 {
 	Int listCount = 0;
-	Int ok = TRUE;
+	Bool ok = TRUE;
 
 	File *file;
 
@@ -1543,8 +1546,13 @@ Bool GameTextManager::parseMapStringFile( const char *filename )
 					stripSpaces ( m_tbuffer );
 
 					UnicodeString text = UnicodeString(m_tbuffer);
+#if defined(GENONLINE)
+					// GenOnline @feature arcticdolphin 28/11/2026 Map strings follow the chat filter option of the player.
+					FilterInboundChat(text, false);
+#else
 					if (TheLanguageFilter)
 						TheLanguageFilter->filterLine(text);
+#endif
 
 					m_mapStringInfo[listCount].text = text;
 					m_mapStringInfo[listCount].speech = m_buffer3;
@@ -1925,7 +1933,7 @@ AsciiStringVec& GameTextManager::getStringsWithLabelPrefix(AsciiString label)
 
 Bool	GameTextManager::readLine( char *buffer, Int max, File *file )
 {
-	Int ok = FALSE;
+	Bool ok = FALSE;
 
 	while ( max && file->read( buffer, 1 ) == 1 )
 	{

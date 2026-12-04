@@ -21,6 +21,10 @@
 
 #include "GameClient/View.h"
 
+#if defined(GENONLINE)
+#include "Common/GameEngine.h"
+
+#endif
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/ScriptEngine.h"
 
@@ -38,10 +42,19 @@ FramePacer::FramePacer()
 	m_maxFPS = BaseFps;
 	m_logicTimeScaleFPS = LOGICFRAMES_PER_SECOND;
 	m_updateTime = 1.0f / (Real)BaseFps; // initialized to something to avoid division by zero on first use
+	m_logicFramePhase = 1.0f;
 	m_enableFpsLimit = FALSE;
 	m_enableLogicTimeScale = FALSE;
 	m_isTimeFrozen = FALSE;
 	m_isGameHalted = FALSE;
+#if defined(GENONLINE)
+	m_gameSpeedFps = LOGICFRAMES_PER_SECOND;
+	m_savedLogicTimeScaleFPS = LOGICFRAMES_PER_SECOND;
+	m_savedEnableLogicTimeScale = FALSE;
+	m_isGameSpeedActive = FALSE;
+	m_savedMaxFPS = m_maxFPS;
+	m_isMatchFpsLimitActive = FALSE;
+#endif
 }
 
 FramePacer::~FramePacer()
@@ -52,27 +65,46 @@ FramePacer::~FramePacer()
 
 void FramePacer::update()
 {
-	// TheSuperHackers @bugfix xezon 05/08/2025 Re-implements the frame rate limiter
-	// with higher resolution counters to cap the frame rate more accurately to the desired limit.
-	const UnsignedInt maxFps = getActualFramesPerSecondLimit();// allowFpsLimit ? getFramesPerSecondLimit() : RenderFpsPreset::UncappedFpsValue;
+	// Uses a high resolution counter to cap the frame rate more accurately to the desired limit than retail did.
+	const UnsignedInt maxFps = getActualFramesPerSecondLimit();
 	m_updateTime = m_frameRateLimit.wait(maxFps);
+
+	if (TheGameLogic != nullptr)
+	{
+		// Set or advance the logic frame phase by the render step that the next update will draw.
+		// It is capped at a whole logic frame, because the render steps in between can add up to more than one.
+		// Consumers are expected to interpolate towards the next logic frame and not extrapolate past it.
+		const Real timeScale = getActualLogicTimeScaleOverFpsRatio();
+
+		if (TheGameLogic->hasUpdated())
+		{
+			m_logicFramePhase = timeScale;
+		}
+		else
+		{
+			m_logicFramePhase = min(1.0f, m_logicFramePhase + timeScale);
+		}
+	}
 }
 
 void FramePacer::reset()
 {
 	m_frameRateLimit.reset();
 	m_updateTime = 1.0f / (Real)getActualFramesPerSecondLimit();
+	m_logicFramePhase = 1.0f;
 }
 
 void FramePacer::setFramesPerSecondLimit( Int fps )
 {
 	// DEBUG_LOG(("FramePacer::setFramesPerSecondLimit() - setting max fps to %d (TheGlobalData->m_useFpsLimit == %d)", fps, TheGlobalData->m_useFpsLimit));
+#if defined(GENONLINE)
 
 	// clamp FPS to at least render at same as logic
-#if defined(GENERALS_ONLINE)
-	fps = std::max<int>(fps, GENERALS_ONLINE_HIGH_FPS_LIMIT);
+#if defined(GENONLINE)
+	fps = std::max<int>(fps, LOGICFRAMES_PER_SECOND);
 #endif
 
+#endif
 	m_maxFPS = fps;
 }
 
@@ -109,16 +141,61 @@ Bool FramePacer::isActualFramesPerSecondLimitEnabled() const
 #endif
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 27/11/2026 An online match applies its own limit and leaves the FPSLimit choice of the player untouched.
+	allowFpsLimit &= TheGlobalData->m_useFpsLimit || m_isMatchFpsLimitActive;
+#else
 	allowFpsLimit &= TheGlobalData->m_useFpsLimit;
+#endif
 	allowFpsLimit &= isFramesPerSecondLimitEnabled();
 
 	return allowFpsLimit;
 }
 
 Int FramePacer::getActualFramesPerSecondLimit() const
+#if defined(GENONLINE)
+{
+	const Int fps = isActualFramesPerSecondLimitEnabled() ? getFramesPerSecondLimit() : RenderFpsPreset::UncappedFpsValue;
+#if defined(GENONLINE)
+	return getSituationCappedFramesPerSecondLimit(fps);
+#else
+	return fps;
+#endif
+#else
 {
 	return isActualFramesPerSecondLimitEnabled() ? getFramesPerSecondLimit() : RenderFpsPreset::UncappedFpsValue;
+#endif
 }
+#if defined(GENONLINE)
+
+#endif
+#if defined(GENONLINE)
+// the most the menus and the shell map render at
+static const Int MENU_FPS_LIMIT = 60;
+
+Int FramePacer::getSituationCappedFramesPerSecondLimit(Int fps) const
+{
+	// A match renders at the chosen limit, uncapped included, the menus and the shell map gain nothing from more than 60.
+	const Bool inMatch = TheGameLogic != nullptr && TheGameLogic->isInGame() && TheGameLogic->getGameMode() != GAME_SHELL;
+	if (!inMatch)
+	{
+		fps = std::min<Int>(fps, MENU_FPS_LIMIT);
+	}
+
+	// Without focus nobody watches the match at a high frame rate.
+	if (TheGameEngine != nullptr && !TheGameEngine->isActive())
+	{
+		fps = std::min<Int>(fps, LOGICFRAMES_PER_SECOND);
+	}
+
+	// Logic is capped by the render frame rate, so never render slower than the logic time scale or the network rate.
+	if (TheNetwork != nullptr || isLogicTimeScaleEnabled())
+	{
+		fps = std::max<Int>(fps, getActualLogicTimeScaleFps(IgnoreFrozenTime | IgnoreHaltedGame));
+	}
+	return fps;
+}
+#endif
 
 Real FramePacer::getUpdateTime()  const
 {
@@ -177,6 +254,91 @@ Bool FramePacer::isLogicTimeScaleEnabled() const
 	return m_enableLogicTimeScale;
 }
 
+#if defined(GENONLINE)
+void FramePacer::setGameSpeedFps( Int fps )
+{
+	m_gameSpeedFps = fps;
+}
+
+void FramePacer::resetGameSpeed()
+{
+	m_gameSpeedFps = LOGICFRAMES_PER_SECOND;
+}
+
+void FramePacer::beginGameSpeed()
+{
+	endGameSpeed();
+
+	// The normal game speed keeps a logic time scale the player turned on and otherwise runs the logic on its own clock at the logic rate.
+	if (m_gameSpeedFps == LOGICFRAMES_PER_SECOND && m_enableLogicTimeScale)
+	{
+		return;
+	}
+
+	m_savedLogicTimeScaleFPS = m_logicTimeScaleFPS;
+	m_savedEnableLogicTimeScale = m_enableLogicTimeScale;
+	m_isGameSpeedActive = TRUE;
+
+	// The render limit rises with the logic time scale, so the game speed applies without touching it.
+	m_logicTimeScaleFPS = m_gameSpeedFps >= 1000 ? (Int)RenderFpsPreset::UncappedFpsValue : std::max<Int>(m_gameSpeedFps, 1);
+	m_enableLogicTimeScale = TRUE;
+}
+
+void FramePacer::endGameSpeed()
+{
+	if (!m_isGameSpeedActive)
+	{
+		return;
+	}
+
+	m_logicTimeScaleFPS = m_savedLogicTimeScaleFPS;
+	m_enableLogicTimeScale = m_savedEnableLogicTimeScale;
+	m_isGameSpeedActive = FALSE;
+}
+
+void FramePacer::setMatchFramesPerSecondLimit( Int fps )
+{
+	if (!m_isMatchFpsLimitActive)
+	{
+		m_savedMaxFPS = m_maxFPS;
+		m_isMatchFpsLimitActive = TRUE;
+	}
+
+	// A limit of zero leaves the match uncapped.
+	setFramesPerSecondLimit(fps != 0 ? fps : (Int)RenderFpsPreset::UncappedFpsValue);
+}
+
+void FramePacer::keepPlayerFramesPerSecondLimit()
+{
+	if (m_isMatchFpsLimitActive)
+	{
+		m_savedMaxFPS = m_maxFPS;
+	}
+}
+
+void FramePacer::keepPlayerLogicTimeScale()
+{
+	if (m_isGameSpeedActive)
+	{
+		m_savedLogicTimeScaleFPS = m_logicTimeScaleFPS;
+		m_savedEnableLogicTimeScale = m_enableLogicTimeScale;
+	}
+}
+
+void FramePacer::endMatchFramesPerSecondLimit()
+{
+	if (!m_isMatchFpsLimitActive)
+	{
+		return;
+	}
+
+	m_maxFPS = m_savedMaxFPS;
+	m_isMatchFpsLimitActive = FALSE;
+}
+#endif
+#if defined(GENONLINE)
+
+#endif
 Int FramePacer::getActualLogicTimeScaleFps(LogicTimeQueryFlags flags) const
 {
 	if (m_isTimeFrozen && (flags & IgnoreFrozenTime) == 0)
@@ -210,8 +372,7 @@ Real FramePacer::getActualLogicTimeScaleRatio(LogicTimeQueryFlags flags) const
 
 Real FramePacer::getActualLogicTimeScaleOverFpsRatio(LogicTimeQueryFlags flags) const
 {
-	// TheSuperHackers @info Clamps ratio to min 1, because the logic
-	// frame rate is currently capped by the render frame rate.
+	// Clamps ratio to min 1, because the logic frame rate is currently capped by the render frame rate.
 	return min(1.0f, (Real)getActualLogicTimeScaleFps(flags) / getUpdateFps());
 }
 
@@ -223,4 +384,9 @@ Real FramePacer::getLogicTimeStepSeconds(LogicTimeQueryFlags flags) const
 Real FramePacer::getLogicTimeStepMilliseconds(LogicTimeQueryFlags flags) const
 {
 	return MSEC_PER_LOGICFRAME_REAL * getActualLogicTimeScaleOverFpsRatio(flags);
+}
+
+Real FramePacer::getLogicFramePhase() const
+{
+	return m_logicFramePhase;
 }

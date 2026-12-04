@@ -125,8 +125,12 @@ DeliverPayloadAIUpdate::DeliverPayloadAIUpdate( Thing *thing, const ModuleData* 
 DeliverPayloadAIUpdate::~DeliverPayloadAIUpdate()
 {
 	m_deliveryDecal.clear();
+#if defined(GENONLINE)
 	if (m_deliverPayloadStateMachine)
 		deleteInstance(m_deliverPayloadStateMachine);
+#else
+	deleteInstance(m_deliverPayloadStateMachine);
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -248,8 +252,12 @@ void DeliverPayloadAIUpdate::deliverPayload(
 	//THIS GETS CALLED VIA OBJECT CREATION LISTS ONLY!!!
 	//****************************************************
 
+#if defined(GENONLINE)
 	if (m_deliverPayloadStateMachine)
 		deleteInstance(m_deliverPayloadStateMachine);
+#else
+	deleteInstance(m_deliverPayloadStateMachine);
+#endif
 	m_deliverPayloadStateMachine = nullptr;
 
 	m_moveToPos = *moveToPos;
@@ -347,7 +355,11 @@ Real DeliverPayloadAIUpdate::calcMinTurnRadius(Real* timeToTravelThatDist) const
 		so we just eliminate the middleman:
 	*/
 	// determine required turn radius based on our current speed and max turn rate
+#if RETAIL_COMPATIBLE_CRC
+	Real minTurnRadius = (maxTurnRate > 0.0f) ? (maxSpeed / maxTurnRate) : 999999.0f;
+#else
 	Real minTurnRadius = WWMath::Div_Safe(maxSpeed, maxTurnRate);
+#endif
 
 	if (timeToTravelThatDist)
 		*timeToTravelThatDist = WWMath::Div_Safe(minTurnRadius, maxSpeed);
@@ -387,7 +399,7 @@ Bool DeliverPayloadAIUpdate::isOffMap() const
 	Region3D mapRegion;
 	TheTerrainLogic->getExtentIncludingBorder( &mapRegion );
 
-	if (!mapRegion.isInRegionNoZ( *getObject()->getPosition() ))
+	if (!mapRegion.containsWithin( getObject()->getPosition()->asCoord2D() ))
 		return true;
 
 	return false;
@@ -1076,7 +1088,11 @@ StateReturnType RecoverFromOffMapState::onEnter() // Increment local counter o' 
   // maneuvering.
   Real timeToTravelThatDist;
 	/*Real minTurnRadius =*/ ai->calcMinTurnRadius(&timeToTravelThatDist);
+#if defined(GENONLINE)
+  m_reEntryFrame = TheGameLogic->getFrame() + ConvertBaseFramesToFrames(REAL_TO_INT_CEIL(ConvertFramesToBaseFramesReal(timeToTravelThatDist)));
+#else
   m_reEntryFrame = TheGameLogic->getFrame() + REAL_TO_INT_CEIL(timeToTravelThatDist);
+#endif
 
 	// kill its momentum
 	PhysicsBehavior* physics = owner->getPhysics();

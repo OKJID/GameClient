@@ -1,3 +1,4 @@
+#if !defined(GENONLINE)
 /*
 **	Command & Conquer Generals Zero Hour(tm)
 **	Copyright 2025 Electronic Arts Inc.
@@ -26,7 +27,12 @@
 // Generals game results thread class interface
 // Author: Matthew D. Campbell, August 2002
 
+#endif
 #pragma once
+#if defined(GENONLINE)
+#include "GameNetwork/Online/IOnlineResults.h"
+typedef IOnlineResults GameResultsInterface;
+#else
 
 #include "Common/SubsystemInterface.h"
 
@@ -73,3 +79,4 @@ public:
 };
 
 extern GameResultsInterface *TheGameResultsQueue;
+#endif

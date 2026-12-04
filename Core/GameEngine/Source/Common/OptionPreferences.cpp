@@ -117,76 +117,6 @@ Int OptionPreferences::getCampaignDifficulty()
 	return factor;
 }
 
-Int OptionPreferences::getObserverNotificationFontSize(void)
-{
-	OptionPreferences::const_iterator it = find("ObserverNotificationFontSize");
-	if (it == end())
-		return 10;
-	Int fontSize = atoi(it->second.str());
-	if (fontSize < 0)
-	{
-		fontSize = 0;
-	}
-	if (fontSize > 15)
-	{
-		fontSize = 15;
-	}
-	return fontSize;
-}
-
-Bool OptionPreferences::getObserverNotificationSpecialPowerUsage(void)
-{
-	OptionPreferences::const_iterator it = find("ObserverNotificationSpecialPowerUsage");
-	if (it == end())
-		return TheGlobalData->m_observerNotificationSpecialPowerUsage;
-	if (stricmp(it->second.str(), "yes") == 0)
-	{
-		return TRUE;
-	}
-	return FALSE;
-}
-
-Bool OptionPreferences::getObserverNotificationSpecialPowerPurchase(void)
-{
-	OptionPreferences::const_iterator it = find("ObserverNotificationSpecialPowerPurchase");
-	if (it == end())
-		return TheGlobalData->m_observerNotificationSpecialPowerPurchase;
-	if (stricmp(it->second.str(), "yes") == 0)
-	{
-		return TRUE;
-	}
-	return FALSE;
-}
-
-Bool OptionPreferences::getObserverNotificationMilestone(void)
-{
-	OptionPreferences::const_iterator it = find("ObserverNotificationMilestone");
-	if (it == end())
-		return TheGlobalData->m_observerNotificationMilestone;
-	if (stricmp(it->second.str(), "yes") == 0)
-	{
-		return TRUE;
-	}
-	return FALSE;
-}
-
-Int OptionPreferences::getObserverStatsFontSize(void)
-{
-    OptionPreferences::const_iterator it = find("ObserverStatsFontSize");
-    if (it == end())
-        return 7;
-    Int fontSize = atoi(it->second.str());
-    if (fontSize < 0)
-    {
-        fontSize = 0;
-    }
-	if (fontSize > 15)
-	{
-		fontSize = 15;
-	}
-    return fontSize;
-}
-
 void OptionPreferences::setCampaignDifficulty(Int diff)
 {
 	AsciiString prefString;
@@ -524,6 +454,18 @@ Bool OptionPreferences::getMacFullscreen() const
 
 	return FALSE;
 }
+
+Bool OptionPreferences::getGenOnlineMenusOverMods() const
+{
+	OptionPreferences::const_iterator it = find("GenOnlineMenusOverMods");
+	if (it == end())
+		return FALSE;
+
+	if (stricmp(it->second.str(), "yes") == 0)
+		return TRUE;
+
+	return FALSE;
+}
 #endif
 
 Bool OptionPreferences::usesSystemMapDir()
@@ -590,18 +532,6 @@ Int OptionPreferences::getStaticGameDetail()
 		return TheGameLODManager->getStaticLODLevel();
 
 	return TheGameLODManager->getStaticGameLODIndex(it->second);
-}
-
-Bool OptionPreferences::getSendDelay()
-{
-	OptionPreferences::const_iterator it = find("SendDelay");
-	if (it == end())
-		return TheGlobalData->m_firewallSendDelay;
-
-	if (stricmp(it->second.str(), "yes") == 0) {
-		return TRUE;
-	}
-	return FALSE;
 }
 
 Int OptionPreferences::getFirewallBehavior()
@@ -1043,28 +973,12 @@ Real OptionPreferences::getGameWindowTransitionSpeedMultiplier() const
 {
 	OptionPreferences::const_iterator it = find("GameWindowTransitionSpeedMultiplier");
 	if (it == end())
+#if defined(GENONLINE)
 		return 2.5f;
+#else
+		return 1.0f;
+#endif
 
 	Real speed = (Real) atof(it->second.str());
 	return clamp(1.0f, speed, 1000.0f);
-}
-
-Real OptionPreferences::getCameraRotateSpeedMultiplier() const
-{
-	OptionPreferences::const_iterator it = find("CameraRotateSpeedMultiplier");
-	if (it == end())
-		return 1.0f;
-
-	Real multiplier = (Real) atof(it->second.str());
-	return clamp(0.1f, multiplier, 10.0f);
-}
-
-Real OptionPreferences::getCameraPitchSpeedMultiplier() const
-{
-	OptionPreferences::const_iterator it = find("CameraPitchSpeedMultiplier");
-	if (it == end())
-		return 1.0f;
-
-	Real multiplier = (Real) atof(it->second.str());
-	return clamp(0.1f, multiplier, 10.0f);
 }

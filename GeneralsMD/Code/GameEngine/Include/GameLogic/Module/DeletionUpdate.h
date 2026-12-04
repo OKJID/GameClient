@@ -52,7 +52,7 @@ public:
 		{
 			{ "MinLifetime",					INI::parseDurationUnsignedInt,		nullptr, offsetof( DeletionUpdateModuleData, m_minFrames ) },
 			{ "MaxLifetime",					INI::parseDurationUnsignedInt,		nullptr, offsetof( DeletionUpdateModuleData, m_maxFrames ) },
-			{ 0, 0, 0, 0 }
+			{ nullptr, nullptr, nullptr, 0 }
 		};
     p.add(dataFieldParse);
 	}
@@ -72,7 +72,9 @@ public:
 	// virtual destructor prototype provided by memory pool declaration
 
 	void setLifetimeRange( UnsignedInt minFrames, UnsignedInt maxFrames );
+#if defined(GENONLINE)
 	void restartLifetime();
+#endif
 	UnsignedInt getDieFrame() { return m_dieFrame; }
 
 	virtual UpdateSleepTime update() override;

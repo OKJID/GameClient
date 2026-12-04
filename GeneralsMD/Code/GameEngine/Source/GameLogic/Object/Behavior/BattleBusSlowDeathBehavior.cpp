@@ -164,12 +164,11 @@ void BattleBusSlowDeathBehavior::beginSlowDeath( const DamageInfo *damageInfo )
 			Coord3D throwForce;
 			throwForce.x = 0;
 			throwForce.y = 0;
+#if defined(GENONLINE)
 
-#if defined(GENERALS_ONLINE) && defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-			throwForce.z = data->m_throwForce / 2.f;
-#else
-			throwForce.z = data->m_throwForce;
+			// applyShock already scales the force to the logic rate.
 #endif
+			throwForce.z = data->m_throwForce;
 			me->getPhysics()->applyShock(&throwForce);
 			me->getPhysics()->applyRandomRotation();
 		}

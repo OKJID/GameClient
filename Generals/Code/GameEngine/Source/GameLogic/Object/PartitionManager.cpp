@@ -294,36 +294,6 @@ inline Real calcSqrDist_3D(const Coord3D *dist)
 }
 
 //-----------------------------------------------------------------------------
-inline Int absInt(Int a)
-{
-	if (a < 0) return -a; else return a;
-}
-
-//-----------------------------------------------------------------------------
-inline Int minInt(Int a, Int b)
-{
-	if (a < b) return a; else return b;
-}
-
-//-----------------------------------------------------------------------------
-inline Int maxInt(Int a, Int b)
-{
-	if (a > b) return a; else return b;
-}
-
-//-----------------------------------------------------------------------------
-inline Real minReal(Real a, Real b)
-{
-	if (a < b) return a; else return b;
-}
-
-//-----------------------------------------------------------------------------
-inline Real maxReal(Real a, Real b)
-{
-	if (a > b) return a; else return b;
-}
-
-//-----------------------------------------------------------------------------
 //         Local Functions
 //-----------------------------------------------------------------------------
 
@@ -507,8 +477,8 @@ static Bool xy_collideTest_Rect_Circle(const CollideInfo *a, const CollideInfo *
 		{
 			vecDiff_2D(&b->position, &a->position, &cinfo->normal);
 			cinfo->normal.normalize();
-			cinfo->loc.x = (maxReal(circ_l, rect_l) + minReal(circ_r, rect_r)) * 0.5f;
-			cinfo->loc.y = (maxReal(circ_t, rect_t) + minReal(circ_b, rect_b)) * 0.5f;
+			cinfo->loc.x = (max(circ_l, rect_l) + min(circ_r, rect_r)) * 0.5f;
+			cinfo->loc.y = (max(circ_t, rect_t) + min(circ_b, rect_b)) * 0.5f;
 			cinfo->loc.z = (a->position.z + b->position.z) * 0.5f;
 		}
 		return true;
@@ -956,6 +926,7 @@ static DistCalcProc theDistCalcProcs[] =
 	distCalcProc_BoundaryAndBoundary_2D,
 	distCalcProc_BoundaryAndBoundary_3D,
 };
+static_assert(ARRAY_SIZE(theDistCalcProcs) == DISTANCE_CALCULATION_TYPE_COUNT, "Incorrect array size");
 
 // NOTE: This *DEPENDS* on the order of the geometry enum defines
 static CollideTestProc theCollideTestProcs[] =
@@ -970,6 +941,7 @@ static CollideTestProc theCollideTestProcs[] =
 	collideTest_Box_Cylinder,
 	collideTest_Box_Box
 };
+static_assert(ARRAY_SIZE(theCollideTestProcs) == GEOMETRY_NUM_TYPES * GEOMETRY_NUM_TYPES, "Incorrect array size");
 
 //-----------------------------------------------------------------------------
 //         Public Data
@@ -1068,7 +1040,7 @@ CellOutwardIterator::CellOutwardIterator(PartitionManager *mgr, Int x, Int y)
 	m_cellCenterX = x;
 	m_cellCenterY = y;
 	m_cellRadius = 0;
-	m_maxRadius = maxInt(maxInt(x, mgr->getCellCountX() - x), maxInt(y, mgr->getCellCountY() - y));
+	m_maxRadius = max(max(x, mgr->getCellCountX() - x), max(y, mgr->getCellCountY() - y));
 	m_delta[0] = m_delta[1] = 0;
 	m_inc = -1;
 	m_cnt = 0;
@@ -1109,7 +1081,7 @@ try_again:
 			m_axis = 0;
 			m_inc = -m_inc;
 			m_cnt += 1;
-			m_cellRadius = maxInt(absInt(m_delta[0]), absInt(m_delta[1]));
+			m_cellRadius = max(IABS(m_delta[0]), IABS(m_delta[1]));
 		}
 
 		m_iter = m_cnt;
@@ -1650,7 +1622,8 @@ ObjectShroudStatus PartitionData::getShroudedStatus(Int playerIndex)
 		{	m_shroudedness[playerIndex] = OBJECTSHROUD_SHROUDED;				// every cell I use is shrouded
 			m_everSeenByPlayer[playerIndex] = false; //force object as never seen by the player
 			if (m_ghostObject && m_shroudednessPrevious[playerIndex] == OBJECTSHROUD_FOGGED)
-			{	//we are shrouding an area that used to be fogged so release our memory of what was there.
+			{
+				//we are shrouding an area that used to be fogged so release our memory of what was there.
 				m_ghostObject->freeSnapShot(playerIndex);
 			}
 		}
@@ -1662,20 +1635,24 @@ ObjectShroudStatus PartitionData::getShroudedStatus(Int playerIndex)
 				//fogged but may not be visible if faction unit or faction building that has not been seen before
 				Player *player=ThePlayerList->getNthPlayer(playerIndex);
 				if (player->getRelationship(m_object->getTeam()) == NEUTRAL)
-				{	//anything neutral that moves around will not be rendered inside fog.
+				{
+					//anything neutral that moves around will not be rendered inside fog.
 					if (!m_object->isKindOf(KINDOF_IMMOBILE))
 						m_shroudedness[playerIndex] = OBJECTSHROUD_SHROUDED;
 				}
 				else	//Not neutral
-				{	//enemy unit will always be shrouded unless it's a building that's already been seen by the player.  Fogged Mines are also always
+				{
+					//enemy unit will always be shrouded unless it's a building that's already been seen by the player.  Fogged Mines are also always
 					//shroued no matter what.
 					if (!(m_object->isKindOf(KINDOF_IMMOBILE) && m_everSeenByPlayer[playerIndex]) || m_object->isKindOf(KINDOF_MINE))
 						m_shroudedness[playerIndex] = OBJECTSHROUD_SHROUDED;
 				}
 				if (m_shroudedness[playerIndex] == OBJECTSHROUD_FOGGED)
-				{	//successfully applied fog to object so check if we need to freeze it's state
+				{
+					//successfully applied fog to object so check if we need to freeze it's state
 					if (m_shroudednessPrevious[playerIndex] < OBJECTSHROUD_FOGGED)
-					{	//object was not previously fogged but now is fogged.
+					{
+						//object was not previously fogged but now is fogged.
 						//need to record its current state so that it doesn't change
 						//while fogged.
 						m_ghostObject->snapShot(playerIndex);
@@ -1684,21 +1661,25 @@ ObjectShroudStatus PartitionData::getShroudedStatus(Int playerIndex)
 			}
 		}
 		else if( shroudedCells == 0  &&  foggedCells == 0 )
-		{	//Record that this object was seen by the player.  This info will be used to show fogged enemy faction buildings.
+		{
+			//Record that this object was seen by the player.  This info will be used to show fogged enemy faction buildings.
 			m_everSeenByPlayer[playerIndex] = true;
 			m_shroudedness[playerIndex] = OBJECTSHROUD_CLEAR;
 			if (m_ghostObject && m_shroudednessPrevious[playerIndex] == OBJECTSHROUD_FOGGED)
-			{	//object was previously fogged but now is visible so we no longer
+			{
+				//object was previously fogged but now is visible so we no longer
 				//need a ghost object.
 				m_ghostObject->freeSnapShot(playerIndex);
 			}
 		}
 		else
-		{	//Record that this object was seen by the player.  This info will be used to show fogged enemy faction buildings.
+		{
+			//Record that this object was seen by the player.  This info will be used to show fogged enemy faction buildings.
 			m_everSeenByPlayer[playerIndex] = true;
 			m_shroudedness[playerIndex] = OBJECTSHROUD_PARTIAL_CLEAR;		// I am at least partially clear otherwise
 			if (m_ghostObject && m_shroudednessPrevious[playerIndex] == OBJECTSHROUD_FOGGED)
-			{	//object was previously fogged but now is visible so we no longer
+			{
+				//object was previously fogged but now is visible so we no longer
 				//need a ghost object.
 				m_ghostObject->freeSnapShot(playerIndex);
 			}
@@ -1837,6 +1818,8 @@ void PartitionData::hLineCircle(Int x1, Int x2, Int y)
 }
 
 // -----------------------------------------------------------------------------
+// Marks all partition cells that intersect a circle of the given center and radius
+// as covered by this object using a variation of the midpoint circle algorithm.
 void PartitionData::doCircleFill(
 	Real centerX,
 	Real centerY,
@@ -1854,7 +1837,15 @@ void PartitionData::doCircleFill(
 
 	Int y = cellRadius - 1;
 	Int dec = 3 - 2*cellRadius;
-	for (Int x = 0; x < cellRadius; x++)
+
+#if RETAIL_COMPATIBLE_CRC
+	// Cell coverage diverges at radii >= 240 between algorithms.
+	Int end = cellRadius - 1;
+	Int& endRef = (cellRadius < 240) ? y : end;
+	for (Int x = 0; x <= endRef; ++x)
+#else
+	for (Int x = 0; x <= y; ++x)
+#endif
 	{
 		hLineCircle(cellCenterX - x, cellCenterX + x, cellCenterY + y);
 		hLineCircle(cellCenterX - x, cellCenterX + x, cellCenterY - y);
@@ -1887,12 +1878,15 @@ void PartitionData::doCircleFillPrecise(Real centerX, Real centerY, Real radius)
 	ThePartitionManager->worldToCell(centerX + radius, centerY + radius, &maxCellX, &maxCellY);
 
 	Real cellSize = ThePartitionManager->getCellSize();
+#if defined(GENONLINE)
 	Real halfCellSize = cellSize * 0.5f;
+#endif
 
 	for (Int x = minCellX; x <= maxCellX; ++x)
 	{
 		for (Int y = minCellY; y <= maxCellY; ++y)
 		{
+#if defined(GENONLINE)
 			// getCellCenterPos returns the world-space center of the cell, accounting for
 			// m_worldExtents.lo offset. Subtracting halfCellSize gives the lower-left corner,
 			// which is what doesCircleOverlapCell expects.
@@ -1900,6 +1894,10 @@ void PartitionData::doCircleFillPrecise(Real centerX, Real centerY, Real radius)
 			ThePartitionManager->getCellCenterPos(x, y, cellWorldX, cellWorldY);
 			cellWorldX -= halfCellSize;
 			cellWorldY -= halfCellSize;
+#else
+			Real cellWorldX = x * cellSize;
+			Real cellWorldY = y * cellSize;
+#endif
 
 			if (doesCircleOverlapCell(centerX, centerY, radius, cellWorldX, cellWorldY, cellSize))
 			{
@@ -1933,8 +1931,8 @@ void PartitionData::doSmallFill(
 	ThePartitionManager->worldToCell(centerX - radius, centerY - radius, &cx1, &cy1);
 	ThePartitionManager->worldToCell(centerX + radius, centerY + radius, &cx2, &cy2);
 
-	DEBUG_ASSERTCRASH(absInt(cx2-cx1)<=1,("bad cx"));
-	DEBUG_ASSERTCRASH(absInt(cy2-cy1)<=1,("bad cy"));
+	DEBUG_ASSERTCRASH(IABS(cx2-cx1)<=1,("bad cx"));
+	DEBUG_ASSERTCRASH(IABS(cy2-cy1)<=1,("bad cy"));
 
 	for (Int x = cx1; x <= cx2; x++)
 	{
@@ -3192,33 +3190,27 @@ Int PartitionManager::calcMinRadius(const ICoord2D& cur)
 	*/
 
 #if RETAIL_COMPATIBLE_CRC
-	double minDistSqr = 1e12;				// double, not real
+	typedef double RealOrDouble;
 #else
-	Real minDistSqr = 1e12f;
+	typedef Real RealOrDouble;
 #endif
+
+	RealOrDouble minDistSqr = (RealOrDouble)1e12;				// double, not real
 	for (int i = 0; i < 4; ++i)
 	{
 		for (int j = 0; j < 4; ++j)
 		{
-#if RETAIL_COMPATIBLE_CRC
-			double dx = centerPos[i].x - otherPos[j].x;
-			double dy = centerPos[i].y - otherPos[j].y;
-			double curDistSqr = dx*dx + dy*dy;
-#else
-			Real dx = centerPos[i].x - otherPos[j].x;
-			Real dy = centerPos[i].y - otherPos[j].y;
-			Real curDistSqr = dx*dx + dy*dy;
-#endif
+			// double, not real
+			RealOrDouble dx = centerPos[i].x - otherPos[j].x;
+			RealOrDouble dy = centerPos[i].y - otherPos[j].y;
+			RealOrDouble curDistSqr = dx*dx + dy*dy;
 			if (minDistSqr > curDistSqr)
 				minDistSqr = curDistSqr;
 		}
 	}
 
-#if RETAIL_COMPATIBLE_CRC
-	double dist = WWMath::Sqrtf(minDistSqr);
-#else
-	Real dist = WWMath::Sqrtf(minDistSqr);
-#endif
+	// double, not real
+	RealOrDouble dist = WWMath::Sqrtf(minDistSqr);
 	Int minRadius = REAL_TO_INT_CEIL( dist / m_cellSize );
 
 	return minRadius;
@@ -3234,14 +3226,15 @@ void PartitionManager::calcRadiusVec()
 	Int cy = getCellCountY();
 
 #if RETAIL_COMPATIBLE_CRC
-	double dx = (double)cx * (double)cellSize;
-	double dy = (double)cy * (double)cellSize;
-	double maxPossibleDist = WWMath::Sqrt(dx*dx + dy*dy);
+	typedef double RealOrDouble;
 #else
-	Real dx = (Real)cx * cellSize;
-	Real dy = (Real)cy * cellSize;
-	Real maxPossibleDist = WWMath::Sqrtf(dx*dx + dy*dy);
+	typedef Real RealOrDouble;
 #endif
+
+	// double, not real
+	RealOrDouble dx = (RealOrDouble)cx * (RealOrDouble)cellSize;
+	RealOrDouble dy = (RealOrDouble)cy * (RealOrDouble)cellSize;
+	RealOrDouble maxPossibleDist = WWMath::Sqrt(dx*dx + dy*dy);
 
 	m_maxGcoRadius = REAL_TO_INT_CEIL(maxPossibleDist / cellSize);
 
@@ -3346,7 +3339,7 @@ Object *PartitionManager::getClosestObjects(
 	if (maxDist < HUGE_DIST)
 	{
 		// don't go outwards any farther than necessary.
-		maxRadius = minInt(m_maxGcoRadius, worldToCellDist(maxDist));
+		maxRadius = min(m_maxGcoRadius, worldToCellDist(maxDist));
 	}
 #if defined(INTENSE_DEBUG)
 	/*
@@ -3977,7 +3970,7 @@ Bool PartitionManager::findPositionAround( const Coord3D *center,
 	TheTerrainLogic->getMaximumPathfindExtent(&extent);
 	// If the goal is off the map, it is a scripted setup, so just
 	// use the center.
-	if (!extent.isInRegionNoZ(*center)) {
+	if (!extent.containsWithin(center->asCoord2D())) {
 		*result = *center;
 		return true;
 	}
@@ -5649,7 +5642,7 @@ void hLineAddLooker(Int x1, Int x2, Int y, void *playerIndexVoid)
 	if (y < 0 || y >= ThePartitionManager->m_cellCountY || x1 >= ThePartitionManager->m_cellCountX || x2 < 0)
 		return;
 
-	Int playerIndex = (Int)(uintptr_t)(playerIndexVoid);
+	Int playerIndex = (Int)(intptr_t)(playerIndexVoid);
 
 	PartitionCell* cell = &ThePartitionManager->m_cells[y * ThePartitionManager->m_cellCountX + x1];	// yes, this could be invalid. we'll skip the bad ones.
 	for (Int x = x1; x <= x2; ++x, ++cell)
@@ -5666,7 +5659,7 @@ void hLineRemoveLooker(Int x1, Int x2, Int y, void *playerIndexVoid)
 	if (y < 0 || y >= ThePartitionManager->m_cellCountY || x1 >= ThePartitionManager->m_cellCountX || x2 < 0)
 		return;
 
-	Int playerIndex = (Int)(uintptr_t)(playerIndexVoid);
+	Int playerIndex = (Int)(intptr_t)(playerIndexVoid);
 
 	PartitionCell* cell = &ThePartitionManager->m_cells[y * ThePartitionManager->m_cellCountX + x1];	// yes, this could be invalid. we'll skip the bad ones.
 	for (Int x = x1; x <= x2; ++x, ++cell)
@@ -5683,7 +5676,7 @@ void hLineAddShrouder(Int x1, Int x2, Int y, void *playerIndexVoid)
 	if (y < 0 || y >= ThePartitionManager->m_cellCountY || x1 >= ThePartitionManager->m_cellCountX || x2 < 0)
 		return;
 
-	Int playerIndex = (Int)(uintptr_t)(playerIndexVoid);
+	Int playerIndex = (Int)(intptr_t)(playerIndexVoid);
 
 	PartitionCell* cell = &ThePartitionManager->m_cells[y * ThePartitionManager->m_cellCountX + x1];	// yes, this could be invalid. we'll skip the bad ones.
 	for (Int x = x1; x <= x2; ++x, ++cell)
@@ -5700,7 +5693,7 @@ void hLineRemoveShrouder(Int x1, Int x2, Int y, void *playerIndexVoid)
 	if (y < 0 || y >= ThePartitionManager->m_cellCountY || x1 >= ThePartitionManager->m_cellCountX || x2 < 0)
 		return;
 
-	Int playerIndex = (Int)(uintptr_t)(playerIndexVoid);
+	Int playerIndex = (Int)(intptr_t)(playerIndexVoid);
 
 	PartitionCell* cell = &ThePartitionManager->m_cells[y * ThePartitionManager->m_cellCountX + x1];	// yes, this could be invalid. we'll skip the bad ones.
 	for (Int x = x1; x <= x2; ++x, ++cell)

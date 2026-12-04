@@ -176,7 +176,7 @@ public:
 
 		Region3D mapRegion;
 		TheTerrainLogic->getExtentIncludingBorder( &mapRegion );
-		if (!mapRegion.isInRegionNoZ( *owner->getPosition() ))
+		if (!mapRegion.containsWithin( owner->getPosition()->asCoord2D() ))
 		{
 			TheGameLogic->destroyObject(owner);
 			return STATE_SUCCESS;
@@ -537,7 +537,11 @@ public:
 				initRopeParms(info.ropeDrawable, info.ropeLenMax, d->m_ropeWidth, d->m_ropeColor, d->m_ropeWobbleLen, d->m_ropeWobbleAmp, d->m_ropeWobbleRate);
 			}
 
+#if defined(GENONLINE)
+			info.nextDropTime = now + GameLogicRandomFramesInBaseFrames(d->m_perRopeDelayMin, d->m_perRopeDelayMax) - d->m_perRopeDelayMin;
+#else
 			info.nextDropTime = now + GameLogicRandomValue(d->m_perRopeDelayMin, d->m_perRopeDelayMax) - d->m_perRopeDelayMin;
+#endif
 			info.rappellerIDs.clear();
 
 			m_ropes.push_back(info);
@@ -619,7 +623,11 @@ public:
 
 					it->rappellerIDs.push_back(rappeller->getID());
 
+#if defined(GENONLINE)
+					it->nextDropTime = now + GameLogicRandomFramesInBaseFrames(d->m_perRopeDelayMin, d->m_perRopeDelayMax);
+#else
 					it->nextDropTime = now + GameLogicRandomValue(d->m_perRopeDelayMin, d->m_perRopeDelayMax);
+#endif
 				}
 			}
 
@@ -867,7 +875,7 @@ ChinookAIUpdateModuleData::ChinookAIUpdateModuleData()
 		{ "PerRopeDelayMax", INI::parseDurationUnsignedInt, 0, offsetof(ChinookAIUpdateModuleData, m_perRopeDelayMax) },
 		{ "MinDropHeight", INI::parseReal, 0, offsetof(ChinookAIUpdateModuleData, m_minDropHeight) },
 		{ "WaitForRopesToDrop", INI::parseBool, 0, offsetof(ChinookAIUpdateModuleData, m_waitForRopesToDrop) },
-		{ 0, 0, 0, 0 }
+		{ nullptr, nullptr, nullptr, 0 }
 	};
   p.add(dataFieldParse);
 }
@@ -994,8 +1002,8 @@ ObjectID ChinookAIUpdate::getBuildingToNotPathAround() const
 AIFreeToExitType ChinookAIUpdate::getAiFreeToExit(const Object* exiter) const
 {
 #if RETAIL_COMPATIBLE_CRC
-	 if (m_flightStatus == CHINOOK_LANDED
-				|| (m_flightStatus == CHINOOK_DOING_COMBAT_DROP && exiter->isKindOf(KINDOF_CAN_RAPPEL)))
+	 if (m_flightStatus == CHINOOK_LANDED ||
+				(m_flightStatus == CHINOOK_DOING_COMBAT_DROP && exiter->isKindOf(KINDOF_CAN_RAPPEL)))
 #else
 	if (m_flightStatus == CHINOOK_LANDED)
 #endif

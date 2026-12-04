@@ -189,11 +189,9 @@ AudioManager::~AudioManager()
 	AudioEventInfoHashIt it;
 	for (it = m_allAudioEventInfo.begin(); it != m_allAudioEventInfo.end(); ++it) {
 		AudioEventInfo *eventInfo = (*it).second;
-		if (eventInfo) {
-			deleteInstance(eventInfo);
-			eventInfo = NULL;
-		}
+		deleteInstance(eventInfo);
 	}
+	m_allAudioEventInfo.clear();
 
 	delete m_silentAudioEvent;
 	m_silentAudioEvent = nullptr;
@@ -778,7 +776,7 @@ void AudioManager::setVolume( Real volume, AudioAffect whichToAffect )
 		if (m_speechVolume != newVolume)
 		{
 			m_speechVolume = newVolume;
-	m_volumeHasChanged = true;
+			m_volumeHasChanged = true;
 		}
 	}
 }
@@ -834,9 +832,13 @@ AudioRequest *AudioManager::allocateAudioRequest()
 //-------------------------------------------------------------------------------------------------
 void AudioManager::releaseAudioRequest( AudioRequest *requestToRelease )
 {
+#if defined(GENONLINE)
 	if (requestToRelease) {
 		deleteInstance(requestToRelease);
 	}
+#else
+	deleteInstance(requestToRelease);
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -849,11 +851,11 @@ void AudioManager::appendAudioRequest( AudioRequest *request )
 // Remove all pending audio requests
 void AudioManager::removeAllAudioRequests()
 {
-  std::list<AudioRequest*>::iterator it;
+	std::list<AudioRequest*>::iterator it;
 	for ( it = m_audioRequests.begin(); it != m_audioRequests.end(); ++it ) {
-    releaseAudioRequest( *it );
-  }
-  m_audioRequests.clear();
+		releaseAudioRequest( *it );
+	}
+	m_audioRequests.clear();
 }
 
 //-------------------------------------------------------------------------------------------------

@@ -1,3 +1,4 @@
+#if !defined(GENONLINE)
 /*
 **	Command & Conquer Generals Zero Hour(tm)
 **	Copyright 2025 Electronic Arts Inc.
@@ -26,7 +27,12 @@
 // Generals GameSpy BuddyList thread class interface
 // Author: Matthew D. Campbell, June 2002
 
+#endif
 #pragma once
+#if defined(GENONLINE)
+#include "GameNetwork/Online/IOnlinePresence.h"
+typedef IOnlinePresence GameSpyBuddyMessageQueueInterface;
+#else
 
 #include "gamespy/gp/gp.h"
 
@@ -169,3 +175,4 @@ public:
 };
 
 extern GameSpyBuddyMessageQueueInterface *TheGameSpyBuddyMessageQueue;
+#endif

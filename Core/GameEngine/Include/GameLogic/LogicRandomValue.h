@@ -29,8 +29,6 @@
 
 #pragma once
 
-#include "Lib/BaseType.h"
-
 // do NOT use these functions directly, rather use the macros below
 extern Int GetGameLogicRandomValue( int lo, int hi, const char *file, int line );
 extern Int GetGameLogicRandomValueUnchanged(int lo, int hi, const char* file, int line);
@@ -43,6 +41,11 @@ extern Real GetGameLogicRandomValueRealUnchanged(Real lo, Real hi, const char* f
 #define GameLogicRandomValueReal( lo, hi ) GetGameLogicRandomValueReal( lo, hi, __FILE__, __LINE__ )
 #define GameLogicRandomValueRealUnchanged( lo, hi ) GetGameLogicRandomValueRealUnchanged( lo, hi, __FILE__, __LINE__ )
 
+#if defined(GENONLINE)
+// Draws a random duration in logic frames from whole base frames, so every logic frame rate gives the distribution of the base frame rate.
+#define GameLogicRandomFramesInBaseFrames( lo, hi ) ConvertBaseFramesToFrames( GetGameLogicRandomValue( ConvertFramesToBaseFrames( lo ), ConvertFramesToBaseFrames( hi ), __FILE__, __LINE__ ) )
+
+#endif
 //--------------------------------------------------------------------------------------------------------------
 class CColorAlphaDialog;
 class DebugWindowDialog;

@@ -50,7 +50,7 @@ extern HWND ApplicationHWnd;
 
 #include "../System/MacOSLocalFileSystem.h"
 #include "../Utils/MacDebug.h"
-#include "StdDevice/Common/StdBIGFileSystem.h"
+#include "Common/BIGFileSystem.h"
 #include <unistd.h>
 #include <strings.h>
 #include <cerrno>
@@ -58,9 +58,6 @@ extern HWND ApplicationHWnd;
 #include <mach/mach.h>
 
 #include "GameNetwork/LANAPICallbacks.h"
-#if defined(RTS_ZEROHOUR)
-#include "GameNetwork/GeneralsOnline/OnlineServices_Init.h"
-#endif
 #include "../Audio/MacOSAudioManager.h"
 
 extern DWORD TheMessageTime;
@@ -666,7 +663,7 @@ ParticleSystemManager* MacOSGameEngine::createParticleSystemManager(Bool dummy)
 // ── macOS-specific factories ──
 
 LocalFileSystem* MacOSGameEngine::createLocalFileSystem() { return NEW MacOSLocalFileSystem; }
-ArchiveFileSystem* MacOSGameEngine::createArchiveFileSystem() { return NEW StdBIGFileSystem; }
+ArchiveFileSystem* MacOSGameEngine::createArchiveFileSystem() { return NEW BIGFileSystem; }
 WebBrowser* MacOSGameEngine::createWebBrowser() { return nullptr; }
 class MacOSAudioManagerDummy : public MacOSAudioManager
 {

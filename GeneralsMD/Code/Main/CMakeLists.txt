@@ -1,26 +1,18 @@
 add_executable(z_generals WIN32)
+include(${CMAKE_SOURCE_DIR}/GenOnline/cmake/zerohour-main.cmake)
 
 # Use a binary name that doesn't conflict with original game.
 if("${CMAKE_SYSTEM}" MATCHES "Windows")
-    set_target_properties(z_generals PROPERTIES OUTPUT_NAME "GeneralsOnlineZH${RTS_BUILD_OUTPUT_SUFFIX}")
+    set_target_properties(z_generals PROPERTIES OUTPUT_NAME "generalszh${RTS_BUILD_OUTPUT_SUFFIX}")
 else()
-    set_target_properties(z_generals PROPERTIES OUTPUT_NAME "GeneralsOnlineZH${RTS_BUILD_OUTPUT_SUFFIX}")
+    set_target_properties(z_generals PROPERTIES OUTPUT_NAME "generalszh${RTS_BUILD_OUTPUT_SUFFIX}")
 endif()
 
 target_link_libraries(z_generals PRIVATE
-    binkstub
     comctl32
-    core_debug
-    core_profile_legacy
-    d3d8
-    d3dx8
-    dinput8
-    dxguid
     imm32
-    milesstub
     vfw32
     winmm
-    z_gameengine
     z_gameenginedevice
     zi_always
 )
@@ -55,82 +47,9 @@ target_include_directories(z_generals PRIVATE
 )
 
 target_sources(z_generals PRIVATE
-    VCRuntimeCheck.cpp
     WinMain.cpp
     WinMain.h
 )
-
-# Stamp the file version of the runtime this toolset ships, the minimum VCRuntimeCheck.cpp accepts
-if(MSVC AND NOT IS_VS6_BUILD)
-    # cl.exe lives in VC/Tools/MSVC/<ver>/bin/Host<arch>/<arch>
-    get_filename_component(_go_vc_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
-    get_filename_component(_go_vc_dir "${_go_vc_dir}/../../../../../.." ABSOLUTE)
-    set(_go_redist_version_file "${_go_vc_dir}/Auxiliary/Build/Microsoft.VCRedistVersion.default.txt")
-    if(CMAKE_SIZEOF_VOID_P EQUAL 8)
-        set(_go_redist_arch x64)
-    else()
-        set(_go_redist_arch x86)
-    endif()
-
-    set(_go_msvcp "")
-    if(EXISTS "${_go_redist_version_file}")
-        file(STRINGS "${_go_redist_version_file}" _go_redist_dir_version LIMIT_COUNT 1)
-        string(STRIP "${_go_redist_dir_version}" _go_redist_dir_version)
-        file(GLOB _go_msvcp "${_go_vc_dir}/Redist/MSVC/${_go_redist_dir_version}/${_go_redist_arch}/Microsoft.VC*.CRT/msvcp140.dll")
-    endif()
-
-    set(_go_msvcp_version "")
-    if(_go_msvcp)
-        list(GET _go_msvcp 0 _go_msvcp)
-        execute_process(
-            COMMAND powershell -NoProfile -NonInteractive -Command "(Get-Item -LiteralPath '${_go_msvcp}').VersionInfo.FileVersion"
-            OUTPUT_VARIABLE _go_msvcp_version
-            OUTPUT_STRIP_TRAILING_WHITESPACE
-            ERROR_QUIET)
-    endif()
-
-    if(_go_msvcp_version MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)")
-        message(STATUS "VC++ runtime check requires ${CMAKE_MATCH_1}.${CMAKE_MATCH_2}.${CMAKE_MATCH_3} or newer")
-        set_source_files_properties(VCRuntimeCheck.cpp PROPERTIES COMPILE_DEFINITIONS
-            "GO_VCREDIST_MAJOR=${CMAKE_MATCH_1};GO_VCREDIST_MINOR=${CMAKE_MATCH_2};GO_VCREDIST_BUILD=${CMAKE_MATCH_3}")
-    else()
-        message(WARNING "Could not read the toolset's msvcp140.dll version, the VC++ runtime check falls back to the compiler version")
-    endif()
-
-    # New STL features live in satellite DLLs older redistributables lack, and a missing import stops the
-    # loader before any game code runs. Delay-load them so VCRuntimeCheck.cpp can detect and install instead.
-    # LNK4199 is the harmless "no imports found" warning for satellites the exe doesn't use (yet).
-    target_link_options(z_generals PRIVATE
-        "/DELAYLOAD:msvcp140_atomic_wait.dll"
-        "/DELAYLOAD:msvcp140_1.dll"
-        "/DELAYLOAD:msvcp140_2.dll"
-        "/DELAYLOAD:msvcp140_codecvt_ids.dll"
-        "/IGNORE:4199"
-    )
-    target_link_libraries(z_generals PRIVATE delayimp)
-endif()
-
-if(WIN32)
-	add_custom_command(TARGET z_generals POST_BUILD
-		COMMAND ${CMAKE_COMMAND} -E copy_if_different
-			"${CMAKE_CURRENT_SOURCE_DIR}/../GameEngine/Source/GameNetwork/GeneralsOnline/Vendor/DiscordRPC/discord-rpc.dll"
-			"$<TARGET_FILE_DIR:z_generals>/discord-rpc.dll"
-		COMMAND ${CMAKE_COMMAND} -E copy_if_different
-			"${CMAKE_CURRENT_SOURCE_DIR}/../GameEngine/Source/GameNetwork/GeneralsOnline/Vendor/DiscordRPC/LICENSE.txt"
-			"$<TARGET_FILE_DIR:z_generals>/discord-rpc-LICENSE.txt"
-	)
-
-	if(EXISTS "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/tools/sentry-native/crashpad_handler.exe")
-		# sentry's crashpad backend is an out-of-process watcher: it needs its
-		# own executable next to the game, at the default handler path sentry
-		# looks for (see sentry_options_set_handler_path in sentry.h).
-		add_custom_command(TARGET z_generals POST_BUILD
-			COMMAND ${CMAKE_COMMAND} -E copy_if_different
-				"${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/tools/sentry-native/crashpad_handler.exe"
-				"$<TARGET_FILE_DIR:z_generals>/crashpad_handler.exe"
-		)
-	endif()
-endif()
 
 # RC files optional for MinGW builds
 # Icon: LoadIcon() handles missing resource gracefully (uses default system icon)

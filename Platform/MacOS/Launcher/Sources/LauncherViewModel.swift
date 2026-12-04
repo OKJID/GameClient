@@ -115,6 +115,12 @@ class LauncherViewModel: ObservableObject {
             reportSettingChange("command_as_control", commandAsControl)
         }
     }
+    @Published var genOnlineMenusOverMods: Bool = SettingsDefaults.genOnlineMenusOverMods {
+        didSet {
+            OptionsIniHelper.writeValue(value: genOnlineMenusOverMods ? "yes" : "no", forKey: "GenOnlineMenusOverMods")
+            reportSettingChange("genonline_menus_over_mods", genOnlineMenusOverMods)
+        }
+    }
     @Published var gameLanguage: String = SettingsDefaults.gameLanguage {
         didSet {
             guard !isInitializing else { return }
@@ -373,6 +379,7 @@ class LauncherViewModel: ObservableObject {
         showHotkeyLabels = OptionsIniHelper.readValue(forKey: "ShowHotKeyLabels") == "yes"
         wasdMapScroll = OptionsIniHelper.readValue(forKey: "WASDMapScroll") == "yes"
         commandAsControl = OptionsIniHelper.readValue(forKey: "CommandAsControl") == "yes"
+        genOnlineMenusOverMods = OptionsIniHelper.readValue(forKey: "GenOnlineMenusOverMods") == "yes"
         verboseLogging = OptionsIniHelper.readValue(forKey: "VerboseEngineLogging") == "yes"
         gameLanguage = OptionsIniHelper.readValue(forKey: "Language") ?? SettingsDefaults.gameLanguage
 
@@ -539,6 +546,7 @@ class LauncherViewModel: ObservableObject {
         showHotkeyLabels = SettingsDefaults.showHotkeyLabels
         wasdMapScroll = SettingsDefaults.wasdMapScroll
         commandAsControl = SettingsDefaults.commandAsControl
+        genOnlineMenusOverMods = SettingsDefaults.genOnlineMenusOverMods
         gameLanguage = SettingsDefaults.gameLanguage
         cameraMinHeight = SettingsDefaults.cameraMinHeight
         cameraMaxHeight = SettingsDefaults.cameraMaxHeight
@@ -1128,7 +1136,7 @@ class LauncherViewModel: ObservableObject {
         task.executableURL = executableURL
         task.currentDirectoryURL = executableURL.deletingLastPathComponent()
         task.arguments = arguments
-        task.environment = _launchEnvironment()
+        task.environment = _launchEnvironment(for: profile)
 
         do {
             try task.run()
@@ -1190,17 +1198,18 @@ class LauncherViewModel: ObservableObject {
         }
     }
 
-    private func _launchEnvironment() -> [String: String] {
+    private func _launchEnvironment(for profile: GameProfile) -> [String: String] {
         var env = ProcessInfo.processInfo.environment
         env["GENERALS_INSTALL_PATH"] = effectiveInstallPath
         env[FolderLocations.engineDocumentsEnvironmentKey] = folderManager.location(of: .playerData).path
+        env[FolderLocations.genOnlineRootEnvironmentKey] = profile.onlineDataDirURL.path
         env[LauncherSession.startedAtEnvironmentKey] = String(Int(LauncherSession.startedAt.timeIntervalSince1970))
         env[SupportIdentity.environmentKey] = SupportIdentity.current
         return env
     }
 
     private func _worldBuilderEnvironment(for profile: GameProfile) -> [String: String] {
-        var env = _launchEnvironment()
+        var env = _launchEnvironment(for: profile)
         guard let mod = profile.mod else { return env }
 
         env[ModArtwork.worldBuilderMedallionEnvironmentKey] = ModArtwork.shared.medallionFilePath(for: mod)
@@ -1293,7 +1302,7 @@ class LauncherViewModel: ObservableObject {
         return HotkeyEngineLaunch(
             executable: executableURL,
             arguments: ["-headless"] + modArguments,
-            environment: _launchEnvironment()
+            environment: _launchEnvironment(for: profile)
         )
     }
 

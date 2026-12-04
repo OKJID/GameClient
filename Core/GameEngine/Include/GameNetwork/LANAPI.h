@@ -79,6 +79,7 @@ public:
 	virtual void RequestAccept() = 0;																						///< Indicate we're OK with the game options
 	virtual void RequestHasMap() = 0;																						///< Send our map status
 	virtual void RequestChat( UnicodeString message, ChatType format ) = 0;						///< Send a chat message
+	virtual void RequestPlayerChat( UnicodeString message ) = 0;
 	virtual void RequestGameStart() = 0;																				///< Tell everyone the game is starting
 	virtual void RequestGameStartTimer( Int seconds ) = 0;
 	virtual void RequestGameOptions( AsciiString gameOptions, Bool isPublic, UnsignedInt ip = 0 ) = 0;		///< Change the game options
@@ -172,9 +173,9 @@ struct LANMessage
 		MSG_REQUEST_GAME_INFO,	///< For direct connect, get the game info from a specific IP Address
 	} messageType;
 
-	unsigned short name[g_lanPlayerNameLength + 1]; ///< My name, for convenience
-	char userName[g_lanLoginNameLength + 1];	///< login name, for convenience
-	char hostName[g_lanHostNameLength + 1];		///< machine name, for convenience
+	unsigned short name[g_lanPlayerNameLength+1]; ///< My name, for convenience
+	char userName[g_lanLoginNameLength+1];	///< login name, for convenience
+	char hostName[g_lanHostNameLength+1];		///< machine name, for convenience
 
 	// No additional data is required for REQUEST_LOCATIONS, LOBBY_ANNOUNCE,
 	// REQUEST_LOBBY_LEAVE, GAME_START.
@@ -189,15 +190,15 @@ struct LANMessage
 		// GameJoined is sent with REQUEST_GAME_LEAVE
 		struct
 		{
-			unsigned short gameName[g_lanGameNameLength + 1];
+			unsigned short gameName[g_lanGameNameLength+1];
 		} GameToLeave;
 
 		// GameInfo if sent with GAME_ANNOUNCE
 		struct
 		{
-			unsigned short gameName[g_lanGameNameLength + 1];
+			unsigned short gameName[g_lanGameNameLength+1];
 			Bool inProgress;
-			char options[m_lanMaxOptionsLength + 1];
+			char options[m_lanMaxOptionsLength+1];
 			Bool isDirectConnect;
 		} GameInfo;
 
@@ -205,7 +206,7 @@ struct LANMessage
 		struct
 		{
 			UnsignedInt ip;
-			unsigned short playerName[g_lanPlayerNameLength + 1];
+			unsigned short playerName[g_lanPlayerNameLength+1];
 		} PlayerInfo;
 
 		// GameToJoin is sent with REQUEST_JOIN
@@ -220,7 +221,7 @@ struct LANMessage
 		// GameJoined is sent with JOIN_ACCEPT
 		struct
 		{
-			unsigned short gameName[g_lanGameNameLength + 1];
+			unsigned short gameName[g_lanGameNameLength+1];
 			UnsignedInt gameIP;
 			UnsignedInt playerIP;
 			Int slotPosition;
@@ -229,7 +230,7 @@ struct LANMessage
 		// GameNotJoined is sent with JOIN_DENY
 		struct
 		{
-			unsigned short gameName[g_lanGameNameLength + 1];
+			unsigned short gameName[g_lanGameNameLength+1];
 			UnsignedInt gameIP;
 			UnsignedInt playerIP;
 			LANAPIInterface::ReturnType reason;
@@ -238,31 +239,32 @@ struct LANMessage
 		// Accept is sent with SET_ACCEPT
 		struct
 		{
-			unsigned short gameName[g_lanGameNameLength + 1];
+			unsigned short gameName[g_lanGameNameLength+1];
 			Bool isAccepted;
 		} Accept;
 
 		// Accept is sent with MAP_AVAILABILITY
 		struct
 		{
-			unsigned short gameName[g_lanGameNameLength + 1];
+			unsigned short gameName[g_lanGameNameLength+1];
 			UnsignedInt mapCRC;	// to make sure we're talking about the same map
 			Bool hasMap;
 		} MapStatus;
 
 		// Chat is sent with CHAT
-        struct
-        {
-            unsigned short gameName[g_lanGameNameLength + 1];
-            LANAPIInterface::ChatType chatType;
-            unsigned short message[g_lanMaxChatLength + 1];
-        } Chat;
+		struct
+		{
+			unsigned short gameName[g_lanGameNameLength+1];
+			LANAPIInterface::ChatType chatType;
+			unsigned short message[g_lanMaxChatLength+1];
+		} Chat;
 
 		// GameOptions is sent with GAME_OPTIONS
 		struct
 		{
 			char options[m_lanMaxOptionsLength+1];
 		} GameOptions;
+		static_assert(ARRAY_SIZE(GameOptions.options) > m_lanMaxOptionsLength, "GameOptions.options buffer must be larger than m_lanMaxOptionsLength");
 
 	};
 };
@@ -316,6 +318,7 @@ public:
 	virtual void RequestAccept() override;																						///< Indicate we're OK with the game options
 	virtual void RequestHasMap() override;																						///< Send our map status
 	virtual void RequestChat( UnicodeString message, ChatType format ) override;						///< Send a chat message
+	virtual void RequestPlayerChat( UnicodeString message ) override;
 	virtual void RequestGameStart() override;																				///< Tell everyone the game is starting
 	virtual void RequestGameStartTimer( Int seconds ) override;
 	virtual void RequestGameOptions( AsciiString gameOptions, Bool isPublic, UnsignedInt ip = 0 ) override;		///< Change the game options

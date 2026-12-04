@@ -26,15 +26,18 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#if defined(GENONLINE)
+#include <algorithm>
+#endif
 #include <numeric>
 
 #include "GameNetwork/FrameMetrics.h"
 #include "GameClient/Display.h"
 #include "GameNetwork/networkutil.h"
-#include "GameNetwork/GeneralsOnline/NGMP_include.h"
-#if defined(RTS_ZEROHOUR)
-#include "GameNetwork/GeneralsOnline/NetworkMesh.h"
-#include "GameNetwork/GeneralsOnline/NGMP_interfaces.h"
+#if defined(GENONLINE)
+#include "../GenOnlineInclude.h"
+#include "../NetworkMesh.h"
+#include "../GenOnlineInterfaces.h"
 #endif
 
 FrameMetrics::FrameMetrics()
@@ -46,6 +49,7 @@ FrameMetrics::FrameMetrics()
 	m_lastFpsTimeThing = 0;
 	m_minimumCushion = 0;
 
+#if defined(GENONLINE)
 #if !defined(USE_NEW_FRAMEMETRIC_LOGIC)
     m_pendingLatencies = NEW time_t[MAX_FRAMES_AHEAD];
     for (Int i = 0; i < MAX_FRAMES_AHEAD; i++)
@@ -62,15 +66,32 @@ FrameMetrics::FrameMetrics()
 #endif
 
 
+#else
+	m_pendingLatencies = NEW time_t[MAX_FRAMES_AHEAD];
+	for(Int i = 0; i < MAX_FRAMES_AHEAD; i++)
+		m_pendingLatencies[i] = 0;
+#endif
 	m_fpsList = NEW Real[TheGlobalData->m_networkFPSHistoryLength];
+#if !defined(GENONLINE)
+	m_latencyList = NEW Real[TheGlobalData->m_networkLatencyHistoryLength];
+#endif
+#if defined(GENONLINE)
+	m_fpsListLength = TheGlobalData->m_networkFPSHistoryLength;
+#endif
 }
 
+#if defined(GENONLINE)
 FrameMetrics::~FrameMetrics() {
-	delete m_fpsList;
+#if defined(GENONLINE)
+	delete[] m_fpsList;
 	m_fpsList = NULL;
+#else
+	delete m_fpsList;
+	m_fpsList = nullptr;
+#endif
 
 #if !defined(USE_NEW_FRAMEMETRIC_LOGIC)
-    delete m_latencyList;
+    delete[] m_latencyList;
     m_latencyList = NULL;
 
     delete[] m_pendingLatencies;
@@ -86,27 +107,47 @@ FrameMetrics::~FrameMetrics() {
 }
 
 void FrameMetrics::init() {
-#if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-	m_averageFps = GENERALS_ONLINE_HIGH_FPS_LIMIT;
+#else
+FrameMetrics::~FrameMetrics() {
+	delete m_fpsList;
+	m_fpsList = nullptr;
+
+	delete m_latencyList;
+	m_latencyList = nullptr;
+
+	delete[] m_pendingLatencies;
+	m_pendingLatencies = nullptr;
+}
+
+void FrameMetrics::init() {
+#endif
+#if defined(GENONLINE)
+	m_averageFps = LOGICFRAMES_PER_SECOND;
+
 #else
 	m_averageFps = 30;
 #endif
+#if defined(GENONLINE)
+	// GENONLINE_NOTE: Connections now form earlier, so latency data is available from the start.
 
-#if defined(GENERALS_ONLINE) && defined(RTS_ZEROHOUR)
-	// NGMP_NOTE: Don't start with the assumption that we have latency. Connections are now formed earlier, so we have latency data earlier too.
-
-	NetworkMesh* pMesh = NGMP_OnlineServicesManager::GetNetworkMesh();
-	if (TheNGMPGame != nullptr && pMesh != nullptr)
+	NetworkMesh* pMesh = GenOnlineServicesManager::GetNetworkMesh();
+	if (TheGenOnlineGame != nullptr && pMesh != nullptr)
 	{
+		// average ping of the connections that have one, else the retail 200 ms
 		int totalLatency = 0;
+		int latencyCount = 0;
 		std::map<int64_t, PlayerConnection>& connections = pMesh->GetAllConnections();
 		for (auto& kvPair : connections)
 		{
-			PlayerConnection& conn = kvPair.second;
-			totalLatency += conn.GetLatency();
+			const int latency = kvPair.second.GetLatency();
+			if (latency >= 0)
+			{
+				totalLatency += latency;
+				++latencyCount;
+			}
 		}
 
-		m_averageLatency = (Real)((Real)totalLatency / 1000.f) / (Real)connections.size();
+		m_averageLatency = (latencyCount > 0) ? (Real)totalLatency / 1000.f / (Real)latencyCount : (Real)0.2;
 	}
 	else
 	{
@@ -116,11 +157,23 @@ void FrameMetrics::init() {
 	m_averageLatency = (Real)0.2;
 #endif
 	m_minimumCushion = -1;
+#if defined(GENONLINE)
+
+#endif
+#if defined(GENONLINE)
+#if defined(GENONLINE)
+	// the game network settings can change the history length after construction
+	if (m_fpsListLength != TheGlobalData->m_networkFPSHistoryLength) {
+		delete[] m_fpsList;
+		m_fpsList = NEW Real[TheGlobalData->m_networkFPSHistoryLength];
+		m_fpsListLength = TheGlobalData->m_networkFPSHistoryLength;
+	}
+#endif
 
 	UnsignedInt i = 0;
 	for (; i < TheGlobalData->m_networkFPSHistoryLength; ++i) {
-#if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-		m_fpsList[i] = GENERALS_ONLINE_HIGH_FPS_LIMIT;
+#if defined(GENONLINE)
+		m_fpsList[i] = LOGICFRAMES_PER_SECOND;
 #else
 		m_fpsList[i] = 30.0;
 #endif
@@ -143,7 +196,9 @@ void FrameMetrics::reset() {
 }
 
 void FrameMetrics::doPerFrameMetrics(UnsignedInt frame) {
+#if defined(GENONLINE)
 	//NetworkLog(ELogVerbosity::LOG_DEBUG, "doPerFrameMetrics for frame %d", frame);
+#endif
 	// Do the measurement of the fps.
 	time_t curTime = timeGetTime();
 	if ((curTime - m_lastFpsTimeThing) >= 1000) {
@@ -173,7 +228,9 @@ void FrameMetrics::doPerFrameMetrics(UnsignedInt frame) {
 
 	// beyond size limit? remove the oldest
 	//NetworkLog(ELogVerbosity::LOG_DEBUG, "SIZE of pending latencies: %ld and %ld", m_mapPendingLatenciesSorted.size(), m_mapPendingLatenciesLookup.size());
-	if (m_mapPendingLatenciesSorted.size() > TheGlobalData->m_networkLatencyHistoryLength)
+	// the table holds the frame infos in the air, which is independent of how many samples are averaged
+	const UnsignedInt pendingCapacity = (std::max)(TheGlobalData->m_networkLatencyHistoryLength, (UnsignedInt)(MAX_FRAMES_AHEAD * 2));
+	if (m_mapPendingLatenciesSorted.size() > pendingCapacity)
 	{
         // remove oldest frame
         UnsignedInt oldestFrame = m_mapPendingLatenciesSorted.begin()->first;
@@ -187,6 +244,7 @@ void FrameMetrics::doPerFrameMetrics(UnsignedInt frame) {
 #endif
 }
 
+#if defined(GENONLINE)
 void FrameMetrics::processLatencyResponse(UnsignedInt frame)
 {
 #if defined(USE_NEW_FRAMEMETRIC_LOGIC)
@@ -197,8 +255,16 @@ void FrameMetrics::processLatencyResponse(UnsignedInt frame)
 	}
 #endif
 
+#else
+void FrameMetrics::processLatencyResponse(UnsignedInt frame) {
+#endif
 	time_t curTime = timeGetTime();
+#if !defined(GENONLINE)
+	Int pendingIndex = frame % MAX_FRAMES_AHEAD;
+	time_t timeDiff = curTime - m_pendingLatencies[pendingIndex];
+#endif
 
+#if defined(GENONLINE)
 #if defined(USE_NEW_FRAMEMETRIC_LOGIC)
     //NetworkLog(ELogVerbosity::LOG_DEBUG, "processLatencyResponse for frame %d, pending index is %d", frame, currentLatencyMapIndex);
     time_t timeDiff = curTime - m_mapPendingLatenciesLookup[frame];
@@ -211,7 +277,7 @@ void FrameMetrics::processLatencyResponse(UnsignedInt frame)
 
     // beyond size limit? remove the oldest
     //NetworkLog(ELogVerbosity::LOG_DEBUG, "SIZE of actual latencies: %ld and %ld/%ld", m_mapLatenciesLookup.size(), m_mapLatenciesSorted.size(), TheGlobalData->m_networkLatencyHistoryLength);
-    if (m_mapLatenciesLookup.size() > TheGlobalData->m_networkLatencyHistoryLength)
+    while (!m_mapLatenciesSorted.empty() && m_mapLatenciesLookup.size() > TheGlobalData->m_networkLatencyHistoryLength) // more than one when the window shrank
     {
         // remove oldest frame
         UnsignedInt oldestFrame = m_mapLatenciesSorted.begin()->first;
@@ -230,8 +296,8 @@ void FrameMetrics::processLatencyResponse(UnsignedInt frame)
     {
         m_averageLatency += kvPaAir.second;
     }
-	NetworkLog(ELogVerbosity::LOG_DEBUG, "Avg latency is: %f / %d = %f", m_averageLatency, m_mapLatenciesLookup.size(), m_averageLatency /= m_mapLatenciesLookup.size());
     m_averageLatency /= m_mapLatenciesLookup.size();
+	NetworkLog(ELogVerbosity::LOG_DEBUG, "Avg latency is: %f over %d samples", m_averageLatency, (int)m_mapLatenciesLookup.size());
 
 
     if (timeDiff > 1000)
@@ -249,6 +315,61 @@ void FrameMetrics::processLatencyResponse(UnsignedInt frame)
     m_latencyList[latencyListIndex] = (Real)timeDiff / (Real)1000; // convert to seconds from milliseconds.
     NetworkLog(ELogVerbosity::LOG_DEBUG, "processLatencyResponse timediff was %lld which is %f ms latency", timeDiff, (Real)timeDiff / (Real)1000);
     m_averageLatency += m_latencyList[latencyListIndex] / TheGlobalData->m_networkLatencyHistoryLength;
+#endif
+#else
+	Int latencyListIndex = frame % TheGlobalData->m_networkLatencyHistoryLength;
+	m_latencyList[latencyListIndex] = (Real)timeDiff / (Real)1000; // convert to seconds from milliseconds.
+	const Real latencySum = std::accumulate(m_latencyList, m_latencyList + TheGlobalData->m_networkLatencyHistoryLength, 0.0f);
+	m_averageLatency = latencySum / (Real)TheGlobalData->m_networkLatencyHistoryLength;
+#endif
+#else
+
+	UnsignedInt i = 0;
+	for (; i < TheGlobalData->m_networkFPSHistoryLength; ++i) {
+		m_fpsList[i] = 30.0;
+	}
+	m_fpsListIndex = 0;
+	for (i = 0; i < TheGlobalData->m_networkLatencyHistoryLength; ++i) {
+		m_latencyList[i] = (Real)0.2;
+	}
+	m_cushionIndex = 0;
+}
+
+void FrameMetrics::reset() {
+	init();
+}
+
+void FrameMetrics::doPerFrameMetrics(UnsignedInt frame) {
+	// Do the measurement of the fps.
+	time_t curTime = timeGetTime();
+	if ((curTime - m_lastFpsTimeThing) >= 1000) {
+//		if ((m_fpsListIndex % 16) == 0) {
+//			DEBUG_LOG(("FrameMetrics::doPerFrameMetrics - adding %f to fps history. average before: %f ", m_fpsList[m_fpsListIndex], m_averageFps));
+//		}
+		m_averageFps -= ((m_fpsList[m_fpsListIndex])) / TheGlobalData->m_networkFPSHistoryLength; // subtract out the old value from the average.
+		m_fpsList[m_fpsListIndex] = TheDisplay->getAverageFPS();
+//		m_fpsList[m_fpsListIndex] = TheGameClient->getFrame() - m_fpsStartingFrame;
+		m_averageFps += ((Real)(m_fpsList[m_fpsListIndex])) / TheGlobalData->m_networkFPSHistoryLength; // add the new value to the average.
+//		DEBUG_LOG(("average after: %f", m_averageFps));
+		++m_fpsListIndex;
+		m_fpsListIndex %= TheGlobalData->m_networkFPSHistoryLength;
+		m_lastFpsTimeThing = curTime;
+	}
+
+	Int pendingLatenciesIndex = frame % MAX_FRAMES_AHEAD;
+	m_pendingLatencies[pendingLatenciesIndex] = curTime;
+
+}
+
+void FrameMetrics::processLatencyResponse(UnsignedInt frame) {
+	time_t curTime = timeGetTime();
+	Int pendingIndex = frame % MAX_FRAMES_AHEAD;
+	time_t timeDiff = curTime - m_pendingLatencies[pendingIndex];
+
+	Int latencyListIndex = frame % TheGlobalData->m_networkLatencyHistoryLength;
+	m_latencyList[latencyListIndex] = (Real)timeDiff / (Real)1000; // convert to seconds from milliseconds.
+	const Real latencySum = std::accumulate(m_latencyList, m_latencyList + TheGlobalData->m_networkLatencyHistoryLength, 0.0f);
+	m_averageLatency = latencySum / (Real)TheGlobalData->m_networkLatencyHistoryLength;
 #endif
 
 	if (frame % 16 == 0) {
@@ -268,18 +389,56 @@ void FrameMetrics::addCushion(Int cushion) {
 }
 
 Int FrameMetrics::getAverageFPS() {
+#if defined(GENONLINE)
+	enum { MAX_MEDIAN_SAMPLES = 128 };
+	Real sorted[MAX_MEDIAN_SAMPLES];
+	UnsignedInt count = TheGlobalData->m_networkFPSHistoryLength;
+	if (count > MAX_MEDIAN_SAMPLES) {
+		count = MAX_MEDIAN_SAMPLES;
+	}
+	if (count == 0) {
+		return (Int)m_averageFps;
+	}
+
+	for (UnsignedInt i = 0; i < count; ++i) {
+		sorted[i] = m_fpsList[i];
+	}
+	std::nth_element(sorted, sorted + count / 2, sorted + count);
+	return (Int)sorted[count / 2];
+#else
 	return (Int)m_averageFps;
+#endif
 }
 
 Real FrameMetrics::getAverageLatency() {
 	return m_averageLatency;
 }
 
+#if defined(GENONLINE)
+Bool FrameMetrics::isPending(UnsignedInt frame) {
+	return m_mapPendingLatenciesLookup.find(frame) != m_mapPendingLatenciesLookup.end();
+}
+
+#endif
 Int FrameMetrics::getMinimumCushion() {
 	return m_minimumCushion;
 }
+#if defined(GENONLINE)
 void FrameMetrics::SeedLatencyData(int latency)
 {
-	m_averageFps = GENERALS_ONLINE_HIGH_FPS_LIMIT;
+	m_averageFps = LOGICFRAMES_PER_SECOND;
 	m_averageLatency = latency / 1000.f;
+
+#if defined(USE_NEW_FRAMEMETRIC_LOGIC)
+	// the next response recomputes the average from these maps, so they must carry the seed too
+	for (std::unordered_map<UnsignedInt, Real>::iterator it = m_mapLatenciesLookup.begin(); it != m_mapLatenciesLookup.end(); ++it)
+	{
+		it->second = m_averageLatency;
+	}
+	for (std::map<UnsignedInt, Real>::iterator it = m_mapLatenciesSorted.begin(); it != m_mapLatenciesSorted.end(); ++it)
+	{
+		it->second = m_averageLatency;
+	}
+#endif
 }
+#endif

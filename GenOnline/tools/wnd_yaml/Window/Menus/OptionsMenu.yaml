@@ -1,0 +1,490 @@
+# The Options menu: six tabbed pages of settings, compiled by GenOnline/tools/wnd_yaml.py.
+# The window names of the retail menu and of the GO network options code are kept so OptionsMenu.cpp, the GO options code
+# and mods keep finding them. Every page is two columns of sections, a label on the left and its control on the right.
+# The code fills in the text of every label that has no text key here, and the section titles, tab texts and column heads.
+
+layout_block: {init: OptionsMenuInit, update: OptionsMenuUpdate, shutdown: OptionsMenuShutdown}
+
+tokens:
+  frame_inset: 12     # frame edge to its content
+  frame_header: 32    # band above the tab row holding the screen title
+  body_top: 12        # tab row to the first page: a frame inset
+  section_gap: 10     # between sections and above the button row
+  column_gap: 16      # between the left and right column of a page
+  button_gap: 4       # between the buttons
+  header_h: 24        # section title band above its line
+  text_inset: 5       # labels and titles from the edge of their cell
+  control_inset: 12   # controls from the edge of their cell, for the components that default to it
+  label_w: 144
+  label_h: 20
+  control_h: 24
+  slider_h: 12
+  row_h: 28           # one label and its control
+  control_w: 84       # the control column of a row, a check box sits at its right end
+  check_size: 18      # the check box size of the game setup screens, so every menu shows one size
+  check_left: 66      # control_w less the check box
+  friend_w: 52        # one check box column of the friend notifications
+  friend_left: 17     # friend_w less the check box, halved
+  page_h: 377         # the tallest page, the Interface page
+  button_w: 122
+  button_h: 32
+  tab_w: 72           # six tabs fill the content width, edge to edge
+  tab_h: 24           # the full tab row, the bottom line of a closed tab is the line under the row
+  tab_line_top: 23    # the 1 unit line at the bottom of the tab row
+
+components:
+  # one row of a page: the label takes what the control column leaves, the controls are centred on the row
+  row_label:
+    extends: label
+    place: {left: text_inset, right: text_inset, w: fill, h: row_h}
+  row_combo:
+    extends: combo
+    place: {left: 0, right: 0, h: control_h, valign: middle}
+  row_entry:
+    extends: text_entry
+    place: {left: 0, right: 0, h: control_h, valign: middle}
+  row_slider:
+    extends: slider
+    place: {left: 0, right: 0, h: slider_h, valign: middle}
+  row_check:
+    extends: checkbox
+    place: {left: check_left, right: 0, h: check_size, valign: middle}
+  friend_check:
+    extends: checkbox
+    place: {left: friend_left, right: friend_left, h: check_size, valign: middle}
+  friend_head:
+    extends: label
+    params: {centered: 1}
+    place: {left: 0, right: 0, w: fill, h: row_h}
+
+windows:
+  - component: backdrop
+    id: backdrop
+    rect: [0, 0, 799, 599]
+    callbacks: {system: OptionsMenuSystem, input: OptionsMenuInput}
+    children:
+      - component: user
+        name: OptionsMenuParent
+        rect: [120, 12, 661, 597]
+        status: [ENABLED, NOFOCUS, SEE_THRU]
+        callbacks: {system: OptionsMenuSystem, input: OptionsMenuInput}
+        children:
+          - component: frame
+            name: OptionsMenuParentOld
+            rect: [170, 48, 629, 547]
+            column:
+              items:
+                - row:
+                    h: frame_header
+                    pad: [2, 0, 0, frame_inset]
+                    items:
+                      - {component: title, id: options_title, text: "GUI:Options", left: text_inset, w: 264}
+                - row:
+                    h: tab_h
+                    items:
+                      # the line under the tab row runs beside the tabs and under the closed tabs, so the open tab opens into its page
+                      - {component: line, id: TabLineLeft, w: frame_inset, top: tab_line_top}
+                      - {component: tab_button, name: ButtonTabGameplay}
+                      - {component: tab_button, name: ButtonTabDisplay}
+                      - {component: tab_button, name: ButtonTabGraphics}
+                      - {component: tab_button, name: ButtonTabAudio}
+                      - {component: tab_button, name: ButtonTabInterface}
+                      - {component: tab_button, name: ButtonTabNetwork}
+                      - {component: line, id: TabLineRight, top: tab_line_top}
+                - column:
+                    pad: [body_top, frame_inset, frame_inset, frame_inset]
+                    gap: section_gap
+                    items:
+                      - overlay:
+                          h: page_h
+                          items:
+                              - component: group
+                                name: PageGameplay
+                                grid:
+                                  columns: [fill, fill]
+                                  col_gap: column_gap
+                                  items:
+                                      - column:
+                                          gap: section_gap
+                                          items:
+                                            - column:
+                                                items:
+                                                  - {component: section_title, name: SectionGameplay1}
+                                                  - {component: line, id: LineGameplay1}
+                                                  - grid:
+                                                      columns: [fill, control_w]
+                                                      items:
+                                                        - {component: row_label, name: CheckAlternateMouseLabel, text: "GUI:AlternateMouse"}
+                                                        - {component: row_check, name: CheckAlternateMouse, tooltip: "TOOLTIP:AlternateMouse"}
+                                                        - {component: row_label, name: CheckDoubleClickAttackMoveLabel, text: "GUI:DoubleClickAttackMove"}
+                                                        - {component: row_check, name: CheckDoubleClickAttackMove, tooltip: "TOOLTIP:DoubleClickAttackMove"}
+                                                        - {component: row_label, name: RetaliationLabel, text: "GUI:RetaliationTitle"}
+                                                        - {component: row_check, name: Retaliation, tooltip: "GUI:Retaliation"}
+                                            - column:
+                                                items:
+                                                  - {component: section_title, name: SectionGameplay2}
+                                                  - {component: line, id: LineGameplay2}
+                                                  - grid:
+                                                      columns: [fill, control_w]
+                                                      items:
+                                                        - {component: row_label, name: CheckPlayerObserverLabel}
+                                                        - {component: row_check, name: CheckPlayerObserver}
+                                                        - {component: row_label, name: CheckMoneyPerMinuteLabel}
+                                                        - {component: row_check, name: CheckMoneyPerMinute}
+                                            - column:
+                                                items:
+                                                  - {component: section_title, name: SectionGameplay3}
+                                                  - {component: line, id: LineGameplay3}
+                                                  - grid:
+                                                      columns: [fill, control_w]
+                                                      items:
+                                                        - {component: row_label, name: CheckArchiveReplaysLabel}
+                                                        - {component: row_check, name: CheckArchiveReplays}
+                                                        - {component: row_label, name: CheckBoxSaveCameraLabel, text: "GUI:SaveCamera"}
+                                                        - {component: row_check, name: CheckBoxSaveCamera}
+                                                        - {component: row_label, name: CheckBoxUseCameraLabel, text: "GUI:UseCamera"}
+                                                        - {component: row_check, name: CheckBoxUseCamera}
+                                      - column:
+                                          gap: section_gap
+                                          items:
+                                            - column:
+                                                items:
+                                                  - {component: section_title, name: SectionGameplay4}
+                                                  - {component: line, id: LineGameplay4}
+                                                  - grid:
+                                                      columns: [fill, control_w]
+                                                      items:
+                                                        - {component: row_label, name: ScrollSpeedLabel, text: "GUI:ScrollSpeed"}
+                                                        - {component: row_slider, name: SliderScrollSpeed, tooltip: "ToolTip:ScrollSpeed", params: {min: 10, max: 500}}
+                                                        - {component: row_label, name: SliderCameraRotateLabel}
+                                                        - {component: row_slider, name: SliderCameraRotate}
+                                                        - {component: row_label, name: SliderCameraPitchLabel}
+                                                        - {component: row_slider, name: SliderCameraPitch}
+                                                        - {component: row_label, name: SliderCameraZoomLabel}
+                                                        - {component: row_slider, name: SliderCameraZoom}
+                                            - column:
+                                                items:
+                                                  - {component: section_title, name: SectionGameplay5}
+                                                  - {component: line, id: LineGameplay5}
+                                                  - grid:
+                                                      columns: [fill, control_w]
+                                                      items:
+                                                        - {component: row_label, name: CheckRightMouseScrollLabel}
+                                                        - {component: row_check, name: CheckRightMouseScroll}
+                                                        - {component: row_label, name: CheckBoxDrawAnchorLabel, text: "GUI:DrawScrollAnchor"}
+                                                        - {component: row_check, name: CheckBoxDrawAnchor}
+                                                        - {component: row_label, name: CheckBoxMoveAnchorLabel, text: "GUI:MoveScrollAnchor"}
+                                                        - {component: row_check, name: CheckBoxMoveAnchor}
+                                                        - {component: row_label, name: CheckEdgeScrollFullscreenLabel}
+                                                        - {component: row_check, name: CheckEdgeScrollFullscreen}
+                                                        - {component: row_label, name: CheckEdgeScrollWindowedLabel}
+                                                        - {component: row_check, name: CheckEdgeScrollWindowed}
+                              - component: group
+                                name: PageDisplay
+                                grid:
+                                  columns: [fill, fill]
+                                  col_gap: column_gap
+                                  items:
+                                      - column:
+                                          gap: section_gap
+                                          items:
+                                            - column:
+                                                items:
+                                                  - {component: section_title, name: SectionDisplay1}
+                                                  - {component: line, id: LineDisplay1}
+                                                  - grid:
+                                                      columns: [fill, control_w]
+                                                      items:
+                                                        - {component: row_label, name: ComboBoxDisplayModeLabel}
+                                                        - {component: row_combo, name: ComboBoxDisplayMode}
+                                                        - {component: row_label, name: ComboBoxAspectRatioLabel}
+                                                        - {component: row_combo, name: ComboBoxAspectRatio}
+                                                        - {component: row_label, name: ResolutionLabel, text: "GUI:Resolution"}
+                                                        - {component: row_combo, name: ComboBoxResolution}
+                                                        - {component: row_label, name: GammaLabel, text: "GUI:GammaAdjustment"}
+                                                        - {component: row_slider, name: SliderGamma, tooltip: "TOOLTIP:Brightness"}
+                                                        - {component: row_label, name: ComboBoxFpsLimitLabel}
+                                                        - {component: row_combo, name: ComboBoxFpsLimit}
+                                            - column:
+                                                items:
+                                                  - {component: section_title, name: SectionDisplay2}
+                                                  - {component: line, id: LineDisplay2}
+                                                  - grid:
+                                                      columns: [fill, control_w]
+                                                      items:
+                                                        - {component: row_label, name: ComboBoxJpegQualityLabel}
+                                                        - {component: row_combo, name: ComboBoxJpegQuality}
+                                      - column:
+                                          gap: section_gap
+                                          items:
+                                            - column:
+                                                items:
+                                                  - {component: section_title, name: SectionDisplay3}
+                                                  - {component: line, id: LineDisplay3}
+                                                  - grid:
+                                                      columns: [fill, control_w]
+                                                      items:
+                                                        - {component: row_label, name: CheckCursorFullscreenGameLabel}
+                                                        - {component: row_check, name: CheckCursorFullscreenGame}
+                                                        - {component: row_label, name: CheckCursorFullscreenMenuLabel}
+                                                        - {component: row_check, name: CheckCursorFullscreenMenu}
+                                                        - {component: row_label, name: CheckCursorWindowedGameLabel}
+                                                        - {component: row_check, name: CheckCursorWindowedGame}
+                                                        - {component: row_label, name: CheckCursorWindowedMenuLabel}
+                                                        - {component: row_check, name: CheckCursorWindowedMenu}
+                              - component: group
+                                name: PageGraphics
+                                children:
+                                  - component: group
+                                    name: WinAdvancedDisplayOptions
+                                    grid:
+                                      columns: [fill, fill]
+                                      col_gap: column_gap
+                                      items:
+                                          - column:
+                                              gap: section_gap
+                                              items:
+                                                - column:
+                                                    items:
+                                                      - {component: section_title, name: SectionGraphics1}
+                                                      - {component: line, id: LineGraphics1}
+                                                      - grid:
+                                                          columns: [fill, control_w]
+                                                          items:
+                                                            - {component: row_label, name: DetailLabel, text: "GUI:Detail", child_of: PageGraphics}
+                                                            - {component: row_combo, name: ComboBoxDetail, child_of: PageGraphics}
+                                                            - {component: row_label, name: LowResSliderLabel, text: "GUI:LowResSlider"}
+                                                            - {component: row_slider, name: LowResSlider, tooltip: "TOOLTIP:LowResSlider", params: {min: 0, max: 2}}
+                                                            - {component: row_label, name: ParticleCapSliderLabel, text: "GUI:ParticleCap"}
+                                                            - {component: row_slider, name: ParticleCapSlider, tooltip: "TOOLTIP:ParticleCapSlider", params: {min: 100, max: 5000}}
+                                                            - {component: row_label, name: CheckAdaptiveQualityLabel}
+                                                            - {component: row_check, name: CheckAdaptiveQuality}
+                                                - column:
+                                                    items:
+                                                      - {component: section_title, name: SectionGraphics2}
+                                                      - {component: line, id: LineGraphics2}
+                                                      - grid:
+                                                          columns: [fill, control_w]
+                                                          items:
+                                                            - {component: row_label, name: CheckGroundLightingLabel, text: "GUI:GroundLighting"}
+                                                            - {component: row_check, name: CheckGroundLighting, tooltip: "TOOLTIP:GroundLighting"}
+                                                            - {component: row_label, name: CheckCloudShadowsLabel, text: "GUI:CloudShadows"}
+                                                            - {component: row_check, name: CheckCloudShadows, tooltip: "TOOLTIP:CloudShadows"}
+                                                            - {component: row_label, name: CheckHeatEffectsLabel, text: "GUI:HeatEffects"}
+                                                            - {component: row_check, name: CheckHeatEffects, tooltip: "TOOLTIP:HeatEffects"}
+                                          - column:
+                                              gap: section_gap
+                                              items:
+                                                - column:
+                                                    items:
+                                                      - {component: section_title, name: SectionGraphics3}
+                                                      - {component: line, id: LineGraphics3}
+                                                      - grid:
+                                                          columns: [fill, control_w]
+                                                          items:
+                                                            - {component: row_label, name: Check3DShadowsLabel, text: "GUI:Shadows3D"}
+                                                            - {component: row_check, name: Check3DShadows, tooltip: "TOOLTIP:Shadows3D"}
+                                                            - {component: row_label, name: Check2DShadowsLabel, text: "GUI:Shadows2D"}
+                                                            - {component: row_check, name: Check2DShadows, tooltip: "TOOLTIP:Shadows2D"}
+                                                - column:
+                                                    items:
+                                                      - {component: section_title, name: SectionGraphics4}
+                                                      - {component: line, id: LineGraphics4}
+                                                      - grid:
+                                                          columns: [fill, control_w]
+                                                          items:
+                                                            - {component: row_label, name: CheckSmoothWaterLabel, text: "GUI:SmoothWater"}
+                                                            - {component: row_check, name: CheckSmoothWater, tooltip: "TOOLTIP:SmoothWater"}
+                                                            - {component: row_label, name: CheckShowPropsLabel, text: "GUI:ShowProps"}
+                                                            - {component: row_check, name: CheckShowProps, tooltip: "TOOLTIP:ShowProps"}
+                                                            - {component: row_label, name: CheckBehindBuildingLabel, text: "GUI:BehindBuilding"}
+                                                            - {component: row_check, name: CheckBehindBuilding, tooltip: "TOOLTIP:BehindBuilding"}
+                                                            - {component: row_label, name: CheckExtraAnimationsLabel, text: "GUI:ExtraAnimations"}
+                                                            - {component: row_check, name: CheckExtraAnimations, tooltip: "TOOLTIP:ExtraAnimations"}
+                                                            - {component: row_label, name: CheckNoDynamicLODLabel, text: "GUI:NoDynamicLOD"}
+                                                            - {component: row_check, name: CheckNoDynamicLOD, tooltip: "TOOLTIP:NoDynamicLOD"}
+                              - component: group
+                                name: PageAudio
+                                grid:
+                                  columns: [fill, fill]
+                                  col_gap: column_gap
+                                  items:
+                                      - column:
+                                          gap: section_gap
+                                          items:
+                                            - column:
+                                                items:
+                                                  - {component: section_title, name: SectionAudio1}
+                                                  - {component: line, id: LineAudio1}
+                                                  - grid:
+                                                      columns: [fill, control_w]
+                                                      items:
+                                                        - {component: row_label, name: MusicVolumeLabel, text: "GUI:MusicVolume"}
+                                                        - {component: row_slider, name: SliderMusicVolume, tooltip: "GUI:MusicVolume"}
+                                                        - {component: row_label, name: SFXVolumeLabel, text: "GUI:SFXVolume"}
+                                                        - {component: row_slider, name: SliderSFXVolume, tooltip: "GUI:SFXVolume"}
+                                                        - {component: row_label, name: VoiceVolumeLabel, text: "GUI:VoiceVolume"}
+                                                        - {component: row_slider, name: SliderVoiceVolume, tooltip: "GUI:VoiceVolume"}
+                                                        - {component: row_label, name: SliderMoneyVolumeLabel}
+                                                        - {component: row_slider, name: SliderMoneyVolume}
+                                      - ~
+                              - component: group
+                                name: PageInterface
+                                grid:
+                                  columns: [fill, fill]
+                                  col_gap: column_gap
+                                  items:
+                                      - column:
+                                          gap: section_gap
+                                          items:
+                                            - column:
+                                                items:
+                                                  - {component: section_title, name: SectionInterface1}
+                                                  - {component: line, id: LineInterface1}
+                                                  - grid:
+                                                      columns: [fill, control_w]
+                                                      items:
+                                                        - {component: row_label, name: ComboBoxTextScaleLabel}
+                                                        - {component: row_combo, name: ComboBoxTextScale}
+                                                        - {component: row_label, name: SliderTransitionSpeedLabel}
+                                                        - {component: row_slider, name: SliderTransitionSpeed}
+                                            - column:
+                                                items:
+                                                  - {component: section_title, name: SectionInterface2}
+                                                  - {component: line, id: LineInterface2}
+                                                  - grid:
+                                                      columns: [fill, control_w]
+                                                      items:
+                                                        - {component: row_label, name: StaticTextChatFilter}
+                                                        - {component: row_combo, name: ComboBoxChatFilter}
+                                                        - {component: row_label, name: ComboBoxChatFadeLabel}
+                                                        - {component: row_combo, name: ComboBoxChatFade}
+                                            - column:
+                                                items:
+                                                  - {component: section_title, name: SectionInterface3}
+                                                  - {component: line, id: LineInterface3}
+                                                  - grid:
+                                                      columns: [fill, friend_w, friend_w]
+                                                      items:
+                                                        - ~
+                                                        - {component: friend_head, name: FriendMenusHead}
+                                                        - {component: friend_head, name: FriendGameHead}
+                                                        - {component: row_label, name: FriendOnlineLabel}
+                                                        - {component: friend_check, name: CheckFriendOnlineMenus}
+                                                        - {component: friend_check, name: CheckFriendOnlineGame}
+                                                        - {component: row_label, name: FriendOfflineLabel}
+                                                        - {component: friend_check, name: CheckFriendOfflineMenus}
+                                                        - {component: friend_check, name: CheckFriendOfflineGame}
+                                                        - {component: row_label, name: RequestAcceptedLabel}
+                                                        - {component: friend_check, name: CheckRequestAcceptedMenus}
+                                                        - {component: friend_check, name: CheckRequestAcceptedGame}
+                                                        - {component: row_label, name: RequestReceivedLabel}
+                                                        - {component: friend_check, name: CheckRequestReceivedMenus}
+                                                        - {component: friend_check, name: CheckRequestReceivedGame}
+                                      - column:
+                                          gap: section_gap
+                                          items:
+                                            - column:
+                                                items:
+                                                  - {component: section_title, name: SectionInterface4}
+                                                  - {component: line, id: LineInterface4}
+                                                  - grid:
+                                                      columns: [fill, control_w]
+                                                      items:
+                                                        - {component: row_label, name: ComboBoxFontFpsLabel}
+                                                        - {component: row_combo, name: ComboBoxFontFps}
+                                                        - {component: row_label, name: ComboBoxFontLatencyLabel}
+                                                        - {component: row_combo, name: ComboBoxFontLatency}
+                                                        - {component: row_label, name: ComboBoxFontSystemTimeLabel}
+                                                        - {component: row_combo, name: ComboBoxFontSystemTime}
+                                                        - {component: row_label, name: ComboBoxFontGameTimeLabel}
+                                                        - {component: row_combo, name: ComboBoxFontGameTime}
+                                                        - {component: row_label, name: ComboBoxFontPlayerListLabel}
+                                                        - {component: row_combo, name: ComboBoxFontPlayerList}
+                                                        - {component: row_label, name: ComboBoxFontObserverStatsLabel}
+                                                        - {component: row_combo, name: ComboBoxFontObserverStats}
+                                                        - {component: row_label, name: ComboBoxFontObserverNotesLabel}
+                                                        - {component: row_combo, name: ComboBoxFontObserverNotes}
+                                            - column:
+                                                items:
+                                                  - {component: section_title, name: SectionInterface5}
+                                                  - {component: line, id: LineInterface5}
+                                                  - grid:
+                                                      columns: [fill, control_w]
+                                                      items:
+                                                        - {component: row_label, name: CheckObserverPowerUsedLabel}
+                                                        - {component: row_check, name: CheckObserverPowerUsed}
+                                                        - {component: row_label, name: CheckObserverPowerBoughtLabel}
+                                                        - {component: row_check, name: CheckObserverPowerBought}
+                                                        - {component: row_label, name: CheckObserverMilestoneLabel}
+                                                        - {component: row_check, name: CheckObserverMilestone}
+                              - component: group
+                                name: PageNetwork
+                                grid:
+                                  columns: [fill, fill]
+                                  col_gap: column_gap
+                                  items:
+                                      - column:
+                                          gap: section_gap
+                                          items:
+                                            - column:
+                                                items:
+                                                  - {component: section_title, name: SectionNetwork1}
+                                                  - {component: line, id: LineNetwork1}
+                                                  - grid:
+                                                      columns: [fill, control_w]
+                                                      items:
+                                                        - {component: row_label, name: StaticTextServer}
+                                                        - {component: row_combo, name: ComboBoxServer}
+                                                        - {component: row_label, name: StaticTextServerAddress}
+                                                        - {component: row_entry, name: TextEntryServerAddress}
+                                                        - {component: row_label, name: StaticTextProxyMode}
+                                                        - {component: row_combo, name: ComboBoxProxyMode}
+                                                        - {component: row_label, name: StaticTextProxyAddress}
+                                                        - {component: row_entry, name: TextEntryProxyAddress}
+                                      - column:
+                                          gap: section_gap
+                                          items:
+                                            - column:
+                                                items:
+                                                  - {component: section_title, name: SectionNetwork2}
+                                                  - {component: line, id: LineNetwork2}
+                                                  - grid:
+                                                      columns: [fill, control_w]
+                                                      items:
+                                                        - {component: row_label, name: StaticTextLANIpAddresses}
+                                                        - {component: row_combo, name: ComboBoxIP}
+                      - grid:
+                          h: button_h
+                          columns: [button_w, fill, button_w, button_w]
+                          col_gap: button_gap
+                          items:
+                            - {component: button, name: ButtonDefaults, text: "GUI:Defaults", tooltip: "TOOLTIP:OptionsDefaults"}
+                            - ~
+                            - {component: button, name: ButtonAccept, text: "GUI:Accept", tooltip: "TOOLTIP:OptionsAccept"}
+                            - {component: button, name: ButtonBack, text: "GUI:Cancel", tooltip: "TOOLTIP:OptionsCancel"}
+            # The code still looks up these retail controls, so they stay as hidden windows.
+            hidden_windows:
+              - {component: radio, name: RadioMedium, rect: [135, 215, 279, 245], text: "GUI:Medium"}
+              - {component: radio, name: RadioHigh, rect: [135, 183, 279, 213], text: "GUI:High"}
+              - {component: radio, name: RadioLow, rect: [135, 247, 279, 277], text: "GUI:Low"}
+              - component: statictext
+                id: mouse_type_label
+                rect: [731, 59, 883, 87]
+                text: "GUI:MouseType"
+                params: {font: Times New Roman, font_size: 14, header: "[NONE]", text_color: "254 254 254 255", centered: 1}
+              - {component: button, name: ButtonKeyboardOptions, rect: [747, 127, 923, 167], text: "GUI:KeyboardOptions",
+                 params: {font: Times New Roman, font_size: 14, header: "[NONE]"}}
+              # anti-aliasing stays out of the game, see GENONLINE_DISABLE_TEXTURE_FILTERING_AND_AA
+              - {component: combo, name: ComboBoxAntiAliasing, rect: [199, 230, 339, 258]}
+              - component: minor_title
+                id: anti_aliasing_label
+                rect: [179, 201, 343, 229]
+                text: "GUI:AntiAliasing"
+                params: {fill: "0 0 0 0", text_color: "254 254 254 255", centered: 1}
+              - {component: button, name: ButtonAdvanceAccept, rect: [296, 521, 455, 553], text: "GUI:Accept",
+                 tooltip: "TOOLTIP:OptionsAccept"}
+              - {component: button, name: ButtonAdvanceBack, rect: [467, 521, 626, 553], text: "GUI:Cancel",
+                 tooltip: "TOOLTIP:OptionsCancel"}
+              - {component: checkbox, name: CheckUnlockFPS, rect: [161, 270, 626, 294], text: "GUI:UnlockMaxFPS",
+                 tooltip: "TOOLTIP:UnlockMaxFPS"}

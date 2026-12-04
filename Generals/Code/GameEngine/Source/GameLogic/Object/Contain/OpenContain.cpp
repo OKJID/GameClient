@@ -176,7 +176,6 @@ OpenContain::~OpenContain()
 	// Clear the list explicitly to reset the list size.
 	m_containList.clear();
 #endif
-
 }
 
 //-------------------------------------------------------------------------------------------------

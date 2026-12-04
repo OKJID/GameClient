@@ -58,11 +58,13 @@ Bool CachedFileInputStream::open(AsciiString path)
 		if (m_size) {
 			m_buffer = file->readEntireAndClose();
 			file = nullptr;
+#if defined(GENONLINE)
 			if (m_buffer == nullptr)
 			{
 				m_size = 0;
 				return FALSE;
 			}
+#endif
 		}
 		m_pos=0;
 	}
@@ -252,22 +254,26 @@ DataChunkOutput::~DataChunkOutput()
 	m_contents.write(*m_pOut);
 
 	// Rewind the temp m_tmp_file
+#if defined(GENONLINE)
 	if (m_tmp_file == nullptr)
 	{
 		DEBUG_CRASH(("DataChunkOutput - temp file was never opened"));
 		return;
 	}
+#endif
 	::fclose(m_tmp_file);
 
 	AsciiString tmpFileName = TheGlobalData->getPath_UserData();
 	tmpFileName.concat(TEMP_FILENAME);
 
  	m_tmp_file = NativeFileSystem::fopen( tmpFileName.str(), "rb" );
+#if defined(GENONLINE)
 	if (m_tmp_file == nullptr)
 	{
 		DEBUG_CRASH(("DataChunkOutput - could not reopen temp file '%s'", tmpFileName.str()));
 		return;
 	}
+#endif
 	::fseek(m_tmp_file, 0, SEEK_SET);
 
 	// append the temp m_tmp_file m_contents
@@ -664,7 +670,8 @@ Bool DataChunkInput::parse( void *userData )
 
 	while( atEndOfFile() == false )
 	{
-		if (m_chunkStack) { // If we are parsing chunks in a chunk, check current length.
+		if (m_chunkStack) {
+			// If we are parsing chunks in a chunk, check current length.
 			if (m_chunkStack->dataLeft < CHUNK_HEADER_BYTES) {
 				DEBUG_ASSERTCRASH( m_chunkStack->dataLeft==0, ("Unexpected extra data in chunk."));
 				break;
@@ -672,7 +679,8 @@ Bool DataChunkInput::parse( void *userData )
 		}
 		// open the chunk
 		label = openDataChunk( &ver );
-		if (atEndOfFile()) { // FILE * returns eof after you read past end of file, so check.
+		if (atEndOfFile()) {
+			// FILE * returns eof after you read past end of file, so check.
 			break;
 		}
 

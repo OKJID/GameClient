@@ -143,6 +143,7 @@ enum CrushSquishTestType CPP_11(: Int)
 	TEST_CRUSH_OR_SQUISH
 };
 
+const Real defaultHealthBoxHeight = 3.0f;
 
 // ---------------------------------------------------
 /**
@@ -647,6 +648,10 @@ protected:
 	void removeThreat();
 
 	virtual void reactToTransformChange(const Matrix3D* oldMtx, const Coord3D* oldPos, Real oldAngle) override;
+
+#if RTS_GENERALS && RETAIL_COMPATIBLE_CRC
+	void removeFromTunnelContain();
+#endif
 
 private:
 

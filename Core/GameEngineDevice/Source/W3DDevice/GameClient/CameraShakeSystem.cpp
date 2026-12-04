@@ -32,8 +32,6 @@
  *                                                                                             *
  *                    $Revision:: 3                                                           $*
  *                                                                                             *
- *---------------------------------------------------------------------------------------------*
- * Functions:                                                                                  *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #include <stdlib.h>
@@ -63,7 +61,6 @@
 #include "W3DDevice/GameClient/W3DRoadBuffer.h"
 #include "W3DDevice/GameClient/W3DBridgeBuffer.h"
 #include "W3DDevice/GameClient/W3DWaypointBuffer.h"
-#include "W3DDevice/GameClient/W3DCustomEdging.h"
 #include "W3DDevice/GameClient/WorldHeightMap.h"
 #include "W3DDevice/GameClient/W3DShaderManager.h"
 #include "W3DDevice/GameClient/W3DShadow.h"
@@ -186,17 +183,22 @@ CameraShakeSystemClass::CameraShakeSystemClass()
 }
 
 CameraShakeSystemClass::~CameraShakeSystemClass()
+#if defined(GENONLINE)
 {
 	Reset();
 }
 
 void CameraShakeSystemClass::Reset()
+#endif
 {
 	/*
 	** delete all of the objects out of the list
 	*/
 	while (!CameraShakerList.Is_Empty()) {
 		CameraShakerClass * obj = CameraShakerList.Remove_Head();
+#if !defined(GENONLINE)
+		CameraShakerList.Remove(obj);
+#endif
 		delete obj;
 	}
 }

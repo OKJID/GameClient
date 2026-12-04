@@ -38,7 +38,7 @@
 #include "w3derr.h"
 #include "WWLib/chunkio.h"
 #include "WWDebug/wwdebug.h"
-#include "WW3D2/assetmgr.h"
+#include "assetmgr.h"
 #include "matinfo.h"
 #include "texture.h"
 #include "WWLib/wwstring.h"
@@ -346,9 +346,8 @@ AggregateDefClass::Load_Assets (const char *passet_name)
 		char path[MAX_PATH];
 		::GetCurrentDirectory (sizeof (path), path);
 
-		// Ensure the path is directory delimited
-		if (path[::lstrlen(path)-1] != '\\') {
-			::lstrcat (path, "\\");
+		if (!ensureTrailingSeparatorInPath (path, ARRAY_SIZE (path)).ok) {
+			return false;
 		}
 
 		// Assume the filename is simply the "asset name" + the w3d extension

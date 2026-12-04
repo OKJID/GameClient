@@ -31,8 +31,6 @@
  *                                                                         *
  *                  Last Update : February 24, 1997 [GH]                   *
  *                                                                         *
- *-------------------------------------------------------------------------*
- * Functions:                                                              *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #pragma once
@@ -52,6 +50,7 @@ typedef signed short		sint16;
 typedef signed int		sint32;
 typedef signed int      sint;
 #else
+#if defined(GENONLINE)
 typedef unsigned char	uint8;
 typedef unsigned short	uint16;
 #if defined(_MSC_VER)
@@ -62,6 +61,14 @@ typedef unsigned long	uint32;
 typedef unsigned int    uint;
 
 typedef signed char		sint8;
+#else
+typedef unsigned char	uint8;
+typedef unsigned short	uint16;
+typedef unsigned long	uint32;
+typedef unsigned int    uint;
+
+typedef signed char		sint8;
+#endif
 typedef signed short		sint16;
 typedef signed long		sint32;
 typedef signed int      sint;
@@ -93,12 +100,5 @@ typedef unsigned int    UINT;
 typedef uint32_t        ULONG;
 #else
 typedef unsigned long   ULONG;
-#endif
-#endif
-
-#if defined(_MSC_VER) && _MSC_VER < 1300
-#ifndef _WCHAR_T_DEFINED
-typedef unsigned short wchar_t;
-#define _WCHAR_T_DEFINED
 #endif
 #endif

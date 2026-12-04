@@ -34,9 +34,6 @@
  *                                                                                             *
  * 06/27/02 KM Texture class abstraction																			*
  * 08/05/02 KM Texture class redesign (revisited)
- *---------------------------------------------------------------------------------------------*
- * Functions:                                                                                  *
- *   FileListTextureClass::Load_Frame_Surface -- Load source texture                           *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #include "texture.h"
@@ -46,15 +43,15 @@
 #include "dx8wrapper.h"
 #include "WWLib/TARGA.h"
 #include <WWLib/nstrdup.h>
-#include "WW3D2/w3d_file.h"
-#include "WW3D2/assetmgr.h"
+#include "w3d_file.h"
+#include "assetmgr.h"
 #include "formconv.h"
 #include "textureloader.h"
 #include "missingtexture.h"
 #include "WWLib/ffactory.h"
 #include "dx8caps.h"
 #include "dx8texman.h"
-#include "WW3D2/meshmatdesc.h"
+#include "meshmatdesc.h"
 #include "texturethumbnail.h"
 #include "WWDebug/wwprofile.h"
 
@@ -886,7 +883,12 @@ void TextureClass::Apply_New_Surface
 	bool disable_auto_invalidation
 )
 {
-	Set_D3D_Base_Texture(d3d_texture);
+	IDirect3DBaseTexture8* d3d_tex=Peek_D3D_Base_Texture();
+
+	if (d3d_tex) d3d_tex->Release();
+
+	Poke_Texture(d3d_texture);//TextureLoadTask->Peek_D3D_Texture();
+	d3d_texture->AddRef();
 
 	if (initialized) Initialized=true;
 	if (disable_auto_invalidation) InactivationTime = 0;
@@ -966,7 +968,7 @@ void TextureClass::Apply(unsigned int stage)
 //! Get surface from mip level
 /*!
 */
-SurfaceClass *TextureClass::Get_Surface_Level(unsigned int level)
+SurfaceClass *TextureClass::Get_Surface_Level(unsigned int level) const
 {
 	if (!Peek_D3D_Texture())
 	{
@@ -1262,7 +1264,12 @@ void ZTextureClass::Apply_New_Surface
 	bool disable_auto_invalidation
 )
 {
-	Set_D3D_Base_Texture(d3d_texture);
+	IDirect3DBaseTexture8* d3d_tex=Peek_D3D_Base_Texture();
+
+	if (d3d_tex) d3d_tex->Release();
+
+	Poke_Texture(d3d_texture);//TextureLoadTask->Peek_D3D_Texture();
+	d3d_texture->AddRef();
 
 	if (initialized) Initialized=true;
 	if (disable_auto_invalidation) InactivationTime = 0;
@@ -1576,7 +1583,12 @@ void CubeTextureClass::Apply_New_Surface
 	bool disable_auto_invalidation
 )
 {
-	Set_D3D_Base_Texture(d3d_texture);
+	IDirect3DBaseTexture8* d3d_tex=Peek_D3D_Base_Texture();
+
+	if (d3d_tex) d3d_tex->Release();
+
+	Poke_Texture(d3d_texture);//TextureLoadTask->Peek_D3D_Texture();
+	d3d_texture->AddRef();
 
 	if (initialized) Initialized=true;
 	if (disable_auto_invalidation) InactivationTime = 0;
@@ -1859,7 +1871,12 @@ void VolumeTextureClass::Apply_New_Surface
 	bool disable_auto_invalidation
 )
 {
-	Set_D3D_Base_Texture(d3d_texture);
+	IDirect3DBaseTexture8* d3d_tex=Peek_D3D_Base_Texture();
+
+	if (d3d_tex) d3d_tex->Release();
+
+	Poke_Texture(d3d_texture);//TextureLoadTask->Peek_D3D_Texture();
+	d3d_texture->AddRef();
 
 	if (initialized) Initialized=true;
 	if (disable_auto_invalidation) InactivationTime = 0;

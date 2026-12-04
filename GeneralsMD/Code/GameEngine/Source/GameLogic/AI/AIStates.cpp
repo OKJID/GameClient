@@ -22,7 +22,6 @@
 //																																						//
 ////////////////////////////////////////////////////////////////////////////////
 
-// TheSuperHackers @build Okladnoj 11/04/2026 Fix uintptr_t casts for 64-bit macOS compliance.
 // AIStates.cpp
 // Implementation of AI behavior states
 // Author: Michael S. Booth, January 2002
@@ -732,10 +731,14 @@ AIStateMachine::AIStateMachine( Object *obj, AsciiString name ) : StateMachine( 
 //----------------------------------------------------------------------------------------------------------
 AIStateMachine::~AIStateMachine()
 {
+#if defined(GENONLINE)
 	if (m_goalSquad)
 	{
 		deleteInstance(m_goalSquad);
 	}
+#else
+	deleteInstance(m_goalSquad);
+#endif
 }
 
 
@@ -827,7 +830,7 @@ void AIStateMachine::loadPostProcess()
  */
 void AIStateMachine::setGoalPath( std::vector<Coord3D>* path )
 {
-	stl::move_or_swap(m_goalPath, *path);
+	MOVE_TO(m_goalPath) = std::move(*path);
 }
 
 #ifdef STATE_MACHINE_DEBUG
@@ -882,6 +885,9 @@ StateReturnType AIStateMachine::updateStateMachine()
 
 			return status;
 		}
+
+		// TheSuperHackers @bugfix Okladnoj 08/10/2026 Check that the temporary state still exists as it can be cleared from the state machine within the states update.
+		// This only happens without RETAIL_COMPATIBLE_CRC, where clear() resets the temporary state.
 		if (m_temporaryState)
 		{
 			m_temporaryState->onExit(EXIT_NORMAL);
@@ -3946,9 +3952,9 @@ void AIFollowWaypointPathState::computeGoal(Bool useGroupOffsets)
 	Region3D extent;
 	TheTerrainLogic->getMaximumPathfindExtent(&extent);
 
-	if (extent.isInRegionNoZ(dest)) {
+	if (extent.containsWithin(dest.asCoord2D())) {
 		// The waypoint is on the map.  Check & see if the adjusted position is off map [8/28/2003]
-		if (!extent.isInRegionNoZ(m_goalPosition)) {
+		if (!extent.containsWithin(m_goalPosition.asCoord2D())) {
 			// clamp to in region. [8/28/2003]
 			if (m_goalPosition.x < extent.lo.x+PATHFIND_CELL_SIZE_F) {
 				m_goalPosition.x = extent.lo.x+PATHFIND_CELL_SIZE_F;
@@ -3965,7 +3971,7 @@ void AIFollowWaypointPathState::computeGoal(Bool useGroupOffsets)
 		}
 	}
 
-	if (!extent.isInRegionNoZ(m_goalPosition)) {
+	if (!extent.containsWithin(m_goalPosition.asCoord2D())) {
 		setAdjustsDestination(false); // moving off the map.
 		ai->getCurLocomotor()->setAllowInvalidPosition(true); // allow it to move off the map.
 		m_appendGoalPosition = true; // Moving off the map.
@@ -4954,8 +4960,26 @@ StateReturnType AIAttackAimAtTargetState::onEnter()
 	Object *containedBy = source->getContainedBy();
 	ContainModuleInterface *contain = containedBy ? containedBy->getContain() : nullptr;
 
+#if RTS_GENERALS && RETAIL_COMPATIBLE_CRC
+	if( containedBy && weapon )
+#else
 	if( containedBy && weapon && contain && contain->isEnclosingContainerFor( source ) )
-	{                                          // non enclosing garrison containers do not use firepoints. Lorenzen, 6/11/03
+#endif
+	{
+#if RTS_GENERALS && RETAIL_COMPATIBLE_CRC
+		// TheSuperHackers @bugfix Caball009 22/09/2026 Return early to prevent a crash.
+		// This is needed when a Tunnel Network with units is transferred to another player and then sold or destroyed.
+		// The units are not properly transferred and are left in an invalid state.
+		if (!contain)
+		{
+			// remove all such units from the tunnel tracker and destroy them
+			TheGameLogic->friend_destroyInTunnelContain(source);
+
+			return STATE_FAILURE;
+		}
+#endif
+
+		// non enclosing garrison containers do not use firepoints. Lorenzen, 6/11/03
 		if (victim)
 		{
 			inFiringRange = contain->attemptBestFirePointPosition( source, weapon, victim );
@@ -5089,7 +5113,6 @@ StateReturnType AIAttackAimAtTargetState::update()
 			aimDelta = REL_THRESH;
 		}
 
-		//DEBUG_LOG(("AIM: desired %f, actual %f, delta %f, aimDelta %f, goalpos %f %f",rad2deg(obj->getOrientation() + relAngle),rad2deg(obj->getOrientation()),rad2deg(relAngle),rad2deg(aimDelta),victim->getPosition()->x,victim->getPosition()->y));
 		if (m_canTurnInPlace)
 		{
 			if (WWMath::Fabs(relAngle) > aimDelta)
@@ -5208,6 +5231,16 @@ StateReturnType AIAttackFireWeaponState::onEnter()
 
 	obj->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_IS_FIRING_WEAPON ) );
 	obj->preFireCurrentWeapon( getMachineGoalObject() );
+#if defined(GENONLINE)
+
+	// Each step of the aim and fire states takes one base frame, so the weapon is checked every two base frames at every logic frame rate.
+	if (LOGICFRAMES_PER_BASEFRAME > 1)
+	{
+		m_actFrame = TheGameLogic->getFrame() + LOGICFRAMES_PER_BASEFRAME;
+		if (m_actFrame < m_exitFrame + 2 * LOGICFRAMES_PER_BASEFRAME)
+			m_actFrame = m_exitFrame + 2 * LOGICFRAMES_PER_BASEFRAME;
+	}
+#endif
 	return STATE_CONTINUE;
 }
 
@@ -5220,6 +5253,11 @@ StateReturnType AIAttackFireWeaponState::update()
 {
 	// contained by AIAttackState, so no separate timer
 
+#if defined(GENONLINE)
+	if (LOGICFRAMES_PER_BASEFRAME > 1 && TheGameLogic->getFrame() < m_actFrame)
+		return STATE_CONTINUE;
+
+#endif
 	Object *obj = getMachineOwner();
 	Object* victim = getMachineGoalObject();
 
@@ -5316,9 +5354,11 @@ StateReturnType AIAttackFireWeaponState::update()
 	{
 
     if( getMachineOwner()->getAI()->areTurretsLinked() ) //LINKED TURRETS
-    {// it doesn;t matter which weapon slot is locked, current or whatever
+    {
+      // it doesn;t matter which weapon slot is locked, current or whatever
       for ( Int slot = PRIMARY_WEAPON; slot < WEAPONSLOT_COUNT ; slot++ )
-      {// were firing with all barrels
+      {
+        // were firing with all barrels
         Weapon *weapon = obj->getWeaponInWeaponSlot( (WeaponSlotType)slot );
         if ( weapon )
         {
@@ -5340,6 +5380,26 @@ StateReturnType AIAttackFireWeaponState::update()
 	return STATE_SUCCESS;
 }
 
+#if defined(GENONLINE)
+// ------------------------------------------------------------------------------------------------
+/** Xfer method */
+// ------------------------------------------------------------------------------------------------
+void AIAttackFireWeaponState::xfer( Xfer *xfer )
+{
+  // version
+  const XferVersion currentVersion = 2;
+  XferVersion version = currentVersion;
+  xfer->xferVersion( &version, currentVersion );
+
+	// Version 2 keeps the fire gate frames, so a loaded game gates the next shot like a running game.
+	if (version >= 2)
+	{
+		xfer->xferUnsignedInt(&m_exitFrame);
+		xfer->xferUnsignedInt(&m_actFrame);
+	}
+}
+
+#endif
 //----------------------------------------------------------------------------------------------------------
 /**
 	Stop firing.
@@ -5347,6 +5407,9 @@ StateReturnType AIAttackFireWeaponState::update()
 void AIAttackFireWeaponState::onExit( StateExitType status )
 {
 	// contained by AIAttackState, so no separate timer
+#if defined(GENONLINE)
+	m_exitFrame = TheGameLogic->getFrame();
+#endif
 	Object *obj = getMachineOwner();
 	obj->clearStatus( MAKE_OBJECT_STATUS_MASK2( OBJECT_STATUS_IS_FIRING_WEAPON, OBJECT_STATUS_IGNORING_STEALTH ) );
 
@@ -5531,6 +5594,7 @@ StateReturnType AIAttackState::onEnter()
 	if (m_attackParameters && m_attackParameters->shouldExit(getMachine()))
 		return STATE_SUCCESS;
 
+#if !(RTS_GENERALS && RETAIL_COMPATIBLE_CRC)
 	//Kris: Jan 12, 2005
 	//Don't allow units under construction to attack! The selection/action manager system was responsible for preventing this
 	//from ever happening, but failed in two cases which I fixed. This is an extra check to mitigate cheats.
@@ -5538,6 +5602,7 @@ StateReturnType AIAttackState::onEnter()
 	{
 		return STATE_FAILURE;
 	}
+#endif
 
 	// if all of our weapons are out of ammo, can't attack.
 	// (this can happen for units which never auto-reload, like the Raptor)

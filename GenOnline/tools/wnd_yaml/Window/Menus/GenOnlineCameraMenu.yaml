@@ -1,0 +1,89 @@
+# The in-game camera menu that Insert opens, compiled by GenOnline/tools/wnd_yaml.py.
+# GenOnlineCameraMenu.cpp sets every text and the callbacks, so the layout names no callback the function lexicon must know.
+
+layout_block: {init: "[None]", update: "[None]", shutdown: "[None]"}
+
+tokens:
+  pad: 8
+  header_h: 20
+  text_inset: 4
+  control_inset: 4
+  label_w: 76
+  label_h: 18
+  row_h: 18
+  row_gap: 4
+  step_w: 20
+  button_h: 22
+  section_gap: 8
+
+components:
+  value:
+    extends: statictext
+    params: {centered: 1}
+  step:
+    extends: button
+    params: {font: "Arial", font_size: 12, bold: 1, header: "GOButton"}
+    place: {w: step_w, h: row_h}
+  action:
+    extends: button
+    params: {font: "Arial", font_size: 10, bold: 0, header: "GOButton"}
+    place: {h: button_h}
+
+windows:
+  - component: frame
+    name: CameraMenuParent
+    rect: [576, 64, 792, 296]
+    status: [ENABLED]
+    column:
+      pad: pad
+      gap: row_gap
+      items:
+        - {component: section_title, name: CameraTitle, w: fill}
+        - {component: line, id: camera_line}
+        - row:
+            h: row_h
+            gap: row_gap
+            items:
+              - {component: label, name: HeightLabel, left: 0, w: label_w, h: row_h}
+              - {component: value, name: HeightValue, h: row_h}
+              - {component: step, name: HeightDown}
+              - {component: step, name: HeightUp}
+        - row:
+            h: row_h
+            gap: row_gap
+            items:
+              - {component: label, name: PitchLabel, left: 0, w: label_w, h: row_h}
+              - {component: value, name: PitchValue, h: row_h}
+              - {component: step, name: PitchDown}
+              - {component: step, name: PitchUp}
+        - row:
+            h: row_h
+            gap: row_gap
+            items:
+              - {component: label, name: RotationLabel, left: 0, w: label_w, h: row_h}
+              - {component: value, name: RotationValue, h: row_h}
+              - {component: step, name: RotationDown}
+              - {component: step, name: RotationUp}
+        - row:
+            h: button_h
+            gap: row_gap
+            items:
+              - {component: action, name: ButtonSaveDefault}
+              - {component: action, name: ButtonReset}
+        - {component: section_title, name: CaptureTitle, w: fill}
+        - {component: line, id: capture_line}
+        - row:
+            h: row_h
+            gap: row_gap
+            items:
+              - {component: label, name: JpegLabel, left: 0, w: label_w, h: row_h}
+              - {component: value, name: JpegValue, h: row_h}
+              - {component: step, name: JpegDown}
+              - {component: step, name: JpegUp}
+        - row:
+            h: button_h
+            gap: row_gap
+            items:
+              - {component: action, name: ButtonHideInterface}
+              - {component: action, name: ButtonScreenshot}
+        - {component: label, name: HintText, left: 0, w: fill, h: row_h}

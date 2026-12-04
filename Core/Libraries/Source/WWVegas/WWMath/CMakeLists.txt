@@ -54,8 +54,6 @@ set(WWMATH_SRC
     ode.cpp
     ode.h
     plane.h
-    pot.cpp
-    pot.h
     quat.cpp
     quat.h
     rect.h
@@ -77,7 +75,6 @@ set(WWMATH_SRC
     vp.h
     wwmath.cpp
     wwmath.h
-    wwmathids.h
 )
 
 add_library(core_wwmath STATIC)
@@ -88,7 +85,10 @@ target_sources(core_wwmath PRIVATE ${WWMATH_SRC})
 target_link_libraries(core_wwmath PRIVATE
     core_wwcommon
     corei_always
-    core_wwsaveload
+)
+
+target_link_libraries(core_wwmath PUBLIC
+    gamemath
 )
 
 if (NOT IS_VS6_BUILD)

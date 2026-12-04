@@ -1486,8 +1486,7 @@ DozerAIUpdate::~DozerAIUpdate()
 {
 
 	// delete our behavior state machine
-	if( m_dozerMachine )
-		deleteInstance(m_dozerMachine);
+	deleteInstance(m_dozerMachine);
 
 	// no orders
 	for( Int i = 0; i < DOZER_NUM_TASKS; i++ )
@@ -2111,8 +2110,8 @@ void DozerAIUpdate::resumePreviousTask()
 
 void DozerAIUpdate::clearPreviousTask()
 {
-  m_previousTask = DOZER_TASK_INVALID;
-  m_previousTaskInfo = DozerTaskInfo();
+	m_previousTask = DOZER_TASK_INVALID;
+	m_previousTaskInfo = DozerTaskInfo();
 }
 
 //-------------------------------------------------------------------------------------------------

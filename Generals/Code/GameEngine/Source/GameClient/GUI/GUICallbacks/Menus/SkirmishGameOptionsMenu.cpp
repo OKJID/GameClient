@@ -55,6 +55,10 @@
 #include "GameClient/GadgetSlider.h"
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/MapUtil.h"
+#if defined(GENONLINE)
+#include "GameClient/MapPreviewIcons.h"
+#include "Common/FramePacer.h"
+#endif
 #include "GameClient/Mouse.h"
 #include "GameClient/GameWindowTransitions.h"
 
@@ -66,7 +70,13 @@
 #include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/IPEnumeration.h"
 #include "WWDownload/Registry.h"
+#if defined(GENONLINE)
+#include "Common/LocalApiLobby.h"
+#endif
 
+#if defined(GENONLINE)
+UnsignedInt GetTeamUiColor(Int teamNumber);
+#endif
 
 SkirmishGameInfo *TheSkirmishGameInfo = nullptr;
 
@@ -382,6 +392,40 @@ static void playerTooltip(GameWindow *window,
 }
 */
 
+#if defined(GENONLINE)
+// The slider holds the retail frame rate, so the retail base frame rate is the normal speed.
+static UnicodeString gameSpeedText( Int sliderPos )
+{
+	UnicodeString text;
+	if( sliderPos > GREATER_NO_FPS_LIMIT )
+		text.set( L"--" );
+	else
+		text.format( L"%d%%", (sliderPos * 100 + BaseFps / 2) / BaseFps );
+	return text;
+}
+
+// GenOnline @bugfix arcticdolphin 27/11/2026 Show the game speed as the percentage of the label instead of the raw slider position.
+static void gameSpeedTooltip( GameWindow *window, WinInstanceData *instData, UnsignedInt mouse )
+{
+	GameWindow *slider = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, sliderGameSpeedID );
+	if( slider == nullptr )
+		return;
+
+	GameWindow *grab = TheWindowManager->winGetGrabWindow();
+	const Bool grabbed = grab != nullptr && ( grab == slider || grab->winGetParent() == slider );
+	WinInstanceData *sliderData = slider->winGetInstanceData();
+	UnicodeString value = gameSpeedText( GadgetSliderGetPosition( slider ) );
+	UnicodeString label = sliderData->getTooltipText();
+	UnicodeString text;
+	if( label.isEmpty() == FALSE && grabbed == FALSE )
+		text.format( L"%ls: %ls", label.str(), value.str() );
+	else
+		text = value;
+
+	TheMouse->setCursorTooltip( text, grabbed ? 0 : sliderData->m_tooltipDelay );
+}
+
+#endif
 void setFPSTextBox( Int sliderPos )
 {
 	if(!staticTextGameSpeed)
@@ -395,12 +439,20 @@ void setFPSTextBox( Int sliderPos )
 		GadgetStaticTextSetText(staticTextGameSpeed, text);
 		return;
 	}
+#if defined(GENONLINE)
+	else if( sliderPos == BaseFps )
+#else
 	else if( sliderPos == TheGlobalData->m_framesPerSecondLimit )
+#endif
 	{
 		// set different color
 		staticTextGameSpeed->winEnable(FALSE);
 	}
+#if defined(GENONLINE)
+	text = gameSpeedText(sliderPos);
+#else
 	text.format(L"%2d", sliderPos);
+#endif
 	GadgetStaticTextSetText(staticTextGameSpeed, text);
 }
 
@@ -418,6 +470,13 @@ void reallyDoStart()
 	if (maxFPS < 15)
 		maxFPS = 15;
 
+#if defined(GENONLINE)
+	// The logic runs faster than retail, so the retail frame rate scales to logic frames per second.
+	TheFramePacer->setGameSpeedFps(maxFPS * LOGICFRAMES_PER_BASEFRAME);
+#endif
+#if defined(GENONLINE)
+
+#endif
   TheWritableGlobalData->m_mapName = TheSkirmishGameInfo->getMap();
   TheSkirmishGameInfo->startGame(0);
 
@@ -504,6 +563,18 @@ void MapSelectorTooltip(GameWindow *window,
 
 	Int pixelX, pixelY;
 	window->winGetScreenPosition(&pixelX, &pixelY);
+#if defined(GENONLINE)
+
+#endif
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 08/11/2026 Name the type of the typed marker under the mouse.
+	UnicodeString typedTooltip;
+	if (getMapPreviewMarkerTooltip(x - pixelX, y - pixelY, typedTooltip))
+	{
+		TheMouse->setCursorTooltip( typedTooltip, -1, nullptr);
+		return;
+	}
+#endif
 
 	const Image *image = TheMappedImageCollection->findImageByName("TecBuilding");
 	const Image *image2 = TheMappedImageCollection->findImageByName("Cash");
@@ -517,8 +588,8 @@ void MapSelectorTooltip(GameWindow *window,
 		// Check to see if we mouse over a tech building
 		while(it != TheSupplyAndTechImageLocations.m_techPosList.end())
 		{
-			if ((x > (pixelX + it->x) && x < (pixelX + it->x + SUPPLY_TECH_SIZE))
-				  && ( y > (pixelY + it->y) && y < (pixelY + it->y + SUPPLY_TECH_SIZE)))
+			if ((x > (pixelX + it->x) && x < (pixelX + it->x + SUPPLY_TECH_SIZE)) &&
+				  ( y > (pixelY + it->y) && y < (pixelY + it->y + SUPPLY_TECH_SIZE)))
 			{
 				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:TechBuilding"), -1, nullptr); //, 1.5f
 				return;
@@ -532,8 +603,8 @@ void MapSelectorTooltip(GameWindow *window,
 		// Check to see if we mouse over a supply dock
 		while (it2 != TheSupplyAndTechImageLocations.m_supplyPosList.end())
 		{
-			if ((x > (pixelX + it2->x) && x < (pixelX + it2->x + SUPPLY_TECH_SIZE))
-					 && ( y > (pixelY + it2->y) && y < (pixelY + it2->y + SUPPLY_TECH_SIZE)))
+			if ((x > (pixelX + it2->x) && x < (pixelX + it2->x + SUPPLY_TECH_SIZE)) &&
+					 ( y > (pixelY + it2->y) && y < (pixelY + it2->y + SUPPLY_TECH_SIZE)))
 			{
 				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:SupplyDock"), -1, nullptr); // , 1.5f
 				break;
@@ -576,8 +647,8 @@ void positionStartSpotControls( GameWindow *win, GameWindow *mapWindow, Coord3D 
 		ICoord2D tempPos;
 		buttonMapStartPositions[i]->winGetScreenPosition(&tempPos.x, &tempPos.y);
 		// we're inside the other gadget
-		if(gadgetPos.x > tempPos.x && gadgetPos.x < tempPos.x + gadgetSize.x
-				&& gadgetPos.y > tempPos.y && gadgetPos.y < tempPos.y + gadgetSize.y)
+		if(gadgetPos.x > tempPos.x && gadgetPos.x < tempPos.x + gadgetSize.x &&
+				gadgetPos.y > tempPos.y && gadgetPos.y < tempPos.y + gadgetSize.y)
 		{
 			Int closerRight = tempPos.x + gadgetSize.x - gadgetPos.x;
 			Int closerBottom = tempPos.y + gadgetSize.y - gadgetPos.y;
@@ -601,6 +672,9 @@ void positionAdditionalImages( MapMetaData *mmd, GameWindow *mapWindow, Bool for
 {
 	TheSupplyAndTechImageLocations.m_supplyPosList.clear();
 	TheSupplyAndTechImageLocations.m_techPosList.clear();
+#if defined(GENONLINE)
+	TheSupplyAndTechImageLocations.m_typedMarkers.clear();
+#endif
 
 	if( !mmd || !mapWindow || mapWindow->winIsHidden())
 		return;
@@ -619,6 +693,14 @@ void positionAdditionalImages( MapMetaData *mmd, GameWindow *mapWindow, Bool for
 	findDrawPositions(0,0, winMapSize.x, winMapSize.y,mmd->m_extent, &ul, &lr);
 	Int smallWidth = lr.x - ul.x;
 	Int smallHeight= lr.y - ul.y;
+#if defined(GENONLINE)
+
+#endif
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 08/11/2026 Use the typed objects so each marker carries its icon category.
+	if (positionTypedPreviewImages(mmd, ul, smallWidth, smallHeight))
+		return;
+#endif
 
 	Coord3DList::iterator it = mmd->m_supplyPositions.begin();
 		// loop through and make sure we're not on top of anyone else
@@ -814,6 +896,10 @@ void updateMapStartSpots( GameInfo *myGame, GameWindow *buttonMapStartPositions[
 				AsciiString displayNumber;
 				displayNumber.format("NUMBER:%d",i + 1);
 				GadgetButtonSetText(buttonMapStartPositions[gs->getApparentStartPos()], TheGameText->fetch(displayNumber));
+#if defined(GENONLINE)
+				// GenOnline @feature arcticdolphin 21/11/2026 Colour the start position number by team.
+				GadgetTextEntrySetTextColor(buttonMapStartPositions[gs->getApparentStartPos()], (gs->getTeamNumber() >= 0) ? GetTeamUiColor(gs->getTeamNumber()) : GameMakeColor(255, 255, 255, 255));
+#endif
 			}
 		}
 		else
@@ -828,6 +914,10 @@ void updateMapStartSpots( GameInfo *myGame, GameWindow *buttonMapStartPositions[
 				UnicodeString temp;
 				temp.format(TheGameText->fetch("TOOLTIP:StartPositionN"), i + 1);
 				buttonMapStartPositions[gs->getStartPos()]->winSetTooltip(temp);
+#if defined(GENONLINE)
+				// GenOnline @feature arcticdolphin 21/11/2026 Colour the start position number by team.
+				GadgetTextEntrySetTextColor(buttonMapStartPositions[gs->getStartPos()], (gs->getTeamNumber() >= 0) ? GetTeamUiColor(gs->getTeamNumber()) : GameMakeColor(255, 255, 255, 255));
+#endif
 			}
 		}
 	}
@@ -1268,8 +1358,18 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	// set up the game speed slider
 //	NameKeyType sliderGameSpeedID = TheNameKeyGenerator->nameToKey( "SkirmishGameOptionsMenu.wnd:SliderGameSpeed" );
 	GameWindow *sliderGameSpeed = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, sliderGameSpeedID );
+#if defined(GENONLINE)
+	// Skirmish.ini holds the retail frame rate, so a missing value is the retail normal speed.
+	Int sliderPos = max(15,min(61,prefs.getInt("FPS", BaseFps)));
+#else
 	Int sliderPos = max(15,min(61,prefs.getInt("FPS", TheGlobalData->m_framesPerSecondLimit)));
+#endif
 	GadgetSliderSetPosition( sliderGameSpeed, sliderPos );
+#if defined(GENONLINE)
+	sliderGameSpeed->winSetTooltipFunc( gameSpeedTooltip );
+	if( sliderGameSpeed->winGetChild() != nullptr )
+		sliderGameSpeed->winGetChild()->winSetTooltipFunc( gameSpeedTooltip );
+#endif
 	setFPSTextBox(sliderPos);
 	buttonStart->winSetText(TheGameText->fetch("GUI:Start"));
 	/* hey, for now we're also going to disable the map select button until it doesn't crash */
@@ -1857,3 +1957,48 @@ void populateSkirmishBattleHonors()
 			BATTLE_HONOR_OFFICERSCLUB, row, column);
 	}
 }
+#if defined(GENONLINE)
+
+// GenOnline @feature arcticdolphin 21/11/2026 The stats pipe moves start positions, sets the speed and describes the screen controls.
+static void statsMoveStartPosition(Int slot, Int position)
+{
+	handleStartPositionSelection(slot, position);
+	skirmishUpdateSlotList();
+	sandboxOk = FALSE;
+}
+
+static void statsSetGameSpeed(Int fps)
+{
+	GameWindow *sliderGameSpeed = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, sliderGameSpeedID );
+	GadgetSliderSetPosition( sliderGameSpeed, fps );
+	setFPSTextBox( fps );
+}
+
+Bool SkirmishGameOptionsMenuStatsLobby( StatsLobbyScreen& out )
+{
+	if (!parentSkirmishGameOptions || !TheSkirmishGameInfo || !buttonStart)
+		return FALSE;
+
+	out.game = TheSkirmishGameInfo;
+	out.isHost = TRUE;
+	out.localSlot = TheSkirmishGameInfo->getLocalSlotNum();
+	if (buttonPushed)
+		out.blocked = "the Start button was pressed: the screen is leaving";
+	else if (skirmishMapSelectLayout)
+		out.blocked = "the map selector is open";
+	else if (!doUpdateSlotList)
+		out.blocked = "the screen is still opening";
+	out.comboPlayer = comboBoxPlayer;
+	out.comboColor = comboBoxColor;
+	out.comboTemplate = comboBoxPlayerTemplate;
+	out.comboTeam = comboBoxTeam;
+	out.buttonStartPosition = buttonMapStartPosition;
+	out.buttonSelectMap = buttonSelectMap;
+	out.buttonStart = buttonStart;
+	out.sliderGameSpeed = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, sliderGameSpeedID );
+	out.moveStartPosition = statsMoveStartPosition;
+	out.applyMap = SkirmishMapSelectMenuApplyMap;
+	out.setGameSpeed = statsSetGameSpeed;
+	return TRUE;
+}
+#endif

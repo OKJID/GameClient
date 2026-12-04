@@ -34,7 +34,6 @@
 #include "Common/GameState.h"
 #include "Common/MultiplayerSettings.h"
 #include "Common/OptionPreferences.h"
-#include "GameClient/Display.h"
 #include "GameClient/GameText.h"
 #include "Common/PlayerTemplate.h"
 #include "Common/CustomMatchPreferences.h"
@@ -67,18 +66,7 @@
 #include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/GameSpy/GSConfig.h"
 
-#include "GameNetwork/GeneralsOnline/NGMP_interfaces.h"
-#ifdef _WIN32
-#include <ws2ipdef.h>
-#endif
-#include <format>
-#include <cmath>
-#include "../OnlineServices_Init.h"
-#include "GameLogic/GameLogic.h"
-NGMPGame* TheNGMPGame = NULL;
-
-void WOLDisplaySlotList( void );
-static void WOLRefreshConnectionIndicators( void );
+void WOLDisplaySlotList();
 
 
 extern std::list<PeerResponse> TheLobbyQueuedUTMs;
@@ -100,8 +88,7 @@ void slotListDebugLog(const char *fmt, ...)
 	{
 		UnicodeString msg;
 		msg.translate(buf);
-		// TODO_NGMP: Impl again
-		TheGameSpyInfo->addText(msg, GameSpyColor[GSCOLOR_DEFAULT], NULL);
+		TheGameSpyInfo->addText(msg, GameSpyColor[GSCOLOR_DEFAULT], nullptr);
 	}
 }
 #define SLOTLIST_DEBUG_LOG(x) slotListDebugLog x
@@ -109,7 +96,9 @@ void slotListDebugLog(const char *fmt, ...)
 #define SLOTLIST_DEBUG_LOG(x) DEBUG_LOG(x)
 #endif
 
-// TODO_NGMP: Remove this, make others get it from the service
+#if defined(GENONLINE)
+// TODO_GENONLINE: Remove this, make others get it from the service
+#endif
 void SendStatsToOtherPlayers(const GameInfo *game)
 {
 	PeerRequest req;
@@ -149,7 +138,7 @@ void SendStatsToOtherPlayers(const GameInfo *game)
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
 static Bool isShuttingDown = false;
 static Bool buttonPushed = false;
-static const char *nextScreen = NULL;
+static const char *nextScreen = nullptr;
 static Bool raiseMessageBoxes = false;
 static Bool launchGameNext = FALSE;
 
@@ -203,13 +192,9 @@ static NameKeyType textEntryChatID = NAMEKEY_INVALID;
 static NameKeyType textEntryMapDisplayID = NAMEKEY_INVALID;
 static NameKeyType buttonBackID = NAMEKEY_INVALID;
 static NameKeyType buttonStartID = NAMEKEY_INVALID;
-static NameKeyType buttonEmoteID = NAMEKEY_INVALID;
+static NameKeyType buttonChatID = NAMEKEY_INVALID;
 static NameKeyType buttonSelectMapID = NAMEKEY_INVALID;
 static NameKeyType windowMapID = NAMEKEY_INVALID;
-
-#if defined(GENERALS_ONLINE_ENABLE_MATCH_START_COUNTDOWN)
-static bool s_matchStartCountdownWasRunning = false;
-#endif
 
 static NameKeyType windowMapSelectMapID = NAMEKEY_INVALID;
 static NameKeyType checkBoxUseStatsID = NAMEKEY_INVALID;
@@ -218,87 +203,57 @@ static NameKeyType comboBoxStartingCashID = NAMEKEY_INVALID;
 static NameKeyType checkBoxLimitArmiesID = NAMEKEY_INVALID;
 
 // Window Pointers ------------------------------------------------------------------------
-static GameWindow *parentWOLGameSetup = NULL;
-static GameWindow *buttonBack = NULL;
-static GameWindow *buttonStart = NULL;
-static GameWindow *buttonSelectMap = NULL;
-static GameWindow *buttonEmote = NULL;
-static GameWindow *textEntryChat = NULL;
-static GameWindow *textEntryMapDisplay = NULL;
-static GameWindow *windowMap = NULL;
-static GameWindow *checkBoxUseStats = NULL;
-static GameWindow *checkBoxLimitSuperweapons = NULL;
-static GameWindow *comboBoxStartingCash = NULL;
-static GameWindow *checkBoxLimitArmies = NULL;
+static GameWindow *parentWOLGameSetup = nullptr;
+static GameWindow *buttonBack = nullptr;
+static GameWindow *buttonStart = nullptr;
+static GameWindow *buttonSelectMap = nullptr;
+static GameWindow *buttonChat = nullptr;
+static GameWindow *textEntryChat = nullptr;
+static GameWindow *textEntryMapDisplay = nullptr;
+static GameWindow *windowMap = nullptr;
+static GameWindow *checkBoxUseStats = nullptr;
+static GameWindow *checkBoxLimitSuperweapons = nullptr;
+static GameWindow *comboBoxStartingCash = nullptr;
+static GameWindow *checkBoxLimitArmies = nullptr;
 
-static GameWindow *comboBoxPlayer[MAX_SLOTS] = {NULL,NULL,NULL,NULL,
-																									 NULL,NULL,NULL,NULL };
-static GameWindow *staticTextPlayer[MAX_SLOTS] = {NULL,NULL,NULL,NULL,
-																									 NULL,NULL,NULL,NULL };
-static GameWindow *buttonAccept[MAX_SLOTS] = {NULL,NULL,NULL,NULL,
-																								NULL,NULL,NULL,NULL };
+static GameWindow *comboBoxPlayer[MAX_SLOTS] = {0};
+static GameWindow *staticTextPlayer[MAX_SLOTS] = {0};
+static GameWindow *buttonAccept[MAX_SLOTS] = {0};
 
-static GameWindow *comboBoxColor[MAX_SLOTS] = {NULL,NULL,NULL,NULL,
-																								NULL,NULL,NULL,NULL };
+static GameWindow *comboBoxColor[MAX_SLOTS] = {0};
 
-static GameWindow *comboBoxPlayerTemplate[MAX_SLOTS] = {NULL,NULL,NULL,NULL,
-																								NULL,NULL,NULL,NULL };
+static GameWindow *comboBoxPlayerTemplate[MAX_SLOTS] = {0};
 
-static GameWindow *comboBoxTeam[MAX_SLOTS] = {NULL,NULL,NULL,NULL,
-																								NULL,NULL,NULL,NULL };
+static GameWindow *comboBoxTeam[MAX_SLOTS] = {0};
 
-//static GameWindow *buttonStartPosition[MAX_SLOTS] = {NULL,NULL,NULL,NULL,
-//																								NULL,NULL,NULL,NULL };
+//static GameWindow *buttonStartPosition[MAX_SLOTS] = {0};
 //
-static GameWindow *buttonMapStartPosition[MAX_SLOTS] = {NULL,NULL,NULL,NULL,
-																								NULL,NULL,NULL,NULL };
+static GameWindow *buttonMapStartPosition[MAX_SLOTS] = {0};
 
-static GameWindow *genericPingWindow[MAX_SLOTS] = {NULL,NULL,NULL,NULL,
-																								NULL,NULL,NULL,NULL };
+static GameWindow *genericPingWindow[MAX_SLOTS] = {0};
 
-// Connection indicator per slot: 0..4 is the signal level (1..5 bars), negative values are special states.
-enum
-{
-	CONNECTION_INDICATOR_CONNECTING = -1,
-	CONNECTION_INDICATOR_WARNING = -2,
-};
-static Int connectionIndicatorState[MAX_SLOTS];
+static const Image *pingImages[3] = { nullptr, nullptr, nullptr };
 
-static const Int CONNECTION_LEVEL_COUNT = 5;
-static const Int connectionLevelThresholds[CONNECTION_LEVEL_COUNT - 1] = { 40, 60, 75, 90 }; ///< score needed for 2..5 bars
-static const Int CONNECTION_LEVEL_HYSTERESIS = 3;
-
-WindowLayout *WOLMapSelectLayout = NULL;
+WindowLayout *WOLMapSelectLayout = nullptr;
 
 void PopBackToLobby()
 {
 	// delete TheNAT, its no good for us anymore.
-	if (TheNAT != nullptr)
+	delete TheNAT;
+	TheNAT = nullptr;
+
+	if (TheGameSpyInfo) // this can be blown away by a disconnect on the map transfer screen
 	{
-		delete TheNAT;
-		TheNAT = NULL;
-	}
-
-	if (TheNGMPGame) // this can be blown away by a disconnect on the map transfer screen
-	{
-		TheNGMPGame->reset();
-
-
+		TheGameSpyInfo->getCurrentStagingRoom()->reset();
+		TheGameSpyInfo->leaveStagingRoom();
+		//TheGameSpyInfo->joinBestGroupRoom();
 	}
 
 	DEBUG_LOG(("PopBackToLobby() - parentWOLGameSetup is %X", parentWOLGameSetup));
-	NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-	if (pLobbyInterface != nullptr)
-	{
-		pLobbyInterface->LeaveCurrentLobby();
-	}
-
 	if (parentWOLGameSetup)
 	{
 		nextScreen = "Menus/WOLCustomLobby.wnd";
 		TheShell->pop();
-
-
 	}
 }
 
@@ -308,14 +263,14 @@ void positionStartSpots(AsciiString mapName, GameWindow *buttonMapStartPositions
 void WOLPositionStartSpots()
 {
 	GameWindow *win = windowMap;
-	if (WOLMapSelectLayout != NULL) {
-		win = TheWindowManager->winGetWindowFromId(NULL, windowMapSelectMapID);
+	if (WOLMapSelectLayout != nullptr) {
+		win = TheWindowManager->winGetWindowFromId(nullptr, windowMapSelectMapID);
 
 		// get the controls.
 		NameKeyType listboxMapID = TheNameKeyGenerator->nameToKey( "WOLMapSelectMenu.wnd:ListboxMap" );
-		GameWindow *listboxMap = TheWindowManager->winGetWindowFromId( NULL, listboxMapID );
+		GameWindow *listboxMap = TheWindowManager->winGetWindowFromId( nullptr, listboxMapID );
 
-		if (listboxMap != NULL) {
+		if (listboxMap != nullptr) {
 			Int selected;
 			UnicodeString map;
 
@@ -344,30 +299,30 @@ void WOLPositionStartSpots()
 		}
 
 	} else {
-		DEBUG_ASSERTCRASH(win != NULL, ("no map preview window"));
-
-		AsciiString map = TheNGMPGame->getMap();
-		positionStartSpots( map, buttonMapStartPosition, win);
+		DEBUG_ASSERTCRASH(win != nullptr, ("no map preview window"));
+		positionStartSpots( TheGameSpyInfo->getCurrentStagingRoom(), buttonMapStartPosition, win);
 	}
 }
 static void savePlayerInfo()
 {
-	if (TheNGMPGame)
+	if (TheGameSpyGame)
 	{
-		Int slotNum = TheNGMPGame->getLocalSlotNum();
+		Int slotNum = TheGameSpyGame->getLocalSlotNum();
 		if (slotNum >= 0)
 		{
-			NGMPGameSlot *slot = TheNGMPGame->getGameSpySlot(slotNum);
+			GameSpyGameSlot *slot = TheGameSpyGame->getGameSpySlot(slotNum);
 			if (slot)
 			{
 				// save off some prefs
 				CustomMatchPreferences pref;
 				pref.setPreferredColor(slot->getColor());
 				pref.setPreferredFaction(slot->getPlayerTemplate());
-				if (TheNGMPGame->amIHost())
+				if (TheGameSpyGame->amIHost())
 				{
-					pref.setPreferredMap(TheNGMPGame->getMap());
-				}
+					pref.setPreferredMap(TheGameSpyGame->getMap());
+          pref.setSuperweaponRestricted( TheGameSpyGame->getSuperweaponRestriction() != 0 );
+          pref.setStartingCash( TheGameSpyGame->getStartingCash() );
+        }
 				pref.write();
 			}
 		}
@@ -391,28 +346,21 @@ static void playerTooltip(GameWindow *window,
 	}
 	if (slotIdx < 0)
 	{
-		TheMouse->setCursorTooltip( UnicodeString::TheEmptyString, -1, NULL, 1.5f );
+		TheMouse->setCursorTooltip( UnicodeString::TheEmptyString, -1, nullptr, 1.5f );
 		return;
 	}
 
-	NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-	if (pLobbyInterface == nullptr)
-	{
-		TheMouse->setCursorTooltip(UnicodeString::TheEmptyString, -1, NULL, 1.5f);
-		return;
-	}
-
-	NGMPGame* game = pLobbyInterface->GetCurrentGame();
+	GameSpyStagingRoom *game = TheGameSpyInfo->getCurrentStagingRoom();
 	if (!game)
 	{
-		TheMouse->setCursorTooltip( UnicodeString::TheEmptyString, -1, NULL, 1.5f );
+		TheMouse->setCursorTooltip( UnicodeString::TheEmptyString, -1, nullptr, 1.5f );
 		return;
 	}
 
-	NGMPGameSlot *slot = game->getGameSpySlot(slotIdx);
+	GameSpyGameSlot *slot = game->getGameSpySlot(slotIdx);
 	if (!slot || !slot->isHuman())
 	{
-		TheMouse->setCursorTooltip( UnicodeString::TheEmptyString, -1, NULL, 1.5f );
+		TheMouse->setCursorTooltip( UnicodeString::TheEmptyString, -1, nullptr, 1.5f );
 		return;
 	}
 
@@ -426,42 +374,31 @@ static void playerTooltip(GameWindow *window,
 	// in that order.  got it?  good.
 
 	UnicodeString uName = slot->getName();
-// 
-// 	AsciiString aName;
-// 	aName.translate(uName);
-// 	PlayerInfoMap::iterator pmIt = TheGameSpyInfo->getPlayerInfoMap()->find(aName);
-// 	if (pmIt == TheGameSpyInfo->getPlayerInfoMap()->end())
-// 	{
-// 		TheMouse->setCursorTooltip( uName, -1, NULL, 1.5f );
-// 		return;
-// 	}
-	//Int profileID = pmIt->second.m_profileID;
 
-	int64_t profileID = slot->m_userID;
-
-	//TheMouse->setCursorTooltip(UnicodeString(L"Retrieving User Stats..."), -1, NULL, 1.5f);
-
-	NGMP_OnlineServices_StatsInterface* pStatsInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_StatsInterface>();
-	if (pStatsInterface == nullptr)
+	AsciiString aName;
+	aName.translate(uName);
+	PlayerInfoMap::iterator pmIt = TheGameSpyInfo->getPlayerInfoMap()->find(aName);
+	if (pmIt == TheGameSpyInfo->getPlayerInfoMap()->end())
 	{
+		TheMouse->setCursorTooltip( uName, -1, nullptr, 1.5f );
+		return;
+	}
+	Int profileID = pmIt->second.m_profileID;
+
+	PSPlayerStats stats = TheGameSpyPSMessageQueue->findPlayerStatsByID(profileID);
+	if (stats.id == 0)
+	{
+		TheMouse->setCursorTooltip( uName, -1, nullptr, 1.5f );
 		return;
 	}
 
-	pStatsInterface->findPlayerStatsByID(profileID, [=](bool bSuccess, PSPlayerStats stats)
-	{
-			if (stats.id == 0)
-			{
-				TheMouse->setCursorTooltip(uName, -1, NULL, 1.5f);
-				return;
-			}
+	Bool isLocalPlayer = slot == game->getGameSpySlot(game->getLocalSlotNum());
 
-			Bool isLocalPlayer = slot == game->getGameSpySlot(game->getLocalSlotNum());
-
-			//AsciiString localeIdentifier;
-			//localeIdentifier.format("WOL:Locale%2.2d", stats.locale);
-			UnicodeString	playerInfo;
-			Int totalWins = 0, totalLosses = 0, totalDiscons = 0;
-			PerGeneralMap::iterator it;
+	AsciiString localeIdentifier;
+	localeIdentifier.format("WOL:Locale%2.2d", stats.locale);
+	UnicodeString	playerInfo;
+	Int totalWins = 0, totalLosses = 0, totalDiscons = 0;
+	PerGeneralMap::iterator it;
 
 	for (it = stats.wins.begin(); it != stats.wins.end(); ++it)
 	{
@@ -484,8 +421,6 @@ static void playerTooltip(GameWindow *window,
 	Int favorite = 0;
 	for(it = stats.games.begin(); it != stats.games.end(); ++it)
 	{
-		if (it->first == PLAYERTEMPLATE_OBSERVER) // not a real faction
-			continue;
 		if(it->second >= numGames)
 		{
 			numGames = it->second;
@@ -504,145 +439,47 @@ static void playerTooltip(GameWindow *window,
 			AsciiString side;
 			side.format("SIDE:%s", fac->getSide().str());
 
-					favoriteSide = TheGameText->fetch(side);
-				}
-			}
-
-#if defined(GENERALS_ONLINE)
-	int64_t localPlayerID = -1;
-	NGMP_OnlineServices_AuthInterface* pAuthInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_AuthInterface>();
-	if (pAuthInterface != nullptr)
-	{
-		localPlayerID = pAuthInterface->GetUserID();
+			favoriteSide = TheGameText->fetch(side);
+		}
 	}
 
-	bool bIsConnected = false;
-	int connectionScore = -1;
-	int connectionLatency = -1;
-	int connectionJitter = -1;
-	int connectionQualityPct = -1;
-	std::string strConnectionType = "";
+	playerInfo.format(TheGameText->fetch("TOOLTIP:StagingPlayerInfo"),
+		TheGameText->fetch(localeIdentifier).str(),
+		slot->getPingAsInt(),
+		totalWins, totalLosses, totalDiscons,
+		favoriteSide.str());
 
-	LobbyMemberEntry member = pLobbyInterface->GetRoomMemberFromID(slot->m_userID);
-
-	if (localPlayerID != slot->m_userID)
+	UnicodeString tooltip = UnicodeString::TheEmptyString;
+	if (isLocalPlayer)
 	{
-		if (NGMP_OnlineServicesManager::GetNetworkMesh() != nullptr)
+		tooltip.format(TheGameText->fetch("TOOLTIP:LocalPlayer"), uName.str());
+	}
+	else
+	{
+		// not us
+		if (TheGameSpyInfo->getBuddyMap()->find(profileID) != TheGameSpyInfo->getBuddyMap()->end())
 		{
-			PlayerConnection* pConnection = NGMP_OnlineServicesManager::GetNetworkMesh()->GetConnectionForUser(slot->m_userID);
-
-			if (pConnection != nullptr)
+			// buddy
+			tooltip.format(TheGameText->fetch("TOOLTIP:BuddyPlayer"), uName.str());
+		}
+		else
+		{
+			if (profileID)
 			{
-				strConnectionType = pConnection->GetConnectionType();
-				if (pConnection->GetState() == EConnectionState::CONNECTED_DIRECT)
-				{
-					bIsConnected = true;
-				}
-				else
-				{
-					bIsConnected = false;
-				}
-				connectionScore = pConnection->ComputeConnectionScore();
-				connectionLatency = pConnection->GetLatency();
-				connectionJitter = pConnection->GetJitter();
-				float rawQuality = pConnection->GetConnectionQuality();
-				connectionQualityPct = (rawQuality >= 0.0f) ? static_cast<int>(rawQuality * 100.0f) : -1;
+				// non-buddy profiled player
+				tooltip.format(TheGameText->fetch("TOOLTIP:ProfiledPlayer"), uName.str());
+			}
+			else
+			{
+				// non-profiled player
+				tooltip.format(TheGameText->fetch("TOOLTIP:GenericPlayer"), uName.str());
 			}
 		}
 	}
 
-	if (localPlayerID == slot->m_userID)
-	{
-		// local user wont have a connection
-#if defined(WORLD_SERIES_CLIENT)
-		playerInfo.format(L"\nOverall Elo Rating: %d (in %d matches)\nWS Elo Rating: %d\nWins: %d\nLosses: %d\nDisconnects: %d\nFavorite Army: %s",
-			stats.elo_rating, stats.elo_num_matches, stats.monthly_elo_rating, totalWins, totalLosses, totalDiscons, favoriteSide.str());
-#else
-        playerInfo.format(L"\nOverall Elo Rating: %d (in %d matches)\nMonthly Elo Rating: %d\nWins: %d\nLosses: %d\nDisconnects: %d\nFavorite Army: %s",
-            stats.elo_rating, stats.elo_num_matches, stats.monthly_elo_rating, totalWins, totalLosses, totalDiscons, favoriteSide.str());
-#endif
-	}
-	else if (bIsConnected)
-	{
-		UnicodeString scoreStr, latencyStr, jitterStr, qualityStr;
-		if (connectionScore >= 0) scoreStr.format(L"%d%%", connectionScore); else scoreStr = L"Unknown";
-		if (connectionLatency >= 0) latencyStr.format(L"%d ms", connectionLatency); else latencyStr = L"Unknown";
-		if (connectionJitter >= 0) jitterStr.format(L"%d ms", connectionJitter); else jitterStr = L"Unknown";
-		if (connectionQualityPct >= 0) qualityStr.format(L"%d%%", connectionQualityPct); else qualityStr = L"Unknown";
+	tooltip.concat(playerInfo);
 
-#if defined(WORLD_SERIES_CLIENT)
-		playerInfo.format(L"\nConnection State: Connected (%hs)\nConnection Score: %s\nLatency: %s\nJitter: %s\nReliability: %s\nRegion: %hs\nOverall Elo Rating: %d (in %d matches)\nWS Elo Rating: %d\nWins: %d\nLosses: %d\nDisconnects: %d\nFavorite Army: %s",
-			strConnectionType.c_str(), scoreStr.str(), latencyStr.str(), jitterStr.str(), qualityStr.str(),
-			member.region.c_str(), stats.elo_rating, stats.elo_num_matches, stats.monthly_elo_rating, totalWins, totalLosses, totalDiscons, favoriteSide.str());
-#else
-        playerInfo.format(L"\nConnection State: Connected (%hs)\nConnection Score: %s\nLatency: %s\nJitter: %s\nReliability: %s\nRegion: %hs\nOverall Elo Rating: %d (in %d matches)\nMonthly Elo Rating: %d\nWins: %d\nLosses: %d\nDisconnects: %d\nFavorite Army: %s",
-            strConnectionType.c_str(), scoreStr.str(), latencyStr.str(), jitterStr.str(), qualityStr.str(),
-            member.region.c_str(), stats.elo_rating, stats.elo_num_matches, stats.monthly_elo_rating, totalWins, totalLosses, totalDiscons, favoriteSide.str());
-#endif
-	}
-	else
-	{
-#if defined(WORLD_SERIES_CLIENT)
-		playerInfo.format(L"\nConnection State: Connecting...\nRegion: %hs\nOverall Elo Rating: %d (in %d matches)\nWS Elo Rating: %d\nWins: %d\nLosses: %d\nDisconnects: %d\nFavorite Army: %s",
-			member.region.c_str(), stats.elo_rating, stats.elo_num_matches, stats.monthly_elo_rating, totalWins, totalLosses, totalDiscons, favoriteSide.str());
-#else
-        playerInfo.format(L"\nConnection State: Connecting...\nRegion: %hs\nOverall Elo Rating: %d (in %d matches)\nMonthly Elo Rating: %d\nWins: %d\nLosses: %d\nDisconnects: %d\nFavorite Army: %s",
-            member.region.c_str(), stats.elo_rating, stats.elo_num_matches, stats.monthly_elo_rating, totalWins, totalLosses, totalDiscons, favoriteSide.str());
-#endif
-	}
-#else
-			playerInfo.format(L"\nLatency: %d ms\nWins: %d\nLosses: %d\nDisconnects: %d\nFavorite Army: %s",
-				slot->getPingAsInt(), totalWins, totalLosses, totalDiscons, favoriteSide.str());
-#endif
-
-			UnicodeString tooltip = UnicodeString::TheEmptyString;
-			if (isLocalPlayer)
-			{
-				tooltip.format(TheGameText->fetch("TOOLTIP:LocalPlayer"), uName.str());
-			}
-			else
-			{
-				// not us
-				// TODO_NGMP: Impl friends again
-				bool bIsFriend = false;
-				if (bIsFriend)
-				//if (TheGameSpyInfo->getBuddyMap()->find(profileID) != TheGameSpyInfo->getBuddyMap()->end())
-				{
-					// buddy
-					tooltip.format(TheGameText->fetch("TOOLTIP:BuddyPlayer"), uName.str());
-				}
-				else
-				{
-					if (profileID)
-					{
-						// non-buddy profiled player
-						tooltip.format(TheGameText->fetch("TOOLTIP:ProfiledPlayer"), uName.str());
-					}
-					else
-					{
-						// non-profiled player
-						tooltip.format(TheGameText->fetch("TOOLTIP:GenericPlayer"), uName.str());
-					}
-				}
-			}
-
-			tooltip.concat(playerInfo);
-
-			NGMP_OnlineServices_RoomsInterface* pRoomsInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_RoomsInterface>();
-			if (pAuthInterface != nullptr && pRoomsInterface != nullptr)
-			{
-				NetworkRoomMember* localMember = pRoomsInterface->GetRoomMemberFromID(pAuthInterface->GetUserID());
-				if (localMember != nullptr && localMember->m_bIsAdmin)
-				{
-					UnicodeString idLine;
-					idLine.format(L"\n\nUser ID: %lld", slot->m_userID);
-					tooltip.concat(idLine);
-				}
-			}
-
-			TheMouse->setCursorTooltip(tooltip, -1, NULL, 1.5f); // the text and width are the only params used.  the others are the default values.
-
-	}, EStatsRequestPolicy::CACHED_ONLY);
+	TheMouse->setCursorTooltip( tooltip, -1, nullptr, 1.5f ); // the text and width are the only params used.  the others are the default values.
 }
 
 void gameAcceptTooltip(GameWindow *window, WinInstanceData *instData, UnsignedInt mouse)
@@ -659,7 +496,7 @@ void gameAcceptTooltip(GameWindow *window, WinInstanceData *instData, UnsignedIn
 
 	if ((x > winPosX && x < (winPosX + winWidth)) && (y > winPosY && y < (winPosY + winHeight)))
 	{
-		TheMouse->setCursorTooltip(TheGameText->fetch("TOOLTIP:GameAcceptance"), -1, NULL);
+		TheMouse->setCursorTooltip(TheGameText->fetch("TOOLTIP:GameAcceptance"), -1, nullptr);
 	}
 }
 
@@ -678,12 +515,12 @@ void pingTooltip(GameWindow *window, WinInstanceData *instData, UnsignedInt mous
 
 	if ((x > winPosX && x < (winPosX + winWidth)) && (y > winPosY && y < (winPosY + winHeight)))
 	{
-		TheMouse->setCursorTooltip(TheGameText->fetch("TOOLTIP:ConnectionSpeed"), -1, NULL);
+		TheMouse->setCursorTooltip(TheGameText->fetch("TOOLTIP:ConnectionSpeed"), -1, nullptr);
 	}
 }
 
 //external declarations of the Gadgets the callbacks can use
-GameWindow *listboxGameSetupChat = NULL;
+GameWindow *listboxGameSetupChat = nullptr;
 NameKeyType listboxGameSetupChatID = NAMEKEY_INVALID;
 
 static void handleColorSelection(int index)
@@ -691,11 +528,9 @@ static void handleColorSelection(int index)
 	GameWindow *combo = comboBoxColor[index];
 	Int color, selIndex;
 	GadgetComboBoxGetSelectedPos(combo, &selIndex);
-	color = (Int)(uintptr_t)GadgetComboBoxGetItemData(combo, selIndex);
+	color = (Int)(intptr_t)GadgetComboBoxGetItemData(combo, selIndex);
 
-	NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-
-	NGMPGame* myGame = pLobbyInterface == nullptr ? nullptr : pLobbyInterface->GetCurrentGame();
+	GameInfo *myGame = TheGameSpyInfo->getCurrentStagingRoom();
 
 	if (myGame)
 	{
@@ -718,84 +553,93 @@ static void handleColorSelection(int index)
 					}
 				}
 			}
-
-			// TODO_NGMP: Enforce this on the service too
 			if(!colorAvailable)
 				return;
 		}
 
-		// NGMP: Dont set it locally / directly anymore, rely on the lobby service instead
-		//slot->setColor(color);
+		slot->setColor(color);
 
-		// NGMP: Update lobby (if local, for remote players we'll get it from the service)
-		NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-
-		if (index == myGame->getLocalSlotNum())
+		if (TheGameSpyInfo->amIHost())
 		{
-			if (pLobbyInterface != nullptr)
-			{
-				pLobbyInterface->UpdateCurrentLobby_MyColor(color);
-			}
+			// send around a new slotlist
+			TheGameSpyInfo->setGameOptions();
+			WOLDisplaySlotList();
 		}
-		else if (slot->getState() == SLOT_EASY_AI || slot->getState() == SLOT_MED_AI || slot->getState() == SLOT_BRUTAL_AI)
+		else
 		{
-			if (pLobbyInterface != nullptr)
-			{
-				pLobbyInterface->UpdateCurrentLobby_AIColor(index, color);
-			}
+			// request the color from the host
+			if (!slot->isPlayer(TheGameSpyInfo->getLocalName()))
+				return;
+
+			AsciiString options;
+			options.format("Color=%d", color);
+			AsciiString hostName;
+			hostName.translate(myGame->getSlot(0)->getName());
+			PeerRequest req;
+			req.peerRequestType = PeerRequest::PEERREQUEST_UTMPLAYER;
+			req.UTM.isStagingRoom = TRUE;
+			req.id = "REQ/";
+			req.nick = hostName.str();
+			req.options = options.str();
+			TheGameSpyPeerMessageQueue->addRequest(req);
 		}
 	}
 }
 
-static void handlePlayerTemplateSelection(int index, bool bInitialSetup = false)
+static void handlePlayerTemplateSelection(int index)
 {
 	GameWindow *combo = comboBoxPlayerTemplate[index];
 	Int playerTemplate, selIndex;
 	GadgetComboBoxGetSelectedPos(combo, &selIndex);
-	playerTemplate = (Int)(uintptr_t)GadgetComboBoxGetItemData(combo, selIndex);
+	playerTemplate = (Int)(intptr_t)GadgetComboBoxGetItemData(combo, selIndex);
+	GameInfo *myGame = TheGameSpyInfo->getCurrentStagingRoom();
 
-	if (!bInitialSetup)
+	if (myGame)
 	{
-		NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-		NGMPGame* myGame = pLobbyInterface == nullptr ? nullptr : pLobbyInterface->GetCurrentGame();
+		GameSlot * slot = myGame->getSlot(index);
+		if (playerTemplate == slot->getPlayerTemplate())
+			return;
 
-		if (myGame)
+		Int oldTemplate = slot->getPlayerTemplate();
+		slot->setPlayerTemplate(playerTemplate);
+
+		if (oldTemplate == PLAYERTEMPLATE_OBSERVER)
 		{
-			GameSlot* slot = myGame->getSlot(index);
-			if (playerTemplate == slot->getPlayerTemplate())
-				return;
+			// was observer, so populate color & team with all, and enable
+			GadgetComboBoxSetSelectedPos(comboBoxColor[index], 0);
+			GadgetComboBoxSetSelectedPos(comboBoxTeam[index], 0);
+			slot->setStartPos(-1);
+		}
+		else if (playerTemplate == PLAYERTEMPLATE_OBSERVER)
+		{
+			// is becoming observer, so populate color & team with random only, and disable
+			GadgetComboBoxSetSelectedPos(comboBoxColor[index], 0);
+			GadgetComboBoxSetSelectedPos(comboBoxTeam[index], 0);
+			slot->setStartPos(-1);
+		}
 
-			Int oldTemplate = slot->getPlayerTemplate();
-			slot->setPlayerTemplate(playerTemplate);
 
-			int updatedStartPos = slot->getStartPos();
-
-			if (oldTemplate == PLAYERTEMPLATE_OBSERVER)
-			{
-				// was observer, so populate color & team with all, and enable
-				GadgetComboBoxSetSelectedPos(comboBoxColor[index], 0);
-				GadgetComboBoxSetSelectedPos(comboBoxTeam[index], 0);
-				slot->setStartPos(-1);
-				updatedStartPos = -1;
-			}
-			else if (playerTemplate == PLAYERTEMPLATE_OBSERVER)
-			{
-				// is becoming observer, so populate color & team with random only, and disable
-				GadgetComboBoxSetSelectedPos(comboBoxColor[index], 0);
-				GadgetComboBoxSetSelectedPos(comboBoxTeam[index], 0);
-				slot->setStartPos(-1);
-				updatedStartPos = -1;
-			}
-
-			// NGMP: Update lobby (if local, for remote players we'll get it from the service)
-			if (index == myGame->getLocalSlotNum())
-			{
-				pLobbyInterface->UpdateCurrentLobby_MySide(playerTemplate, updatedStartPos);
-			}
-			else if (slot->getState() == SLOT_EASY_AI || slot->getState() == SLOT_MED_AI || slot->getState() == SLOT_BRUTAL_AI)
-			{
-				pLobbyInterface->UpdateCurrentLobby_AISide(index, playerTemplate, updatedStartPos);
-			}
+		if (TheGameSpyInfo->amIHost())
+		{
+			// send around a new slotlist
+			myGame->resetAccepted();
+			TheGameSpyInfo->setGameOptions();
+			WOLDisplaySlotList();
+		}
+		else
+		{
+			// request the playerTemplate from the host
+			AsciiString options;
+			options.format("PlayerTemplate=%d", playerTemplate);
+			AsciiString hostName;
+			hostName.translate(myGame->getSlot(0)->getName());
+			PeerRequest req;
+			req.peerRequestType = PeerRequest::PEERREQUEST_UTMPLAYER;
+			req.UTM.isStagingRoom = TRUE;
+			req.id = "REQ/";
+			req.nick = hostName.str();
+			req.options = options.str();
+			TheGameSpyPeerMessageQueue->addRequest(req);
 		}
 	}
 }
@@ -803,12 +647,11 @@ static void handlePlayerTemplateSelection(int index, bool bInitialSetup = false)
 
 static void handleStartPositionSelection(Int player, int startPos)
 {
-	NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-	NGMPGame* myGame = pLobbyInterface == nullptr ? nullptr : pLobbyInterface->GetCurrentGame();
+	GameSpyStagingRoom *myGame = TheGameSpyInfo->getCurrentStagingRoom();
 
 	if (myGame)
 	{
-		NGMPGameSlot * slot = myGame->getGameSpySlot(player);
+		GameSpyGameSlot * slot = myGame->getGameSpySlot(player);
 		if (!slot)
 			return;
 
@@ -834,19 +677,34 @@ static void handleStartPositionSelection(Int player, int startPos)
 			if( !isAvailable )
 				return;
 		}
+		slot->setStartPos(startPos);
 
-		// NGMP: Dont set it locally / directly anymore, rely on the lobby service instead
-		//slot->setStartPos(startPos);
-
-		// NGMP: Update lobby (if local, for remote players we'll get it from the service)
-		//		 We also allow host to set AI here
-		if (player == myGame->getLocalSlotNum())
+		if (myGame->amIHost())
 		{
-			pLobbyInterface->UpdateCurrentLobby_MyStartPos(startPos);
+			// send around a new slotlist
+			myGame->resetAccepted();
+			TheGameSpyInfo->setGameOptions();
+			WOLDisplaySlotList();
 		}
-		else if (myGame->amIHost() && slot->isAI()) // AI + Host
+		else
 		{
-			pLobbyInterface->UpdateCurrentLobby_AIStartPos(player, startPos);
+			// request the color from the host
+			if (AreSlotListUpdatesEnabled())
+			{
+				// request the playerTemplate from the host
+				AsciiString options;
+				options.format("StartPos=%d", slot->getStartPos());
+				AsciiString hostName;
+				hostName.translate(myGame->getSlot(0)->getName());
+				PeerRequest req;
+				req.peerRequestType = PeerRequest::PEERREQUEST_UTMPLAYER;
+				req.UTM.isStagingRoom = TRUE;
+				req.id = "REQ/";
+				req.nick = hostName.str();
+				req.options = options.str();
+				TheGameSpyPeerMessageQueue->addRequest(req);
+
+			}
 		}
 	}
 }
@@ -858,10 +716,8 @@ static void handleTeamSelection(int index)
 	GameWindow *combo = comboBoxTeam[index];
 	Int team, selIndex;
 	GadgetComboBoxGetSelectedPos(combo, &selIndex);
-	team = (Int)(uintptr_t)GadgetComboBoxGetItemData(combo, selIndex);
-
-	NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-	NGMPGame* myGame = pLobbyInterface == nullptr ? nullptr : pLobbyInterface->GetCurrentGame();
+	team = (Int)(intptr_t)GadgetComboBoxGetItemData(combo, selIndex);
+	GameInfo *myGame = TheGameSpyInfo->getCurrentStagingRoom();
 
 	if (myGame)
 	{
@@ -869,39 +725,35 @@ static void handleTeamSelection(int index)
 		if (team == slot->getTeamNumber())
 			return;
 
-		// NGMP: Dont set it locally / directly anymore, rely on the lobby service instead
-		//slot->setTeamNumber(team);
+		slot->setTeamNumber(team);
 
-		// NGMP: Update lobby (if local, for remote players we'll get it from the service)
-		if (index == myGame->getLocalSlotNum())
+		if (TheGameSpyInfo->amIHost())
 		{
-			pLobbyInterface->UpdateCurrentLobby_MyTeam(team);
+			// send around a new slotlist
+			myGame->resetAccepted();
+			TheGameSpyInfo->setGameOptions();
+			WOLDisplaySlotList();
 		}
-		else if (slot->getState() == SLOT_EASY_AI || slot->getState() == SLOT_MED_AI || slot->getState() == SLOT_BRUTAL_AI)
+		else
 		{
-			pLobbyInterface->UpdateCurrentLobby_AITeam(index, team);
+			// request the team from the host
+			AsciiString options;
+			options.format("Team=%d", team);
+			AsciiString hostName;
+			hostName.translate(myGame->getSlot(0)->getName());
+			PeerRequest req;
+			req.peerRequestType = PeerRequest::PEERREQUEST_UTMPLAYER;
+			req.UTM.isStagingRoom = TRUE;
+			req.id = "REQ/";
+			req.nick = hostName.str();
+			req.options = options.str();
+			TheGameSpyPeerMessageQueue->addRequest(req);
 		}
 	}
 }
 
 static void handleStartingCashSelection()
 {
-#if defined(GENERALS_ONLINE)
-// update it on the service
-	Int selIndex;
-	GadgetComboBoxGetSelectedPos(comboBoxStartingCash, &selIndex);
-
-	UnsignedInt startingCashValue = (UnsignedInt)(uintptr_t)GadgetComboBoxGetItemData(comboBoxStartingCash, selIndex);
-
-	Money startingCash;
-	startingCash.deposit(startingCashValue, FALSE);
-
-	NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-	if (pLobbyInterface != nullptr)
-	{
-		pLobbyInterface->UpdateCurrentLobby_StartingCash(startingCashValue);
-	}
-#else
   GameInfo *myGame = TheGameSpyInfo->getCurrentStagingRoom();
 
   if (myGame)
@@ -921,22 +773,10 @@ static void handleStartingCashSelection()
       WOLDisplaySlotList();// Update the accepted button UI
     }
   }
-#endif
 }
 
 static void handleLimitSuperweaponsClick()
 {
-
-#if defined(GENERALS_ONLINE)
-	// update it on the service
-	bool bLimitSuperweapons = GadgetCheckBoxIsChecked(checkBoxLimitSuperweapons);
-
-	NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-	if (pLobbyInterface != nullptr)
-	{
-		pLobbyInterface->UpdateCurrentLobby_LimitSuperweapons(bLimitSuperweapons);
-	}
-#else
   GameInfo *myGame = TheGameSpyInfo->getCurrentStagingRoom();
 
   if (myGame)
@@ -960,24 +800,8 @@ static void handleLimitSuperweaponsClick()
       WOLDisplaySlotList();// Update the accepted button UI
     }
   }
-#endif
 }
 
-static void WOLLockSettings()
-{
-	buttonBack->winEnable(false);
-	checkBoxLimitSuperweapons->winEnable(false);
-	comboBoxStartingCash->winEnable(false);
-
-	for (Int i = 0; i < MAX_SLOTS; ++i)
-	{
-		comboBoxPlayer[i]->winEnable(false);
-		comboBoxColor[i]->winEnable(false);
-		comboBoxPlayerTemplate[i]->winEnable(false);
-		comboBoxTeam[i]->winEnable(false);
-		buttonMapStartPosition[i]->winEnable(false);
-	}
-}
 
 static void StartPressed()
 {
@@ -985,61 +809,9 @@ static void StartPressed()
 	Bool allHaveMap = TRUE;
 	Int playerCount = 0;
 	Int humanCount = 0;
-
-	NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-	NGMP_OnlineServices_AuthInterface* pAuthInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_AuthInterface>();
-	NGMPGame* myGame = pLobbyInterface == nullptr ? nullptr : pLobbyInterface->GetCurrentGame();
-
-	if (pLobbyInterface == nullptr || !myGame || pAuthInterface == nullptr)
+	GameSpyStagingRoom *myGame = TheGameSpyInfo->getCurrentStagingRoom();
+	if (!myGame)
 		return;
-
-	NetworkMesh* pMesh = NGMP_OnlineServicesManager::GetNetworkMesh();
-	if (pMesh == nullptr)
-	{
-		return;
-	}
-
-	int numHumanPlayers = 0;
-	for(LobbyMemberEntry & member : pLobbyInterface->GetCurrentLobby().members)
-	{
-		if (member.IsHuman())
-		{
-			++numHumanPlayers;
-		}
-	}
-
-	if (pMesh->GetAllConnections().size() < numHumanPlayers - 1)
-	{
-		UnicodeString text(L"Connections: Some players are still connecting. Try again shortly:");
-		GadgetListBoxAddEntryText(listboxGameSetupChat, text, GameMakeColor(255, 194, 15, 255), -1, -1);
-
-		
-		int64_t myUserID = pAuthInterface->GetUserID();
-		auto vecLobbyMembers = pLobbyInterface->GetCurrentLobby().members;
-		auto allConnections = pMesh->GetAllConnections();
-
-		for (LobbyMemberEntry& lobbyMember : vecLobbyMembers)
-		{
-			if (lobbyMember.IsHuman() && lobbyMember.user_id != myUserID) // dont show AI or self
-			{
-				bool bFoundLobbyMemberForConnection = false;
-
-				if (allConnections.find(lobbyMember.user_id) != allConnections.end())
-				{
-					// we have a connection for this lobby member
-					bFoundLobbyMemberForConnection = true;
-				}
-				
-				if (!bFoundLobbyMemberForConnection)
-				{
-					UnicodeString strDisplayName(from_utf8(lobbyMember.display_name).c_str());
-					GadgetListBoxAddEntryText(listboxGameSetupChat, strDisplayName, GameMakeColor(255, 194, 15, 255), -1, -1);
-				}
-			}
-		}
-		
-		return;
-	}
 
 	// see if everyone's accepted and count the number of players in the game
 	UnicodeString mapDisplayName;
@@ -1052,21 +824,25 @@ static void StartPressed()
 	}
 	else
 	{
-		mapDisplayName.translate(myGame->getMap().str());
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/11/2026 The map name hides the folders of the user.
+		mapDisplayName = getMapNameFromPath(myGame->getMap());
+#else
+		mapDisplayName.format(L"%hs", myGame->getMap().str());
+#endif
 		willTransfer = WouldMapTransfer(myGame->getMap());
 	}
-	for( int i = 0; i < MAX_SLOTS; i++ )
+	int i = 0;
+	for( ; i < MAX_SLOTS; i++ )
 	{
-		bool bIsAccepted = myGame->getSlot(i)->isAccepted();
-		bool bIsHuman = myGame->getSlot(i)->isHuman();
-		if ((bIsAccepted == FALSE) && (bIsHuman == TRUE))
+		if ((myGame->getSlot(i)->isAccepted() == FALSE) && (myGame->getSlot(i)->isHuman() == TRUE))
 		{
 			isReady = FALSE;
 			if (!myGame->getSlot(i)->hasMap() && !willTransfer)
 			{
 				UnicodeString msg;
 				msg.format(TheGameText->fetch("GUI:PlayerNoMap"), myGame->getSlot(i)->getName().str(), mapDisplayName.str());
-				GadgetListBoxAddEntryText(listboxGameSetupChat, msg, GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
+				TheGameSpyInfo->addText(msg, GameSpyColor[GSCOLOR_DEFAULT], listboxGameSetupChat);
 				allHaveMap = FALSE;
 			}
 		}
@@ -1086,7 +862,7 @@ static void StartPressed()
 		{
 			UnicodeString text;
 			text.format(TheGameText->fetch("LAN:TooManyPlayers"), (md)?md->m_numPlayers:0);
-			GadgetListBoxAddEntryText(listboxGameSetupChat, text, GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
+			TheGameSpyInfo->addText(text, GameSpyColor[GSCOLOR_DEFAULT], listboxGameSetupChat);
 		}
 		return;
 	}
@@ -1097,7 +873,7 @@ static void StartPressed()
 		if (myGame->amIHost())
 		{
 			UnicodeString text = TheGameText->fetch("GUI:NeedHumanPlayers");
-			GadgetListBoxAddEntryText(listboxGameSetupChat, text, GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
+			TheGameSpyInfo->addText(text, GameSpyColor[GSCOLOR_DEFAULT], listboxGameSetupChat);
 		}
 		return;
 	}
@@ -1109,7 +885,7 @@ static void StartPressed()
 		{
 			UnicodeString text;
 			text.format(TheGameText->fetch("LAN:NeedMorePlayers"),playerCount);
-			GadgetListBoxAddEntryText(listboxGameSetupChat, text, GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
+			TheGameSpyInfo->addText(text, GameSpyColor[GSCOLOR_DEFAULT], listboxGameSetupChat);
 		}
 		return;
 	}
@@ -1117,7 +893,7 @@ static void StartPressed()
 	// Check for too few teams
 	int numRandom = 0;
 	std::set<Int> teams;
-	for (Int i=0; i<MAX_SLOTS; ++i)
+	for (i=0; i<MAX_SLOTS; ++i)
 	{
 		GameSlot *slot = myGame->getSlot(i);
 		if (slot && slot->isOccupied() && slot->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER)
@@ -1138,7 +914,7 @@ static void StartPressed()
 		{
 			UnicodeString text;
 			text.format(TheGameText->fetch("LAN:NeedMoreTeams"));
-			GadgetListBoxAddEntryText(listboxGameSetupChat, text, GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
+			TheGameSpyInfo->addText(text, GameSpyColor[GSCOLOR_DEFAULT], listboxGameSetupChat);
 		}
 		return;
 	}
@@ -1147,222 +923,70 @@ static void StartPressed()
 	{
 		UnicodeString text;
 		text.format(TheGameText->fetch("GUI:SandboxMode"));
-		GadgetListBoxAddEntryText(listboxGameSetupChat, text, GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
+		TheGameSpyInfo->addText(text, GameSpyColor[GSCOLOR_DEFAULT], listboxGameSetupChat);
 	}
 
 	if(isReady)
 	{
-		// start full mesh connection check
-		UnicodeString strInform = UnicodeString(L"Connections: Checking all players...");
-		GadgetListBoxAddEntryText(listboxGameSetupChat, strInform, GameMakeColor(255, 194, 15, 255), -1, -1);
+		PeerRequest req;
+		req.peerRequestType = PeerRequest::PEERREQUEST_STARTGAME;
+		TheGameSpyPeerMessageQueue->addRequest(req);
 
-		std::shared_ptr<WebSocket>  pWS = NGMP_OnlineServicesManager::GetWebSocket();
-		if (pWS != nullptr)
-		{
-			if (buttonStart != nullptr)
-			{
-				buttonStart->winEnable(FALSE);
-			}
+		SendStatsToOtherPlayers(myGame);
 
-			pWS->SendData_StartFullMeshConnectivityCheck([=](bool bMeshFullyConnected, std::list<std::pair<int64_t, int64_t>> missingConnections, std::string strFailureReason)
-				{
-					if (bMeshFullyConnected)
-					{
-						UnicodeString strInform = UnicodeString(L"Connections: All players are connected.");
-						GadgetListBoxAddEntryText(listboxGameSetupChat, strInform, GameMakeColor(0, 255, 0, 255), -1, -1);
+		// we've started, there's no going back
+		// i.e. disable the back button.
+		buttonBack->winEnable(FALSE);
+		GameWindow *buttonBuddy = TheWindowManager->winGetWindowFromId(nullptr, NAMEKEY("GameSpyGameOptionsMenu.wnd:ButtonCommunicator"));
+		if (buttonBuddy)
+			buttonBuddy->winEnable(FALSE);
+		GameSpyCloseOverlay(GSOVERLAY_BUDDY);
 
-						// reset autostart just incase
-#if !defined(GENERALS_ONLINE_DISABLE_AUTO_ACCEPT)
-						pLobbyInterface->ClearAutoReadyCountdown();
-#endif
-
-						//PeerRequest req;
-						//req.peerRequestType = PeerRequest::PEERREQUEST_STARTGAME;
-						//TheGameSpyPeerMessageQueue->addRequest(req);
-
-#if !defined(GENERALS_ONLINE_ENABLE_MATCH_START_COUNTDOWN)
-						Lobby_StartGamePacket startGamePacket;
-						pLobbyInterface->SendToMesh(startGamePacket);
-
-						// process locally too
-						NetworkMesh* pMesh = NGMP_OnlineServicesManager::GetNetworkMesh();
-						if (pMesh != nullptr)
-						{
-							Lobby_StartGamePacket startGamePacket2;
-							pMesh->ProcessGameStart(startGamePacket2);
-						}
-#else
-						if (TheNGMPGame != nullptr)
-						{
-							if (!TheNGMPGame->IsCountdownStarted())
-							{
-								// remote msg
-								UnicodeString strInform;
-								strInform.format(TheGameText->fetch("LAN:GameStartTimerPlural"), TheNGMPGame->GetTotalCountdownDuration());
-								pLobbyInterface->SendAnnouncementMessageToCurrentLobby(strInform, true);
-
-								TheNGMPGame->StartCountdown();
-								buttonSelectMap->winEnable(FALSE);		
-							}
-						}
-#endif
-
-						GameSpyCloseOverlay(GSOVERLAY_BUDDY);
-					}
-					else
-					{
-						UnicodeString strInform = UnicodeString(L"Connections: The player network is not ready. Try again shortly.");
-						GadgetListBoxAddEntryText(listboxGameSetupChat, strInform, GameMakeColor(255, 194, 15, 255), -1, -1);
-
-						if (!strFailureReason.empty())
-						{
-							UnicodeString strReasonLine;
-							strReasonLine.format(L"Connections: Reason: %s", from_utf8(strFailureReason).c_str());
-							GadgetListBoxAddEntryText(listboxGameSetupChat, strReasonLine, GameMakeColor(255, 194, 15, 255), -1, -1);
-						}
-
-						NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-
-						// who is missing who?
-						//std::list<std::pair<int64_t, int64_t>> missingConnections
-						GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"Connections: Missing links:"), GameMakeColor(255, 194, 15, 255), -1, -1);
-						for (auto& missingPair : missingConnections)
-						{
-							bool bFoundPlayer = false;
-							if (pLobbyInterface != nullptr)
-							{
-								LobbyMemberEntry lobbyMemberSource = pLobbyInterface->GetRoomMemberFromID(missingPair.first);
-								LobbyMemberEntry lobbyMemberTarget = pLobbyInterface->GetRoomMemberFromID(missingPair.second);
-								if (lobbyMemberSource.user_id != -1 && lobbyMemberTarget.user_id != -1)
-								{
-									bFoundPlayer = true;
-
-									UnicodeString strMissingConnection;
-									strMissingConnection.format(L"%s is not connected to %s.", from_utf8(lobbyMemberSource.display_name).c_str(), from_utf8(lobbyMemberTarget.display_name).c_str());
-									GadgetListBoxAddEntryText(listboxGameSetupChat, strMissingConnection, GameMakeColor(255, 194, 15, 255), -1, -1);
-								}
-							}
-
-							if (!bFoundPlayer) // if we couldnt find a display name... show a user ID instead, better than nothing
-							{
-								UnicodeString strMissingConnection;
-								strMissingConnection.format(L"Player %lld is not connected to player %lld.", missingPair.first, missingPair.second);
-								GadgetListBoxAddEntryText(listboxGameSetupChat, strMissingConnection, GameMakeColor(255, 194, 15, 255), -1, -1);
-							}
-						}
-
-#ifdef __APPLE__
-						// TODO(PS_PATH): GNS exposes no API for ICE candidate types, so a missing TURN relay
-						// cannot be detected. Measured on 08 Sep 2026: a VPN halves the relay candidates
-						// (2.1 vs 4.3 per connection) and every attempt with 0-1 of them failed.
-						// The hint is unconditional - dropping a VPN also helps with a strict NAT.
-						GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"Connections: If you are using a VPN, try disabling it - it can block the relay server."), GameMakeColor(255, 194, 15, 255), -1, -1);
-#endif
-
-						// restore state
-						if (buttonBack != nullptr)
-						{
-							buttonBack->winEnable(TRUE);
-						}
-
-						if (buttonStart != nullptr)
-						{
-							buttonStart->winEnable(TRUE);
-						}
-					}
-					
-				});
-		}
+		*TheGameSpyGame = *myGame;
+		TheGameSpyGame->startGame(0);
 	}
 	else if (allHaveMap)
 	{
-		// send HWS chat message
-
-#if defined(GENERALS_ONLINE_DISABLE_AUTO_ACCEPT)
-		// local msg
-		GadgetListBoxAddEntryText(listboxGameSetupChat, TheGameText->fetch("GUI:NotifiedStartIntent"), GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
-
-		// remote msg
-		UnicodeString strInform = TheGameText->fetch("GUI:HostWantsToStart");
-		pLobbyInterface->SendAnnouncementMessageToCurrentLobby(strInform, false);
-#else
-		if (!pLobbyInterface->HasAutoReadyCountdown())
-		{
-			// local msg
-			GadgetListBoxAddEntryText(listboxGameSetupChat, TheGameText->fetch("GUI:NotifiedStartIntent"), GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
-
-			// remote msg
-			UnicodeString strInform = TheGameText->fetch("GUI:HostWantsToStart");
-			UnicodeString strInform2 = UnicodeString(L"Ready check: All players will be marked ready in 30 seconds.");
-			pLobbyInterface->SendAnnouncementMessageToCurrentLobby(strInform, false);
-			pLobbyInterface->SendAnnouncementMessageToCurrentLobby(strInform2, true);
-
-			// TODO_NGMP: Add the reverse too, if everyone is ready but the host wont start... just start it in X seconds
-
-			// start a countdown to auto start
-			// TODO_NGMP: Don't have this client driven...
-			pLobbyInterface->StartAutoReadyCountdown();
-		}
-		else
-		{
-			UnicodeString strInform = UnicodeString(L"Ready check: A countdown is already running. Players will be marked ready when it ends.");
-			GadgetListBoxAddEntryText(listboxGameSetupChat, strInform, GameMakeColor(192, 192, 192, 255), -1, -1);
-		}
-#endif
+		TheGameSpyInfo->addText(TheGameText->fetch("GUI:NotifiedStartIntent"), GameSpyColor[GSCOLOR_DEFAULT], listboxGameSetupChat);
+		PeerRequest req;
+		req.peerRequestType = PeerRequest::PEERREQUEST_UTMROOM;
+		req.UTM.isStagingRoom = TRUE;
+		req.id = "HWS/";
+		req.options = "true";
+		TheGameSpyPeerMessageQueue->addRequest(req);
 	}
-}
 
+}
 
 //-------------------------------------------------------------------------------------------------
 /** Update options on screen */
 //-------------------------------------------------------------------------------------------------
 void WOLDisplayGameOptions()
 {
-	if (!parentWOLGameSetup)
+	GameSpyStagingRoom *theGame = TheGameSpyInfo->getCurrentStagingRoom();
+	if (!parentWOLGameSetup || !theGame)
 		return;
 
-	NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-	NGMPGame* theGame = pLobbyInterface == nullptr ? nullptr : pLobbyInterface->GetCurrentGame();
-
-	if (pLobbyInterface == nullptr || theGame == nullptr)
-	{
-		return;
-	}
-
-	const GameSlot *localSlot = NULL;
+	const GameSlot *localSlot = nullptr;
 	if (theGame->getLocalSlotNum() >= 0)
 		localSlot = theGame->getConstSlot(theGame->getLocalSlotNum());
 
-	AsciiString map = theGame->getMap();
-	const MapMetaData *md = TheMapCache->findMap(map);
+	const MapMetaData *md = TheMapCache->findMap(TheGameSpyInfo->getCurrentStagingRoom()->getMap());
 	if (md && localSlot && localSlot->hasMap())
 	{
 		GadgetStaticTextSetText(textEntryMapDisplay, md->m_displayName);
 	}
 	else
 	{
-#if defined(GENERALS_ONLINE)
-		AsciiString s = theGame->getMap();
-#else
-		AsciiString s = TheGameSpyInfo->getCurrentStagingRoom()->getMap();
-#endif
-		if (s.reverseFind('\\'))
-		{
-			s = s.reverseFind('\\') + 1;
-		}
 		UnicodeString mapDisplay;
-		mapDisplay.translate(s);
+		mapDisplay.translate(getFileName(TheGameSpyInfo->getCurrentStagingRoom()->getMap().str()));
 		GadgetStaticTextSetText(textEntryMapDisplay, mapDisplay);
 	}
 	WOLPositionStartSpots();
-	updateMapStartSpots(theGame, buttonMapStartPosition);
+	updateMapStartSpots(TheGameSpyInfo->getCurrentStagingRoom(), buttonMapStartPosition);
 
-#if defined(GENERALS_ONLINE)
-	Bool isUsingStats = TheNGMPGame->getUseStats();
-#else
   //If our display does not match the current state of game settings, update the checkbox.
   Bool isUsingStats = TheGameSpyInfo->getCurrentStagingRoom()->getUseStats() ? TRUE : FALSE;
-#endif
   if (GadgetCheckBoxIsChecked(checkBoxUseStats) != isUsingStats)
   {
   	GadgetCheckBoxSetChecked(checkBoxUseStats, isUsingStats);
@@ -1392,7 +1016,7 @@ void WOLDisplayGameOptions()
   Int index = 0;
   for ( ; index < itemCount; index++ )
   {
-    Int value  = (Int)(uintptr_t)GadgetComboBoxGetItemData(comboBoxStartingCash, index);
+    Int value  = (Int)(intptr_t)GadgetComboBoxGetItemData(comboBoxStartingCash, index);
     if ( value == theGame->getStartingCash().countMoney() )
     {
       // Note: must check if combobox is already correct to avoid infinite recursion
@@ -1412,195 +1036,57 @@ void WOLDisplayGameOptions()
 //  -----------------------------------------------------------------------------------------
 // The Bad munkee slot list displaying function
 //-------------------------------------------------------------------------------------------------
-static Int WOLUpdateConnectionLevel(Int level, Int score)
+void WOLDisplaySlotList()
 {
-    if (level < 0)
-    {
-        level = 0;
-        while (level < CONNECTION_LEVEL_COUNT - 1 && score >= connectionLevelThresholds[level])
-            ++level;
-        return level;
-    }
+	if (!parentWOLGameSetup || !TheGameSpyInfo->getCurrentStagingRoom())
+		return;
 
-    while (level < CONNECTION_LEVEL_COUNT - 1 && score >= connectionLevelThresholds[level] + CONNECTION_LEVEL_HYSTERESIS)
-        ++level;
-    while (level > 0 && score < connectionLevelThresholds[level - 1] - CONNECTION_LEVEL_HYSTERESIS)
-        --level;
-    return level;
-}
+	GameSpyStagingRoom *game = TheGameSpyInfo->getCurrentStagingRoom();
+	if (!game->isInGame())
+		return;
 
-static void WOLRefreshConnectionIndicators(void)
-{
-    NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-    NGMPGame* game = pLobbyInterface == nullptr ? nullptr : pLobbyInterface->GetCurrentGame();
-    if (pLobbyInterface == nullptr || game == nullptr || !game->isInGame())
-        return;
+	DEBUG_ASSERTCRASH(!game->getConstSlot(0)->isOpen(), ("Open host!"));
 
-    NetworkMesh* pMesh = NGMP_OnlineServicesManager::GetNetworkMesh();
+	UpdateSlotList( game, comboBoxPlayer, comboBoxColor,
+		comboBoxPlayerTemplate, comboBoxTeam, buttonAccept, buttonStart, buttonMapStartPosition );
 
-    for (Int i = 0; i < MAX_SLOTS; ++i)
-    {
-        NGMPGameSlot* slot = game->getGameSpySlot(i);
-        if (slot == nullptr || !slot->isHuman() || i == game->getLocalSlotNum())
-        {
-            if (genericPingWindow[i])
-                genericPingWindow[i]->winHide(TRUE);
-            connectionIndicatorState[i] = CONNECTION_INDICATOR_CONNECTING;
-            continue;
-        }
+	WOLDisplayGameOptions();
 
-        if (genericPingWindow[i] == nullptr)
-            continue;
+	for (Int i=0; i<MAX_SLOTS; ++i)
+	{
+		GameSpyGameSlot *slot = game->getGameSpySlot(i);
+		if (slot && slot->isHuman())
+		{
+			if (i == game->getLocalSlotNum())
+			{
+				// set up my own ping...
+				slot->setPingString(TheGameSpyInfo->getPingString());
+			}
 
-        genericPingWindow[i]->winHide(FALSE);
-
-        EConnectionState connectionState = EConnectionState::NOT_CONNECTED;
-        int connectionScore = -1;
-
-        if (pMesh != nullptr)
-        {
-            PlayerConnection* pConnection = pMesh->GetConnectionForUser(slot->m_userID);
-            if (pConnection != nullptr)
-            {
-                connectionState = pConnection->GetState();
-                connectionScore = pConnection->ComputeConnectionScore();
-            }
-        }
-
-        Int& state = connectionIndicatorState[i];
-        if (connectionState == EConnectionState::CONNECTION_FAILED || connectionState == EConnectionState::CONNECTION_DISCONNECTED)
-            state = CONNECTION_INDICATOR_WARNING;
-        else if (connectionState != EConnectionState::CONNECTED_DIRECT || connectionScore < 0)
-            state = CONNECTION_INDICATOR_CONNECTING;
-        else
-            state = WOLUpdateConnectionLevel(state, connectionScore);
-    }
-}
-
-//-------------------------------------------------------------------------------------------------
-/** Draws the connection indicator: a spinner while connecting, a warning triangle on failure, else signal bars. */
-//-------------------------------------------------------------------------------------------------
-static void WOLConnectionIndicatorDraw(GameWindow *window, WinInstanceData *instData)
-{
-    Int slot = -1;
-    for (Int i = 0; i < MAX_SLOTS; ++i)
-    {
-        if (genericPingWindow[i] == window)
-        {
-            slot = i;
-            break;
-        }
-    }
-    if (slot < 0)
-        return;
-
-    Int x, y, width, height;
-    window->winGetScreenPosition(&x, &y);
-    window->winGetSize(&width, &height);
-
-    const Int size = (Int)(min(width, height) * 0.7f);
-    const Int left = x + (width - size) / 2;
-    const Int top = y + (height - size) / 2;
-    const Real centerX = left + size * 0.5f;
-    const Real centerY = top + size * 0.5f;
-    const Int state = connectionIndicatorState[slot];
-
-    if (state == CONNECTION_INDICATOR_CONNECTING)
-    {
-        // Faint full ring with a solid arc rotating around it, drawn as short segments.
-        const Int segmentCount = 24;
-        const Int arcSegments = 7;
-        const Real radius = size * 0.4f;
-        const Real rotation = (timeGetTime() % 900) * 2.0f * PI / 900.0f;
-        const Color ringColor = GameMakeColor(47, 55, 168, 70); // Zero Hour UI blue
-        const Color arcColor = GameMakeColor(47, 55, 168, 255);
-        for (Int segment = 0; segment < segmentCount; ++segment)
-        {
-            const Real startAngle = rotation + segment * 2.0f * PI / segmentCount;
-            const Real endAngle = startAngle + 2.0f * PI / segmentCount;
-            TheDisplay->drawLine((Int)(centerX + std::cos(startAngle) * radius), (Int)(centerY + std::sin(startAngle) * radius),
-                (Int)(centerX + std::cos(endAngle) * radius), (Int)(centerY + std::sin(endAngle) * radius),
-                3.0f, segment < arcSegments ? arcColor : ringColor);
-        }
-    }
-    else if (state == CONNECTION_INDICATOR_WARNING)
-    {
-        const Color amber = GameMakeColor(255, 190, 0, 255);
-        const Int apexY = top + (Int)(size * 0.1f);
-        const Int baseY = top + (Int)(size * 0.9f);
-        const Int baseLeft = left + (Int)(size * 0.05f);
-        const Int baseRight = left + (Int)(size * 0.95f);
-        TheDisplay->drawLine((Int)centerX, apexY, baseLeft, baseY, 1.5f, amber);
-        TheDisplay->drawLine((Int)centerX, apexY, baseRight, baseY, 1.5f, amber);
-        TheDisplay->drawLine(baseLeft, baseY, baseRight, baseY, 1.5f, amber);
-        TheDisplay->drawLine((Int)centerX, top + (Int)(size * 0.38f), (Int)centerX, top + (Int)(size * 0.66f), 2.0f, amber);
-        TheDisplay->drawFillRect((Int)centerX - 1, top + (Int)(size * 0.73f), 2, 2, amber);
-    }
-    else
-    {
-        Color levelColor = GameMakeColor(220, 40, 40, 255);
-        if (state >= 3)
-            levelColor = GameMakeColor(0, 200, 0, 255);
-        else if (state == 2)
-            levelColor = GameMakeColor(255, 190, 0, 255);
-        const Color emptyColor = GameMakeColor(90, 90, 90, 200);
-
-        const Int gap = 1;
-        const Int barWidth = max(1, (size - gap * (CONNECTION_LEVEL_COUNT - 1)) / CONNECTION_LEVEL_COUNT);
-        for (Int bar = 0; bar < CONNECTION_LEVEL_COUNT; ++bar)
-        {
-            const Int barHeight = max(1, size * (bar + 1) / CONNECTION_LEVEL_COUNT);
-            TheDisplay->drawFillRect(left + bar * (barWidth + gap), top + size - barHeight, barWidth, barHeight,
-                bar <= state ? levelColor : emptyColor);
-        }
-    }
-}
-
-void WOLDisplaySlotList(void)
-{
-    // TODO_NGMP
-    //if (!parentWOLGameSetup || !TheGameSpyInfo->getCurrentStagingRoom())
-    //	return;
-
-    NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-    NGMPGame* game = pLobbyInterface == nullptr ? nullptr : pLobbyInterface->GetCurrentGame();
-    if (pLobbyInterface == nullptr || game == nullptr || !game->isInGame())
-        return;
-
-    DEBUG_ASSERTCRASH(!game->getConstSlot(0)->isOpen(), ("Open host!"));
-
-    UpdateSlotList(game, comboBoxPlayer, comboBoxColor,
-        comboBoxPlayerTemplate, comboBoxTeam, buttonAccept, buttonStart, buttonMapStartPosition);
-
-    WOLDisplayGameOptions();
-
-    for (Int i = 0; i < MAX_SLOTS; ++i)
-    {
-        NGMPGameSlot* slot = game->getGameSpySlot(i);
-        if (slot && slot->isHuman())
-        {
-            // Determine friends and blocked players in lobby setup and highlight them
-            Color nameColor = GameSpyColor[GSCOLOR_PLAYER_NORMAL];
-            NGMP_OnlineServices_SocialInterface* pSocialInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_SocialInterface>();
-
-            if (pSocialInterface != nullptr && pSocialInterface->IsUserFriend(slot->m_userID))
-            {
-                nameColor = GameSpyColor[GSCOLOR_PLAYER_BUDDY];
-            }
-
-            else if (pSocialInterface != nullptr && pSocialInterface->IsUserIgnored(slot->m_userID))
-            {
-                nameColor = GameSpyColor[GSCOLOR_PLAYER_IGNORED];
-            }
-
-            if (comboBoxPlayer[i])
-            {
-                GadgetTextEntrySetTextColor(GadgetComboBoxGetEditBox(comboBoxPlayer[i]), nameColor);
-            }
-        }
-    }
-
-    WOLRefreshConnectionIndicators();
+			if (genericPingWindow[i])
+			{
+				genericPingWindow[i]->winHide(FALSE);
+				Int ping = slot->getPingAsInt();
+				if (ping < TheGameSpyConfig->getPingCutoffGood())
+				{
+					genericPingWindow[i]->winSetEnabledImage(0, pingImages[0]);
+				}
+				else if (ping < TheGameSpyConfig->getPingCutoffBad())
+				{
+					genericPingWindow[i]->winSetEnabledImage(0, pingImages[1]);
+				}
+				else
+				{
+					genericPingWindow[i]->winSetEnabledImage(0, pingImages[2]);
+				}
+			}
+		}
+		else
+		{
+			if (genericPingWindow[i])
+				genericPingWindow[i]->winHide(TRUE);
+		}
+	}
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1608,18 +1094,13 @@ void WOLDisplaySlotList(void)
 //-------------------------------------------------------------------------------------------------
 void InitWOLGameGadgets()
 {
-	ClearGSMessageBoxes();
-
-	NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-	NGMPGame* theGameInfo = pLobbyInterface == nullptr ? nullptr : pLobbyInterface->GetCurrentGame();
-
-	if (theGameInfo == nullptr || pLobbyInterface == nullptr)
-	{
-		return;
-	}
-
-	for (Int i = 0; i < MAX_SLOTS; ++i)
-		connectionIndicatorState[i] = CONNECTION_INDICATOR_CONNECTING;
+	GameSpyStagingRoom *theGameInfo = TheGameSpyInfo->getCurrentStagingRoom();
+	pingImages[0] = TheMappedImageCollection->findImageByName("Ping03");
+	pingImages[1] = TheMappedImageCollection->findImageByName("Ping02");
+	pingImages[2] = TheMappedImageCollection->findImageByName("Ping01");
+	DEBUG_ASSERTCRASH(pingImages[0], ("Can't find ping image!"));
+	DEBUG_ASSERTCRASH(pingImages[1], ("Can't find ping image!"));
+	DEBUG_ASSERTCRASH(pingImages[2], ("Can't find ping image!"));
 
 	//Initialize the gadget IDs
 	parentWOLGameSetupID = TheNameKeyGenerator->nameToKey( "GameSpyGameOptionsMenu.wnd:GameSpyGameOptionsMenuParent" );
@@ -1628,7 +1109,7 @@ void InitWOLGameGadgets()
 	textEntryChatID = TheNameKeyGenerator->nameToKey( "GameSpyGameOptionsMenu.wnd:TextEntryChat" );
 	textEntryMapDisplayID = TheNameKeyGenerator->nameToKey( "GameSpyGameOptionsMenu.wnd:TextEntryMapDisplay" );
 	listboxGameSetupChatID = TheNameKeyGenerator->nameToKey( "GameSpyGameOptionsMenu.wnd:ListboxChatWindowGameSpyGameSetup" );
-	buttonEmoteID = TheNameKeyGenerator->nameToKey( "GameSpyGameOptionsMenu.wnd:ButtonEmote" );
+	buttonChatID = TheNameKeyGenerator->nameToKey( "GameSpyGameOptionsMenu.wnd:ButtonEmote" ); // TODO Rename ButtonEmote to ButtonChat in .wnd file
 	buttonSelectMapID = TheNameKeyGenerator->nameToKey( "GameSpyGameOptionsMenu.wnd:ButtonSelectMap" );
 	checkBoxUseStatsID = TheNameKeyGenerator->nameToKey( "GameSpyGameOptionsMenu.wnd:CheckBoxUseStats" );
 	windowMapID = TheNameKeyGenerator->nameToKey( "GameSpyGameOptionsMenu.wnd:MapWindow" );
@@ -1640,8 +1121,8 @@ void InitWOLGameGadgets()
 	NameKeyType staticTextTitleID = NAMEKEY("GameSpyGameOptionsMenu.wnd:StaticTextGameName");
 
 	// Initialize the pointers to our gadgets
-	parentWOLGameSetup = TheWindowManager->winGetWindowFromId( NULL, parentWOLGameSetupID );
-	buttonEmote = TheWindowManager->winGetWindowFromId( parentWOLGameSetup,buttonEmoteID  );
+	parentWOLGameSetup = TheWindowManager->winGetWindowFromId( nullptr, parentWOLGameSetupID );
+	buttonChat = TheWindowManager->winGetWindowFromId( parentWOLGameSetup,buttonChatID  );
 	buttonSelectMap = TheWindowManager->winGetWindowFromId( parentWOLGameSetup,buttonSelectMapID  );
 	checkBoxUseStats = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, checkBoxUseStatsID );
 	buttonStart = TheWindowManager->winGetWindowFromId( parentWOLGameSetup,buttonStartID  );
@@ -1650,19 +1131,13 @@ void InitWOLGameGadgets()
 	textEntryChat = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, textEntryChatID );
 	textEntryMapDisplay = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, textEntryMapDisplayID );
 	windowMap = TheWindowManager->winGetWindowFromId( parentWOLGameSetup,windowMapID  );
-	SetListBoxRowAnimMode(listboxGameSetupChat, LIST_ROW_ANIM_SLOT);
   DEBUG_ASSERTCRASH(windowMap, ("Could not find the parentWOLGameSetup.wnd:MapWindow" ));
 
   checkBoxLimitSuperweapons = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, checkBoxLimitSuperweaponsID );
   DEBUG_ASSERTCRASH(windowMap, ("Could not find the GameSpyGameOptionsMenu.wnd:CheckboxLimitSuperweapons" ));
   comboBoxStartingCash = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, comboBoxStartingCashID );
   DEBUG_ASSERTCRASH(windowMap, ("Could not find the GameSpyGameOptionsMenu.wnd:ComboBoxStartingCash" ));
-
-#if defined(GENERALS_ONLINE)
-  PopulateStartingCashComboBox(comboBoxStartingCash, theGameInfo);
-#else
   PopulateStartingCashComboBox( comboBoxStartingCash, TheGameSpyGame );
-#endif
   checkBoxLimitArmies = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, checkBoxLimitArmiesID );
   DEBUG_ASSERTCRASH(windowMap, ("Could not find the GameSpyGameOptionsMenu.wnd:CheckBoxLimitArmies" ));
 
@@ -1670,60 +1145,35 @@ void InitWOLGameGadgets()
   checkBoxLimitArmies->winEnable( false );
   // Ditto use stats
   checkBoxUseStats->winEnable( false );
-
-#if defined(GENERALS_ONLINE)
-  Int isUsingStats = theGameInfo->getUseStats();
-#else
-  Int isUsingStats = TheGameSpyGame->getUseStats();
-#endif
-
-	
+	Int isUsingStats = TheGameSpyGame->getUseStats();
   GadgetCheckBoxSetChecked(checkBoxUseStats, isUsingStats );
   checkBoxUseStats->winSetTooltip( TheGameText->fetch( isUsingStats ? "TOOLTIP:UseStatsOn" : "TOOLTIP:UseStatsOff" ) );
 
-#if defined(GENERALS_ONLINE)
-  if (!pLobbyInterface->IsHost())
-#else
   if ( !TheGameSpyGame->amIHost() )
-#endif
   {
     checkBoxLimitSuperweapons->winEnable( false );
     comboBoxStartingCash->winEnable( false );
 		NameKeyType labelID = TheNameKeyGenerator->nameToKey("GameSpyGameOptionsMenu.wnd:StartingCashLabel");
 		TheWindowManager->winGetWindowFromId(parentWOLGameSetup, labelID)->winEnable( FALSE );
   }
-#if defined(GENERALS_ONLINE)
-  else
-  {
-	  checkBoxLimitSuperweapons->winEnable(true);
-	  comboBoxStartingCash->winEnable(true);
-  }
-#endif
 
-
-#if !defined(GENERALS_ONLINE_ALLOW_ALL_SETTINGS_FOR_STATS_MATCHES)
 	if (isUsingStats)
 	{
 		// Recorded stats games can never limit superweapons, limit armies, or have inflated starting cash.
-		// This should probably be enforced at the gamespy level as well, to prevent expoits.
+		// This should probably be enforced at the gamespy level as well, to prevent exploits.
 		checkBoxLimitSuperweapons->winEnable( FALSE );
 		comboBoxStartingCash->winEnable( FALSE );
 		checkBoxLimitArmies->winEnable( FALSE );
 		NameKeyType labelID = TheNameKeyGenerator->nameToKey("GameSpyGameOptionsMenu.wnd:StartingCashLabel");
 		TheWindowManager->winGetWindowFromId(parentWOLGameSetup, labelID)->winEnable( FALSE );
 	}
-#endif
 
 	windowMap->winSetTooltipFunc(MapSelectorTooltip);
 
 	GameWindow *staticTextTitle = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, staticTextTitleID );
 	if (staticTextTitle)
 	{
-#if defined(GENERALS_ONLINE)
-		GadgetStaticTextSetText(staticTextTitle, theGameInfo->getGameName());
-#else
 		GadgetStaticTextSetText(staticTextTitle, TheGameSpyGame->getGameName());
-#endif
 	}
 
 	if (!theGameInfo)
@@ -1745,36 +1195,23 @@ void InitWOLGameGadgets()
 		staticTextPlayerID[i] = TheNameKeyGenerator->nameToKey( tmpString );
 		staticTextPlayer[i] = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, staticTextPlayerID[i] );
 		staticTextPlayer[i]->winSetTooltipFunc(playerTooltip);
-		
-		bool bIsHost = pLobbyInterface->IsHost();
-		if (bIsHost)
+		if (TheGameSpyInfo->amIHost())
 			staticTextPlayer[i]->winHide(TRUE);
 
-		if (theGameInfo->getLocalSlotNum() != i)
+		if(theGameInfo->getLocalSlotNum() != i)
 		{
-			GadgetComboBoxAddEntry(comboBoxPlayer[i], TheGameText->fetch("GUI:Open"), GameSpyColor[GSCOLOR_PLAYER_NORMAL]);
-			GadgetComboBoxAddEntry(comboBoxPlayer[i], TheGameText->fetch("GUI:Closed"), GameSpyColor[GSCOLOR_PLAYER_NORMAL]);
-			GadgetComboBoxAddEntry(comboBoxPlayer[i], TheGameText->fetch("GUI:EasyAI"), GameSpyColor[GSCOLOR_PLAYER_NORMAL]);
-			GadgetComboBoxAddEntry(comboBoxPlayer[i], TheGameText->fetch("GUI:MediumAI"), GameSpyColor[GSCOLOR_PLAYER_NORMAL]);
-			GadgetComboBoxAddEntry(comboBoxPlayer[i], TheGameText->fetch("GUI:HardAI"), GameSpyColor[GSCOLOR_PLAYER_NORMAL]);
-			GadgetComboBoxSetSelectedPos(comboBoxPlayer[i], 0);
-		}
-		else
-		{
-			// Local player, so add the local player name
-			NGMPGameSlot* slot = theGameInfo->getGameSpySlot(i);
-			if (slot)
-			{
-				GadgetComboBoxAddEntry(comboBoxPlayer[i], slot->getName(), GameSpyColor[GSCOLOR_PLAYER_NORMAL]);
-				GadgetComboBoxSetSelectedPos(comboBoxPlayer[i], 0);
-			}
+			GadgetComboBoxAddEntry(comboBoxPlayer[i],TheGameText->fetch("GUI:Open"),GameSpyColor[GSCOLOR_PLAYER_NORMAL]);
+			GadgetComboBoxAddEntry(comboBoxPlayer[i],TheGameText->fetch("GUI:Closed"),GameSpyColor[GSCOLOR_PLAYER_NORMAL]);
+			GadgetComboBoxAddEntry(comboBoxPlayer[i],TheGameText->fetch("GUI:EasyAI"),GameSpyColor[GSCOLOR_PLAYER_NORMAL]);
+			GadgetComboBoxAddEntry(comboBoxPlayer[i],TheGameText->fetch("GUI:MediumAI"),GameSpyColor[GSCOLOR_PLAYER_NORMAL]);
+			GadgetComboBoxAddEntry(comboBoxPlayer[i],TheGameText->fetch("GUI:HardAI"),GameSpyColor[GSCOLOR_PLAYER_NORMAL]);
+			GadgetComboBoxSetSelectedPos(comboBoxPlayer[i],0);
 		}
 
 		tmpString.format("GameSpyGameOptionsMenu.wnd:ComboBoxColor%d", i);
 		comboBoxColorID[i] = TheNameKeyGenerator->nameToKey( tmpString );
 		comboBoxColor[i] = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, comboBoxColorID[i] );
 		DEBUG_ASSERTCRASH(comboBoxColor[i], ("Could not find the comboBoxColor[%d]",i ));
-
 		PopulateColorComboBox(i, comboBoxColor, theGameInfo);
 		GadgetComboBoxSetSelectedPos(comboBoxColor[i], 0);
 
@@ -1782,6 +1219,7 @@ void InitWOLGameGadgets()
 		comboBoxPlayerTemplateID[i] = TheNameKeyGenerator->nameToKey( tmpString );
 		comboBoxPlayerTemplate[i] = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, comboBoxPlayerTemplateID[i] );
 		DEBUG_ASSERTCRASH(comboBoxPlayerTemplate[i], ("Could not find the comboBoxPlayerTemplate[%d]",i ));
+		PopulatePlayerTemplateComboBox(i, comboBoxPlayerTemplate, theGameInfo, theGameInfo->getAllowObservers() );
 
 		// add tooltips to the player template combobox and listbox
 		comboBoxPlayerTemplate[i]->winSetTooltipFunc(playerTemplateComboBoxTooltip);
@@ -1791,7 +1229,6 @@ void InitWOLGameGadgets()
 		comboBoxTeamID[i] = TheNameKeyGenerator->nameToKey( tmpString );
 		comboBoxTeam[i] = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, comboBoxTeamID[i] );
 		DEBUG_ASSERTCRASH(comboBoxTeam[i], ("Could not find the comboBoxTeam[%d]",i ));
-
 		PopulateTeamComboBox(i, comboBoxTeam, theGameInfo);
 
 		tmpString.format("GameSpyGameOptionsMenu.wnd:ButtonAccept%d", i);
@@ -1805,7 +1242,6 @@ void InitWOLGameGadgets()
 		genericPingWindow[i] = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, genericPingWindowID[i] );
 		DEBUG_ASSERTCRASH(genericPingWindow[i], ("Could not find the genericPingWindow[%d]",i ));
 		genericPingWindow[i]->winSetTooltipFunc(pingTooltip);
-		genericPingWindow[i]->winSetDrawFunc(WOLConnectionIndicatorDraw);
 
 //		tmpString.format("GameSpyGameOptionsMenu.wnd:ButtonStartPosition%d", i);
 //		buttonStartPositionID[i] = TheNameKeyGenerator->nameToKey( tmpString );
@@ -1827,55 +1263,49 @@ void InitWOLGameGadgets()
 	if( buttonAccept[0] )
 		buttonAccept[0]->winEnable(TRUE);
 
-	if (buttonBack != NULL)
+#if defined(GENONLINE)
+						// re-enable critical buttons for everyone
+						// restore state
+				// Re-enable Back and Start buttons when countdown stops
+#endif
+	if (buttonBack != nullptr)
 	{
 		buttonBack->winEnable(TRUE);
 	}
 		//GadgetButtonSetEnabledColor(buttonAccept[0], GameSpyColor[GSCOLOR_ACCEPT_TRUE]);
-
-		// TODO_NGMP: Where does this happen in the normal game?
-#if defined(GENERALS_ONLINE)
-	for (Int i = 0; i < MAX_SLOTS; i++)
-	{
-		PopulatePlayerTemplateComboBox(i, comboBoxPlayerTemplate, theGameInfo, TRUE);
-
-		// Make sure selections are up to date on all machines
-		handlePlayerTemplateSelection(i, true);
-	}
-#endif
 }
 
 void DeinitWOLGameGadgets()
 {
-	parentWOLGameSetup = NULL;
-	buttonEmote = NULL;
-	buttonSelectMap = NULL;
-	buttonStart = NULL;
-	buttonBack = NULL;
-	listboxGameSetupChat = NULL;
-	textEntryChat = NULL;
-	textEntryMapDisplay = NULL;
+	parentWOLGameSetup = nullptr;
+	buttonChat = nullptr;
+	buttonSelectMap = nullptr;
+	buttonStart = nullptr;
+	buttonBack = nullptr;
+	listboxGameSetupChat = nullptr;
+	textEntryChat = nullptr;
+	textEntryMapDisplay = nullptr;
 	if (windowMap)
 	{
-		windowMap->winSetUserData(NULL);
-		windowMap = NULL;
+		windowMap->winSetUserData(nullptr);
+		windowMap = nullptr;
 	}
-	checkBoxUseStats = NULL;
-  checkBoxLimitSuperweapons = NULL;
-  comboBoxStartingCash = NULL;
+	checkBoxUseStats = nullptr;
+  checkBoxLimitSuperweapons = nullptr;
+  comboBoxStartingCash = nullptr;
 
-//	GameWindow *staticTextTitle = NULL;
+//	GameWindow *staticTextTitle = nullptr;
 	for (Int i = 0; i < MAX_SLOTS; i++)
 	{
-		comboBoxPlayer[i] = NULL;
-		staticTextPlayer[i] = NULL;
-		comboBoxColor[i] = NULL;
-		comboBoxPlayerTemplate[i] = NULL;
-		comboBoxTeam[i] = NULL;
-		buttonAccept[i] = NULL;
-//		buttonStartPosition[i] = NULL;
-		buttonMapStartPosition[i] = NULL;
-		genericPingWindow[i] = NULL;
+		comboBoxPlayer[i] = nullptr;
+		staticTextPlayer[i] = nullptr;
+		comboBoxColor[i] = nullptr;
+		comboBoxPlayerTemplate[i] = nullptr;
+		comboBoxTeam[i] = nullptr;
+		buttonAccept[i] = nullptr;
+//		buttonStartPosition[i] = nullptr;
+		buttonMapStartPosition[i] = nullptr;
+		genericPingWindow[i] = nullptr;
 	}
 }
 
@@ -1888,200 +1318,11 @@ Bool initialAcceptEnable = FALSE;
 //-------------------------------------------------------------------------------------------------
 void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 {
-	NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-	if (pLobbyInterface == nullptr)
+	if (TheGameSpyGame && TheGameSpyGame->isGameInProgress())
 	{
-		return;
-	}
-
-	// register for chat events
-	pLobbyInterface->RegisterForChatCallback([](UnicodeString strMessage, Color color)
-		{
-			GadgetListBoxAddEntryText(listboxGameSetupChat, strMessage, color, -1, -1);
-		});
-
-	// cannot connect to the lobby we joined
-	pLobbyInterface->RegisterForCannotConnectToLobbyCallback([](void)
-		{
-			if (TheNetwork != NULL) {
-				delete TheNetwork;
-				TheNetwork = NULL;
-			}
-			GSMessageBoxOk(TheGameText->fetch("GUI:Error"), UnicodeString(L"Could not connect to all players in the lobby"));
-
-			PopBackToLobby();
-		});
-
-	// connection events (for debug really)
-	NetworkMesh* pMesh = NGMP_OnlineServicesManager::GetNetworkMesh();
-	if (pMesh != nullptr)
-	{
-		pMesh->RegisterForConnectionEvents([](int64_t userID, std::wstring strDisplayName, PlayerConnection* connection)
-			{
-				std::string strState = "Unknown";
-
-				EConnectionState connState = connection->GetState();
-
-				switch (connState)
-				{
-				case EConnectionState::NOT_CONNECTED:
-					strState = "Not Connected";
-					break;
-
-				case EConnectionState::CONNECTING_DIRECT:
-					strState = "Connecting";
-					break;
-				case EConnectionState::FINDING_ROUTE:
-					strState = "Connecting (Finding Route)";
-					break;
-
-				case EConnectionState::CONNECTED_DIRECT:
-					strState = "Connected";
-					break;
-
-				case EConnectionState::CONNECTION_FAILED:
-					strState = "Connection Failed";
-					break;
-
-				case EConnectionState::CONNECTION_DISCONNECTED:
-					strState = "Disconnected (Was Connected Previously)";
-					break;
-
-				default:
-					strState = "Unknown";
-					break;
-				}
-
-				UnicodeString strConnectionMessage;
-				if (connState == EConnectionState::CONNECTED_DIRECT || connState == EConnectionState::CONNECTION_DISCONNECTED)
-				{
-					//strConnectionMessage.format(L"Connection state to %s changed to: %hs (mechanism: %hs | protocol: %hs)", strDisplayName.c_str(), strState.c_str(), strConnectionType.c_str(), connection->IsIPV4() ? "IPv4" : "IPv6");
-					//GadgetListBoxAddEntryText(listboxGameSetupChat, strConnectionMessage, GameMakeColor(255, 194, 15, 255), -1, -1);
-				}
-				else
-				{
-#if !defined(_DEBUG)
-					if (connState == EConnectionState::CONNECTION_FAILED)
-					{
-#endif
-						strConnectionMessage.format(L"Connection: %s is now %hs.", strDisplayName.c_str(), strState.c_str());
-						const Color connectionColor = connState == EConnectionState::CONNECTION_FAILED
-							? GameMakeColor(255, 0, 0, 255)
-							: GameMakeColor(192, 192, 192, 255);
-						GadgetListBoxAddEntryText(listboxGameSetupChat, strConnectionMessage, connectionColor, -1, -1);
-
-#if !defined(_DEBUG)
-					}
-#endif
-				}
-
-				// update UI
-				WOLDisplaySlotList();
-			});
-	}
-
-	// player doesnt have map events
-	pLobbyInterface->RegisterForPlayerDoesntHaveMapCallback([](LobbyMemberEntry lobbyMember)
-		{
-			// tell the host the user doesn't have the map
-			UnicodeString mapDisplayName;
-			const MapMetaData* mapData = TheMapCache->findMap(TheNGMPGame->getMap());
-			Bool willTransfer = TRUE;
-			if (mapData)
-			{
-				mapDisplayName.format(L"%ls", mapData->m_displayName.str());
-				willTransfer = !mapData->m_isOfficial;
-			}
-			else
-			{
-#ifdef __APPLE__
-				mapDisplayName.translate(TheGameState->getMapLeafName(TheNGMPGame->getMap()).str());
-#else
-				mapDisplayName.translate(TheNGMPGame->getMap().str());
-#endif
-				willTransfer = WouldMapTransfer(TheNGMPGame->getMap());
-			}
-
-			UnicodeString strDisplayName(from_utf8(lobbyMember.display_name).c_str());
-
-			UnicodeString text;
-			if (willTransfer)
-				text.format(TheGameText->fetch("GUI:PlayerNoMapWillTransfer"), strDisplayName.str(), mapDisplayName.str());
-			else
-				text.format(TheGameText->fetch("GUI:PlayerNoMap"), strDisplayName.str(), mapDisplayName.str());
-			GadgetListBoxAddEntryText(listboxGameSetupChat, text, GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
-		});
-
-	
-
-	// register for roster events
-	pLobbyInterface->RegisterForRosterNeedsRefreshCallback([]()
-		{
-			WOLDisplaySlotList();
-			WOLDisplayGameOptions();
-		});
-
-	pLobbyInterface->RegisterForGameStartPacket([]()
-		{
-			NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-			NGMPGame* myGame = pLobbyInterface == nullptr ? nullptr : pLobbyInterface->GetCurrentGame();
-
-			if (pLobbyInterface == nullptr || !myGame || !myGame->isInGame())
-				return;
-
-			if (!TheNGMPGame)
-				return;
-
-			// TODO_NGMP
-			//SendStatsToOtherPlayers(TheNGMPGame);
-
-			GameWindow* buttonBuddy = TheWindowManager->winGetWindowFromId(NULL, NAMEKEY("GameSpyGameOptionsMenu.wnd:ButtonCommunicator"));
-			if (buttonBuddy)
-				buttonBuddy->winEnable(FALSE);
-			GameSpyCloseOverlay(GSOVERLAY_BUDDY);
-			GameSpyCloseOverlay(GSOVERLAY_PLAYERINFO);
-
-			DEBUG_INFO_MAC(("[GAME_START] === Before copy: myGame slots ==="));
-			for (Int di = 0; di < MAX_SLOTS; ++di)
-			{
-				const GameSlot* ds = myGame->getConstSlot(di);
-				if (ds) DEBUG_INFO_MAC(("[GAME_START] myGame slot[%d]: state=%d isHuman=%d hasMap=%d", di, (int)ds->getState(), ds->isHuman(), ds->hasMap()));
-			}
-			DEBUG_INFO_MAC(("[GAME_START] === Before copy: TheNGMPGame slots ==="));
-			for (Int di2 = 0; di2 < MAX_SLOTS; ++di2)
-			{
-				const GameSlot* ds2 = TheNGMPGame->getConstSlot(di2);
-				if (ds2) DEBUG_INFO_MAC(("[GAME_START] TheNGMPGame slot[%d]: state=%d isHuman=%d hasMap=%d", di2, (int)ds2->getState(), ds2->isHuman(), ds2->hasMap()));
-			}
-			DEBUG_INFO_MAC(("[GAME_START] myGame=%p TheNGMPGame=%p (same=%d)", (void*)myGame, (void*)TheNGMPGame, (myGame == TheNGMPGame)));
-
-			*TheNGMPGame = *myGame;
-
-			DEBUG_INFO_MAC(("[GAME_START] === After copy: TheNGMPGame slots ==="));
-			for (Int di3 = 0; di3 < MAX_SLOTS; ++di3)
-			{
-				const GameSlot* ds3 = TheNGMPGame->getConstSlot(di3);
-				if (ds3) DEBUG_INFO_MAC(("[GAME_START] TheNGMPGame slot[%d]: state=%d isHuman=%d hasMap=%d", di3, (int)ds3->getState(), ds3->isHuman(), ds3->hasMap()));
-			}
-
-			buttonPushed = true;
-			TheNGMPGame->startGame(0);
-		});
-
-
-	if (TheNGMPGame == nullptr || (TheNGMPGame && TheNGMPGame->isGameInProgress()))
-	{
-		if (TheNGMPGame != nullptr)
-		{
-			TheNGMPGame->setGameInProgress(FALSE);
-		}
-
-		pLobbyInterface->LeaveCurrentLobby();
+		TheGameSpyGame->setGameInProgress(FALSE);
 
 		// check if we were disconnected
-
-		// TODO_NGMP: Handle disconnected
-		/*
 		Int disconReason;
 		if (TheGameSpyInfo->isDisconnectedAfterGameStart(&disconReason))
 		{
@@ -2097,31 +1338,24 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 			TheShell->popImmediate();
 			return;
 		}
-		*/
 
 		// If we init while the game is in progress, we are really returning to the menu
 		// after the game.  So, we pop the menu and go back to the lobby.  Whee!
 		DEBUG_LOG(("WOLGameSetupMenuInit() - game was in progress, so pop immediate back to lobby"));
 		TheShell->popImmediate();
-
-		// TODO_NGMP: Only do this if still connected to service
-		//if (TheGameSpyPeerMessageQueue && TheGameSpyPeerMessageQueue->isConnected())
+		if (TheGameSpyPeerMessageQueue && TheGameSpyPeerMessageQueue->isConnected())
 		{
 			DEBUG_LOG(("We're still connected, so pushing back on the lobby"));
 			TheShell->push("Menus/WOLCustomLobby.wnd", TRUE);
 		}
-
 		return;
 	}
-
-#if !defined(GENERALS_ONLINE)
 	TheGameSpyInfo->setCurrentGroupRoom(0);
-#endif
 
 	delete TheNAT;
-	TheNAT = NULL;
+	TheNAT = nullptr;
 
-	nextScreen = NULL;
+	nextScreen = nullptr;
 	buttonPushed = false;
 	isShuttingDown = false;
 	launchGameNext = FALSE;
@@ -2130,61 +1364,34 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 	EnableSlotListUpdates(FALSE);
 	InitWOLGameGadgets();
 	EnableSlotListUpdates(TRUE);
-	// TODO_NGMP
-	//TheGameSpyInfo->registerTextWindow(listboxGameSetupChat);
+	TheGameSpyInfo->registerTextWindow(listboxGameSetupChat);
 
 	//The dialog needs to react differently depending on whether it's the host or not.
+#if defined(GENONLINE)
+	// TODO_GENONLINE
+	//TheGameSpyInfo->registerTextWindow(listboxGameSetupChat);
+#endif
 	TheMapCache->updateCache();
-
-	// TODO_NGMP
-	NGMPGame* game = pLobbyInterface == nullptr ? nullptr : pLobbyInterface->GetCurrentGame();
-	if (game == nullptr)
-	{
-		return;
-	}
-
-	NGMPGameSlot* hostSlot = game->getGameSpySlot(0);
+	GameSpyStagingRoom *game = TheGameSpyInfo->getCurrentStagingRoom();
+	GameSpyGameSlot *hostSlot = game->getGameSpySlot(0);
 	hostSlot->setAccept();
-
-	bool bIsHost = pLobbyInterface->IsHost();
-
-	if (bIsHost)
+	if (TheGameSpyInfo->amIHost())
 	{
-		// TODO_NGMP
-		/*
 		OptionPreferences natPref;
 		CustomMatchPreferences customPref;
+		hostSlot->setColor( customPref.getPreferredColor() );
+		hostSlot->setPlayerTemplate( customPref.getPreferredFaction() );
+		hostSlot->setNATBehavior((FirewallHelperClass::FirewallBehaviorType)natPref.getFirewallBehavior());
+		hostSlot->setPingString(TheGameSpyInfo->getPingString());
 		game->setMap(customPref.getPreferredMap());
-		*/
 
-		// TODO_NGMP: Preferred color & factionsupport
-		hostSlot->setColor(0);
-		hostSlot->setPlayerTemplate(PLAYERTEMPLATE_RANDOM);
-		//hostSlot->setNATBehavior((FirewallHelperClass::FirewallBehaviorType)natPref.getFirewallBehavior());
-		hostSlot->setPingString(UnicodeString(L"TODO_NGMP"));
-
-		CustomMatchPreferences customPref;
-
-
-	// Recorded stats games can never limit superweapons, limit armies, or have inflated starting cash.
-		// This should probably be enforced at the gamespy level as well, to prevent expoits.
-#if !defined(GENERALS_ONLINE)
+		// Recorded stats games can never limit superweapons, limit armies, or have inflated starting cash.
+		// This should probably be enforced at the gamespy level as well, to prevent exploits.
 		Int isUsingStats = TheGameSpyGame->getUseStats();
-#else
-#if !defined(GENERALS_ONLINE_ALLOW_ALL_SETTINGS_FOR_STATS_MATCHES)
-		Int isUsingStats = game->getUseStats();
-#endif
-#endif
-
-#if !defined(GENERALS_ONLINE_ALLOW_ALL_SETTINGS_FOR_STATS_MATCHES)
 		game->setStartingCash( isUsingStats? TheMultiplayerSettings->getDefaultStartingMoney() : customPref.getStartingCash() );
 		game->setSuperweaponRestriction( isUsingStats? 0 : customPref.getSuperweaponRestricted() ? 1 : 0 );
 		if (isUsingStats)
 			game->setOldFactionsOnly( 0 );
-#else
-		game->setStartingCash(customPref.getStartingCash());
-		game->setSuperweaponRestriction(customPref.getSuperweaponRestricted() ? 1 : 0);
-#endif
 
 		//game->setOldFactionsOnly( customPref.getFactionsLimited() );
     if ( game->oldFactionsOnly() )
@@ -2192,23 +1399,19 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
       // Make sure host follows the old factions only restrictions!
       const PlayerTemplate *fac = ThePlayerTemplateStore->getNthPlayerTemplate(hostSlot->getPlayerTemplate());
 
-      if ( fac != NULL && !fac->isOldFaction() )
+      if ( fac != nullptr && !fac->isOldFaction() )
       {
         hostSlot->setPlayerTemplate( PLAYERTEMPLATE_RANDOM );
       }
     }
 
-
 		for (Int i=1; i<MAX_SLOTS; ++i)
 		{
-			NGMPGameSlot *slot = game->getGameSpySlot(i);
+			GameSpyGameSlot *slot = game->getGameSpySlot(i);
 			slot->setState( SLOT_OPEN );
 		}
 
-		// TODO_NGMP: preferred map support
-		//AsciiString lowerMap = getDefaultOfficialMap();
-		AsciiString lowerMap = game->getMap();
-		//AsciiString lowerMap = customPref.getPreferredMap();
+		AsciiString lowerMap = customPref.getPreferredMap();
 		lowerMap.toLower();
 		std::map<AsciiString, MapMetaData>::iterator it = TheMapCache->find(lowerMap);
 		if (it != TheMapCache->end())
@@ -2232,16 +1435,10 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 		OptionPreferences natPref;
 		CustomMatchPreferences customPref;
 		AsciiString options;
-		//PeerRequest req;
+		PeerRequest req;
 		UnicodeString uName = hostSlot->getName();
 		AsciiString aName;
 		aName.translate(uName);
-
-		// TODO_NGMP: Do this on join? and map change
-		AsciiString asciiMap = game->getMap();
-		asciiMap.toLower();
-
-		/*
 		req.peerRequestType = PeerRequest::PEERREQUEST_UTMPLAYER;
 		req.UTM.isStagingRoom = TRUE;
 		req.id = "REQ/";
@@ -2258,7 +1455,7 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 		options.format("Ping=%s", TheGameSpyInfo->getPingString().str());
 		req.options = options.str();
 		TheGameSpyPeerMessageQueue->addRequest(req);
-		*/
+
 		game->setMapCRC( game->getMapCRC() );		// force a recheck
 		game->setMapSize( game->getMapSize() ); // of if we have the map
 
@@ -2277,10 +1474,9 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 		buttonStart->winSetText(TheGameText->fetch("GUI:Accept"));
 		buttonStart->winEnable( FALSE );
 		buttonSelectMap->winEnable( FALSE );
+    checkBoxLimitSuperweapons->winEnable( FALSE ); // Can look but only host can touch
+    comboBoxStartingCash->winEnable( FALSE );      // Ditto
 		initialAcceptEnable = FALSE;
-
-		WOLDisplaySlotList();
-		WOLDisplayGameOptions();
 	}
 
 	// Show the Menu
@@ -2291,9 +1487,7 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 	GadgetTextEntrySetText(textEntryChat, UnicodeString::TheEmptyString);
 
 	initDone = true;
-
-	// TODO_NGMP
-	//TheGameSpyInfo->setGameOptions();
+	TheGameSpyInfo->setGameOptions();
 	//TheShell->registerWithAnimateManager(parentWOLGameSetup, WIN_ANIMATION_SLIDE_TOP, TRUE);
 	WOLPositionStartSpots();
 
@@ -2301,88 +1495,9 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 	enterTime = timeGetTime();
 
 	// Set Keyboard to chat entry
+	TheWindowManager->winSetFocus( textEntryChat );
 	raiseMessageBoxes = true;
 	TheTransitionHandler->setGroup("GameSpyGameOptionsMenuFade");
-	TheWindowManager->winSetFocus(textEntryChat);
-
-#if defined(GENERALS_ONLINE)
-// NGMP: Did we just enter a lobby with modified camera height?
-	// if (pLobbyInterface->IsInLobby())
-	{
-		LobbyEntry& theLobby = pLobbyInterface->GetCurrentLobby();
-
-		if (theLobby.max_cam_height != GENERALS_ONLINE_DEFAULT_LOBBY_CAMERA_ZOOM)
-		{
-
-
-			if (!pLobbyInterface->IsHost())
-			{
-				UnicodeString strInform;
-				strInform.format(L"Camera height: The host set the limit to %lu.", theLobby.max_cam_height);
-				GadgetListBoxAddEntryText(listboxGameSetupChat, strInform, GameMakeColor(192, 192, 192, 255), -1, -1);
-			}
-			else
-			{
-				UnicodeString strInform;
-				strInform.format(L"Camera height: Your limit is %lu. Use /maxcameraheight <value> to change it. Default: 310.", theLobby.max_cam_height);
-				GadgetListBoxAddEntryText(listboxGameSetupChat, strInform, GameMakeColor(192, 192, 192, 255), -1, -1);
-			}
-
-		}
-	}
-
-    if (pLobbyInterface != nullptr)
-    {
-        if (pLobbyInterface->IsHost())
-        {
-			GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"Lobby access: Anyone can join. Use /friendsonly to limit the lobby to friends."), GameMakeColor(192, 192, 192, 255), -1, -1);
-        }
-    }
-    
-    if (TheNGMPGame != nullptr)
-	{
-		if (!TheNGMPGame->getAllowObservers())
-		{
-			GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"Observers: Disabled by the host."), GameMakeColor(192, 192, 192, 255), -1, -1);
-		}
-	}
-#endif
-
-#if defined(GENERALS_ONLINE)
-    // Update the communicator button anytime we get notifications
-    NGMP_OnlineServices_SocialInterface* pSocialInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_SocialInterface>();
-    if (pSocialInterface != nullptr)
-    {
-        // notifiactions callback
-        pSocialInterface->RegisterForCallback_OnNumberGlobalNotificationsChanged([](int numNotifications)
-            {
-                // update communicator button
-                GameWindow* buttonBuddy = TheWindowManager->winGetWindowFromId(NULL, NAMEKEY("GameSpyGameOptionsMenu.wnd:ButtonCommunicator"));
-                if (buttonBuddy != nullptr)
-                {
-                    UnicodeString buttonText;
-                    if (numNotifications > 0)
-                    {
-                        buttonText.format(L"%s [%d]", TheGameText->fetch("GUI:Buddies").str(), numNotifications);
-                    }
-                    else
-                    {
-                        buttonText.format(L"%s", TheGameText->fetch("GUI:Buddies").str());
-                    }
-                    buttonBuddy->winSetText(buttonText);
-                }
-            });
-    }
-
-    // And also initialize it
-    GameWindow* buttonBuddy = TheWindowManager->winGetWindowFromId(NULL, NAMEKEY("GameSpyGameOptionsMenu.wnd:ButtonCommunicator"));
-    if (buttonBuddy != nullptr && pSocialInterface->GetNumTotalNotifications() > 0)
-    {
-        UnicodeString buttonText;
-        buttonText.format(L"%s [%d]", TheGameText->fetch("GUI:Buddies").str(), pSocialInterface->GetNumTotalNotifications());
-        buttonBuddy->winSetText(buttonText);
-    }
-#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2397,13 +1512,11 @@ static void shutdownComplete( WindowLayout *layout )
 	layout->hide( TRUE );
 
 	// our shutdown is complete
-	TheShell->shutdownComplete( layout, (nextScreen != NULL) );
+	TheShell->shutdownComplete( layout, (nextScreen != nullptr) );
 
-	if (nextScreen != NULL)
+	if (nextScreen != nullptr)
 	{
-		// TODO_NGMP: Handle disconnect again
-		if (false)
-		//if (!TheGameSpyPeerMessageQueue || !TheGameSpyPeerMessageQueue->isConnected())
+		if (!TheGameSpyPeerMessageQueue || !TheGameSpyPeerMessageQueue->isConnected())
 		{
 			DEBUG_LOG(("GameSetup shutdownComplete() - skipping push because we're disconnected"));
 		}
@@ -2416,12 +1529,12 @@ static void shutdownComplete( WindowLayout *layout )
 	/*
 	if (launchGameNext)
 	{
-		TheNGMPGame->launchGame();
+		TheGameSpyGame->launchGame();
 		TheGameSpyInfo->leaveStagingRoom();
 	}
 	*/
 
-	nextScreen = NULL;
+	nextScreen = nullptr;
 
 }
 
@@ -2430,42 +1543,18 @@ static void shutdownComplete( WindowLayout *layout )
 //-------------------------------------------------------------------------------------------------
 void WOLGameSetupMenuShutdown( WindowLayout *layout, void *userData )
 {
-	NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-
-	if (pLobbyInterface != nullptr)
-	{
-		pLobbyInterface->DeregisterForChatCallback();
-		pLobbyInterface->DeregisterForCannotConnectToLobbyCallback();
-		pLobbyInterface->DeregisterForPlayerDoesntHaveMapCallback();
-		pLobbyInterface->DeregisterForRosterNeedsRefreshCallback();
-		pLobbyInterface->DeregisterForGameStartPacket();
-	}
-	
-	NetworkMesh* pMesh = NGMP_OnlineServicesManager::GetNetworkMesh();
-	if (pMesh != nullptr)
-	{
-		pMesh->DeregisterForConnectionEvents();
-	}
-
-	// drop any in-flight mesh connectivity check so a late reply never fires into this now-dead menu
-	std::shared_ptr<WebSocket> pWS = NGMP_OnlineServicesManager::GetWebSocket();
-	if (pWS != nullptr)
-	{
-		pWS->ClearConnectivityCheckCallback();
-	}
-
-	//TheGameSpyInfo->unregisterTextWindow(listboxGameSetupChat);
+	TheGameSpyInfo->unregisterTextWindow(listboxGameSetupChat);
 
 	if( WOLMapSelectLayout )
 	{
 		WOLMapSelectLayout->destroyWindows();
 		deleteInstance(WOLMapSelectLayout);
-		WOLMapSelectLayout = NULL;
+		WOLMapSelectLayout = nullptr;
 	}
-	parentWOLGameSetup = NULL;
+	parentWOLGameSetup = nullptr;
 	EnableSlotListUpdates(FALSE);
 	DeinitWOLGameGadgets();
-	if (TheEstablishConnectionsMenu != NULL)
+	if (TheEstablishConnectionsMenu != nullptr)
 	{
 		TheEstablishConnectionsMenu->endMenu();
 	}
@@ -2507,24 +1596,6 @@ static void fillPlayerInfo(const PeerResponse *resp, PlayerInfo *info)
 //-------------------------------------------------------------------------------------------------
 void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 {
-	// Refresh only the fast-changing connection indicators each frame.
-	WOLRefreshConnectionIndicators();
-
-	// need to exit?
-	if (NGMP_OnlineServicesManager::GetInstance() != nullptr && NGMP_OnlineServicesManager::GetInstance()->IsPendingFullTeardown())
-	{
-		// Only if not in game and not in anim
-		if ((TheNGMPGame == nullptr || !TheNGMPGame->isGameInProgress()) && TheShell->isAnimFinished() && TheTransitionHandler->isFinished())
-		{
-			bool bForceShutdown = true;
-			WOLGameSetupMenuShutdown(layout, (void*)&bForceShutdown); // userdata is 'force shutdown'
-			TearDownGeneralsOnline();
-
-			TheShell->pop();
-			return;
-		}
-	}
-	
 	// We'll only be successful if we've requested to
 	if(isShuttingDown && TheShell->isAnimFinished() && TheTransitionHandler->isFinished())
 	{
@@ -2532,208 +1603,20 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 		return;
 	}
 
-	if (AnticheatPlugInterface::g_bPendingExitLobby)
-	{
-		AnticheatPlugInterface::g_bPendingExitLobby = false;
-
-        GSMessageBoxOk(TheGameText->fetchOrSubstitute("GUI:ACErrorHeader", L"AntiCheat Error"), TheGameText->fetchOrSubstitute("GUI:ACLobbyIntegrityError", L"Lobby integrity could not be validated. Leaving Lobby."));
-
-        PopBackToLobby();
-	}
-
-	if (NGMP_OnlineServicesManager::GetInstance() != nullptr)
-	{
-		NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-		if (pLobbyInterface != nullptr)
-		{
-			ServiceConfig& serviceConf = NGMP_OnlineServicesManager::GetInstance()->GetServiceConfig();
-			bool bHostMigrationEnabledOnService = serviceConf.enable_host_migration;
-
-			if (bHostMigrationEnabledOnService)
-			{
-				if (pLobbyInterface->m_bHostMigrated)
-				{
-					pLobbyInterface->m_bHostMigrated = false;
-
-					// If we are in-game, nothing to do here, the game handles it for us
-					if (!TheNGMPGame->isGameInProgress()) // in progress is in game, ingame is just in lobby
-					{
-						// TODO_NGMP: Make sure we did a lobby get first
-						// did we become the host?
-						bool bIsHost = pLobbyInterface->IsHost();
-
-						if (bIsHost)
-						{
-							// re init our UI & enable host buttons
-							buttonStart->winSetText(TheGameText->fetch("GUI:Start"));
-							buttonStart->winEnable(TRUE);
-							buttonSelectMap->winEnable(TRUE);
-							initialAcceptEnable = TRUE;
-
-							comboBoxStartingCash->winEnable(TRUE);
-							checkBoxLimitSuperweapons->winEnable(TRUE);
-
-
-							NetworkLog(ELogVerbosity::LOG_RELEASE, "Host left and server migrated the host to us...");
-
-							GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"Host: The previous host left. You are now the host."), GameMakeColor(192, 192, 192, 255), -1, -1);
-
-							// NOTE: don't need to mark ourselves ready, the service did it for us upon migration
-						}
-						else
-						{
-							GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"Host: The previous host left. A new host was selected."), GameMakeColor(192, 192, 192, 255), -1, -1);
-						}
-
-						// re-enable critical buttons for everyone
-						if (buttonBack != nullptr)
-						{
-							buttonBack->winEnable(TRUE);
-						}
-
-						if (buttonStart != nullptr)
-						{
-							buttonStart->winEnable(TRUE);
-						}
-
-						GameWindow* buttonBuddy = TheWindowManager->winGetWindowFromId(NULL, NAMEKEY("GameSpyGameOptionsMenu.wnd:ButtonCommunicator"));
-						if (buttonBuddy != nullptr)
-						{
-							buttonBuddy->winEnable(FALSE);
-						}
-					}
-
-					TheNGMPGame->UpdateSlotsFromCurrentLobby();
-
-					WOLDisplaySlotList();
-
-					// Force a refresh to get latest lobby data
-					NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-					if (pLobbyInterface != nullptr)
-					{
-						pLobbyInterface->UpdateRoomDataCache([](bool bSuccess)
-							{
-
-							});
-					}
-				}
-			}
-
-			if (pLobbyInterface->m_bPendingHostHasLeft || pLobbyInterface->m_bHostMigrated)
-			{
-				pLobbyInterface->m_bHostMigrated = false;
-				pLobbyInterface->m_bPendingHostHasLeft = false;
-
-				buttonPushed = true;
-				DEBUG_LOG(("Host left lobby\n"));
-				if (TheNGMPGame)
-					TheNGMPGame->reset();
-
-				GSMessageBoxOk(TheGameText->fetch("GUI:HostLeftTitle"), TheGameText->fetch("GUI:HostLeft"));
-
-				PopBackToLobby();
-
-				return;
-			}
-		}
-	}
-
-#if defined(GENERALS_ONLINE_ENABLE_MATCH_START_COUNTDOWN)
-	// is there a countdown in progress?
-	if (TheNGMPGame != nullptr)
-	{
-		if (TheNGMPGame->IsCountdownStarted())
-		{
-			s_matchStartCountdownWasRunning = true;
-			const int64_t timeBetweenChecks = 1000;
-			int64_t currTime = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-
-			if (currTime - TheNGMPGame->GetCountdownLastCheckTime() >= timeBetweenChecks)
-			{
-				int secondsSinceCountdownStart = (currTime - TheNGMPGame->GetCountdownStartTime()) / 1000;
-				int secondsRemaining = TheNGMPGame->GetTotalCountdownDuration() - secondsSinceCountdownStart;
-
-				TheNGMPGame->UpdateCountdownLastCheckTime();
-
-				// remote msg
-				UnicodeString strInform;
-				if (secondsRemaining == 1)
-				{
-					// Lock all host controlled lobby settings last second of the match start countdown
-					// to prevent late local changes not propagating to remote clients in time
-					WOLLockSettings();
-
-					strInform.format(TheGameText->fetch("LAN:GameStartTimerSingular"), secondsRemaining);
-				}
-				else
-				{
-					strInform.format(TheGameText->fetch("LAN:GameStartTimerPlural"), secondsRemaining);
-				}
-
-				NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-				if (pLobbyInterface != nullptr)
-				{
-					pLobbyInterface->SendAnnouncementMessageToCurrentLobby(strInform, true);
-				}
-
-				// are we done?
-				if (secondsRemaining <= 0)
-				{
-					s_matchStartCountdownWasRunning = false;
-					// stop countdown
-					TheNGMPGame->StopCountdown();
-
-					// send start game packet
-					std::shared_ptr<WebSocket>  pWS = NGMP_OnlineServicesManager::GetWebSocket();
-					if (pWS != nullptr)
-					{
-						pWS->SendData_StartGame();
-					}
-				}
-			}
-		}
-		else
-		{
-			// countdown is currently NOT running.
-			// If it was running before, it just got cancelled or finished.
-			if (s_matchStartCountdownWasRunning)
-			{
-				s_matchStartCountdownWasRunning = false;
-
-				// Re-enable Back and Start buttons when countdown stops
-				if (buttonBack != nullptr)
-				{
-					buttonBack->winEnable(TRUE);
-				}
-
-				if (buttonStart != nullptr)
-				{
-					buttonStart->winEnable(TRUE);
-				}
-			}
-
-		}
-	}
-#endif
-
 	if (raiseMessageBoxes)
 	{
 		RaiseGSMessageBox();
 		raiseMessageBoxes = false;
 	}
 
-#if defined(GENERALS_ONLINE) // GO needs to tick this, so notifications disappear etc
-	HandleBuddyResponses();
-#endif
-
 	if (TheShell->isAnimFinished() && !buttonPushed && TheGameSpyPeerMessageQueue)
 	{
 		HandleBuddyResponses();
 		HandlePersistentStorageResponses();
 
-		if (TheNGMPGame && TheNGMPGame->isGameInProgress())
+		if (TheGameSpyGame && TheGameSpyGame->isGameInProgress())
 		{
-			if (TheGameSpyInfo->isDisconnectedAfterGameStart(NULL))
+			if (TheGameSpyInfo->isDisconnectedAfterGameStart(nullptr))
 			{
 				return; // already been disconnected, so don't worry.
 			}
@@ -2747,14 +1630,13 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 				{
 				case PeerResponse::PEERRESPONSE_DISCONNECT:
 					{
-					// TODO_NGMP: hook this up again
 						sawImportantMessage = TRUE;
 						AsciiString disconMunkee;
 						disconMunkee.format("GUI:GSDisconReason%d", resp.discon.reason);
 
 						// check for scorescreen
 						NameKeyType listboxChatWindowScoreScreenID = NAMEKEY("ScoreScreen.wnd:ListboxChatWindowScoreScreen");
-						GameWindow *listboxChatWindowScoreScreen = TheWindowManager->winGetWindowFromId( NULL, listboxChatWindowScoreScreenID );
+						GameWindow *listboxChatWindowScoreScreen = TheWindowManager->winGetWindowFromId( nullptr, listboxChatWindowScoreScreenID );
 						if (listboxChatWindowScoreScreen)
 						{
 							GadgetListBoxAddEntryText(listboxChatWindowScoreScreen, TheGameText->fetch(disconMunkee),
@@ -2774,7 +1656,7 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 		}
 
 		Bool isHosting = TheGameSpyInfo->amIHost(); // only while in game setup screen
-		isHosting = isHosting || (TheNGMPGame && TheNGMPGame->isInGame() && TheNGMPGame->amIHost()); // while in game
+		isHosting = isHosting || (TheGameSpyGame && TheGameSpyGame->isInGame() && TheGameSpyGame->amIHost()); // while in game
 		if (!isHosting && !lastSlotlistTime && timeGetTime() > enterTime + 10000)
 		{
 			// don't do this if we're disconnected
@@ -2783,8 +1665,8 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 				// haven't seen ourselves
 				buttonPushed = true;
 				DEBUG_LOG(("Haven't seen ourselves in slotlist"));
-				if (TheNGMPGame)
-					TheNGMPGame->reset();
+				if (TheGameSpyGame)
+					TheGameSpyGame->reset();
 				TheGameSpyInfo->leaveStagingRoom();
 				//TheGameSpyInfo->joinBestGroupRoom();
 				GSMessageBoxOk(TheGameText->fetch("GUI:HostLeftTitle"), TheGameText->fetch("GUI:HostLeft"));
@@ -2794,13 +1676,13 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 			return;
 		}
 
-		if (TheNAT != NULL) {
+		if (TheNAT != nullptr) {
 			NATStateType NATState = TheNAT->update();
 			if (NATState == NATSTATE_DONE)
 			{
 				//launchGameNext = TRUE;
 				//TheShell->pop();
-				TheNGMPGame->launchGame();
+				TheGameSpyGame->launchGame();
 				if (TheGameSpyInfo) // this can be blown away by a disconnect on the map transfer screen
 					TheGameSpyInfo->leaveStagingRoom();
 				return;
@@ -2812,18 +1694,9 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 
 				// delete TheNAT, its no good for us anymore.
 				delete TheNAT;
-				TheNAT = NULL;
+				TheNAT = nullptr;
 
-				NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-				if (pLobbyInterface != nullptr)
-				{
-					NGMPGame* myGame = pLobbyInterface->GetCurrentGame();
-					if (myGame != nullptr)
-					{
-						myGame->reset();
-					}
-				}
-				
+				TheGameSpyInfo->getCurrentStagingRoom()->reset();
 				TheGameSpyInfo->leaveStagingRoom();
 				//TheGameSpyInfo->joinBestGroupRoom();
 				GSMessageBoxOk(TheGameText->fetch("GUI:Error"), TheGameText->fetch("GUI:NATNegotiationFailed"));
@@ -2859,31 +1732,31 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 			case PeerResponse::PEERRESPONSE_FAILEDTOHOST:
 				{
 					// oops - we've not heard from the qr server.  bail.
-					GadgetListBoxAddEntryText(listboxGameSetupChat, TheGameText->fetch("GUI:GSFailedToHost"), GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
+					TheGameSpyInfo->addText(TheGameText->fetch("GUI:GSFailedToHost"), GameSpyColor[GSCOLOR_DEFAULT], nullptr);
 				}
 				break;
 			case PeerResponse::PEERRESPONSE_GAMESTART:
 				{
 					sawImportantMessage = TRUE;
-					NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-
-					NGMPGame* myGame = pLobbyInterface == nullptr ? nullptr : pLobbyInterface->GetCurrentGame();
-					if (pLobbyInterface == nullptr || !myGame || !myGame->isInGame())
+					GameSpyStagingRoom *myGame = TheGameSpyInfo->getCurrentStagingRoom();
+					if (!myGame || !myGame->isInGame())
 						break;
 
-					if (!TheNGMPGame)
+					if (!TheGameSpyGame)
 						break;
 
-					SendStatsToOtherPlayers(TheNGMPGame);
+					SendStatsToOtherPlayers(TheGameSpyGame);
 
-					GameWindow *buttonBuddy = TheWindowManager->winGetWindowFromId(NULL, NAMEKEY("GameSpyGameOptionsMenu.wnd:ButtonCommunicator"));
+					// we've started, there's no going back
+					// i.e. disable the back button.
+					buttonBack->winEnable(FALSE);
+					GameWindow *buttonBuddy = TheWindowManager->winGetWindowFromId(nullptr, NAMEKEY("GameSpyGameOptionsMenu.wnd:ButtonCommunicator"));
 					if (buttonBuddy)
 						buttonBuddy->winEnable(FALSE);
 					GameSpyCloseOverlay(GSOVERLAY_BUDDY);
 
-					*TheNGMPGame = *myGame;
-					buttonPushed = true;
-					TheNGMPGame->startGame(0);
+					*TheGameSpyGame = *myGame;
+					TheGameSpyGame->startGame(0);
 				}
 				break;
 			case PeerResponse::PEERRESPONSE_PLAYERCHANGEDFLAGS:
@@ -2927,9 +1800,7 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 					}
 
 					// check if we have room for the dude
-					NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-
-					NGMPGame* game = pLobbyInterface == nullptr ? nullptr : pLobbyInterface->GetCurrentGame();
+					GameInfo *game = TheGameSpyInfo->getCurrentStagingRoom();
 					if (TheGameSpyInfo->amIHost() && game)
 					{
 						if (TheNAT)
@@ -2961,7 +1832,7 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 							// now get the number of starting spots on the map.
 							Int numStartingSpots = MAX_SLOTS;
 							const MapMetaData *md = TheMapCache->findMap(game->getMap());
-							if (md != NULL)
+							if (md != nullptr)
 							{
 								numStartingSpots = md->m_numPlayers;
 							}
@@ -3015,17 +1886,15 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 					fillPlayerInfo(&resp, &p);
 					TheGameSpyInfo->playerLeftGroupRoom(resp.nick.c_str());
 
-					if (TheNGMPGame && TheNGMPGame->isGameInProgress())
+					if (TheGameSpyGame && TheGameSpyGame->isGameInProgress())
 					{
 						break;
 					}
 
-					if (TheNAT == NULL) // don't update slot list if we're trying to start a game
+					if (TheNAT == nullptr) // don't update slot list if we're trying to start a game
 					{
 
-						NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-
-						NGMPGame* game = pLobbyInterface == nullptr ? nullptr : pLobbyInterface->GetCurrentGame();
+						GameInfo *game = TheGameSpyInfo->getCurrentStagingRoom();
 						if (game && TheGameSpyInfo->amIHost())
 						{
 							Int idx = game->getSlotNum(resp.nick.c_str());
@@ -3047,7 +1916,7 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 							{
 								// host left
 								buttonPushed = true;
-								game->reset();
+								TheGameSpyInfo->getCurrentStagingRoom()->reset();
 								TheGameSpyInfo->leaveStagingRoom();
 								//TheGameSpyInfo->joinBestGroupRoom();
 								GSMessageBoxOk(TheGameText->fetch("GUI:HostLeftTitle"), TheGameText->fetch("GUI:HostLeft"));
@@ -3095,9 +1964,7 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 					if (strcmp(resp.command.c_str(), "SL") == 0)
 					{
 						// slotlist
-						NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-
-						NGMPGame* game = pLobbyInterface == nullptr ? nullptr : pLobbyInterface->GetCurrentGame();
+						GameSpyStagingRoom *game = TheGameSpyInfo->getCurrentStagingRoom();
 						Bool isValidSlotList = game && game->getSlot(0) && game->getSlot(0)->isPlayer( resp.nick.c_str() ) && !TheGameSpyInfo->amIHost();
 						if (!isValidSlotList)
 						{
@@ -3188,7 +2055,7 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 									SLOTLIST_DEBUG_LOG(("Not in game; players are:"));
 									for (Int i=0; i<MAX_SLOTS; ++i)
 									{
-										const NGMPGameSlot *slot = game->getGameSpySlot(i);
+										const GameSpyGameSlot *slot = game->getGameSpySlot(i);
 										if (slot && slot->isHuman())
 										{
 											UnicodeString munkee;
@@ -3208,7 +2075,7 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 								if ( (oldMapCRC ^ newMapCRC) || (!wasInGame && isInGame) )
 								{
 									// it changed.  send it
-									UnicodeString hostName = game->getSlot(0)->getName();
+									UnicodeString hostName = TheGameSpyInfo->getCurrentStagingRoom()->getSlot(0)->getName();
 									AsciiString asciiName;
 									asciiName.translate(hostName);
 									PeerRequest req;
@@ -3231,14 +2098,19 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 										}
 										else
 										{
-											mapDisplayName.translate(TheGameState->getMapLeafName(game->getMap()).str());
+#if defined(GENONLINE)
+											// GenOnline @bugfix arcticdolphin 09/11/2026 The map name hides the folders of the user.
+											mapDisplayName = getMapNameFromPath(game->getMap());
+#else
+											mapDisplayName.format(L"%hs", TheGameState->getMapLeafName(game->getMap()).str());
+#endif
 											willTransfer = WouldMapTransfer(game->getMap());
 										}
 										if (willTransfer)
 											text.format(TheGameText->fetch("GUI:LocalPlayerNoMapWillTransfer"), mapDisplayName.str());
 										else
 											text.format(TheGameText->fetch("GUI:LocalPlayerNoMap"), mapDisplayName.str());
-										GadgetListBoxAddEntryText(listboxGameSetupChat, text, GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
+										TheGameSpyInfo->addText(text, GameSpyColor[GSCOLOR_DEFAULT], listboxGameSetupChat);
 									}
 								}
 								if (!initialAcceptEnable)
@@ -3254,7 +2126,7 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 									// can't see ourselves
 									buttonPushed = true;
 									DEBUG_LOG(("Can't see ourselves in slotlist %s", options.str()));
-									game->reset();
+									TheGameSpyInfo->getCurrentStagingRoom()->reset();
 									TheGameSpyInfo->leaveStagingRoom();
 									//TheGameSpyInfo->joinBestGroupRoom();
 									GSMessageBoxOk(TheGameText->fetch("GUI:GSErrorTitle"), TheGameText->fetch("GUI:GSKicked"));
@@ -3267,27 +2139,23 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 					else if (strcmp(resp.command.c_str(), "HWS") == 0)
 					{
 						// host wants to start
-						NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-
-						NGMPGame* game = pLobbyInterface == nullptr ? nullptr : pLobbyInterface->GetCurrentGame();
-						if (game && game->isInGame() && game->getSlot(0) && game->getSlot(0)->isPlayer(resp.nick.c_str()))
+						GameInfo *game = TheGameSpyInfo->getCurrentStagingRoom();
+						if (game && game->isInGame() && game->getSlot(0) && game->getSlot(0)->isPlayer( resp.nick.c_str() ))
 						{
 							Int slotNum = game->getLocalSlotNum();
-							GameSlot* slot = game->getSlot(slotNum);
+							GameSlot *slot = game->getSlot(slotNum);
 							if (slot && (slot->isAccepted() == false))
 							{
-								GadgetListBoxAddEntryText(listboxGameSetupChat, TheGameText->fetch("GUI:HostWantsToStart"), GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
+								TheGameSpyInfo->addText(TheGameText->fetch("GUI:HostWantsToStart"), GameSpyColor[GSCOLOR_DEFAULT], listboxGameSetupChat);
 							}
 						}
 					}
 					else if (stricmp(resp.command.c_str(), "NAT") == 0)
 					{
-						if (TheNAT != NULL) {
+						if (TheNAT != nullptr) {
 							TheNAT->processGlobalMessage(-1, resp.commandOptions.c_str());
 						}
 					}
-// TODO_NGMP: Probably don't care about this anymore
-					/*
 					else if (stricmp(resp.command.c_str(), "Pings") == 0)
 					{
 						if (!TheGameSpyInfo->amIHost())
@@ -3296,10 +2164,7 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 							AsciiString token;
 							for (Int i=0; i<MAX_SLOTS; ++i)
 							{
-								NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-
-						NGMPGame* game = pLobbyInterface == nullptr ? nullptr : pLobbyInterface->GetCurrentGame();
-								NGMPGameSlot *slot = game->getGameSpySlot(i);
+								GameSpyGameSlot *slot = TheGameSpyInfo->getCurrentStagingRoom()->getGameSpySlot(i);
 								if (pings.nextToken(&token, ","))
 								{
 									token.trim();
@@ -3312,7 +2177,6 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 							}
 						}
 					}
-					*/
 				}
 				break;
 
@@ -3326,15 +2190,13 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 							TheGameSpyPSMessageQueue->trackPlayerStats(stats);
 						break;
 					}
-					NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-
-					NGMPGame* game = pLobbyInterface == nullptr ? nullptr : pLobbyInterface->GetCurrentGame();
+					GameSpyStagingRoom *game = TheGameSpyInfo->getCurrentStagingRoom();
 					if (game)
 					{
 						Int slotNum = game->getSlotNum(resp.nick.c_str());
 						if ((slotNum >= 0) && (slotNum < MAX_SLOTS) && (stricmp(resp.command.c_str(), "NAT") == 0)) {
 							// this is a command for NAT negotiations, pass if off to TheNAT
-							if (TheNAT != NULL) {
+							if (TheNAT != nullptr) {
 								TheNAT->processGlobalMessage(slotNum, resp.commandOptions.c_str());
 							}
 						}
@@ -3344,7 +2206,7 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 							{
 								// oops - we've been kicked.  bail.
 								buttonPushed = true;
-								game->reset();
+								TheGameSpyInfo->getCurrentStagingRoom()->reset();
 								TheGameSpyInfo->leaveStagingRoom();
 								//TheGameSpyInfo->joinBestGroupRoom();
 								UnicodeString message = TheGameText->fetch("GUI:GSKicked");
@@ -3389,7 +2251,12 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 									}
 									else
 									{
-										mapDisplayName.translate(game->getMap().str());
+#if defined(GENONLINE)
+										// GenOnline @bugfix arcticdolphin 09/11/2026 The map name hides the folders of the user.
+										mapDisplayName = getMapNameFromPath(game->getMap());
+#else
+										mapDisplayName.format(L"%hs", game->getMap().str());
+#endif
 										willTransfer = WouldMapTransfer(game->getMap());
 									}
 									UnicodeString text;
@@ -3397,7 +2264,7 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 										text.format(TheGameText->fetch("GUI:PlayerNoMapWillTransfer"), game->getSlot(slotNum)->getName().str(), mapDisplayName.str());
 									else
 										text.format(TheGameText->fetch("GUI:PlayerNoMap"), game->getSlot(slotNum)->getName().str(), mapDisplayName.str());
-									GadgetListBoxAddEntryText(listboxGameSetupChat, text, GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
+									TheGameSpyInfo->addText(text, GameSpyColor[GSCOLOR_DEFAULT], listboxGameSetupChat);
 								}
 								WOLDisplaySlotList();
 							}
@@ -3414,7 +2281,7 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 								UnsignedInt uVal = atoi(options.str()+1);
 								DEBUG_LOG(("GameOpt request: key=%s, val=%s from player %d", key.str(), options.str()+1, slotNum));
 
-								NGMPGameSlot *slot = game->getGameSpySlot(slotNum);
+								GameSpyGameSlot *slot = game->getGameSpySlot(slotNum);
 								if (!slot)
 									break;
 
@@ -3452,7 +2319,7 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
                     if ( game->oldFactionsOnly() )
                     {
                       const PlayerTemplate *fac = ThePlayerTemplateStore->getNthPlayerTemplate(val);
-                      if ( fac != NULL && !fac->isOldFaction())
+                      if ( fac != nullptr && !fac->isOldFaction())
                       {
                         val = PLAYERTEMPLATE_RANDOM;
                       }
@@ -3543,8 +2410,7 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 								}
 								else if (key == "Ping")
 								{
-									// TODO_NGMP
-									//slot->setPingString(options.str()+1);
+									slot->setPingString(options.str()+1);
 									TheGameSpyInfo->setGameOptions();
 									DEBUG_LOG(("Setting ping string to %s for player %d", options.str()+1, slotNum));
 								}
@@ -3654,261 +2520,19 @@ Bool handleGameSetupSlashCommands(UnicodeString uText)
 	{
 		UnicodeString s;
 		s.format(L"Hosting qr2:%d thread:%d", getQR2HostingStatus(), isThreadHosting);
-#if !defined(GENERALS_ONLINE)
-#else
-		GadgetListBoxAddEntryText(listboxGameSetupChat, s, GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
-#endif
+		TheGameSpyInfo->addText(s, GameSpyColor[GSCOLOR_DEFAULT], nullptr);
 		return TRUE; // was a slash command
 	}
 	else if (token == "me" && uText.getLength()>4)
 	{
-		UnicodeString msg = UnicodeString(uText.str() + 4); // skip the /me
-		NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-
-		if (pLobbyInterface != nullptr)
-		{
-			pLobbyInterface->SendChatMessageToCurrentLobby(msg, true);
-		}
-		return TRUE; // was a slash command
-	}
-
-#if defined(GENERALS_ONLINE)
-	else if (token == "help" || token == "commands")
-	{
-		const Color helpColor = GameMakeColor(127, 127, 127, 255);
-		GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"/me <message> - Send an emote."), helpColor, -1, -1);
-		GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"/friendsonly - Let only friends join (host only)."), helpColor, -1, -1);
-		GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"/public - Let anyone join (host only)."), helpColor, -1, -1);
-		GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"/setpassword <password> - Set a lobby password (host only)."), helpColor, -1, -1);
-		GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"/removepassword - Remove the lobby password (host only)."), helpColor, -1, -1);
-		GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"/maxcameraheight <value> - Set the camera height limit (host only)."), helpColor, -1, -1);
-		// GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"/leave - Return to the main lobby."), helpColor, -1, -1);
-		// GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"/quit - Exit the game."), helpColor, -1, -1);
-		GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"/support - Open the GeneralsOnline Discord."), helpColor, -1, -1);
-		GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"/help - Show these commands. You can also use /commands."), helpColor, -1, -1);
-		return TRUE; // was a slash command
-	}
-	else if (token == "support")
-	{
-		ShellExecuteA(NULL, "open", "https://discord.playgenerals.online", NULL, NULL, SW_SHOWNORMAL);
-		return TRUE;
-	}
-	else if (token == "friendsonly")
-    {
-        NGMP_OnlineServicesManager* pOnlineServicesMgr = NGMP_OnlineServicesManager::GetInstance();
-		if (pOnlineServicesMgr != nullptr)
-		{
-			NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-
-			if (pLobbyInterface != nullptr)
-			{
-				if (pLobbyInterface->IsInLobby())
-				{
-					if (pLobbyInterface->IsHost()) // NOTE: this is checked service side too, but we might as well not make the call to reduce resource usage
-					{
-						GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"Lobby access: Friends only. Use /public to let anyone join."), GameMakeColor(0, 255, 0, 255), -1, -1);
-						pLobbyInterface->SetJoinability(ELobbyJoinability::LobbyJoinability_FriendsOnly);
-					}
-				}
-			}
-		}
-		return TRUE; // was a slash command
-	}
-    else if (token == "public")
-    {
-        NGMP_OnlineServicesManager* pOnlineServicesMgr = NGMP_OnlineServicesManager::GetInstance();
-        if (pOnlineServicesMgr != nullptr)
-        {
-            NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-
-            if (pLobbyInterface != nullptr)
-            {
-                if (pLobbyInterface->IsInLobby())
-                {
-					if (pLobbyInterface->IsHost()) // NOTE: this is checked service side too, but we might as well not make the call to reduce resource usage
-                    {
-						GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"Lobby access: Anyone can join. Use /friendsonly to limit the lobby to friends."), GameMakeColor(0, 255, 0, 255), -1, -1);
-						pLobbyInterface->SetJoinability(ELobbyJoinability::LobbyJoinability_Public);
-                    }
-                }
-            }
-        }
-		return TRUE; // was a slash command
-    }
-	else if (token == "maxcameraheight" && uText.getLength() > 17)
-	{
-		NGMP_OnlineServicesManager* pOnlineServicesMgr = NGMP_OnlineServicesManager::GetInstance();
-		if (pOnlineServicesMgr != nullptr)
-		{
-			NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-
-			if (pLobbyInterface != nullptr)
-			{
-				if (pLobbyInterface->IsInLobby())
-				{
-					if (pLobbyInterface->IsHost())
-					{
-						UnicodeString val = UnicodeString(uText.str() + 17); // skip the command
-						
-						AsciiString asciiVal;
-						asciiVal.translate(val);
-
-						bool bIsNumber = true;
-
-						for (int i = 0; i < asciiVal.getLength(); ++i)
-						{
-							char thisChar = asciiVal.getCharAt(i);
-							if (!std::isdigit((unsigned char)thisChar))
-							{
-								bIsNumber = false;
-								break;
-							}
-						}
-
-						if (bIsNumber)
-						{
-							int newCameraHeight = atoi(asciiVal.str());
-
-							if (newCameraHeight < GENERALS_ONLINE_MIN_LOBBY_CAMERA_ZOOM || newCameraHeight > GENERALS_ONLINE_MAX_LOBBY_CAMERA_ZOOM)
-							{
-								UnicodeString msg;
-								msg.format(L"Camera height: Enter a value from %d to %d.", GENERALS_ONLINE_MIN_LOBBY_CAMERA_ZOOM, GENERALS_ONLINE_MAX_LOBBY_CAMERA_ZOOM);
-								GadgetListBoxAddEntryText(listboxGameSetupChat, msg, GameMakeColor(255, 0, 0, 255), -1, -1);
-								return TRUE; // was a slash command
-							}
-							else
-							{
-								// save locally
-								NGMP_OnlineServicesManager::Settings.Save_Camera_MaxHeight_WhenLobbyHost((float)newCameraHeight);
-
-								// update lobby
-								pLobbyInterface->UpdateCurrentLobbyMaxCameraHeight((uint16_t)newCameraHeight);
-							}
-						}
-						else
-						{
-							GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"Camera height: Enter a number."), GameMakeColor(255, 0, 0, 255), -1, -1);
-							return TRUE; // was a slash command
-						}
-						
-					}
-					else
-					{
-						GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"Camera height: Only the host can change it."), GameMakeColor(255, 0, 0, 255), -1, -1);
-						return TRUE; // was a slash command
-					}
-				}
-			}
-		}
-
-		return TRUE; // was a slash command
-	}
-#endif
-	// else if (token == "leave")
-	// {
-	// 	PopBackToLobby();
-	// 	return TRUE;
-	// }
-	// else if (token == "quit")
-	// {
-	// 	TheGameEngine->setQuitting(TRUE);
-	// 	return TRUE;
-	// }
-	else if (token == "steam" || token == "advnet")
-	{
-		NetworkLog(ELogVerbosity::LOG_RELEASE, "[ADV NET STATS] Writing advanced networking stats:");
-
-		std::map<int64_t, PlayerConnection>& connections = NGMP_OnlineServicesManager::GetNetworkMesh()->GetAllConnections();
-		for (auto& kvPair : connections)
-		{
-			PlayerConnection& conn = kvPair.second;
-
-			NetworkLog(ELogVerbosity::LOG_RELEASE, "[ADV NET STATS] Connection to user %lld: %s", kvPair.first, conn.GetStats().c_str());
-		}
-		NetworkLog(ELogVerbosity::LOG_RELEASE, "[ADV NET STATS] Advanced networking stats dumped");
-		GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"Network debug: Statistics were written to the log file."), GameMakeColor(192, 192, 192, 255), -1, -1);
-
-		return TRUE;
-	}
-	else if (token == "setpassword" && uText.getLength() > 13)
-	{
-		UnicodeString newPassword(uText.str() + 13); // skip the /setpassword and space
-
-		NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-		NGMP_OnlineServices_AuthInterface* pAuthInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_AuthInterface>();
-		if (pLobbyInterface != nullptr && pAuthInterface != nullptr)
-		{
-			LobbyEntry& theLobby = pLobbyInterface->GetCurrentLobby();
-
-			// This is just done clientside to show an error message, server validates it also
-			if (theLobby.owner == pAuthInterface->GetUserID())
-			{
-				if (newPassword.getLength() == 0 || newPassword.getLength() > GENERALS_ONLINE_LOBBY_MAX_PASSWORD_LENGTH)
-				{
-					UnicodeString errorMsg;
-					errorMsg.format(L"Lobby password: Use 1 to %d characters.", GENERALS_ONLINE_LOBBY_MAX_PASSWORD_LENGTH);
-					GadgetListBoxAddEntryText(listboxGameSetupChat, errorMsg, GameMakeColor(255, 0, 0, 255), -1, -1);
-				}
-				else
-				{
-					std::shared_ptr<WebSocket>  pWS = NGMP_OnlineServicesManager::GetWebSocket();
-					if (pWS != nullptr)
-					{
-						pWS->SendData_ChangeLobbyPassword(newPassword);
-
-						GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"Lobby password: Updated. Use /removepassword to remove it."), GameMakeColor(0, 255, 0, 255), -1, -1);
-					}
-				}
-			}
-			else
-			{
-				GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"Lobby password: Only the host can change it."), GameMakeColor(255, 0, 0, 255), -1, -1);
-			}
-		}
-
-		return TRUE; // was a slash command
-	}
-	else if (token == "removepassword" || token == "clearpassword" || token == "resetpassword")
-	{
-		NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-		NGMP_OnlineServices_AuthInterface* pAuthInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_AuthInterface>();
-		if (pLobbyInterface != nullptr && pAuthInterface != nullptr)
-		{
-			LobbyEntry& theLobby = pLobbyInterface->GetCurrentLobby();
-
-			// This is just done clientside to show an error message, server validates it also
-			if (theLobby.owner == pAuthInterface->GetUserID())
-			{
-				if (theLobby.passworded)
-				{
-					std::shared_ptr<WebSocket>  pWS = NGMP_OnlineServicesManager::GetWebSocket();
-					if (pWS != nullptr)
-					{
-						pWS->SendData_RemoveLobbyPassword();
-
-						GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"Lobby password: Removed. Use /setpassword <password> to add one."), GameMakeColor(0, 255, 0, 255), -1, -1);
-					}
-				}
-				else
-				{
-					GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"Lobby password: No password is set. Use /setpassword <password> to add one."), GameMakeColor(192, 192, 192, 255), -1, -1);
-				}
-			}
-			else
-			{
-				GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"Lobby password: Only the host can change it."), GameMakeColor(255, 0, 0, 255), -1, -1);
-			}
-		}
-
+		TheGameSpyInfo->sendChat(UnicodeString(uText.str()+4), TRUE, nullptr);
 		return TRUE; // was a slash command
 	}
 #if defined(RTS_DEBUG)
 	else if (token == "slots")
 	{
 		g_debugSlots = !g_debugSlots;
-#if !defined(GENERALS_ONLINE)		
-		TheGameSpyInfo->addText(L"Toggled SlotList debug", GameSpyColor[GSCOLOR_DEFAULT], NULL);
-#endif
+		TheGameSpyInfo->addText(L"Toggled SlotList debug", GameSpyColor[GSCOLOR_DEFAULT], nullptr);
 		return TRUE; // was a slash command
 	}
 	else if (token == "discon")
@@ -3920,38 +2544,20 @@ Bool handleGameSetupSlashCommands(UnicodeString uText)
 	}
 #endif // defined(RTS_DEBUG)
 
-#if defined(GENERALS_ONLINE)
-	GadgetListBoxAddEntryText(listboxGameSetupChat, UnicodeString(L"Unknown command: Use /help to see all commands."), GameSpyColor[GSCOLOR_CHAT_NORMAL], -1, -1);
-	return TRUE;
-#else
-	return FALSE;
-#endif
+	return FALSE; // not a slash command
 }
 
 static Int getNextSelectablePlayer(Int start)
 {
-#if !defined(GENERALS_ONLINE)
-#else
-	NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-	if (pLobbyInterface == nullptr)
-	{
-		return -1;
-	}
-
-	NGMPGame* game = pLobbyInterface->GetCurrentGame();
-#endif
-	if (game == nullptr || !game->amIHost())
+	GameSpyStagingRoom *game = TheGameSpyInfo->getCurrentStagingRoom();
+	if (!game->amIHost())
 		return -1;
 	for (Int j=start; j<MAX_SLOTS; ++j)
 	{
-#if !defined(GENERALS_ONLINE)
-#else
-		NGMPGameSlot *slot = game->getGameSpySlot(j);
-#endif
-
+		GameSpyGameSlot *slot = game->getGameSpySlot(j);
 		if (slot && slot->getStartPos() == -1 &&
-			( (j==game->getLocalSlotNum() && game->getConstSlot(j)->getPlayerTemplate()!=PLAYERTEMPLATE_OBSERVER)
-			|| slot->isAI()))
+			( (j==game->getLocalSlotNum() && game->getConstSlot(j)->getPlayerTemplate()!=PLAYERTEMPLATE_OBSERVER) ||
+			slot->isAI()))
 		{
 			return j;
 		}
@@ -3962,7 +2568,7 @@ static Int getNextSelectablePlayer(Int start)
 static Int getFirstSelectablePlayer(const GameInfo *game)
 {
 	const GameSlot *slot = game->getConstSlot(game->getLocalSlotNum());
-	if (!game->amIHost() || slot && slot->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER)
+	if (!game->amIHost() || (slot && slot->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER))
 		return game->getLocalSlotNum();
 
 	for (Int i=0; i<MAX_SLOTS; ++i)
@@ -3982,8 +2588,7 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 														 WindowMsgData mData1, WindowMsgData mData2 )
 {
 	UnicodeString txtInput;
-
-	static int buttonCommunicatorID = NAMEKEY_INVALID;
+	static Int buttonCommunicatorID = NAMEKEY_INVALID;
 	switch( msg )
 	{
 		//-------------------------------------------------------------------------------------------------
@@ -3996,7 +2601,7 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 		case GWM_DESTROY:
 			{
 				if (windowMap)
-					windowMap->winSetUserData(NULL);
+					windowMap->winSetUserData(nullptr);
 
 				break;
 			}
@@ -4011,115 +2616,80 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 			}
 		//-------------------------------------------------------------------------------------------------
 		case GCM_SELECTED:
-		{
-			if (!initDone)
-				break;
-			if (buttonPushed)
-				break;
-			GameWindow* control = (GameWindow*)mData1;
-			Int controlID = control->winGetWindowId();
-
-			NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-			if (pLobbyInterface == nullptr)
 			{
-				break;
-			}
-			
-			NGMPGame* myGame = pLobbyInterface->GetCurrentGame();
+				if (!initDone)
+					break;
+				if (buttonPushed)
+					break;
+				GameWindow *control = (GameWindow *)mData1;
+				Int controlID = control->winGetWindowId();
+        if ( controlID == comboBoxStartingCashID )
+        {
+          handleStartingCashSelection();
+        }
+        else
+        {
+				  GameSpyStagingRoom *myGame = TheGameSpyInfo->getCurrentStagingRoom();
+				  for (Int i = 0; i < MAX_SLOTS; i++)
+				  {
+					  if (controlID == comboBoxColorID[i])
+					  {
+						  handleColorSelection(i);
+					  }
+					  else if (controlID == comboBoxPlayerTemplateID[i])
+					  {
+						  handlePlayerTemplateSelection(i);
+					  }
+					  else if (controlID == comboBoxTeamID[i])
+					  {
+						  handleTeamSelection(i);
+					  }
+					  else if( controlID == comboBoxPlayerID[i] && TheGameSpyInfo->amIHost() )
+					  {
+						  // We don't have anything that'll happen if we click on ourselves
+						  if(i == myGame->getLocalSlotNum())
+						   break;
+						  // Get
+						  Int pos = -1;
+						  GadgetComboBoxGetSelectedPos(comboBoxPlayer[i], &pos);
+						  if( pos != SLOT_PLAYER && pos >= 0)
+						  {
+							  if( myGame->getSlot(i)->getState() == SLOT_PLAYER )
+							  {
+								  PeerRequest req;
+								  req.peerRequestType = PeerRequest::PEERREQUEST_UTMPLAYER;
+								  req.UTM.isStagingRoom = TRUE;
+								  AsciiString aName;
+								  aName.translate(myGame->getSlot(i)->getName());
+								  req.nick = aName.str();
+								  req.id = "KICK/";
+								  req.options = "true";
+								  TheGameSpyPeerMessageQueue->addRequest(req);
 
-			if (myGame == nullptr)
-			{
-				break;
-			}
-
-			if (controlID == comboBoxStartingCashID)
-			{
-				handleStartingCashSelection();
-			}
-			else
-			{
-				for (Int i = 0; i < MAX_SLOTS; i++)
-				{
-					if (controlID == comboBoxColorID[i])
-					{
-						handleColorSelection(i);
-					}
-					else if (controlID == comboBoxPlayerTemplateID[i])
-					{
-						handlePlayerTemplateSelection(i);
-					}
-					else if (controlID == comboBoxTeamID[i])
-					{
-						handleTeamSelection(i);
-					}
-					else if (controlID == comboBoxPlayerID[i] && pLobbyInterface->IsHost())
-					{
-						// We don't have anything that'll happen if we click on ourselves
-						if (i == myGame->getLocalSlotNum())
-							break;
-						// Get
-						Int pos = -1;
-						GadgetComboBoxGetSelectedPos(comboBoxPlayer[i], &pos);
-						if (pos != SLOT_PLAYER && pos >= 0)
-						{
-							if (myGame->getSlot(i)->getState() == SLOT_PLAYER)
-							{
-								// TODO_NGMP: Support kick again
-								/*
-								PeerRequest req;
-								req.peerRequestType = PeerRequest::PEERREQUEST_UTMPLAYER;
-								req.UTM.isStagingRoom = TRUE;
-								AsciiString aName;
-								aName.translate(myGame->getSlot(i)->getName());
-								req.nick = aName.str();
-								req.id = "KICK/";
-								req.options = "true";
-								TheGameSpyPeerMessageQueue->addRequest(req);
-								*/
-
-								UnicodeString name = myGame->getSlot(i)->getName();
-
-								// NOTE: No host check here, service enforces it
-								NGMPGameSlot* pSlot = (NGMPGameSlot*)myGame->getSlot(i);
-								int64_t userBeingKicked = pSlot->m_userID;
-
-								pLobbyInterface->UpdateCurrentLobby_KickUser(userBeingKicked, name);
-								pLobbyInterface->UpdateCurrentLobby_SetSlotState(i, SlotState(pos));  // use what host selected
-								myGame->getSlot(i)->setState(SlotState(pos));
-								myGame->resetAccepted();
-
-								// // TODO_NGMP
-								//TheGameSpyInfo->setGameOptions();
-								if (TheNGMPGame && TheNGMPGame->IsCountdownStarted())
-									TheNGMPGame->StopCountdown();
-								WOLDisplaySlotList();
-								//TheLAN->OnPlayerLeave(name);
-							}
-							else if (myGame->getSlot(i)->getState() != pos)
-							{
-								Bool wasAI = (myGame->getSlot(i)->isAI());
-								myGame->getSlot(i)->setState(SlotState(pos));
-								Bool isAI = (myGame->getSlot(i)->isAI());
-								myGame->resetAccepted();
-								if (TheNGMPGame && TheNGMPGame->IsCountdownStarted())
-									TheNGMPGame->StopCountdown();
-								if (wasAI ^ isAI)
-									PopulatePlayerTemplateComboBox(i, comboBoxPlayerTemplate, myGame, wasAI && myGame->getAllowObservers());
-
-								// inform service
-								NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-								if (pLobbyInterface != nullptr)
-								{
-									pLobbyInterface->UpdateCurrentLobby_SetSlotState(i, pos);
-								}
-
-								WOLDisplaySlotList();
-							}
-						}
-						break;
-					}
-				}
-			}
+								  UnicodeString name = myGame->getSlot(i)->getName();
+								  myGame->getSlot(i)->setState(SlotState(pos));
+								  myGame->resetAccepted();
+								  TheGameSpyInfo->setGameOptions();
+								  WOLDisplaySlotList();
+								  //TheLAN->OnPlayerLeave(name);
+							  }
+							  else if( myGame->getSlot(i)->getState() != pos )
+							  {
+								  Bool wasAI = (myGame->getSlot(i)->isAI());
+								  myGame->getSlot(i)->setState(SlotState(pos));
+								  Bool isAI = (myGame->getSlot(i)->isAI());
+								  myGame->resetAccepted();
+								  if (wasAI ^ isAI)
+									  PopulatePlayerTemplateComboBox(i, comboBoxPlayerTemplate, myGame, wasAI && myGame->getAllowObservers());
+								  TheGameSpyInfo->setGameOptions();
+								  WOLDisplaySlotList();
+							  }
+						  }
+						  break;
+					  }
+				  }
+        }
+        break;
 			}
 		//-------------------------------------------------------------------------------------------------
 		case GBM_SELECTED:
@@ -4129,22 +2699,23 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 
 				GameWindow *control = (GameWindow *)mData1;
 				Int controlID = control->winGetWindowId();
-				static int buttonCommunicatorID = NAMEKEY("GameSpyGameOptionsMenu.wnd:ButtonCommunicator");
-
+				static Int buttonCommunicatorID = NAMEKEY("GameSpyGameOptionsMenu.wnd:ButtonCommunicator");
 				if ( controlID == buttonBackID )
 				{
-					DEBUG_NETWORK_MAC(("WOL: back pressed, in game %d, shell active %d, window hidden %d",
-						TheGameLogic->isInGame(), TheShell->isShellActive(), window->winIsHidden()));
 					savePlayerInfo();
 					if( WOLMapSelectLayout )
 					{
 						WOLMapSelectLayout->destroyWindows();
 						deleteInstance(WOLMapSelectLayout);
-						WOLMapSelectLayout = NULL;
+						WOLMapSelectLayout = nullptr;
 					}
 
-					
-					PopBackToLobby();
+					TheGameSpyInfo->getCurrentStagingRoom()->reset();
+					//peerLeaveRoom(TheGameSpyChat->getPeer(), StagingRoom, nullptr);
+					TheGameSpyInfo->leaveStagingRoom();
+					buttonPushed = true;
+					nextScreen = "Menus/WOLCustomLobby.wnd";
+					TheShell->pop();
 
 				}
 				else if ( controlID == buttonCommunicatorID )
@@ -4152,7 +2723,7 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 					GameSpyToggleOverlay( GSOVERLAY_BUDDY );
 
 				}
-				else if ( controlID == buttonEmoteID )
+				else if ( controlID == buttonChatID )
 				{
 					// read the user's input
 					txtInput.set(GadgetTextEntryGetText( textEntryChat ));
@@ -4162,13 +2733,7 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 					txtInput.trim();
 					// Echo the user's input to the chat window
 					if (!txtInput.isEmpty())
-					{
-						NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-						if (pLobbyInterface != nullptr)
-						{
-							pLobbyInterface->SendChatMessageToCurrentLobby(txtInput, false);
-						}
-					}
+						TheGameSpyInfo->sendChat(txtInput, FALSE, nullptr); // 'emote' button is now carriage-return
 				}
 				else if ( controlID == buttonSelectMapID )
 				{
@@ -4180,38 +2745,19 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 				else if ( controlID == buttonStartID )
 				{
 					savePlayerInfo();
-					
-					NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-					if (pLobbyInterface == nullptr)
-					{
-						break;
-					}
-
-					bool bIsHost = pLobbyInterface->IsHost();
-					if (bIsHost)
+					if (TheGameSpyInfo->amIHost())
 					{
 						StartPressed();
 					}
 					else
 					{
 						//I'm the Client... send an accept message to the host.
-						auto game = pLobbyInterface->GetCurrentGame();
-						if (game == nullptr)
-						{
-							break;
-						}
-
-						GameSlot *localSlot = game->getSlot(game->getLocalSlotNum());
+						GameSlot *localSlot = TheGameSpyInfo->getCurrentStagingRoom()->getSlot(TheGameSpyInfo->getCurrentStagingRoom()->getLocalSlotNum());
 						if (localSlot)
 						{
 							localSlot->setAccept();
 						}
-
-						// force a refresh of our local lobby properties to sync to remote players
-						pLobbyInterface->ApplyLocalUserPropertiesToCurrentNetworkRoom();
-
-						/*
-						UnicodeString hostName = game->getSlot(0)->getName();
+						UnicodeString hostName = TheGameSpyInfo->getCurrentStagingRoom()->getSlot(0)->getName();
 						AsciiString asciiName;
 						asciiName.translate(hostName);
 						PeerRequest req;
@@ -4223,7 +2769,6 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 						TheGameSpyPeerMessageQueue->addRequest(req);
 						//peerSetReady( PEER, PEERTrue );
 						WOLDisplaySlotList();
-						*/
 					}
 				}
         else if ( controlID == checkBoxLimitSuperweaponsID )
@@ -4232,26 +2777,15 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
         }
 				else
 				{
-					NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-					if (pLobbyInterface == nullptr)
-					{
-						break;
-					}
-
-					NGMPGame* game = pLobbyInterface->GetCurrentGame();
-					if (game == nullptr)
-					{
-						break;
-					}
-
 					for (Int i = 0; i < MAX_SLOTS; i++)
 					{
 						if (controlID == buttonMapStartPositionID[i])
 						{
+							GameSpyStagingRoom *game = TheGameSpyInfo->getCurrentStagingRoom();
 							Int playerIdxInPos = -1;
 							for (Int j=0; j<MAX_SLOTS; ++j)
 							{
-								NGMPGameSlot *slot = game->getGameSpySlot(j);
+								GameSpyGameSlot *slot = game->getGameSpySlot(j);
 								if (slot && slot->getStartPos() == i)
 								{
 									playerIdxInPos = j;
@@ -4260,7 +2794,7 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 							}
 							if (playerIdxInPos >= 0)
 							{
-								NGMPGameSlot *slot = game->getGameSpySlot(playerIdxInPos);
+								GameSpyGameSlot *slot = game->getGameSpySlot(playerIdxInPos);
 								if (playerIdxInPos == game->getLocalSlotNum() || (game->amIHost() && slot && slot->isAI()))
 								{
 									// it's one of my type.  Try to change it.
@@ -4295,27 +2829,15 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 
    			GameWindow *control = (GameWindow *)mData1;
 				Int controlID = control->winGetWindowId();
-
-				NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-				if (pLobbyInterface == nullptr)
-				{
-					break;
-				}
-
-				NGMPGame* game = pLobbyInterface->GetCurrentGame();
-				if (game == nullptr)
-				{
-					break;
-				}
-
 				for (Int i = 0; i < MAX_SLOTS; i++)
 				{
 					if (controlID == buttonMapStartPositionID[i])
 					{
+						GameSpyStagingRoom *game = TheGameSpyInfo->getCurrentStagingRoom();
 						Int playerIdxInPos = -1;
 						for (Int j=0; j<MAX_SLOTS; ++j)
 						{
-							NGMPGameSlot *slot = game->getGameSpySlot(j);
+							GameSpyGameSlot *slot = game->getGameSpySlot(j);
 							if (slot && slot->getStartPos() == i)
 							{
 								playerIdxInPos = j;
@@ -4324,7 +2846,7 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 						}
 						if (playerIdxInPos >= 0)
 						{
-							NGMPGameSlot *slot = game->getGameSpySlot(playerIdxInPos);
+							GameSpyGameSlot *slot = game->getGameSpySlot(playerIdxInPos);
 							if (playerIdxInPos == game->getLocalSlotNum() || (game->amIHost() && slot && slot->isAI()))
 							{
 								// it's one of my type.  Remove it.
@@ -4357,11 +2879,7 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 					{
 						if (!handleGameSetupSlashCommands(txtInput))
 						{
-							NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-							if (pLobbyInterface != nullptr)
-							{
-								pLobbyInterface->SendChatMessageToCurrentLobby(txtInput, false);
-							}
+							TheGameSpyInfo->sendChat(txtInput, false, nullptr);
 						}
 					}
 
@@ -4376,17 +2894,3 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 }
 
 
-void OnKickedFromLobby()
-{
-	// can't see ourselves
-	buttonPushed = true;
-
-	if (TheNGMPGame != nullptr)
-	{
-		TheNGMPGame->reset();
-	}
-
-	GSMessageBoxOk(TheGameText->fetch("GUI:GSErrorTitle"), TheGameText->fetch("GUI:GSKicked"));
-	nextScreen = "Menus/WOLCustomLobby.wnd";
-	TheShell->pop();
-}

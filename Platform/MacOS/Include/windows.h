@@ -311,6 +311,9 @@ inline DWORD GetShortPathNameW(const wchar_t*, wchar_t*, DWORD) { return 0; }
 #endif
 inline UINT GetACP() { return CP_UTF8; }
 
+// The UTF-8 code page has no double byte lead bytes.
+inline BOOL IsDBCSLeadByte(BYTE) { return FALSE; }
+
 inline void ConvertToNativePath(char* path) {
     if (!path) return;
     for (char* p = path; *p; ++p) {
@@ -366,11 +369,15 @@ inline DWORD GetModuleFileName(HMODULE, char* lpFilename, DWORD nSize) {
     }
     return 0;
 }
+inline DWORD GetModuleFileNameA(HMODULE hModule, char* lpFilename, DWORD nSize) { return GetModuleFileName(hModule, lpFilename, nSize); }
 
 extern char MacOSCommandLineString[4096];
 inline LPCSTR GetCommandLineA() {
     return MacOSCommandLineString;
 }
+
+extern int __argc;
+extern char** __argv;
 
 #ifndef MAKE_HRESULT
 #define SEVERITY_ERROR 1

@@ -50,14 +50,21 @@
 #include <fcntl.h>
 #include <io.h>
 #include <sys/stat.h>
+#if defined(GENONLINE)
+#ifndef __APPLE__
+#include <share.h>
+#endif
+#endif
 #include <stdlib.h>
 #include <ctype.h>
 
 #include "Common/LocalFile.h"
 #include "Common/RAMFile.h"
-#include "Lib/BaseType.h"
 #include "Common/PerfTimer.h"
+#ifdef __APPLE__
 #include "Common/System/NativeFileSystem.h"
+#endif
+
 
 
 //----------------------------------------------------------------------------
@@ -190,7 +197,17 @@ Bool LocalFile::open( const Char *filename, Int access, size_t bufferSize )
 		mode = binary ? "rb" : "r";
 	}
 
+#ifdef __APPLE__
 	m_file = NativeFileSystem::fopen(filename, mode);
+#else
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 21/11/2026 The replay is locked while the game writes it
+	if (m_access & EXCLUSIVE)
+		m_file = _fsopen(filename, mode, _SH_DENYRW);
+	else
+#endif
+	m_file = fopen(filename, mode);
+#endif
 	if (m_file == nullptr)
 	{
 		goto error;
@@ -389,6 +406,7 @@ Int LocalFile::readWideChar()
 		return (Int)c16;
 #else
 	WideChar character = L'\0';
+
 	Int ret = read( &character, sizeof(character) );
 
 	if (ret == sizeof(character))
@@ -466,11 +484,7 @@ Int LocalFile::writeFormat( const WideChar* format, ... )
 Int LocalFile::writeChar( const Char* character )
 {
 	if ( write( character, sizeof(Char) ) == sizeof(Char) ) {
-#ifdef __APPLE__
-		return (Int)(uintptr_t)character;
-#else
-		return (Int)character;
-#endif
+		return (UnsignedByte)*character;
 	}
 
 	return EOF;
@@ -486,11 +500,11 @@ Int LocalFile::writeChar( const WideChar* character )
 	// TheSuperHackers @fix macOS: Write Windows-compatible 2-byte UTF-16 characters
 	UnsignedShort c16 = (UnsignedShort)(*character);
 	if ( write( &c16, sizeof(UnsignedShort) ) == sizeof(UnsignedShort) ) {
-		return (Int)(uintptr_t)character;
+		return *character;
 	}
 #else
 	if ( write( character, sizeof(WideChar) ) == sizeof(WideChar) ) {
-		return (Int)character;
+		return *character;
 	}
 #endif
 
@@ -759,10 +773,15 @@ char* LocalFile::readEntireAndClose()
 	UnsignedInt fileSize = size();
 	char* buffer = NEW char[fileSize];
 
+#if defined(GENONLINE)
 	const Int bytesRead = read(buffer, fileSize);
+#else
+	read(buffer, fileSize);
+#endif
 
 	close();
 
+#if defined(GENONLINE)
 	// a short read leaves uninitialized bytes in the buffer, which callers would parse as file content
 	if (bytesRead < 0 || (UnsignedInt)bytesRead != fileSize)
 	{
@@ -770,5 +789,6 @@ char* LocalFile::readEntireAndClose()
 		return nullptr;
 	}
 
+#endif
 	return buffer;
 }

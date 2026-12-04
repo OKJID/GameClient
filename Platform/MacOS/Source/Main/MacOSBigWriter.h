@@ -1,4 +1,4 @@
-// MacOSBigWriter.h — writes a BIGF archive in the layout StdBIGFileSystem::openArchiveFile reads
+// MacOSBigWriter.h — writes a BIGF archive in the layout BIGFileSystem::openArchiveFile reads
 
 #pragma once
 

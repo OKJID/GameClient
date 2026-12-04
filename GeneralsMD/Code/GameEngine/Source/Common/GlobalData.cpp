@@ -63,6 +63,9 @@
 #include "GameClient/TerrainVisual.h"
 
 #include "GameNetwork/FirewallHelper.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineInit.h"
+#endif
 
 #ifdef __APPLE__
 extern "C" void MacOS_GetAdaptiveResolution(int *w, int *h);
@@ -74,6 +77,7 @@ GlobalData* TheWritableGlobalData = nullptr;				///< The global data singleton
 //-------------------------------------------------------------------------------------------------
 GlobalData* GlobalData::m_theOriginal = nullptr;
 
+#if defined(GENONLINE)
 #ifndef WC_NO_BEST_FIT_CHARS
 #define WC_NO_BEST_FIT_CHARS 0x00000400
 #endif
@@ -117,6 +121,7 @@ static AsciiString widePathToFileApiPath(const wchar_t* widePath)
 	return AsciiString::TheEmptyString;
 }
 
+#endif
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -142,6 +147,8 @@ static AsciiString widePathToFileApiPath(const wchar_t* widePath)
 	{ "Use3WayTerrainBlends",			INI::parseInt,				nullptr,			offsetof( GlobalData, m_use3WayTerrainBlends ) },
 	{ "StretchTerrain",						INI::parseBool,				nullptr,			offsetof( GlobalData, m_stretchTerrain ) },
 	{ "UseHalfHeightMap",					INI::parseBool,				nullptr,			offsetof( GlobalData, m_useHalfHeightMap ) },
+	{ "UserDataLeafName",					INI::parseQuotedAsciiString,	nullptr,			offsetof( GlobalData, m_userDataLeafName ) },
+
 
 	{ "DrawEntireTerrain",					INI::parseBool,				nullptr,			offsetof( GlobalData, m_drawEntireTerrain ) },
 	{ "TerrainLOD",									INI::parseIndexList,	TerrainLODNames,	offsetof( GlobalData, m_terrainLOD ) },
@@ -679,15 +686,20 @@ GlobalData::GlobalData()
 	m_useTreeSway = TRUE;
 	m_useDrawModuleLOD = FALSE;
 	m_useHeatEffects = TRUE;
+#if defined(GENONLINE)
+	m_adaptiveQualityLevel = 0;
+#endif
 	m_useFpsLimit = FALSE;
 	m_dumpAssetUsage = FALSE;
 	m_framesPerSecondLimit = 0;
 	m_chipSetType = 0;
 	m_headless = FALSE;
+#if defined(GENONLINE)
 	m_exportStats = FALSE;
+#endif
 	m_windowed = 0;
-	m_xResolution = 800;
-	m_yResolution = 600;
+	m_xResolution = DEFAULT_DISPLAY_WIDTH;
+	m_yResolution = DEFAULT_DISPLAY_HEIGHT;
 	m_maxShellScreens = 0;
 	m_useCloudMap = FALSE;
 	m_use3WayTerrainBlends = 1;
@@ -985,19 +997,28 @@ GlobalData::GlobalData()
 	m_powerBarYellowRange = 5;
 	m_displayGamma = 1.0f;	//ramp that does nothing
 
+#if defined(GENONLINE)
 	m_standardPublicBones.clear();
 
 	m_antiAliasLevel = WW3D::MultiSampleModeEnum::MULTISAMPLE_MODE_NONE;
 
-#if !defined(GENERALS_ONLINE_DISABLE_TEXTURE_FILTERING_AND_AA)
+#if !defined(GENONLINE_DISABLE_TEXTURE_FILTERING_AND_AA)
 	m_textureFilteringMode = TextureFilterClass::TextureFilterMode::TEXTURE_FILTER_BILINEAR;
 	m_textureAnisotropyLevel = TextureFilterClass::AnisotropicFilterMode::TEXTURE_FILTER_ANISOTROPIC_2X;
 #endif
 
 //	m_languageFilterPref = false;
+#else
+	m_standardPublicBones.clear();
+
+	m_antiAliasLevel = WW3D::MultiSampleModeEnum::MULTISAMPLE_MODE_NONE;
+	m_textureFilteringMode = TextureFilterClass::TextureFilterMode::TEXTURE_FILTER_BILINEAR;
+	m_textureAnisotropyLevel = TextureFilterClass::AnisotropicFilterMode::TEXTURE_FILTER_ANISOTROPIC_2X;
+
+//	m_languageFilterPref = false;
+#endif
 	m_languageFilterPref = true;
 	m_firewallBehavior = FirewallHelperClass::FIREWALL_TYPE_UNKNOWN;
-	m_firewallSendDelay = FALSE;
 	m_firewallPortOverride = 0;
 	m_firewallPortAllocationDelta = 0;
 	m_loadScreenDemo = FALSE;
@@ -1013,16 +1034,22 @@ GlobalData::GlobalData()
 	m_gameTimeFontSize = 8;
 	m_playerInfoListFontSize = 8;
 
+#if defined(GENONLINE)
 	m_observerStatsFontSize = 7;
 	m_observerNotificationFontSize = 10;
 	m_observerNotificationSpecialPowerUsage = TRUE;
 	m_observerNotificationSpecialPowerPurchase = TRUE;
 	m_observerNotificationMilestone = TRUE;
 
+#endif
 	m_showMoneyPerMinute = FALSE;
 	m_allowMoneyPerMinuteForPlayer = FALSE;
 
+#if defined(GENONLINE)
 	m_gameWindowTransitionSpeedMultiplier = 2.5f;
+#else
+	m_gameWindowTransitionSpeedMultiplier = 1.0f;
+#endif
 
 	m_debugShowGraphicalFramerate = FALSE;
 
@@ -1036,7 +1063,11 @@ GlobalData::GlobalData()
 	m_networkFPSHistoryLength = 30;
 	m_networkLatencyHistoryLength = 200;
 	m_networkRunAheadMetricsTime = 500;
+#if defined(GENONLINE)
+	m_networkCushionHistoryLength = 10 * LOGICFRAMES_PER_BASEFRAME; // the 333 ms that retail's 10 frames covered
+#else
 	m_networkCushionHistoryLength = 10;
+#endif
 	m_networkRunAheadSlack = 10;
 	m_networkKeepAliveDelay = 20;
 	m_networkDisconnectTime = 5000;
@@ -1074,22 +1105,24 @@ GlobalData::GlobalData()
 
 	m_shellMapName.set("Maps\\ShellMap1\\ShellMap1.map");
 	m_shellMapOn =TRUE;
+#if defined(GENONLINE)
 
 
-#if defined(GENERALS_ONLINE) && defined(_DEBUG)
+#endif
+#if defined(GENONLINE) && defined(_DEBUG)
 	m_playIntro = FALSE;
 #else
 	m_playIntro = TRUE;
 #endif
+#if defined(GENONLINE)
 
-#if defined(GENERALS_ONLINE)
-	m_playSizzle = FALSE;
-#else
-	m_playSizzle = TRUE;
 #endif
+	m_playSizzle = TRUE;
 	m_loadScreenRender = FALSE;
 
 	m_keyboardDefaultScrollFactor = m_keyboardScrollFactor = 0.5f;
+	m_drawScrollAnchor = FALSE;
+	m_moveScrollAnchor = FALSE;
 	m_scrollAmountCutoff = 10.0f;
 	m_cameraAdjustSpeed = 0.1f;
 	m_enforceMaxCameraHeight = TRUE;
@@ -1115,46 +1148,15 @@ GlobalData::GlobalData()
 	m_forceBenchmark = FALSE;	///<forces running of CPU detection benchmark, even on known cpu's.
 
 	m_keyboardCameraRotateSpeed = 0.1f;
-	m_cameraRotateSpeedMultiplier = 1.0f;
-	m_cameraPitchSpeedMultiplier = 1.0f;
-
-#if defined(USE_MAULLER_ONEDRIVE_FIX)
-	// Set user data directory based on registry settings instead of INI parameters.
-	// This allows us to localize the leaf name.
-	m_userDataDir = BuildUserDataPathFromRegistry();
-	CreateDirectory(m_userDataDir.str(), nullptr);
-#else
-    // Set user data directory based on registry settings instead of INI parameters. This allows us to
-// localize the leaf name.
-    wchar_t temp[_MAX_PATH + 1];
-    AsciiString myDocumentsDirectory;
-    if (::SHGetSpecialFolderPathW(nullptr, temp, CSIDL_PERSONAL, true))
-        myDocumentsDirectory = widePathToFileApiPath(temp);
-
-    if (!myDocumentsDirectory.isEmpty())
-    {
-
-        if (myDocumentsDirectory.getCharAt(myDocumentsDirectory.getLength() - 1) != '\\')
-            myDocumentsDirectory.concat('\\');
-
-        AsciiString leafName;
-
-        if (!GetStringFromRegistry("", "UserDataLeafName", leafName))
-        {
-            // Use something, anything
-            // [MH] had to remove this, otherwise mapcache build step won't run... DEBUG_CRASH( ( "Could not find registry key UserDataLeafName; defaulting to \"Command and Conquer Generals Zero Hour Data\" " ) );
-            leafName = "Command and Conquer Generals Zero Hour Data";
-        }
-
-        myDocumentsDirectory.concat(leafName);
-        if (myDocumentsDirectory.getCharAt(myDocumentsDirectory.getLength() - 1) != '\\')
-            myDocumentsDirectory.concat('\\');
-
-        CreateDirectory(myDocumentsDirectory.str(), nullptr);
-        m_userDataDir = myDocumentsDirectory;
-    }
-
+#if defined(GENONLINE)
+	m_cameraRotateFactor = 0.5f;
+	m_cameraPitchFactor = 0.5f;
+	m_cameraZoomFactor = 0.5f;
 #endif
+
+	// The INI is not loaded yet, so this resolves from the registry. The base GameData rebuilds it.
+	m_userDataDir = BuildUserDataPath();
+	CreateDirectory(m_userDataDir.str(), nullptr);
 
 	//-allAdvice feature
 	//m_allAdvice = FALSE;
@@ -1178,8 +1180,12 @@ GlobalData::~GlobalData()
 {
 	DEBUG_ASSERTCRASH( TheWritableGlobalData->m_next == nullptr, ("~GlobalData: theOriginal is not original") );
 
+#if defined(GENONLINE)
 	if (m_weaponBonusSet)
 		deleteInstance(m_weaponBonusSet);
+#else
+	deleteInstance(m_weaponBonusSet);
+#endif
 
 	if( m_theOriginal == this )	{
 		m_theOriginal = nullptr;
@@ -1305,6 +1311,12 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	// parse the ini weapon definition
 	ini->initFromINI( TheWritableGlobalData, s_GlobalDataFieldParseTable );
 
+	if( ini->getLoadType() != INI_LOAD_CREATE_OVERRIDES )
+	{
+		TheWritableGlobalData->m_userDataDir.clear();
+		TheWritableGlobalData->m_userDataDir = TheWritableGlobalData->BuildUserDataPath();
+		CreateDirectory(TheWritableGlobalData->m_userDataDir.str(), nullptr);
+	}
 
 	// override INI values with user preferences
 	OptionPreferences optionPref;
@@ -1317,8 +1329,9 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_doubleClickAttackMove = optionPref.getDoubleClickAttackMoveEnabled();
 	TheWritableGlobalData->m_jpegQuality = optionPref.getJpegQuality();
 	TheWritableGlobalData->m_keyboardScrollFactor = optionPref.getScrollFactor();
+	TheWritableGlobalData->m_drawScrollAnchor = optionPref.getDrawScrollAnchor();
+	TheWritableGlobalData->m_moveScrollAnchor = optionPref.getMoveScrollAnchor();
 	TheWritableGlobalData->m_defaultIP = optionPref.getLANIPAddress();
-	TheWritableGlobalData->m_firewallSendDelay = optionPref.getSendDelay();
 	TheWritableGlobalData->m_firewallBehavior = optionPref.getFirewallBehavior();
 	TheWritableGlobalData->m_firewallPortAllocationDelta = optionPref.getFirewallPortAllocationDelta();
 	TheWritableGlobalData->m_firewallPortOverride = optionPref.getFirewallPortOverride();
@@ -1334,24 +1347,31 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_playerInfoListFontSize = optionPref.getPlayerInfoListFontSize();
 	TheWritableGlobalData->m_showMoneyPerMinute = optionPref.getShowMoneyPerMinute();
 	TheWritableGlobalData->m_gameWindowTransitionSpeedMultiplier = optionPref.getGameWindowTransitionSpeedMultiplier();
-	TheWritableGlobalData->m_cameraRotateSpeedMultiplier = optionPref.getCameraRotateSpeedMultiplier();
-	TheWritableGlobalData->m_cameraPitchSpeedMultiplier = optionPref.getCameraPitchSpeedMultiplier();
-	TheWritableGlobalData->m_observerStatsFontSize = optionPref.getObserverStatsFontSize();
-	TheWritableGlobalData->m_observerNotificationFontSize = optionPref.getObserverNotificationFontSize();
-	TheWritableGlobalData->m_observerNotificationSpecialPowerUsage = optionPref.getObserverNotificationSpecialPowerUsage();
-	TheWritableGlobalData->m_observerNotificationSpecialPowerPurchase = optionPref.getObserverNotificationSpecialPowerPurchase();
-	TheWritableGlobalData->m_observerNotificationMilestone = optionPref.getObserverNotificationMilestone();
+#if defined(GENONLINE)
+#if defined(GENONLINE)
+	// The camera factors and the observer overlay settings come from settings.client.json.
+	TheWritableGlobalData->applyGenOnlineClientSettings();
+#endif
 	TheWritableGlobalData->m_antiAliasLevel = optionPref.getAntiAliasing();
 
-#if !defined(GENERALS_ONLINE_DISABLE_TEXTURE_FILTERING_AND_AA)
+#if !defined(GENONLINE_DISABLE_TEXTURE_FILTERING_AND_AA)
 	TheWritableGlobalData->m_textureFilteringMode = optionPref.getTextureFilterMode();
 	TheWritableGlobalData->m_textureAnisotropyLevel = optionPref.getTextureAnisotropyLevel();
 #endif
 
 	Int val=optionPref.getGammaValue();
+#else
+
+	TheWritableGlobalData->m_antiAliasLevel = optionPref.getAntiAliasing();
+	TheWritableGlobalData->m_textureFilteringMode = optionPref.getTextureFilterMode();
+	TheWritableGlobalData->m_textureAnisotropyLevel = optionPref.getTextureAnisotropyLevel();
+
+	Int val=optionPref.getGammaValue();
+#endif
 	//generate a value between 0.6 and 2.0.
 	if (val < 50)
-	{	//darker gamma
+	{
+		//darker gamma
 		if (val <= 0)
 			TheWritableGlobalData->m_displayGamma = 0.6f;
 		else
@@ -1396,6 +1416,27 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_xResolution = xres;
 	TheWritableGlobalData->m_yResolution = yres;
 }
+#if defined(GENONLINE)
+
+#endif
+#if defined(GENONLINE)
+//-------------------------------------------------------------------------------------------------
+void GlobalData::applyGenOnlineClientSettings()
+{
+	const GenOnlineSettings& genOnlineSettings = GenOnlineServicesManager::Settings;
+	m_cameraRotateFactor = genOnlineSettings.Camera_GetRotateFactor();
+	m_cameraPitchFactor = genOnlineSettings.Camera_GetPitchFactor();
+	m_cameraZoomFactor = genOnlineSettings.Camera_GetZoomFactor();
+	m_observerStatsFontSize = genOnlineSettings.Observer_GetStatsFontSize();
+	m_observerNotificationFontSize = genOnlineSettings.Observer_GetNotificationFontSize();
+	m_observerNotificationSpecialPowerUsage = genOnlineSettings.Observer_NotificationSpecialPowerUsage();
+	m_observerNotificationSpecialPowerPurchase = genOnlineSettings.Observer_NotificationSpecialPowerPurchase();
+	m_observerNotificationMilestone = genOnlineSettings.Observer_NotificationMilestone();
+	// GenOnline @feature arcticdolphin 01/12/2026 The display mode of the Options menu applies before the display exists, a command line choice wins.
+	if (TheDisplay == nullptr && genOnlineSettings.Display_HasWindowed() && !GenOnlineSettings::Display_CommandLineChoosesMode())
+		m_windowed = genOnlineSettings.Display_Windowed();
+}
+#endif
 
 void GlobalData::parseCustomDefinition()
 {
@@ -1407,13 +1448,6 @@ void GlobalData::parseCustomDefinition()
 }
 
 long tempExeCRC = 2339762132;
-
-
-UnsignedInt GlobalData::generateExeCRCForMac(long exeCRC)
-{
-	tempExeCRC = exeCRC;
-	return generateExeCRC();
-}
 
 
 UnsignedInt GlobalData::generateExeCRC()
@@ -1544,10 +1578,31 @@ AsciiString GlobalData::getModUserDataSubdir() const
 }
 #endif
 
-AsciiString GlobalData::BuildUserDataPathFromRegistry()
+static Bool isValidUserDataLeafName(const AsciiString& name)
 {
-	AsciiString myDocumentsDirectory;
+	if (name.isEmpty() || strcmp(name.str(), ".") == 0 || strstr(name.str(), "..") != nullptr)
+	{
+		return FALSE;
+	}
 
+	// skip the trail byte of a double byte character, it can be 0x5C
+	for (const unsigned char* c = (const unsigned char*)name.str(); *c != '\0'; ++c)
+	{
+		if (IsDBCSLeadByte(*c) && c[1] != '\0')
+		{
+			++c;
+		}
+		else if (*c == '\\' || *c == '/' || *c == ':')
+		{
+			return FALSE;
+		}
+	}
+
+	return TRUE;
+}
+
+AsciiString GlobalData::BuildUserDataPath()
+{
 #ifndef __APPLE__
 #if defined(_MSC_VER) && (_MSC_VER < 1300)
 	// VC6 lacks FOLDERID_Documents and KF_FLAG_DEFAULT
@@ -1557,7 +1612,7 @@ AsciiString GlobalData::BuildUserDataPathFromRegistry()
 
 	typedef HRESULT(WINAPI* PFN_SHGetKnownFolderPath)(const GUID& rfid, DWORD dwFlags, HANDLE hToken, PWSTR* ppszPath);
 
-
+	AsciiString myDocumentsDirectory;
 	HMODULE shell32module = GetModuleHandleA("shell32.dll");
 	PFN_SHGetKnownFolderPath pSHGetKnownFolderPath = nullptr;
 
@@ -1573,17 +1628,28 @@ AsciiString GlobalData::BuildUserDataPathFromRegistry()
 		HRESULT hr = pSHGetKnownFolderPath(FOLDERID_Documents, KF_FLAG_DEFAULT, nullptr, &pszPath);
 
 		if (SUCCEEDED(hr) && pszPath) {
+#if defined(GENONLINE)
 			myDocumentsDirectory = widePathToFileApiPath(pszPath);
+#else
+			myDocumentsDirectory.translate(pszPath);
+#endif
 			CoTaskMemFree(pszPath);
 		}
 	}
 	else {
+#if defined(GENONLINE)
 		wchar_t temp[_MAX_PATH + 1];
 		if (SHGetSpecialFolderPathW(nullptr, temp, CSIDL_PERSONAL, true)) {
 			myDocumentsDirectory = widePathToFileApiPath(temp);
+#else
+		char temp[_MAX_PATH + 1];
+		if (SHGetSpecialFolderPath(nullptr, temp, CSIDL_PERSONAL, true)) {
+			myDocumentsDirectory = temp;
+#endif
 		}
 	}
 #else
+	AsciiString myDocumentsDirectory;
 	char temp[_MAX_PATH + 1];
 	if (SHGetSpecialFolderPath(nullptr, temp, CSIDL_PERSONAL, true)) {
 		myDocumentsDirectory = temp;
@@ -1591,18 +1657,24 @@ AsciiString GlobalData::BuildUserDataPathFromRegistry()
 #endif
 
 	if (!myDocumentsDirectory.isEmpty()) {
+#ifdef __APPLE__
 		myDocumentsDirectory = NativeFileSystem::get_engine_path(myDocumentsDirectory.str()).c_str();
+#endif
 
 		// Now build the full path string
 		if (!myDocumentsDirectory.endsWith("\\"))
 			myDocumentsDirectory.concat('\\');
 
-		AsciiString leafName;
-		if (!GetStringFromRegistry("", "UserDataLeafName", leafName))
+		// INI first, then registry, then the default
+		AsciiString leafName = m_userDataLeafName;
+		if (!isValidUserDataLeafName(leafName))
 		{
-			// Use something, anything
-			// [MH] had to remove this, otherwise mapcache build step won't run... DEBUG_CRASH( ( "Could not find registry key UserDataLeafName; defaulting to \"Command and Conquer Generals Zero Hour Data\" " ) );
-			leafName = "Command and Conquer Generals Zero Hour Data";
+			if (!GetStringFromRegistry("", "UserDataLeafName", leafName) || !isValidUserDataLeafName(leafName))
+			{
+				// Use something, anything
+				// [MH] had to remove this, otherwise mapcache build step won't run... DEBUG_CRASH( ( "Could not find registry key UserDataLeafName; defaulting to \"Command and Conquer Generals Zero Hour Data\" " ) );
+				leafName = "Command and Conquer Generals Zero Hour Data";
+			}
 		}
 
 		myDocumentsDirectory.concat(leafName);

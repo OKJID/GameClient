@@ -179,12 +179,10 @@ Int SlowDeathBehavior::getProbabilityModifier( const DamageInfo *damageInfo ) co
 	// severely killed, and more sedate ones when only slightly killed.
 	// eg ( 200 hp max, had 10 left, took 50 damage, 40 overkill, (40/200) * 100 = 20 overkill %)
 	Int overkillDamage = damageInfo->out.m_actualDamageDealt - damageInfo->out.m_actualDamageClipped;
-	Real maxHealth = getObject()->getBodyModule()->getMaxHealth();
-	Real overkillPercent = WWMath::Div_Safe((float)overkillDamage, maxHealth);
-	Int overkillModifier = (Int)(overkillPercent * getSlowDeathBehaviorModuleData()->m_modifierBonusPerOverkillPercent);
-	Int result = max( getSlowDeathBehaviorModuleData()->m_probabilityModifier + overkillModifier, 1 );
+	Real overkillPercent = WWMath::Div_Safe((float)overkillDamage, (float)getObject()->getBodyModule()->getMaxHealth());
+	Int overkillModifier = overkillPercent * getSlowDeathBehaviorModuleData()->m_modifierBonusPerOverkillPercent;
 
-	return result;
+	return max( getSlowDeathBehaviorModuleData()->m_probabilityModifier + overkillModifier, 1 );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -255,9 +253,15 @@ void SlowDeathBehavior::beginSlowDeath(const DamageInfo *damageInfo)
 			}
 			else
 			{
+#if defined(GENONLINE)
+				m_sinkFrame = timeScale * (d->m_sinkDelay + GameLogicRandomFramesInBaseFrames(0, d->m_sinkDelayVariance));
+				m_destructionFrame = timeScale * (d->m_destructionDelay + GameLogicRandomFramesInBaseFrames(0, d->m_destructionDelayVariance));
+				m_midpointFrame = ConvertBaseFramesToFrames(GameLogicRandomValue( BEGIN_MIDPOINT_RATIO * ConvertFramesToBaseFramesReal(m_destructionFrame), END_MIDPOINT_RATIO * ConvertFramesToBaseFramesReal(m_destructionFrame) ));
+#else
 				m_sinkFrame = timeScale * (d->m_sinkDelay + GameLogicRandomValue(0, d->m_sinkDelayVariance));
 				m_destructionFrame = timeScale * (d->m_destructionDelay + GameLogicRandomValue(0, d->m_destructionDelayVariance));
 				m_midpointFrame = GameLogicRandomValue( BEGIN_MIDPOINT_RATIO * m_destructionFrame, END_MIDPOINT_RATIO * m_destructionFrame );
+#endif
 				m_acceleratedTimeScale = timeScale;
 			}
 		}
@@ -296,13 +300,13 @@ void SlowDeathBehavior::beginSlowDeath(const DamageInfo *damageInfo)
 				Coord3D force;
 				calcRandomForce(d->m_flingForce, d->m_flingForce + d->m_flingForceVariance,
 												d->m_flingPitch, d->m_flingPitch + d->m_flingPitchVariance, force);
+#if defined(GENONLINE)
 
-#if defined(GENERALS_ONLINE) && defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-				force.x /= 2.f;
-				force.y /= 2.f;
-				force.z /= 2.f;
+				force.x /= (Real)LOGICFRAMES_PER_BASEFRAME;
+				force.y /= (Real)LOGICFRAMES_PER_BASEFRAME;
+				force.z /= (Real)LOGICFRAMES_PER_BASEFRAME;
+
 #endif
-
 				physics->setAllowToFall(true);
 				physics->applyForce(&force);
 				physics->setExtraBounciness(-1.0);					// we don't want this guy to bounce at all

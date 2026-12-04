@@ -26,6 +26,7 @@ final class FolderLocations {
     static let shared = FolderLocations()
     static let cacheFileName = "folders.json"
     static let engineDocumentsEnvironmentKey = "GENERALS_USER_DOCUMENTS_DIR"
+    static let genOnlineRootEnvironmentKey = "GENONLINE_ROOT_DIR"
 
     private let queue = DispatchQueue(label: "FolderLocations")
     private var record: Record

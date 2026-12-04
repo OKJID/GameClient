@@ -55,6 +55,9 @@
 #include "GameLogic/Module/StealthUpdate.h"
 #include "GameLogic/Module/SpecialPowerUpdateModule.h"
 #include "GameLogic/ObjectIter.h"
+#if defined(GENONLINE)
+#include "Common/LocalApiLive.h"
+#endif
 
 
 /**
@@ -211,7 +214,7 @@ Bool AIGroup::remove( Object *obj )
 {
 #if !RETAIL_COMPATIBLE_AIGROUP
 	// Defer deletion until the end of this function.
-	AIGroupPtr refThis = Create_Add_Ref(this);
+	AIGroupPtr refThis(this);
 #endif
 
 //	DEBUG_LOG(("***AIGROUP %x is removing Object %x (%s).", this, obj, obj->getTemplate()->getName().str()));
@@ -250,7 +253,7 @@ void AIGroup::removeAll()
 {
 #if !RETAIL_COMPATIBLE_AIGROUP
 	// Defer deletion until the end of this function.
-	AIGroupPtr refThis = Create_Add_Ref(this);
+	AIGroupPtr refThis(this);
 #endif
 
 	std::list<Object *> memberList;
@@ -690,7 +693,7 @@ static void clampToMap(Coord3D *dest, PlayerType pt)
 	extent.hi.y -= PATHFIND_CELL_SIZE_F;
 	extent.lo.x += PATHFIND_CELL_SIZE_F;
 	extent.lo.y += PATHFIND_CELL_SIZE_F;
-	if (!extent.isInRegionNoZ(*dest)) {
+	if (!extent.containsWithin(dest->asCoord2D())) {
 		// clamp to in region. [8/28/2003]
 		if (dest->x < extent.lo.x) {
 			dest->x = extent.lo.x;
@@ -1558,7 +1561,7 @@ void clampWaypointPosition( Coord3D &position, Int margin )
   mapExtent.lo.x += margin;
   mapExtent.lo.y += margin;
 
-	if ( mapExtent.isInRegionNoZ( position ) == FALSE )
+	if ( mapExtent.containsWithin( position.asCoord2D() ) == FALSE )
   {
     if ( position.x > mapExtent.hi.x )
       position.x = mapExtent.hi.x;
@@ -2417,6 +2420,18 @@ void AIGroup::groupEvacuate( CommandSourceType cmdSource )
 		AIUpdateInterface *ai = (*i)->getAIUpdateInterface();
 		if (ai)
 		{
+#if defined(GENONLINE)
+			// GenOnline @feature arcticdolphin 21/11/2026 The passenger count must be captured before the evacuation clears it
+			ContainModuleInterface *statsContain = (*i)->getContain();
+			if( statsContain != nullptr && statsContain->getContainCount() > 0
+				&& (*i)->getControllingPlayer() != nullptr )
+			{
+				LocalApiLiveEvacuate(
+					(*i)->getControllingPlayer()->getPlayerIndex(),
+					(*i)->getTemplate(),
+					statsContain->getContainCount() );
+			}
+#endif
 			if( (*i)->isKindOf( KINDOF_AIRCRAFT ) && (*i)->isAirborneTarget() )
 			{
 				//Calculate the highest point on the ground to drop off troops (chinook or other air transports)
@@ -2438,6 +2453,16 @@ void AIGroup::groupEvacuate( CommandSourceType cmdSource )
 			ContainModuleInterface *contain = (*i)->getContain();
 			if( contain )
 			{
+#if defined(GENONLINE)
+				// GenOnline @feature arcticdolphin 21/11/2026 The passenger count must be captured before the evacuation clears it
+				if( contain->getContainCount() > 0 && (*i)->getControllingPlayer() != nullptr )
+				{
+					LocalApiLiveEvacuate(
+						(*i)->getControllingPlayer()->getPlayerIndex(),
+						(*i)->getTemplate(),
+						contain->getContainCount() );
+				}
+#endif
 				contain->orderAllPassengersToExit( cmdSource );
 			}
 		}
@@ -2762,7 +2787,7 @@ void AIGroup::groupSell( CommandSourceType cmdSource )
 {
 #if !RETAIL_COMPATIBLE_AIGROUP
 	// Defer deletion until the end of this function.
-	AIGroupPtr refThis = Create_Add_Ref(this);
+	AIGroupPtr refThis(this);
 #endif
 
 	std::list<Object *>::iterator i;

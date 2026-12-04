@@ -1,3 +1,4 @@
+#if !defined(GENONLINE)
 /*
 **	Command & Conquer Generals Zero Hour(tm)
 **	Copyright 2025 Electronic Arts Inc.
@@ -26,7 +27,12 @@
 // Generals GameSpy Persistent Storage thread class interface
 // Author: Matthew D. Campbell, July 2002
 
+#endif
 #pragma once
+#if defined(GENONLINE)
+#include "GameNetwork/Online/IOnlineStats.h"
+typedef IOnlineStats GameSpyPSMessageQueueInterface;
+#else
 
 #include "gamespy/gstats/gpersist.h"
 
@@ -42,13 +48,6 @@ public:
 	void reset();
 
 	Int id;
-
-#if defined(GENERALS_ONLINE) // Extra data added in GO
-	int elo_rating;
-	int monthly_elo_rating;
-	int elo_num_matches;
-#endif
-
 	PerGeneralMap wins;
 	PerGeneralMap losses;
 	PerGeneralMap games;              //first: playerTemplate #,  second: #games played (see also gamesAsRandom)
@@ -186,3 +185,4 @@ public:
 };
 
 extern GameSpyPSMessageQueueInterface *TheGameSpyPSMessageQueue;
+#endif

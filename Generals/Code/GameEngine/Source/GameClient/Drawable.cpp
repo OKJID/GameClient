@@ -65,6 +65,7 @@
 #include "GameLogic/Weapon.h"
 
 #include "GameClient/Anim2D.h"
+#include "GameClient/ControlBar.h"
 #include "GameClient/Display.h"
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/Drawable.h"
@@ -150,8 +151,7 @@ void DrawableIconInfo::clear()
 {
 	for (int i = 0; i < MAX_ICONS; ++i)
 	{
-		if (m_icon[i])
-			deleteInstance(m_icon[i]);
+		deleteInstance(m_icon[i]);
 		m_icon[i] = nullptr;
 		m_keepTillFrame[i] = 0;
 	}
@@ -510,7 +510,7 @@ Drawable::Drawable( const ThingTemplate *thingTemplate, DrawableStatusBits statu
   // So we have to be very careful of called startAmbientSound() because we can't "take it back" later.
   if ( TheGameLogic != nullptr && !TheGameLogic->isLoadingMap() && TheGameState != nullptr && !TheGameState->isInLoadGame() )
   {
-	startAmbientSound();
+  	startAmbientSound();
   }
 
 }
@@ -621,14 +621,14 @@ Bool Drawable::getShouldAnimate( Bool considerPower ) const
          ! obj->isKindOf( KINDOF_PRODUCED_AT_HELIPAD )  &&
         // mal sez: helicopters just look goofy if they stop animating, so keep animating them, anyway
 
-        (  obj->isDisabledByType( DISABLED_HACKED )
-				|| obj->isDisabledByType( DISABLED_PARALYZED )
-				|| obj->isDisabledByType( DISABLED_EMP )
-				|| obj->isDisabledByType( DISABLED_SUBDUED )
+        (  obj->isDisabledByType( DISABLED_HACKED ) ||
+				obj->isDisabledByType( DISABLED_PARALYZED ) ||
+				obj->isDisabledByType( DISABLED_EMP ) ||
+				obj->isDisabledByType( DISABLED_SUBDUED ) ||
 				// srj sez: unmanned things also should not animate. (eg, gattling tanks,
 				// which have a slight barrel animation even when at rest). if this causes
 				// a problem, we will need to fix gattling tanks in another way.
-				|| obj->isDisabledByType( DISABLED_UNMANNED ) )
+				obj->isDisabledByType( DISABLED_UNMANNED ) )
 
 				)
 				return FALSE;
@@ -1072,13 +1072,14 @@ Real Drawable::getScale () const
 //-------------------------------------------------------------------------------------------------
 void Drawable::reactToBodyDamageStateChange(BodyDamageType newState)
 {
-	static const ModelConditionFlagType TheDamageMap[BODYDAMAGETYPE_COUNT] =
+	static const ModelConditionFlagType TheDamageMap[] =
 	{
 		MODELCONDITION_INVALID,
 		MODELCONDITION_DAMAGED,
 		MODELCONDITION_REALLY_DAMAGED,
 		MODELCONDITION_RUBBLE,
 	};
+	static_assert(ARRAY_SIZE(TheDamageMap) == BODYDAMAGETYPE_COUNT, "Incorrect array size");
 
 	ModelConditionFlags newDamage;
 	if (TheDamageMap[newState] != MODELCONDITION_INVALID)
@@ -1091,7 +1092,7 @@ void Drawable::reactToBodyDamageStateChange(BodyDamageType newState)
   // When loading map, ambient sound starting is handled by onLevelStart(), so that we can
   // correctly react to customizations
   if ( !TheGameLogic->isLoadingMap() )
-	startAmbientSound(newState, TheGlobalData->m_timeOfDay);
+ 	  startAmbientSound(newState, TheGlobalData->m_timeOfDay);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1125,7 +1126,7 @@ void Drawable::imitateStealthLook( Drawable& otherDraw )
 /** update is called once per frame */
 //-------------------------------------------------------------------------------------------------
 //DECLARE_PERF_TIMER(updateDrawable)
-void Drawable::updateDrawable()
+void Drawable::updateDrawable(Real timeScale)
 {
 	//USE_PERF_TIMER(updateDrawable)
 
@@ -1142,15 +1143,23 @@ void Drawable::updateDrawable()
 	{
 
 		// handle fading in or out
+		// TheSuperHackers @tweak bobtista 15/09/2026 Decouple Drawable fade timing from render updates.
 		if (m_fadeMode != FADING_NONE)
 		{
-			Real numer = (m_fadeMode == FADING_IN) ? (m_timeElapsedFade) : (m_timeToFade-m_timeElapsedFade);
+			m_timeElapsedFade += timeScale;
 
-			setDrawableOpacity(numer/(Real)m_timeToFade);
-			++m_timeElapsedFade;
-
-			if (m_timeElapsedFade > m_timeToFade)
+			Real opacity;
+			if (m_timeElapsedFade >= m_timeToFade)
+			{
+				opacity = m_fadeMode == FADING_IN ? 1.0f : 0.0f;
 				m_fadeMode = FADING_NONE;
+			}
+			else
+			{
+				Real numer = (m_fadeMode == FADING_IN) ? (m_timeElapsedFade) : (m_timeToFade-m_timeElapsedFade);
+				opacity = numer/(Real)m_timeToFade;
+			}
+			setDrawableOpacity(opacity);
 		}
 	}
 
@@ -1161,11 +1170,11 @@ void Drawable::updateDrawable()
 
 		if (*dm)
 		{
+			// TheSuperHackers @tweak bobtista 15/09/2026 Decouple decal opacity fade timing from render updates.
 			if (m_decalOpacityFadeRate != 0)
 			{
 				//LERP
-				(*dm)->setTerrainDecalOpacity(m_decalOpacity);
-				m_decalOpacity += m_decalOpacityFadeRate;
+				m_decalOpacity += m_decalOpacityFadeRate * timeScale;
 			}
 			//---------------
 
@@ -1179,6 +1188,10 @@ void Drawable::updateDrawable()
 			{
 				m_decalOpacity = 1.0f;
 				m_decalOpacityFadeRate = 0.0f;
+				(*dm)->setTerrainDecalOpacity(m_decalOpacity);
+			}
+			else if (m_decalOpacityFadeRate != 0)
+			{
 				(*dm)->setTerrainDecalOpacity(m_decalOpacity);
 			}
 
@@ -1282,7 +1295,7 @@ void Drawable::updateDrawable()
   // bit is on and the loop count is 0 (loop forever).
   if( m_ambientSound && m_ambientSoundEnabled && m_ambientSoundEnabledFromScript &&
       !m_ambientSound->getEventName().isEmpty() && !m_ambientSound->isCurrentlyPlaying() )
-	{
+  {
     const AudioEventInfo * eventInfo = m_ambientSound->getAudioEventInfo();
 
     if ( eventInfo == nullptr && TheAudio != nullptr )
@@ -1311,8 +1324,8 @@ void Drawable::onLevelStart()
         ( !m_ambientSound->getEventName().isEmpty() && !m_ambientSound->isCurrentlyPlaying() ) ) )
   {
     // Unlike the check in the update() function, we want to do this for looping & one-shot sounds equally
-		startAmbientSound();
-	}
+    startAmbientSound();
+  }
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1349,17 +1362,33 @@ void Drawable::applyPhysicsXform(Matrix3D* mtx)
 {
 	if (m_physicsXform != nullptr)
 	{
-		// TheSuperHackers @tweak Update the physics transform on every WW Sync only.
-		// All calculations are originally catered to a 30 fps logic step.
+		// TheSuperHackers @tweak Advance physics only on WW Sync frames.
 		if (WW3D::Get_Sync_Frame_Time() != 0)
 		{
+			m_physicsXform->setPrevTotals();
 			calcPhysicsXform(*m_physicsXform);
+
+			// New or previously undrawn objects have no result from the previous logic step.
+			if (m_physicsXform->m_syncTime != WW3D::Get_Previous_Sync_Time())
+			{
+				m_physicsXform->setPrevTotals();
+			}
+			m_physicsXform->m_syncTime = WW3D::Get_Sync_Time();
 		}
 
-		mtx->Translate(0.0f, 0.0f, m_physicsXform->m_totalZ);
-		mtx->Rotate_Y( m_physicsXform->m_totalPitch );
-		mtx->Rotate_X( -m_physicsXform->m_totalRoll );
-		mtx->Rotate_Z( m_physicsXform->m_totalYaw );
+		// TheSuperHackers @tweak bobtista 14/09/2026 Interpolate the rendered transform between
+		// logic frames, so the motion stays smooth when the render rate is above the logic rate.
+		const Real t = TheFramePacer->getLogicFramePhase();
+
+		const Real interpPitch = WWMath::Lerp(m_physicsXform->m_prevTotalPitch, m_physicsXform->m_totalPitch, t);
+		const Real interpRoll = WWMath::Lerp(m_physicsXform->m_prevTotalRoll, m_physicsXform->m_totalRoll, t);
+		const Real interpYaw = WWMath::Lerp(m_physicsXform->m_prevTotalYaw, m_physicsXform->m_totalYaw, t);
+		const Real interpZ = WWMath::Lerp(m_physicsXform->m_prevTotalZ, m_physicsXform->m_totalZ, t);
+
+		mtx->Translate(0.0f, 0.0f, interpZ);
+		mtx->Rotate_Y( interpPitch );
+		mtx->Rotate_X( -interpRoll );
+		mtx->Rotate_Z( interpYaw );
 	}
 }
 
@@ -1367,54 +1396,49 @@ void Drawable::applyPhysicsXform(Matrix3D* mtx)
 //-------------------------------------------------------------------------------------------------
 Bool Drawable::calcPhysicsXform(PhysicsXformInfo& info)
 {
-	const Object* obj = getObject();
-	const AIUpdateInterface *ai = obj ? obj->getAIUpdateInterface() : NULL;
 	Bool hasPhysicsXform = false;
-	if (ai)
+
+	if (const Locomotor *locomotor = getLocomotor())
 	{
-		const Locomotor *locomotor = ai->getCurLocomotor();
-		if (locomotor)
+		switch (locomotor->getAppearance())
 		{
-			switch (locomotor->getAppearance())
-			{
-				case LOCO_WHEELS_FOUR:
-					calcPhysicsXformWheels(locomotor, info);
-					hasPhysicsXform = true;
-					break;
+			case LOCO_WHEELS_FOUR:
+				calcPhysicsXformWheels(locomotor, info);
+				hasPhysicsXform = true;
+				break;
 			case LOCO_MOTORCYCLE:
 				calcPhysicsXformMotorcycle( locomotor, info );
 				hasPhysicsXform = true;
 				break;
-				case LOCO_TREADS:
-					calcPhysicsXformTreads(locomotor, info);
-					hasPhysicsXform = true;
-					break;
-				case LOCO_HOVER:
-				case LOCO_WINGS:
-					calcPhysicsXformHoverOrWings(locomotor, info);
-					hasPhysicsXform = true;
-					break;
-				case LOCO_THRUST:
-					calcPhysicsXformThrust(locomotor, info);
-					hasPhysicsXform = true;
-					break;
-			}
+			case LOCO_TREADS:
+				calcPhysicsXformTreads(locomotor, info);
+				hasPhysicsXform = true;
+				break;
+			case LOCO_HOVER:
+			case LOCO_WINGS:
+				calcPhysicsXformHoverOrWings(locomotor, info);
+				hasPhysicsXform = true;
+				break;
+			case LOCO_THRUST:
+				calcPhysicsXformThrust(locomotor, info);
+				hasPhysicsXform = true;
+				break;
 		}
 	}
 
-	if (hasPhysicsXform)
-	{
-     // HOTFIX: Ensure that we are not passing denormalized values back to caller
-     // @todo remove hotfix
-     if (info.m_totalPitch>-1e-20f&&info.m_totalPitch<1e-20f)
-       info.m_totalPitch=0.f;
-     if (info.m_totalRoll>-1e-20f&&info.m_totalRoll<1e-20f)
-       info.m_totalRoll=0.f;
-     if (info.m_totalYaw>-1e-20f&&info.m_totalYaw<1e-20f)
-       info.m_totalYaw=0.f;
-     if (info.m_totalZ>-1e-20f&&info.m_totalZ<1e-20f)
-       info.m_totalZ=0.f;
-	}
+  if (hasPhysicsXform)
+  {
+    // HOTFIX: Ensure that we are not passing denormalized values back to caller
+    // @todo remove hotfix
+    if (info.m_totalPitch>-1e-20f&&info.m_totalPitch<1e-20f)
+      info.m_totalPitch=0.f;
+    if (info.m_totalRoll>-1e-20f&&info.m_totalRoll<1e-20f)
+      info.m_totalRoll=0.f;
+    if (info.m_totalYaw>-1e-20f&&info.m_totalYaw<1e-20f)
+      info.m_totalYaw=0.f;
+    if (info.m_totalZ>-1e-20f&&info.m_totalZ<1e-20f)
+      info.m_totalZ=0.f;
+  }
 
 	return hasPhysicsXform;
 }
@@ -1799,36 +1823,6 @@ void Drawable::calcPhysicsXformTreads( const Locomotor *locomotor, PhysicsXformI
 		m_locoInfo->m_accelerationRollRate += -(LATERAL_ACCEL_COEFF * lateralAccel);
 	}
 
-#ifdef RECOIL_FROM_BEING_DAMAGED
-	// recoil from being hit
-	/// @todo Recoil needs to be based on sane damage amounts (MSB)
-	const DamageInfo *damageInfo = obj->getBodyModule()->getLastDamageInfo();
-	if (damageInfo)
-	{
-		if (obj->getBodyModule()->getLastDamageTimestamp() > m_lastDamageTimestamp && damageInfo->in.m_amount > RECOIL_DAMAGE)
-		{
-			Object *attacker = TheGameLogic->getObject( damageInfo->in.m_sourceID );
-			if (attacker)
-			{
-				Coord3D to;
-				ThePartitionManager->getVectorTo( obj, attacker, FROM_CENTER_2D, &to );
-
-				to.normalize();
-
-				Real forward = dir->x * to.x + dir->y * to.y;
-				Real lateral = perp.x * to.x + perp.y * to.y;
-
-				Real recoil = PI/16.0f * GameClientRandomValueReal( 0.5f, 1.0f );
-
-				m_locoInfo->m_accelerationPitchRate -= recoil * forward;
-				m_locoInfo->m_accelerationRollRate -= recoil * lateral;
-			}
-
-			m_lastDamageTimestamp = obj->getBodyModule()->getLastDamageTimestamp();
-		}
-	}
-#endif
-
 	// limit recoil pitch and roll
 
 	if (m_locoInfo->m_accelerationPitch > DECEL_PITCH_LIMIT)
@@ -2077,23 +2071,27 @@ void Drawable::calcPhysicsXformWheels( const Locomotor *locomotor, PhysicsXformI
 		m_locoInfo->m_wheelInfo.m_wheelAngle += (newInfo.m_wheelAngle - m_locoInfo->m_wheelInfo.m_wheelAngle)/WHEEL_SMOOTHNESS;
 
 		const Real SPRING_FACTOR = 0.9f;
-		if (pitchHeight<0) {	// Front raising up
+		if (pitchHeight<0) {
+			// Front raising up
 			newInfo.m_frontLeftHeightOffset = SPRING_FACTOR*(pitchHeight/3+pitchHeight/2);
 			newInfo.m_frontRightHeightOffset = SPRING_FACTOR*(pitchHeight/3+pitchHeight/2);
 			newInfo.m_rearLeftHeightOffset = -pitchHeight/2 + pitchHeight/4;
 			newInfo.m_rearRightHeightOffset = -pitchHeight/2 + pitchHeight/4;
-		}	else {	// Back rasing up.
+		}	else {
+			// Back rasing up.
 			newInfo.m_frontLeftHeightOffset = (-pitchHeight/4+pitchHeight/2);
 			newInfo.m_frontRightHeightOffset = (-pitchHeight/4+pitchHeight/2);
 			newInfo.m_rearLeftHeightOffset = SPRING_FACTOR*(-pitchHeight/2 + -pitchHeight/3);
 			newInfo.m_rearRightHeightOffset = SPRING_FACTOR*(-pitchHeight/2 + -pitchHeight/3);
 		}
-		if (rollHeight>0) {	// Right raising up
+		if (rollHeight>0) {
+			// Right raising up
 			newInfo.m_frontRightHeightOffset += -SPRING_FACTOR*(rollHeight/3+rollHeight/2);
 			newInfo.m_rearRightHeightOffset += -SPRING_FACTOR*(rollHeight/3+rollHeight/2);
 			newInfo.m_rearLeftHeightOffset += rollHeight/2 - rollHeight/4;
 			newInfo.m_frontLeftHeightOffset += rollHeight/2 - rollHeight/4;
-		}	else {	// Left rasing up.
+		}	else {
+			// Left rasing up.
 			newInfo.m_frontRightHeightOffset += -rollHeight/2 + rollHeight/4;
 			newInfo.m_rearRightHeightOffset += -rollHeight/2 + rollHeight/4;
 			newInfo.m_rearLeftHeightOffset += SPRING_FACTOR*(rollHeight/3+rollHeight/2);
@@ -2401,10 +2399,12 @@ void Drawable::calcPhysicsXformMotorcycle( const Locomotor *locomotor, PhysicsXf
 			newInfo.m_rearRightHeightOffset		= newInfo.m_rearLeftHeightOffset;
 		}
 		/*
-		if (rollHeight>0) {	// Right raising up
+		if (rollHeight>0) {
+			// Right raising up
 			newInfo.m_frontRightHeightOffset += -SPRING_FACTOR*(rollHeight/3+rollHeight/2);
 			newInfo.m_rearLeftHeightOffset += rollHeight/2 - rollHeight/4;
-		}	else {	// Left raising up.
+		}	else {
+			// Left raising up.
 			newInfo.m_frontRightHeightOffset += -rollHeight/2 + rollHeight/4;
 			newInfo.m_rearLeftHeightOffset += SPRING_FACTOR*(rollHeight/3+rollHeight/2);
 		}
@@ -2484,7 +2484,7 @@ const AudioEventRTS& Drawable::getAmbientSoundByDamage(BodyDamageType dt)
 void Drawable::validatePos() const
 {
 	const Coord3D* ourPos = getPosition();
-	if (_isnan(ourPos->x) || _isnan(ourPos->y) || _isnan(ourPos->z))
+	if (std::isnan(ourPos->x) || std::isnan(ourPos->y) || std::isnan(ourPos->z))
 	{
 		DEBUG_CRASH(("Drawable/Object position NAN! '%s'", getTemplate()->getName().str()));
 	}
@@ -2631,7 +2631,10 @@ void Drawable::draw()
 #endif
 	}
 
-	applyPhysicsXform(&transformMtx);
+	if (TheGlobalData->m_showClientPhysics && getObject() && !getObject()->isDisabledByType( DISABLED_HELD ))
+	{
+		applyPhysicsXform(&transformMtx);
+	}
 
 	for (DrawModule** dm = getDrawModules(); *dm; ++dm)
 	{
@@ -2643,6 +2646,102 @@ void Drawable::draw()
 /** Compute the health bar region based on the health of the object and the
 	* zoom level of the camera */
 // ------------------------------------------------------------------------------------------------
+#if defined(GENONLINE)
+// GenOnline @tweak arcticdolphin 29/11/2026 The health bar thickness follows the camera on a softened curve, the square root of the camera ratio, so it shrinks half as fast as the units. The bar width keeps following the unit.
+static Real getUnitInfoCurve()
+{
+	const Real resolution = max(TheDisplay->getWidthScale(), TheDisplay->getHeightScale());
+	const Real current = TheInGameUI->getUnitInfoScaleFactor();
+	return (resolution > 0.0f && current > 0.0f) ? sqrtf(current / resolution) : 1.0f;
+}
+
+// The retail health bar height in screen pixels, a whole multiple of the display height scale.
+static Real getRetailHealthBarHeight(const Object* obj)
+{
+	Real height = defaultHealthBoxHeight;
+	Real width = 0.0f;
+	if (obj != nullptr)
+		obj->getHealthBoxDimensions(height, width);
+	return max(defaultHealthBoxHeight, height * floorf(TheDisplay->getHeightScale()));
+}
+
+// The retail height at the default camera height, following the same curve as the rest of the unit info.
+static Real getHealthBarHeight(Real retailHeight)
+{
+	return max(GENONLINE_HEALTH_BAR_MIN_HEIGHT, retailHeight * getUnitInfoCurve());
+}
+
+// GenOnline @tweak arcticdolphin 30/11/2026 Status icons keep their retail images at the size of the health bar thickness on the same camera curve, so a
+// bomb on a building is no larger than one on a soldier. They sit just above the bar, clear of the pips under it.
+static void placeStatusIcon(const IRegion2D* bar, const Anim2D* icon, Real size, Real anchor, Int& frameWidth, Int& frameHeight, ICoord2D& screen)
+{
+	const Real scale = size * max(TheDisplay->getWidthScale(), TheDisplay->getHeightScale()) * getUnitInfoCurve();
+	frameWidth = max(1, REAL_TO_INT(icon->getCurrentFrameWidth() * scale));
+	frameHeight = max(1, REAL_TO_INT(icon->getCurrentFrameHeight() * scale));
+	screen.x = REAL_TO_INT(bar->lo.x + bar->width() * anchor - frameWidth * 0.5f);
+	screen.y = bar->lo.y - frameHeight - 2;
+}
+
+// GenOnline @tweak arcticdolphin 30/11/2026 A pip shorter than GENONLINE_PIXEL_PIP_HEIGHT is drawn in whole pixels like the health bar,
+// a one pixel outline with its corners cut around the fill, so it stays sharp and steady where a shrunk texture would shimmer.
+static void drawPixelPip(Int x, Int y, Int w, Int h, Color fill, Int seamRow)
+{
+	const Color edge = GameMakeColor(10, 11, 8, 235);
+	w = max(3, w);
+	h = max(3, h);
+	TheDisplay->drawFillRect(x + 1, y, w - 2, 1, edge);
+	TheDisplay->drawFillRect(x + 1, y + h - 1, w - 2, 1, edge);
+	TheDisplay->drawFillRect(x, y + 1, 1, h - 2, edge);
+	TheDisplay->drawFillRect(x + w - 1, y + 1, 1, h - 2, edge);
+	TheDisplay->drawFillRect(x + 1, y + 1, w - 2, h - 2, fill);
+	if (seamRow > 0 && seamRow < h - 1)
+		TheDisplay->drawFillRect(x + 1, y + seamRow, w - 2, 1, edge);
+}
+
+// The colour is GENONLINE_HEALTH_BAR_THICKNESS thirds of the height in solid rows and its fraction one more row drawn as that
+// share of its colour, so the bar thins smoothly.
+struct HealthBarLayout
+{
+	Int fillRows;
+	Real partialAlpha;
+
+	explicit HealthBarLayout(Real height)
+	{
+		const Real fill = max(1.0f, height * GENONLINE_HEALTH_BAR_THICKNESS / defaultHealthBoxHeight);
+		fillRows = (Int)floorf(fill);
+		partialAlpha = fill - INT_TO_REAL(fillRows);
+	}
+
+	Int rows() const { return fillRows + (partialAlpha > 0.02f ? 1 : 0); }
+};
+
+static Color withAlpha(Color color, Real alpha)
+{
+	UnsignedByte r, g, b, a;
+	GameGetColorComponents(color, &r, &g, &b, &a);
+	return GameMakeColor(r, g, b, REAL_TO_INT(a * alpha));
+}
+
+// The fill is shaded like the pips in crisp rows: a light top row, the body stepping darker downwards and a dark bottom row.
+// A fill of fewer than three rows keeps the plain colour, as the retail bar has.
+static Color shadeHealthBarRow(Color color, Int row, Int rows)
+{
+	if (rows < 3)
+		return color;
+	UnsignedByte r, g, b, a;
+	GameGetColorComponents(color, &r, &g, &b, &a);
+	if (row == 0)
+		return GameMakeColor(r + (255 - r) * 60 / 100, g + (255 - g) * 60 / 100, b + (255 - b) * 60 / 100, a);
+	Real tone = 0.65f;
+	if (row < rows - 1)
+	{
+		const Real depth = rows > 3 ? INT_TO_REAL(row - 1) / INT_TO_REAL(rows - 3) : 0.0f;
+		tone = depth < 0.34f ? 1.0f : (depth < 0.67f ? 0.9f : 0.8f);
+	}
+	return GameMakeColor(REAL_TO_INT(r * tone), REAL_TO_INT(g * tone), REAL_TO_INT(b * tone), a);
+}
+#endif
+
 static Bool computeHealthRegion( const Drawable *draw, IRegion2D& region )
 {
 
@@ -2664,22 +2763,31 @@ static Bool computeHealthRegion( const Drawable *draw, IRegion2D& region )
 	if (!obj->getHealthBoxDimensions(healthBoxHeight, healthBoxWidth))
 		return FALSE;
 
-	// scale the health bars according to the zoom
-	Real zoom = TheTacticalView->getZoom();
-	//Real widthScale = 1.3f / zoom;
-	Real widthScale = 1.0f / zoom;
-	//Real heightScale = 0.8f / zoom;
-	Real heightScale = 1.0f;
+	// scale the health bars according to the zoom and resolution
+	// TheSuperHacker @info Original zoom at default height had a value of ~1.35
+	// Recent changes rebased the zoom to be 1.0 at default height, therefore 1.0 / 1.35 = ~0.74
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 28/11/2026 The unit information scale factor holds the camera zoom, so the health bar keeps only the width ratio.
+	Real zoomScale = 0.74f;
+#else
+	Real zoomScale = 0.74f / TheTacticalView->getZoom();
+#endif
 
-	healthBoxWidth *= widthScale;
-	healthBoxHeight *= heightScale;
+	healthBoxWidth *= zoomScale * TheInGameUI->getUnitInfoScaleFactor();
+	// TheSuperHackers @info For now we are integer scaling the health box height
+	healthBoxHeight *= floorf(TheDisplay->getHeightScale());
 
-	// do this so health bar doesn't get too skinny or fat after scaling
-	//healthBoxHeight = max(3.0f, healthBoxHeight);
-	healthBoxHeight = 3.0f;
+
+	// do this so health bar doesn't get too skinny after scaling
+	healthBoxHeight = max(defaultHealthBoxHeight, healthBoxHeight);
+#if defined(GENONLINE)
+	// GenOnline @tweak arcticdolphin 29/11/2026 Players found the full width bar too long over their units.
+	healthBoxWidth *= GENONLINE_HEALTH_BAR_WIDTH;
+	healthBoxHeight = INT_TO_REAL(HealthBarLayout(getHealthBarHeight(healthBoxHeight)).rows());
+#endif
 
 	// figure out the final region for the health box
-	region.lo.x = screenCenter.x - healthBoxWidth * 0.45f;
+	region.lo.x = screenCenter.x - healthBoxWidth * 0.5f;
 	region.lo.y = screenCenter.y - healthBoxHeight * 0.5f;
 	region.hi.x = region.lo.x + healthBoxWidth;
 	region.hi.y = region.lo.y + healthBoxHeight;
@@ -2812,10 +2920,10 @@ void Drawable::drawEmoticon( const IRegion2D *healthBarRegion )
 		if( healthBarRegion && getIconInfo()->m_keepTillFrame[ ICON_EMOTICON ] >= now )
 		{
 			//Draw the emoticon.
-			Int barWidth = healthBarRegion->hi.x - healthBarRegion->lo.x;
+			Int barWidth = healthBarRegion->width();
 			//Int barHeight = healthBarRegion.hi.y - healthBarRegion.lo.y;
-			Int frameWidth = getIconInfo()->m_icon[ ICON_EMOTICON ]->getCurrentFrameWidth();
-			Int frameHeight = getIconInfo()->m_icon[ ICON_EMOTICON ]->getCurrentFrameHeight();
+			Int frameWidth = getIconInfo()->m_icon[ ICON_EMOTICON ]->getCurrentFrameWidth() * TheInGameUI->getUnitInfoScaleFactor();
+			Int frameHeight = getIconInfo()->m_icon[ ICON_EMOTICON ]->getCurrentFrameHeight() * TheInGameUI->getUnitInfoScaleFactor();
 
 #ifdef SCALE_ICONS_WITH_ZOOM_ML
 			// adjust the width to be a % of the health bar region size
@@ -2866,9 +2974,22 @@ void Drawable::drawAmmo( const IRegion2D *healthBarRegion )
 	Real scale = 1.0f;
 #endif
 
-	Int boxWidth  = REAL_TO_INT(s_emptyAmmo->getImageWidth() * scale);
-	Int boxHeight = REAL_TO_INT(s_emptyAmmo->getImageHeight() * scale);
-	const Int SPACING = 1;
+	Int boxWidth  = s_emptyAmmo->getImageWidth() * scale * TheInGameUI->getUnitInfoScaleFactor();
+	Int boxHeight = s_emptyAmmo->getImageHeight() * scale * TheInGameUI->getUnitInfoScaleFactor();
+#if !defined(GENONLINE)
+	const Real SPACING = 1.0f * TheInGameUI->getUnitInfoScaleFactor();
+#endif
+#if defined(GENONLINE)
+	Real pipStep = 0.0f;
+	// GenOnline @tweak arcticdolphin 30/11/2026 The pips follow the camera on the health bar curve at one scale for width and height, so the outline stays even.
+	{
+		const Real pipScale = GENONLINE_PIP_SCALE * max(TheDisplay->getWidthScale(), TheDisplay->getHeightScale()) * getUnitInfoCurve();
+		boxHeight = max(1, REAL_TO_INT(s_emptyAmmo->getImageHeight() * pipScale + 0.5f));
+		const Real pipWidth = boxHeight * INT_TO_REAL(s_emptyAmmo->getImageWidth()) / INT_TO_REAL(s_emptyAmmo->getImageHeight());
+		boxWidth = max(1, REAL_TO_INT(pipWidth + 0.5f));
+		pipStep = pipWidth + pipScale * 0.3f;
+	}
+#endif
 	//Int totalWidth = (boxWidth+SPACING)*numTotal;
 
 	ICoord2D screenCenter;
@@ -2884,10 +3005,27 @@ void Drawable::drawAmmo( const IRegion2D *healthBarRegion )
 	//**CHANGING CODE: Left justify with health bar min
 	Int posx = healthBarRegion->lo.x;
 	Int posy = screenCenter.y + REAL_TO_INT(TheGlobalData->m_ammoPipScreenOffset.y*bounding);
+#if defined(GENONLINE)
+	// GenOnline @tweak arcticdolphin 30/11/2026 The pips hang one pixel under the GenOnline health bar.
+	posy = healthBarRegion->hi.y + 1;
+#endif
 	for (Int i = 0; i < numTotal; ++i)
 	{
+#if defined(GENONLINE)
+		if (boxHeight < GENONLINE_PIXEL_PIP_HEIGHT)
+		{
+			drawPixelPip(posx, posy + 1, boxWidth, boxHeight, i < numFull ? GameMakeColor(255, 200, 0, 255) : GameMakeColor(115, 99, 86, 190), boxHeight * 3 / 8);
+			posx += max(3, boxWidth) + 1;
+			continue;
+		}
+#endif
 		TheDisplay->drawImage(i < numFull ? s_fullAmmo : s_emptyAmmo, posx, posy + 1, posx + boxWidth, posy + 1 + boxHeight);
+#if defined(GENONLINE)
+		// Each pip starts at its exact place along the row, so the row grows smoothly with the camera.
+		posx = healthBarRegion->lo.x + REAL_TO_INT((i + 1) * pipStep + 0.5f);
+#else
 		posx += boxWidth + SPACING;
+#endif
 	}
 }
 
@@ -2933,9 +3071,22 @@ void Drawable::drawContained( const IRegion2D *healthBarRegion )
 #else
 	Real scale = 1.0f;
 #endif
-	Int boxWidth  = REAL_TO_INT(s_emptyContainer->getImageWidth() * scale);
-	Int boxHeight = REAL_TO_INT(s_emptyContainer->getImageHeight() * scale);
-	const Int SPACING = 1;
+	Int boxWidth  = s_emptyContainer->getImageWidth() * scale * TheInGameUI->getUnitInfoScaleFactor();
+	Int boxHeight = s_emptyContainer->getImageHeight() * scale * TheInGameUI->getUnitInfoScaleFactor();
+#if !defined(GENONLINE)
+	const Real SPACING = 1.0f * TheInGameUI->getUnitInfoScaleFactor();
+#endif
+#if defined(GENONLINE)
+	Real pipStep = 0.0f;
+	// GenOnline @tweak arcticdolphin 30/11/2026 The pips follow the camera on the health bar curve at one scale for width and height, so the outline stays even.
+	{
+		const Real pipScale = GENONLINE_PIP_SCALE * max(TheDisplay->getWidthScale(), TheDisplay->getHeightScale()) * getUnitInfoCurve();
+		boxHeight = max(1, REAL_TO_INT(s_emptyContainer->getImageHeight() * pipScale + 0.5f));
+		const Real pipWidth = boxHeight * INT_TO_REAL(s_emptyContainer->getImageWidth()) / INT_TO_REAL(s_emptyContainer->getImageHeight());
+		boxWidth = max(1, REAL_TO_INT(pipWidth + 0.5f));
+		pipStep = pipWidth + pipScale * 0.3f;
+	}
+#endif
 	//Int totalWidth = (boxWidth+SPACING)*numTotal;
 
 	ICoord2D screenCenter;
@@ -2952,17 +3103,41 @@ void Drawable::drawContained( const IRegion2D *healthBarRegion )
 	//**CHANGING CODE: Left justify with health bar min
 	Int posx = healthBarRegion->lo.x;
 	Int posy = screenCenter.y + REAL_TO_INT(TheGlobalData->m_containerPipScreenOffset.y*bounding);
+#if defined(GENONLINE)
+	// GenOnline @tweak arcticdolphin 30/11/2026 The pips hang one pixel under the GenOnline health bar.
+	posy = healthBarRegion->hi.y + 1;
+#endif
 
 	for (Int i = 0; i < numTotal; ++i)
 	{
 		const Color INFANTRY_COLOR = GameMakeColor(0, 255, 0, 255);
 		const Color NON_INFANTRY_COLOR = GameMakeColor(0, 0, 255, 255);
+#if defined(GENONLINE)
+		if (boxHeight < GENONLINE_PIXEL_PIP_HEIGHT)
+		{
+			drawPixelPip(posx, posy, boxWidth, boxHeight, i < numFull ? ((i < numInfantry) ? INFANTRY_COLOR : NON_INFANTRY_COLOR) : GameMakeColor(115, 99, 86, 190), 0);
+			posx += max(3, boxWidth) + 1;
+			continue;
+		}
+#endif
 		if (i < numFull)
 			TheDisplay->drawImage(s_fullContainer, posx, posy, posx + boxWidth, posy + boxHeight,
 				(i < numInfantry) ? INFANTRY_COLOR : NON_INFANTRY_COLOR);
 		else
+		{
+#if defined(GENONLINE)
+			// GenOnline @tweak arcticdolphin 29/11/2026 The GenOnline full and empty pips share one shape, so both start on the same row.
+			TheDisplay->drawImage(s_emptyContainer, posx, posy, posx + boxWidth, posy + boxHeight);
+#else
 			TheDisplay->drawImage(s_emptyContainer, posx, posy + 1, posx + boxWidth, posy + 1 + boxHeight);
+#endif
+		}
+#if defined(GENONLINE)
+		// Each pip starts at its exact place along the row, so the row grows smoothly with the camera.
+		posx = healthBarRegion->lo.x + REAL_TO_INT((i + 1) * pipStep + 0.5f);
+#else
 		posx += boxWidth + SPACING;
+#endif
 	}
 }
 
@@ -2986,8 +3161,8 @@ void Drawable::drawBattlePlans( const IRegion2D *healthBarRegion )
 				getIconInfo()->m_icon[ ICON_BATTLEPLAN_BOMBARD ] = newInstance(Anim2D)( s_animationTemplates[ ICON_BATTLEPLAN_BOMBARD ], TheAnim2DCollection );
 			}
 			//Int barHeight = healthBarRegion.hi.y - healthBarRegion.lo.y;
-			Int frameWidth = getIconInfo()->m_icon[ ICON_BATTLEPLAN_BOMBARD ]->getCurrentFrameWidth();
-			Int frameHeight = getIconInfo()->m_icon[ ICON_BATTLEPLAN_BOMBARD ]->getCurrentFrameHeight();
+			Int frameWidth = getIconInfo()->m_icon[ ICON_BATTLEPLAN_BOMBARD ]->getCurrentFrameWidth() * TheInGameUI->getUnitInfoScaleFactor();
+			Int frameHeight = getIconInfo()->m_icon[ ICON_BATTLEPLAN_BOMBARD ]->getCurrentFrameHeight() * TheInGameUI->getUnitInfoScaleFactor();
 
 #ifdef SCALE_ICONS_WITH_ZOOM_ML
 			// adjust the width to be a % of the health bar region size
@@ -3014,8 +3189,8 @@ void Drawable::drawBattlePlans( const IRegion2D *healthBarRegion )
 				getIconInfo()->m_icon[ ICON_BATTLEPLAN_HOLDTHELINE ] = newInstance(Anim2D)( s_animationTemplates[ ICON_BATTLEPLAN_HOLDTHELINE ], TheAnim2DCollection );
 			}
 			// draw the icon
-			Int frameWidth = getIconInfo()->m_icon[ ICON_BATTLEPLAN_HOLDTHELINE ]->getCurrentFrameWidth();
-			Int frameHeight = getIconInfo()->m_icon[ ICON_BATTLEPLAN_HOLDTHELINE ]->getCurrentFrameHeight();
+			Int frameWidth = getIconInfo()->m_icon[ ICON_BATTLEPLAN_HOLDTHELINE ]->getCurrentFrameWidth() * TheInGameUI->getUnitInfoScaleFactor();
+			Int frameHeight = getIconInfo()->m_icon[ ICON_BATTLEPLAN_HOLDTHELINE ]->getCurrentFrameHeight() * TheInGameUI->getUnitInfoScaleFactor();
 
 #ifdef SCALE_ICONS_WITH_ZOOM_ML
 			// adjust the width to be a % of the health bar region size
@@ -3042,8 +3217,8 @@ void Drawable::drawBattlePlans( const IRegion2D *healthBarRegion )
 				getIconInfo()->m_icon[ ICON_BATTLEPLAN_SEARCHANDDESTROY ] = newInstance(Anim2D)( s_animationTemplates[ ICON_BATTLEPLAN_SEARCHANDDESTROY ], TheAnim2DCollection );
 			}
 			// draw the icon
-			Int frameWidth = getIconInfo()->m_icon[ ICON_BATTLEPLAN_SEARCHANDDESTROY ]->getCurrentFrameWidth();
-			Int frameHeight = getIconInfo()->m_icon[ ICON_BATTLEPLAN_SEARCHANDDESTROY ]->getCurrentFrameHeight();
+			Int frameWidth = getIconInfo()->m_icon[ ICON_BATTLEPLAN_SEARCHANDDESTROY ]->getCurrentFrameWidth() * TheInGameUI->getUnitInfoScaleFactor();
+			Int frameHeight = getIconInfo()->m_icon[ ICON_BATTLEPLAN_SEARCHANDDESTROY ]->getCurrentFrameHeight() * TheInGameUI->getUnitInfoScaleFactor();
 
 #ifdef SCALE_ICONS_WITH_ZOOM_ML
 			// adjust the width to be a % of the health bar region size
@@ -3140,8 +3315,14 @@ void Drawable::drawUIText()
 		if ( ! obj->getHealthBoxDimensions(healthBoxHeight, healthBoxWidth))
 			return;
 
+#if defined(GENONLINE)
+		// GenOnline @tweak arcticdolphin 28/11/2026 The formation letter follows the unit information scale so it stays beside the health bar at every camera height.
+		const Real scale = 1.3f * TheInGameUI->getUnitInfoScaleFactor();
+		screenCenter.x += REAL_TO_INT((healthBoxWidth * scale * 0.5f) + (10.0f * TheInGameUI->getUnitInfoScaleFactor()));
+#else
 		Real scale = 1.3f/CLAMP_ICON_ZOOM_FACTOR( TheTacticalView->getZoom() );
 		screenCenter.x += (healthBoxWidth * scale * 0.5f) + 10 ;
+#endif
 
 
 		DisplayString *formationMarker = TheDisplayStringManager->getFormationLetterString();
@@ -3176,8 +3357,10 @@ void Drawable::drawHealing(const IRegion2D* healthBarRegion)
 //		if( lastDamage != nullptr && lastDamage->in.m_damageType == DAMAGE_HEALING
 //			&&(TheGameLogic->getFrame() - body->getLastHealingTimestamp()) <= HEALING_ICON_DISPLAY_TIME
 //			)
+		const UnsignedInt *lastHealingTimestamp = body->getLastHealingTimestamp();
 		if ( TheGameLogic->getFrame() > HEALING_ICON_DISPLAY_TIME && // because so many things init health early in game
-			(TheGameLogic->getFrame() - body->getLastHealingTimestamp() <= HEALING_ICON_DISPLAY_TIME) )
+			lastHealingTimestamp != nullptr &&
+			(TheGameLogic->getFrame() - *lastHealingTimestamp <= HEALING_ICON_DISPLAY_TIME) )
 
 			showHealing = TRUE;
 	}
@@ -3221,10 +3404,15 @@ void Drawable::drawHealing(const IRegion2D* healthBarRegion)
 				// we are going to draw the healing icon relative to the size of the health bar region
 				// since that region takes into account hit point size and zoom factor of the camera too
 				//
-				Int barWidth = healthBarRegion->hi.x - healthBarRegion->lo.x;
+				Int barWidth = healthBarRegion->width();
 
-				Int frameWidth = getIconInfo()->m_icon[ typeIndex ]->getCurrentFrameWidth();
-				Int frameHeight = getIconInfo()->m_icon[ typeIndex ]->getCurrentFrameHeight();
+				Int frameWidth = getIconInfo()->m_icon[ typeIndex ]->getCurrentFrameWidth() * TheInGameUI->getUnitInfoScaleFactor();
+				Int frameHeight = getIconInfo()->m_icon[ typeIndex ]->getCurrentFrameHeight() * TheInGameUI->getUnitInfoScaleFactor();
+#if defined(GENONLINE)
+				// GenOnline @tweak arcticdolphin 28/11/2026 The healing icon takes the width ratio of the health bar so it stays in proportion to the bar it sits on.
+				frameWidth = REAL_TO_INT(frameWidth * 0.74f);
+				frameHeight = REAL_TO_INT(frameHeight * 0.74f);
+#endif
 
 #ifdef SCALE_ICONS_WITH_ZOOM_ML
 				// adjust the width to be a % of the health bar region size
@@ -3236,6 +3424,9 @@ void Drawable::drawHealing(const IRegion2D* healthBarRegion)
 				ICoord2D screen;
 				screen.x = REAL_TO_INT( healthBarRegion->lo.x + (barWidth * 0.75f) - (frameWidth * 0.5f) );
 				screen.y = REAL_TO_INT( healthBarRegion->lo.y - frameHeight );
+#if defined(GENONLINE)
+				placeStatusIcon(healthBarRegion, getIconInfo()->m_icon[ typeIndex ], typeIndex == ICON_DEFAULT_HEAL ? 0.74f : 0.45f, 0.75f, frameWidth, frameHeight, screen);
+#endif
 				getIconInfo()->m_icon[ typeIndex ]->draw( screen.x, screen.y, frameWidth, frameHeight );
 
 			}
@@ -3284,7 +3475,7 @@ void Drawable::drawEnthusiastic(const IRegion2D* healthBarRegion)
 			// we are going to draw the healing icon relative to the size of the health bar region
 			// since that region takes into account hit point size and zoom factor of the camera too
 			//
-			Int barWidth = healthBarRegion->hi.x - healthBarRegion->lo.x;// used for position
+			Int barWidth = healthBarRegion->width();// used for position
 
 			// based on our own kind of we have certain icons to display at a size scale
 			Real scale;
@@ -3295,8 +3486,8 @@ void Drawable::drawEnthusiastic(const IRegion2D* healthBarRegion)
 			else
 				scale = 0.5f;
 
-			Int frameWidth = getIconInfo()->m_icon[ iconIndex ]->getCurrentFrameWidth() * scale;
-			Int frameHeight = getIconInfo()->m_icon[ iconIndex ]->getCurrentFrameHeight() * scale;
+			Int frameWidth = getIconInfo()->m_icon[ iconIndex ]->getCurrentFrameWidth() * scale * TheInGameUI->getUnitInfoScaleFactor();
+			Int frameHeight = getIconInfo()->m_icon[ iconIndex ]->getCurrentFrameHeight() * scale * TheInGameUI->getUnitInfoScaleFactor();
 
 #ifdef SCALE_ICONS_WITH_ZOOM_ML
 			// adjust the width to be a % of the health bar region size
@@ -3308,6 +3499,9 @@ void Drawable::drawEnthusiastic(const IRegion2D* healthBarRegion)
 			ICoord2D screen;
 			screen.x = REAL_TO_INT( healthBarRegion->lo.x + (barWidth * 0.25f) - (frameWidth * 0.5f) );
 			screen.y = healthBarRegion->hi.y + (frameHeight * 0.25);
+#if defined(GENONLINE)
+			placeStatusIcon(healthBarRegion, getIconInfo()->m_icon[ iconIndex ], scale, 0.25f, frameWidth, frameHeight, screen);
+#endif
 			getIconInfo()->m_icon[ iconIndex ]->draw( screen.x, screen.y, frameWidth, frameHeight );
 
 		}
@@ -3418,6 +3612,9 @@ void Drawable::drawBombed(const IRegion2D* healthBarRegion)
 				screen.x = REAL_TO_INT( healthBarRegion->lo.x + (barWidth * 0.5f) - (frameWidth * 0.5f) );
 				screen.y = REAL_TO_INT( healthBarRegion->lo.y + barHeight * 0.5f ) + BOMB_ICON_EXTRA_OFFSET;
 
+#if defined(GENONLINE)
+				placeStatusIcon(healthBarRegion, getIconInfo()->m_icon[ ICON_CARBOMB ], 0.4f, 0.5f, frameWidth, frameHeight, screen);
+#endif
 				getIconInfo()->m_icon[ ICON_CARBOMB ]->draw( screen.x, screen.y, frameWidth, frameHeight );
 				getIconInfo()->m_keepTillFrame[ ICON_CARBOMB ] = FOREVER;
 			}
@@ -3495,6 +3692,9 @@ void Drawable::drawBombed(const IRegion2D* healthBarRegion)
 						screen.x = REAL_TO_INT( healthBarRegion->lo.x + (barWidth * 0.5f) - (frameWidth * 0.5f) );
 						screen.y = REAL_TO_INT( healthBarRegion->lo.y + barHeight * 0.5f ) + BOMB_ICON_EXTRA_OFFSET;
 
+#if defined(GENONLINE)
+						placeStatusIcon(healthBarRegion, getIconInfo()->m_icon[ ICON_BOMB_REMOTE ], 0.5f, 0.5f, frameWidth, frameHeight, screen);
+#endif
 						getIconInfo()->m_icon[ ICON_BOMB_REMOTE ]->draw( screen.x, screen.y, frameWidth, frameHeight );
 						getIconInfo()->m_keepTillFrame[ ICON_BOMB_REMOTE ] = now + 1;
 						getIconInfo()->m_icon[ ICON_BOMB_TIMED ]->draw( screen.x, screen.y, frameWidth, frameHeight );
@@ -3535,6 +3735,9 @@ void Drawable::drawBombed(const IRegion2D* healthBarRegion)
 						screen.x = REAL_TO_INT( healthBarRegion->lo.x + (barWidth * 0.5f) - (frameWidth * 0.5f) );
 						screen.y = REAL_TO_INT( healthBarRegion->lo.y + barHeight * 0.5f ) + BOMB_ICON_EXTRA_OFFSET;
 
+#if defined(GENONLINE)
+						placeStatusIcon(healthBarRegion, getIconInfo()->m_icon[ ICON_BOMB_REMOTE ], 0.5f, 0.5f, frameWidth, frameHeight, screen);
+#endif
 						getIconInfo()->m_icon[ ICON_BOMB_REMOTE ]->draw( screen.x, screen.y, frameWidth, frameHeight );
 						getIconInfo()->m_keepTillFrame[ ICON_BOMB_REMOTE ] = now + 1;
 					}
@@ -3568,11 +3771,11 @@ void Drawable::drawDisabled(const IRegion2D* healthBarRegion)
 	//
 	// Disabled Emoticon /Lightning
 	//                   7/
-	if( obj->isDisabledByType( DISABLED_HACKED )
-		|| obj->isDisabledByType( DISABLED_PARALYZED )
-		|| obj->isDisabledByType( DISABLED_EMP )
-		|| obj->isDisabledByType( DISABLED_SUBDUED )
-		|| obj->isDisabledByType( DISABLED_UNDERPOWERED )
+	if( obj->isDisabledByType( DISABLED_HACKED ) ||
+		obj->isDisabledByType( DISABLED_PARALYZED ) ||
+		obj->isDisabledByType( DISABLED_EMP ) ||
+		obj->isDisabledByType( DISABLED_SUBDUED ) ||
+		obj->isDisabledByType( DISABLED_UNDERPOWERED )
 		)
 	{
 		// create icon if necessary
@@ -3585,10 +3788,10 @@ void Drawable::drawDisabled(const IRegion2D* healthBarRegion)
 		// draw the icon
 		if( healthBarRegion )
 		{
-			Int barHeight = healthBarRegion->hi.y - healthBarRegion->lo.y;
+			Int barHeight = healthBarRegion->height();
 
-			Int frameWidth = getIconInfo()->m_icon[ ICON_DISABLED ]->getCurrentFrameWidth();
-			Int frameHeight = getIconInfo()->m_icon[ ICON_DISABLED ]->getCurrentFrameHeight();
+			Int frameWidth = getIconInfo()->m_icon[ ICON_DISABLED ]->getCurrentFrameWidth() * TheInGameUI->getUnitInfoScaleFactor();
+			Int frameHeight = getIconInfo()->m_icon[ ICON_DISABLED ]->getCurrentFrameHeight() * TheInGameUI->getUnitInfoScaleFactor();
 
 #ifdef SCALE_ICONS_WITH_ZOOM_ML
 			// adjust the width to be a % of the health bar region size
@@ -3601,6 +3804,9 @@ void Drawable::drawDisabled(const IRegion2D* healthBarRegion)
 			ICoord2D screen;
 			screen.x = healthBarRegion->lo.x;
 			screen.y = healthBarRegion->hi.y - (frameHeight + barHeight);
+#if defined(GENONLINE)
+			placeStatusIcon(healthBarRegion, getIconInfo()->m_icon[ ICON_DISABLED ], 0.75f, 0.5f, frameWidth, frameHeight, screen);
+#endif
 			getIconInfo()->m_icon[ ICON_DISABLED ]->draw( screen.x, screen.y, frameWidth, frameHeight );
 
 		}
@@ -3734,19 +3940,19 @@ void Drawable::drawVeterancy( const IRegion2D *healthBarRegion )
 	if (!image)
 		return;
 
-	Real scale = 1.3f/CLAMP_ICON_ZOOM_FACTOR( TheTacticalView->getZoom() );
 #ifdef SCALE_ICONS_WITH_ZOOM_ML
+	Real scale = 1.3f/CLAMP_ICON_ZOOM_FACTOR( TheTacticalView->getZoom() );
 	Real objScale = scale * 1.55f;
 #else
 	Real objScale = 1.0f;
 #endif
 
 
-	Real vetBoxWidth  = image->getImageWidth()*objScale;
-	Real vetBoxHeight = image->getImageHeight()*objScale;
+	Real vetBoxWidth  = image->getImageWidth() * objScale * TheInGameUI->getUnitInfoScaleFactor();
+	Real vetBoxHeight = image->getImageHeight() * objScale * TheInGameUI->getUnitInfoScaleFactor();
 
 	//
-	// take the center position of the object, go down to it's bottom extent, and project
+	// take the center position of the health region, go down to it's bottom extent, and project
 	// that point to the screen, that will be the "center" of our veterancy box
 	//
 
@@ -3756,15 +3962,24 @@ void Drawable::drawVeterancy( const IRegion2D *healthBarRegion )
 	if( !TheTacticalView->worldToScreen( &p, &screenCenter ) )
 		return;
 
-	Real healthBoxWidth, healthBoxHeight;
-	if (!obj->getHealthBoxDimensions(healthBoxHeight, healthBoxWidth))
-		return;
-
-	screenCenter.x += healthBoxWidth * scale * 0.5f;
-
 	// draw the image
-	TheDisplay->drawImage(image, screenCenter.x + 1, screenCenter.y + 1, screenCenter.x + 1 + vetBoxWidth, screenCenter.y + 1 + vetBoxHeight);
+	if (healthBarRegion)
+	{
+		screenCenter.x += healthBarRegion->width() * 0.65f;
+#if defined(GENONLINE)
+		// GenOnline @tweak arcticdolphin 30/11/2026 The rank chevrons sit half their width right of the health bar, centred on it.
+		{
+			// GenOnline @tweak arcticdolphin 30/11/2026 The rank chevrons follow the camera on the health bar curve, so they stay readable from high up.
+			const Real chevronScale = GENONLINE_RANK_SCALE * max(TheDisplay->getWidthScale(), TheDisplay->getHeightScale()) * getUnitInfoCurve();
+			vetBoxWidth = image->getImageWidth() * chevronScale;
+			vetBoxHeight = image->getImageHeight() * chevronScale;
+			screenCenter.x = healthBarRegion->hi.x + REAL_TO_INT(vetBoxWidth * 0.5f);
+			screenCenter.y = REAL_TO_INT(healthBarRegion->lo.y + healthBarRegion->height() * 0.5f - vetBoxHeight * 0.5f) - 1;
+		}
+#endif
 
+		TheDisplay->drawImage(image, screenCenter.x + 1, screenCenter.y + 1, screenCenter.x + 1 + vetBoxWidth, screenCenter.y + 1 + vetBoxHeight);
+	}
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -3852,12 +4067,14 @@ void Drawable::drawHealthBar(const IRegion2D* healthBarRegion)
 			outColor.green =inColor.green * 0.5f;
 
 			if( m_conditionState.test( MODELCONDITION_REALLY_DAMAGED ) == TRUE )
-			{//average the above color with red
+			{
+				//average the above color with red
 				inColor.red = (1.0f + inColor.red) * 0.5f;
 				inColor.green *= 0.5f;
 			}
 			else if ( m_conditionState.test( MODELCONDITION_DAMAGED ) == FALSE )
-			{//average the above color with green
+			{
+				//average the above color with green
 				inColor.green = (1.0f + inColor.green) * 0.5f;
 				inColor.red *= 0.5f;
 			}
@@ -3868,23 +4085,48 @@ void Drawable::drawHealthBar(const IRegion2D* healthBarRegion)
 
 		}
 
-
-
-
-///		Real scale = 1.3f / TheTacticalView->getZoom();
-		Real healthBoxWidth = healthBarRegion->hi.x - healthBarRegion->lo.x;
-
-		Real healthBoxHeight = max(3, healthBarRegion->hi.y - healthBarRegion->lo.y);
-		Real healthBoxOutlineSize = 1.0f;
-
-		// draw the health box outline
-		TheDisplay->drawOpenRect( healthBarRegion->lo.x, healthBarRegion->lo.y, healthBoxWidth, healthBoxHeight,
-															healthBoxOutlineSize, outlineColor );
+#if defined(GENONLINE)
+		// GenOnline @tweak arcticdolphin 30/11/2026 The bar follows the unit info curve without a border, the colour solid in whole rows and shaded in rows like the pips where it has the rows for it, the lost health a dark track.
+		{
+			const HealthBarLayout layout(getHealthBarHeight(getRetailHealthBarHeight(obj)));
+			const Int left = healthBarRegion->lo.x;
+			const Int right = healthBarRegion->hi.x;
+			const Int fillEnd = left + REAL_TO_INT((right - left) * healthRatio);
+			// The lost health is a dark track, so the full length of the bar still shows without a border.
+			const Color track = GameMakeColor(20, 18, 14, 190);
+			const Int rows = layout.rows();
+			for (Int row = 0; row < rows; ++row)
+			{
+				const Int y = healthBarRegion->lo.y + row;
+				const Real rowAlpha = row < layout.fillRows ? 1.0f : layout.partialAlpha;
+				if (fillEnd > left)
+					TheDisplay->drawFillRect( left, y, fillEnd - left, 1, withAlpha(shadeHealthBarRow(color, min(row, layout.fillRows - 1), layout.fillRows), rowAlpha) );
+				if (right > fillEnd)
+					TheDisplay->drawFillRect( fillEnd, y, right - fillEnd, 1, withAlpha(track, rowAlpha) );
+			}
+		}
+#else
+		{
+		Real healthBoxWidth = healthBarRegion->width();
+		Real healthBoxHeight = max((Int)defaultHealthBoxHeight, healthBarRegion->height());
+		// TheSuperHackers @info For now we are integer scaling the health box height so we do the same for the health box outline
+		Real healthBoxOutlineSize = floorf( (healthBarRegion->height() / (Int)defaultHealthBoxHeight) );
 
 		// draw a filled bar for the health
-		TheDisplay->drawFillRect( healthBarRegion->lo.x + 1, healthBarRegion->lo.y + 1,
-															(healthBoxWidth - 2) * healthRatio, healthBoxHeight - 2,
+		// TheSuperHackers @info this takes up the whole size of the health rect area, the border is drawn over the top
+		// This simplifies the handling of the health bar
+		TheDisplay->drawFillRect( healthBarRegion->lo.x, healthBarRegion->lo.y,
+															healthBoxWidth * healthRatio, healthBoxHeight,
 															color );
+
+		// draw the health box outline
+		// TheSuperHackers @info when drawing the outline, the underlying function grows the outline towards the center of the region
+		TheDisplay->drawOpenRect( healthBarRegion->lo.x, healthBarRegion->lo.y,
+															healthBoxWidth, healthBoxHeight,
+															healthBoxOutlineSize, outlineColor );
+		}
+#endif
+
 	}
 
 }
@@ -4260,7 +4502,11 @@ void Drawable::setCaptionText( const UnicodeString& captionText )
 	}
 
 	UnicodeString sanitizedString = captionText;
+#if !defined(GENONLINE)
 	TheLanguageFilter->filterLine(sanitizedString);
+#else
+	// GenOnline @feature arcticdolphin 28/11/2026 The beacon message applies the chat filter option before it sets the caption.
+#endif
 
 	if( m_captionDisplayString == nullptr )
 	{
@@ -4418,30 +4664,30 @@ void Drawable::startAmbientSound(BodyDamageType dt, TimeOfDay tod, Bool onlyIfPe
   else
   {
     // Didn't get customized sound
-	//Get the specific ambient sound for the damage type.
-	const AudioEventRTS& audio = getAmbientSoundByDamage(dt);
-	if( audio.getEventName().isNotEmpty() )
-	{
-		if (m_ambientSound == nullptr)
+    //Get the specific ambient sound for the damage type.
+	  const AudioEventRTS& audio = getAmbientSoundByDamage(dt);
+	  if( audio.getEventName().isNotEmpty() )
+	  {
+		  if (m_ambientSound == nullptr)
 			  m_ambientSound.Assign_No_Add_Ref(newInstance(DynamicAudioEventRTS));
 
 		  *m_ambientSound = audio;
-		trySound = TRUE;
-	}
-	else if( dt != BODY_PRISTINE && dt != BODY_RUBBLE )
-	{
-		//If the ambient sound was absent in the case of non-pristine damage types,
-		//try getting the pristine one. Most of our cases actually specify just the
-		//pristine sound and want to use it for all states (except dead/rubble).
-		const AudioEventRTS& pristineAudio = getAmbientSoundByDamage( BODY_PRISTINE );
-		if( pristineAudio.getEventName().isNotEmpty() )
-		{
-			if (m_ambientSound == nullptr)
+		  trySound = TRUE;
+	  }
+	  else if( dt != BODY_PRISTINE && dt != BODY_RUBBLE )
+	  {
+		  //If the ambient sound was absent in the case of non-pristine damage types,
+		  //try getting the pristine one. Most of our cases actually specify just the
+		  //pristine sound and want to use it for all states (except dead/rubble).
+		  const AudioEventRTS& pristineAudio = getAmbientSoundByDamage( BODY_PRISTINE );
+		  if( pristineAudio.getEventName().isNotEmpty() )
+		  {
+			  if (m_ambientSound == nullptr)
 				  m_ambientSound.Assign_No_Add_Ref(newInstance(DynamicAudioEventRTS));
 			  *m_ambientSound = pristineAudio;
-			trySound = TRUE;
-		}
-	}
+			  trySound = TRUE;
+		  }
+	  }
   }
 
 
@@ -4452,27 +4698,27 @@ void Drawable::startAmbientSound(BodyDamageType dt, TimeOfDay tod, Bool onlyIfPe
 		{
       if ( !onlyIfPermanent || info->isPermanentSound() )
       {
-			if( BitIsSet( info->m_type, ST_GLOBAL) || info->m_priority == AP_CRITICAL )
-			{
-				//Play it anyways.
+			  if( BitIsSet( info->m_type, ST_GLOBAL) || info->m_priority == AP_CRITICAL )
+			  {
+				  //Play it anyways.
 				  m_ambientSound->setDrawableID(getID());
 				  m_ambientSound->setTimeOfDay(tod);
 				  m_ambientSound->setPlayingHandle(TheAudio->addAudioEvent( m_ambientSound.Peek() ));
-			}
-			else
-			{
-				//Check if it's close enough to try playing (optimization)
-				Coord3D vector = *getPosition();
-				vector.sub( *TheAudio->getListenerPosition() );
-				Real distSqr = vector.lengthSqr();
-				if( distSqr < sqr( info->m_maxDistance ) )
-				{
+			  }
+			  else
+			  {
+				  //Check if it's close enough to try playing (optimization)
+				  Coord3D vector = *getPosition();
+				  vector.sub( *TheAudio->getListenerPosition() );
+				  Real distSqr = vector.lengthSqr();
+				  if( distSqr < sqr( info->m_maxDistance ) )
+				  {
 					  m_ambientSound->setDrawableID(getID());
 					  m_ambientSound->setTimeOfDay(tod);
 					  m_ambientSound->setPlayingHandle(TheAudio->addAudioEvent( m_ambientSound.Peek() ));
-				}
-			}
-		}
+				  }
+			  }
+      }
 		}
 		else
 		{
@@ -4491,7 +4737,7 @@ void Drawable::startAmbientSound( Bool onlyIfPermanent )
   if ( !m_ambientSoundEnabled || !m_ambientSoundEnabledFromScript )
     return;
 
-	stopAmbientSound();
+  stopAmbientSound();
 	BodyDamageType bodyCondition = BODY_PRISTINE;
 	Object *obj = getObject();
 	if( obj )
@@ -4526,8 +4772,8 @@ void Drawable::enableAmbientSound( Bool enable )
 	{
     if ( m_ambientSoundEnabledFromScript )
     {
-		startAmbientSound();
-	}
+      startAmbientSound();
+    }
 	}
 	else
 	{
@@ -4856,6 +5102,7 @@ void Drawable::xferDrawableModules( Xfer *xfer )
 	* 6: Added m_ambientSoundEnabledFromScript flag (Added in Zero Hour)
 	* 7: Save the customize ambient sound info (Added in Zero Hour)
 	* 8: TheSuperHackers @bugfix Removed m_prevTintStatus because loading its value is unnecessary and undesirable
+	* 9: TheSuperHackers @tweak m_timeElapsedFade is now serialized as Real instead of UnsignedInt
 	*/
 // ------------------------------------------------------------------------------------------------
 void Drawable::xfer( Xfer *xfer )
@@ -4867,7 +5114,7 @@ void Drawable::xfer( Xfer *xfer )
 #elif RETAIL_COMPATIBLE_XFER_SAVE
 	const XferVersion currentVersion = 7;
 #else
-	const XferVersion currentVersion = 8;
+	const XferVersion currentVersion = 9;
 #endif
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
@@ -5041,7 +5288,19 @@ void Drawable::xfer( Xfer *xfer )
 	xfer->xferUser( &m_fadeMode, sizeof( FadingMode ) );
 
 	// time elapsed fade
-	xfer->xferUnsignedInt( &m_timeElapsedFade );
+	if (version >= 9)
+	{
+		xfer->xferReal( &m_timeElapsedFade );
+	}
+	else
+	{
+		UnsignedInt timeElapsedFadeFrames = static_cast<UnsignedInt>(m_timeElapsedFade);
+		xfer->xferUnsignedInt( &timeElapsedFadeFrames );
+		if (xfer->getXferMode() == XFER_LOAD)
+		{
+			m_timeElapsedFade = static_cast<Real>(timeElapsedFadeFrames);
+		}
+	}
 
 	// time to fade
 	xfer->xferUnsignedInt( &m_timeToFade );
@@ -5268,7 +5527,7 @@ void Drawable::xfer( Xfer *xfer )
     stopAmbientSound(); // Restarted in loadPostProcess()
   }
 
-	if( version >= 4 )
+  if( version >= 4 )
 	{
 		xfer->xferBool( &m_ambientSoundEnabled );
 	}
@@ -5578,7 +5837,7 @@ void TintEnvelope::crc( Xfer *xfer )
 /** Xfer Method
 	* Version Info;
 	* 1: Initial version
-	* 2: TheSuperHackers @tweak Serialize sustain counter as float instead of integer
+	* 2: TheSuperHackers @tweak Serialize sustain counter as double instead of integer
 	*/
 // ------------------------------------------------------------------------------------------------
 void TintEnvelope::xfer( Xfer *xfer )
@@ -5608,13 +5867,17 @@ void TintEnvelope::xfer( Xfer *xfer )
 	// sustain counter
 	if (version <= 1)
 	{
+		// TheSuperHackers @info bobtista 23/09/2026 The double counter can represent SUSTAIN_INDEFINITELY exactly.
 		UnsignedInt sustainCounter = (UnsignedInt)m_sustainCounter;
 		xfer->xferUnsignedInt( &sustainCounter );
-		m_sustainCounter = (Real)sustainCounter;
+		if( xfer->getXferMode() == XFER_LOAD )
+		{
+			m_sustainCounter = sustainCounter;
+		}
 	}
 	else
 	{
-		xfer->xferReal( &m_sustainCounter );
+		xfer->xferDouble( &m_sustainCounter );
 	}
 
 	// affect

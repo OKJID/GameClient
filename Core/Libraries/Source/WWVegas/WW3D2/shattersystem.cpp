@@ -32,21 +32,19 @@
  *                                                                                             *
  *                    $Revision:: 11                                                          $*
  *                                                                                             *
- *---------------------------------------------------------------------------------------------*
- * Functions:                                                                                  *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #include "shattersystem.h"
-#include "WW3D2/assetmgr.h"
-#include "WW3D2/mesh.h"
-#include "WW3D2/meshmdl.h"
+#include "assetmgr.h"
+#include "mesh.h"
+#include "meshmdl.h"
 #include "dynamesh.h"
 #include "htree.h"
 #include "WWMath/plane.h"
 #include "WWLib/simplevec.h"
 #include "WWLib/wwstring.h"
 #include "WWMath/vp.h"
-#include "WW3D2/meshmatdesc.h"
+#include "meshmatdesc.h"
 #include <stdlib.h>
 
 /*
@@ -526,7 +524,8 @@ void PolygonClass::Split(const PlaneClass & plane,PolygonClass & front,PolygonCl
 				sidelastdefinite = BPT_FRONT;
 				front.Verts[(front.NumVerts)++] = Verts[i];
 
-			} else { // side == BPT_BACK
+			} else {
+				// side == BPT_BACK
 
 				// Previous vert was in front, this vert is behind, compute
 				// the intersection and emit the point in both the front
@@ -558,7 +557,8 @@ void PolygonClass::Split(const PlaneClass & plane,PolygonClass & front,PolygonCl
 				sidelastdefinite = BPT_BACK;
 				back.Verts[(back.NumVerts)++] = Verts[i];
 
-			} else {  // side == BPT_BACK
+			} else {
+				// side == BPT_BACK
 
 				// segment is completely in the back halfspace, just emit the
 				// vertex into the back poly
@@ -584,7 +584,8 @@ void PolygonClass::Split(const PlaneClass & plane,PolygonClass & front,PolygonCl
 					back.Verts[(back.NumVerts)++] = Verts[i];
 				}
 
-			} else { // side == BPT_BACK
+			} else {
+				// side == BPT_BACK
 
 				if (sidelastdefinite == BPT_FRONT) {
 					back.Verts[(back.NumVerts)++] =	Verts[iprev];
@@ -1017,7 +1018,8 @@ void ShatterSystem::Shatter_Mesh(MeshClass * mesh,const Vector3 & point,const Ve
 					polygon.Verts[ivert].TexCoord[ipass][0] = mtl_params.UV[ipass][0][uv_index];
 					SHATTER_DEBUG_SAY(("Per-Face UV pass: %d: %f %f",ipass,polygon.Verts[ivert].TexCoord[ipass][0].X,polygon.Verts[ivert].TexCoord[ipass][0].Y));
 				}
-*/			}
+*/
+			}
 		}
 		polygon.Set_Vertex_Count(3);
 		polygon.Compute_Plane();

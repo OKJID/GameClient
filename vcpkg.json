@@ -1,40 +1,42 @@
 {
-    "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
-    "builtin-baseline": "b61d33065508ba0d5e393206abb3cb2366299699",
-    "vcpkg-configuration": {
-      "registries": [
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "builtin-baseline": "b61d33065508ba0d5e393206abb3cb2366299699",
+  "dependencies": [
+    "zlib",
+    "stb",
+    "genonline-plugin-sdk",
+    "protobuf",
+    {
+      "name": "curl",
+      "default-features": false,
+      "features": [ "openssl", "websockets", "http2", "http3", { "name": "sspi", "platform": "windows" } ]
+    },
+    {
+      "name": "gamenetworkingsockets",
+      "version>=": "1.6.1#1",
+      "default-features": false,
+      "features": [ "ice", "webrtc" ]
+    },
+    {
+      "name": "sentry-native",
+      "version>=": "0.17.6",
+      "default-features": false,
+      "features": [ "backend", "transport" ]
+    }
+  ],
+  "features": {
+    "ffmpeg": {
+      "description": "Use FFmpeg instead of Bink for video rendering",
+      "dependencies": [
         {
-          "kind": "git",
-          "repository": "https://github.com/tintinhamans/GNS",
-          "reference": "vcpkg-registry",
-          "baseline": "e62d241df714253c66aaf900fed05f30c3fd433a",
-          "packages": [ "gamenetworkingsockets" ]
+          "name": "ffmpeg",
+          "platform": "!osx"
         }
       ]
     },
-    "dependencies": [
-      "zlib",
-      {
-        "name": "ffmpeg",
-        "platform": "!osx"
-      },
-      "stb",
-      {
-        "name": "curl",
-        "default-features": false,
-        "features": [ "openssl", "websockets" ]
-      },
-      {
-        "name": "gamenetworkingsockets",
-        "version>=": "1.6.0",
-        "default-features": false,
-        "features": [ "ice", "webrtc" ]
-      },
-      {
-        "name": "sentry-native",
-        "version>=": "0.17.0",
-        "default-features": false,
-        "features": [ "backend", "transport" ]
-      }
-    ]
+    "openal-audio": {
+      "description": "Trimmed static FFmpeg and OpenAL Soft for the OpenAL audio backend",
+      "dependencies": [ "ffmpeg", "openal-soft" ]
+    }
   }
+}

@@ -268,6 +268,9 @@ public:
 	// Can we afford to build?
 	Bool canAffordBuild( const ThingTemplate *whatToBuild ) const;
 
+  // Check MaxSimultaneousOfType
+  Bool canBuildMoreOfType( const ThingTemplate *whatToBuild ) const;
+
 	/// Difficulty level for this player.
 	GameDifficulty getPlayerDifficulty() const;
 
@@ -295,6 +298,10 @@ public:
 
 	/// return t if the player has the given science, either intrinsically, via specialization, or via capture.
 	Bool hasScience(ScienceType t) const;
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 21/11/2026 The stats exporter reads the sciences without a copy.
+	const ScienceVec& getSciences() const { return m_sciences; }
+#endif
 	Bool isScienceDisabled( ScienceType t ) const;	///< Can't purchase this science because of script reasons.
 	Bool isScienceHidden( ScienceType t ) const;		///< This science is effectively hidden due to  script reasons.
 
@@ -333,6 +340,9 @@ public:
 	void enableFreeBuild(Bool enable) { m_DEMO_freeBuild = enable; }
 	Bool buildsForFree() const { return m_DEMO_freeBuild; }
 
+#endif
+
+#if defined(RTS_DEBUG) || defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
 	/// No time building cheat key
 	void toggleInstantBuild(){ m_DEMO_instantBuild = !m_DEMO_instantBuild; }
 	void enableInstantBuild(Bool enable) { m_DEMO_instantBuild = enable; }
@@ -357,6 +367,10 @@ public:
 	void disableRadar();	///< No matter how many radar producers I have, I do not have radar
 	void enableRadar();	///< remove the restriction imposed by disableRadar
 	Bool hasRadar() const;///< A positive number of radar producers, plus my radar is not disabled
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 21/11/2026 The stats exporter reads the radar state without side effects.
+	Int getRadarStateForStats() const;
+#endif
 	Bool okToPlayRadarEdgeSound();///< just like it "sounds"
 	//Battle plans effect the players abilities... so may as well add it here. Also
 	//it's possible for multiple strategy centers to have the same plan, so we need
@@ -618,7 +632,7 @@ public:
 	ScoreKeeper* getScoreKeeper() { return &m_scoreKeeper; }
 
 	/// time to create a hotkey team based on this GameMessage
-	void processCreateTeamGameMessage(Int hotkeyNum, GameMessage *msg);
+	void processCreateTeamGameMessage(Int hotkeyNum, const GameMessage *msg);
 
 	/// time to select a hotkey team based on this GameMessage
 	void processSelectTeamGameMessage(Int hotkeyNum);
@@ -798,6 +812,9 @@ private:
 #if defined(RTS_DEBUG)
 	Bool									m_DEMO_ignorePrereqs;		///< Can I ignore prereq checks?
 	Bool									m_DEMO_freeBuild;				///< Can I build everything for no money?
+#endif
+
+#if defined(RTS_DEBUG) || defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
 	Bool									m_DEMO_instantBuild;		///< Can I build anything in one frame?
 #endif
 

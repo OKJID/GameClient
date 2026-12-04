@@ -28,8 +28,6 @@
 
 #pragma once
 
-#include "GameNetwork/GeneralsOnline/NextGenMP_defines.h"
-
 class GameWindow;
 
 GameWindow *GetGameListBox();
@@ -42,40 +40,35 @@ void RefreshGameInfoListBox( GameWindow *mainWin, GameWindow *win );
 void RefreshGameListBoxes();
 void ToggleGameListType();
 
+#if defined(GENONLINE)
 // The game listbox's item data is a row index (32-bit safe), not the 64-bit lobby ID itself.
 // Resolve the real ID with this before calling anything that needs it (e.g. GetLobbyFromID).
 int64_t ResolveGameListLobbyID(Int rowItemData);
 
+#endif
 void playerTemplateComboBoxTooltip(GameWindow *wndComboBox, WinInstanceData *instData, UnsignedInt mouse);
 void playerTemplateListBoxTooltip(GameWindow *wndListBox, WinInstanceData *instData, UnsignedInt mouse);
 
-// The two sort slots drive the same pair of UI buttons in both browsers, but the columns
-// they order differ: Generals Online sorts by age and map, the legacy GameSpy browser
-// sorts by name and ping.
 enum GameSortType CPP_11(: Int)
 {
-	GAMESORT_AGE_ASCENDING = 0,
-	GAMESORT_AGE_DESCENDING,
-	GAMESORT_MAP_ASCENDING,
-	GAMESORT_MAP_DESCENDING,
+#if defined(GENONLINE)
+	GAMESORT_AGE_ASCENDING = 0, // was alpha
+    GAMESORT_AGE_DESCENDING,	// was alpha
+	GAMESORT_MAP_ASCENDING,		// was ping
+	GAMESORT_MAP_DESCENDING,	// was ping
+	// GenOnline @feature arcticdolphin 08/11/2026 Sort the game list by player count or ping from its column headers, and the GameSpy sort keeps the alpha values.
+	GAMESORT_ALPHA_ASCENDING,
+#else
+	GAMESORT_ALPHA_ASCENDING = 0,
+#endif
+	GAMESORT_ALPHA_DESCENDING,
+#if defined(GENONLINE)
+	GAMESORT_PLAYERS_ASCENDING,
+	GAMESORT_PLAYERS_DESCENDING,
+#endif
+	GAMESORT_PING_ASCENDING,
+	GAMESORT_PING_DESCENDING,
 };
 
 Bool HandleSortButton( NameKeyType sortButton );
 void PopulateLobbyPlayerListbox();
-
-enum LobbyGameModeFilter CPP_11(: Int)
-{
-    LOBBY_FILTER_ALL = 0,
-    LOBBY_FILTER_1V1,
-    LOBBY_FILTER_TEAM,
-    LOBBY_FILTER_FFA,
-    LOBBY_FILTER_AOD,
-    LOBBY_FILTER_BUDDIES,
-#ifdef __APPLE__
-    LOBBY_FILTER_MACOS,
-#endif
-};
-
-#ifdef __APPLE__
-const char* GetLobbyFilterName(LobbyGameModeFilter filter);
-#endif

@@ -31,7 +31,6 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 // SYSTEM INCLUDES ////////////////////////////////////////////////////////////
-#define WIN32_LEAN_AND_MEAN  // only bare bones windows stuff wanted
 #include <windows.h>
 #include <stdlib.h>
 #include <crtdbg.h>
@@ -41,7 +40,6 @@
 
 // USER INCLUDES //////////////////////////////////////////////////////////////
 #include "WinMain.h"
-#include "Lib/BaseType.h"
 #include "Common/CommandLine.h"
 #include "Common/CriticalSection.h"
 #include "Common/GlobalData.h"
@@ -59,6 +57,9 @@
 #include "GameLogic/GameLogic.h"  ///< @todo for demo, remove
 #include "GameClient/Mouse.h"
 #include "GameClient/IMEManager.h"
+#if defined(GENONLINE)
+#include "GameNetwork/NetworkInterface.h"
+#endif
 #include "Win32Device/GameClient/Win32Mouse.h"
 #include "Win32Device/Common/Win32GameEngine.h"
 #include "Common/version.h"
@@ -66,7 +67,11 @@
 #include "GeneratedVersion.h"
 #include "resource.h"
 #ifdef RTS_ENABLE_CRASHDUMP
-#include "Common/MiniDumper.h"
+#include "MiniDumper/MiniDumper.h"
+#endif
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineInit.h"
+#include "GameNetwork/GenOnline/GenOnlineClientFile.h"
 #endif
 
 
@@ -288,9 +293,107 @@ static const char *messageToString(unsigned int message)
 }
 #endif
 
+#if defined(GENONLINE)
+static void setWinMainActive(Bool active)
+{
+	isWinMainActive = active;
+
+	if (TheGameEngine)
+		TheGameEngine->setIsActive(isWinMainActive);
+
+	if (isWinMainActive)
+	{
+		//restore mouse cursor to our custom version.
+		if (TheWin32Mouse)
+			TheWin32Mouse->setCursor(TheWin32Mouse->getMouseCursor());
+	}
+}
+#endif
+#if defined(GENONLINE)
+
+// GenOnline @bugfix arcticdolphin 07/11/2026 A windowed game is a normal window, so the taskbar, which is topmost, covered
+// the part of a window as large as the monitor that lies over it. While the game has focus, such a window is topmost.
+static const UINT_PTR WINDOWED_TOPMOST_TIMER_ID = 0x5450;
+static void updateWindowedTopmost(HWND hWnd, Bool active);
+
+static Bool isTaskbarAbove(HWND hWnd)
+{
+	char className[32];
+	for (HWND above = GetWindow(hWnd, GW_HWNDPREV); above != nullptr; above = GetWindow(above, GW_HWNDPREV))
+	{
+		if (IsWindowVisible(above) && GetClassNameA(above, className, sizeof(className)) > 0
+			&& (strcmp(className, "Shell_TrayWnd") == 0 || strcmp(className, "Shell_SecondaryTrayWnd") == 0))
+		{
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+// the taskbar can raise itself again without a message to the game, so a focused topmost window checks a few times a second
+static VOID CALLBACK windowedTopmostTimer(HWND hWnd, UINT, UINT_PTR, DWORD)
+{
+	updateWindowedTopmost(hWnd, isWinMainActive);
+}
+
+static void updateWindowedTopmost(HWND hWnd, Bool active)
+{
+	if (TheGlobalData == nullptr || !TheGlobalData->m_windowed)
+	{
+		return;
+	}
+
+	Bool wantTopmost = FALSE;
+	if (active && GetForegroundWindow() == hWnd && !IsIconic(hWnd))
+	{
+		RECT window;
+		GetWindowRect(hWnd, &window);
+		MONITORINFO monitorInfo = { sizeof(MONITORINFO) };
+		GetMonitorInfo(MonitorFromWindow(hWnd, MONITOR_DEFAULTTONEAREST), &monitorInfo);
+		RECT visible;
+		if (IntersectRect(&visible, &window, &monitorInfo.rcMonitor))
+		{
+			// the part on the monitor reaches outside the work area, where the taskbar is
+			wantTopmost = visible.left < monitorInfo.rcWork.left || visible.top < monitorInfo.rcWork.top
+				|| visible.right > monitorInfo.rcWork.right || visible.bottom > monitorInfo.rcWork.bottom;
+		}
+	}
+
+	const Bool isTopmost = (GetWindowLong(hWnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+	if (wantTopmost)
+	{
+		if (!isTopmost || isTaskbarAbove(hWnd))
+		{
+			SetWindowPos(hWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+		}
+		SetTimer(hWnd, WINDOWED_TOPMOST_TIMER_ID, 250, windowedTopmostTimer);
+	}
+	else
+	{
+		KillTimer(hWnd, WINDOWED_TOPMOST_TIMER_ID);
+		if (isTopmost)
+		{
+			SetWindowPos(hWnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+			// leaving topmost puts the window above all normal windows, so it goes back behind a normal window that took focus
+			// going behind a topmost window such as the taskbar would make it topmost again
+			HWND foreground = GetForegroundWindow();
+			if (foreground != nullptr && foreground != hWnd && (GetWindowLong(foreground, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0)
+			{
+				SetWindowPos(hWnd, foreground, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+			}
+		}
+	}
+}
+
+#endif
 // WndProc ====================================================================
 /** Window Procedure */
 //=============================================================================
+#if defined(GENONLINE)
+static const UINT_PTR NETWORK_TIMER_ID = 1;
+static const UINT NETWORK_TIMER_INTERVAL = USER_TIMER_MINIMUM;
+
+#endif
 LRESULT CALLBACK WndProc( HWND hWnd, UINT message,
 													WPARAM wParam, LPARAM lParam )
 {
@@ -310,7 +413,11 @@ LRESULT CALLBACK WndProc( HWND hWnd, UINT message,
 #ifdef	DEBUG_WINDOWS_MESSAGES
 		static msgCount=0;
 		char testString[256];
+#if defined(GENONLINE)
+		snprintf(testString, sizeof(testString), "\n%d: %s (%X,%X)", msgCount++, messageToString(message), wParam, lParam);
+#else
 		sprintf(testString,"\n%d: %s (%X,%X)", msgCount++,messageToString(message), wParam, lParam);
+#endif
 		OutputDebugString(testString);
 #endif
 
@@ -348,6 +455,43 @@ LRESULT CALLBACK WndProc( HWND hWnd, UINT message,
 				}
 				break;
 			//-------------------------------------------------------------------------
+#if defined(GENONLINE)
+			// Online sessions step frames from a timer during the Windows move, size and menu loops.
+			case WM_ENTERSIZEMOVE:
+				if( TheMouse != nullptr )
+					TheMouse->onWindowMoveSizeBegin();
+				// fall through
+			case WM_ENTERMENULOOP:
+				if( TheGameEngine != nullptr )
+					static_cast<Win32GameEngine*>( TheGameEngine )->releaseInputForModalLoop();
+				SetTimer( hWnd, NETWORK_TIMER_ID, NETWORK_TIMER_INTERVAL, nullptr );
+				break;
+
+			case WM_EXITSIZEMOVE:
+				if( TheMouse != nullptr )
+					TheMouse->onWindowMoveSizeEnd();
+				// fall through
+			case WM_EXITMENULOOP:
+				KillTimer( hWnd, NETWORK_TIMER_ID );
+				if( TheGameEngine != nullptr )
+					static_cast<Win32GameEngine*>( TheGameEngine )->releaseInputForModalLoop();
+				break;
+
+			case WM_TIMER:
+				if( wParam == NETWORK_TIMER_ID )
+				{
+					Win32GameEngine* pEngine = static_cast<Win32GameEngine*>( TheGameEngine );
+					if( pEngine == nullptr || !pEngine->stepFrameFromModalLoop() )
+					{
+						if( TheNetwork != nullptr )
+						{
+							TheNetwork->liteupdate();
+						}
+					}
+				}
+				break;
+
+#endif
 			case WM_SYSCOMMAND:
 				// Prevent moving/sizing and power loss in fullscreen mode
 				switch( wParam & 0xFFF0 )
@@ -399,7 +543,9 @@ LRESULT CALLBACK WndProc( HWND hWnd, UINT message,
 				}
 				return 0;
 
+#if !defined(GENONLINE)
 			//-------------------------------------------------------------------------
+#endif
 			case WM_MOVE:
 			{
 				if (TheMouse)
@@ -468,6 +614,9 @@ LRESULT CALLBACK WndProc( HWND hWnd, UINT message,
 					// of TestCooperativeLevel() == D3DERR_DEVICENOTRESET is not a requirement. There are other code
 					// paths that take care of that.
 
+#if defined(GENONLINE)
+					setWinMainActive((BOOL)wParam);
+#else
 					isWinMainActive = (BOOL) wParam;
 
 					if (TheGameEngine)
@@ -479,10 +628,27 @@ LRESULT CALLBACK WndProc( HWND hWnd, UINT message,
 						if (TheWin32Mouse)
 							TheWin32Mouse->setCursor(TheWin32Mouse->getMouseCursor());
 					}
+#endif
 				}
+#if defined(GENONLINE)
+				updateWindowedTopmost(hWnd, (Bool)wParam);
+#endif
 				return 0;
 			}
 
+#if defined(GENONLINE)
+			//-------------------------------------------------------------------------
+			case WM_WINDOWPOSCHANGED:
+			{
+				// a resize or move can bring the focused window over the taskbar
+				if (isWinMainActive)
+				{
+					updateWindowedTopmost(hWnd, TRUE);
+				}
+				break;
+			}
+
+#endif
 			//-------------------------------------------------------------------------
 			case WM_ACTIVATE:
 			{
@@ -498,6 +664,14 @@ LRESULT CALLBACK WndProc( HWND hWnd, UINT message,
 					if (TheAudio)
 						TheAudio->unmuteAudio(AudioManager::MuteAudioReason_WindowFocus);
 
+#if defined(GENONLINE)
+					// GenOnline @bugfix arcticdolphin 21/11/2026 Taking over from the splash stays within the app, so no WM_ACTIVATEAPP arrives.
+					if (!isWinMainActive)
+						setWinMainActive(TRUE);
+#endif
+#if defined(GENONLINE)
+
+#endif
 					// Cursor can only be captured after one of the activation events.
 					if (TheMouse)
 						TheMouse->refreshCursorCapture();
@@ -596,6 +770,12 @@ LRESULT CALLBACK WndProc( HWND hWnd, UINT message,
 			//-------------------------------------------------------------------------
 			case WM_SETCURSOR:
 			{
+#if defined(GENONLINE)
+				// the title bar and borders keep the system cursor, also while the window is moved
+				if (LOWORD(lParam) != HTCLIENT)
+					break;
+
+#endif
 				if (TheWin32Mouse && (HWND)wParam == ApplicationHWnd)
 					TheWin32Mouse->setCursor(TheWin32Mouse->getMouseCursor());
 				return TRUE;	//tell Windows not to reset mouse cursor image to default.
@@ -684,10 +864,95 @@ LRESULT CALLBACK WndProc( HWND hWnd, UINT message,
 	}
 	return 0;*/
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 21/11/2026 The window class is Unicode, so the default procedure must be too.
+	return DefWindowProcW( hWnd, message, wParam, lParam );
+#else
 	return DefWindowProc( hWnd, message, wParam, lParam );
+#endif
 
 }
 
+#if defined(GENONLINE)
+// SplashWndProc ==============================================================
+/** Paints the load screen bitmap; the bitmap lives exactly as long as this window. */
+//=============================================================================
+static LRESULT CALLBACK SplashWndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
+{
+	switch (message)
+	{
+		case WM_PAINT:
+		{
+			PAINTSTRUCT paint;
+			HDC dc = ::BeginPaint(hWnd, &paint);
+			if (gLoadScreenBitmap != nullptr)
+			{
+				RECT client;
+				::GetClientRect(hWnd, &client);
+				HDC tmpDC = ::CreateCompatibleDC(dc);
+				HBITMAP savBitmap = (HBITMAP)::SelectObject(tmpDC, gLoadScreenBitmap);
+				::BitBlt(dc, 0, 0, client.right, client.bottom, tmpDC, 0, 0, SRCCOPY);
+				::SelectObject(tmpDC, savBitmap);
+				::DeleteDC(tmpDC);
+			}
+			::EndPaint(hWnd, &paint);
+			return 0;
+		}
+
+		case WM_ERASEBKGND:
+			return TRUE;	// the bitmap covers the whole window
+
+		case WM_NCDESTROY:
+			if (gLoadScreenBitmap != nullptr)
+			{
+				::DeleteObject(gLoadScreenBitmap);
+				gLoadScreenBitmap = nullptr;
+			}
+			break;
+	}
+	return DefWindowProc(hWnd, message, wParam, lParam);
+}
+
+// createSplashWindow =========================================================
+/** Frameless window with the load screen bitmap, centred on the primary monitor. */
+//=============================================================================
+static HWND createSplashWindow(HINSTANCE hInstance, HICON icon)
+{
+	BITMAP bitmap;
+	if (gLoadScreenBitmap == nullptr || ::GetObject(gLoadScreenBitmap, sizeof(bitmap), &bitmap) == 0
+		|| bitmap.bmWidth <= 0 || bitmap.bmHeight <= 0)
+	{
+		return nullptr;
+	}
+
+	WNDCLASS splashClass = { 0, SplashWndProc, 0, 0, hInstance, icon,
+							 LoadCursor(nullptr, IDC_APPSTARTING),
+							 (HBRUSH)GetStockObject(BLACK_BRUSH), nullptr,
+							 TEXT("Game Splash") };
+	if (RegisterClass(&splashClass) == 0)
+	{
+		return nullptr;
+	}
+
+	const POINT origin = { 0, 0 };
+	MONITORINFO monitorInfo = { sizeof(MONITORINFO) };
+	GetMonitorInfo(MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY), &monitorInfo);
+	const Int x = (monitorInfo.rcWork.left + monitorInfo.rcWork.right - bitmap.bmWidth) / 2;
+	const Int y = (monitorInfo.rcWork.top + monitorInfo.rcWork.bottom - bitmap.bmHeight) / 2;
+
+#if defined(GENONLINE)
+	HWND hWnd = CreateWindow(TEXT("Game Splash"), TEXT("Command and Conquer Generals"), WS_POPUP | WS_VISIBLE,
+		x, y, bitmap.bmWidth, bitmap.bmHeight, nullptr, nullptr, hInstance, nullptr);
+	if (hWnd != nullptr)
+	{
+		SetForegroundWindow(hWnd);
+		UpdateWindow(hWnd);
+	}
+	return hWnd;
+#endif
+}
+
+#endif
 // initializeAppWindows =======================================================
 /** Register windows class and create application windows. */
 //=============================================================================
@@ -699,15 +964,37 @@ static Bool initializeAppWindows( HINSTANCE hInstance, Int nCmdShow, Bool runWin
 
 	// register the window class
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 21/11/2026 Unicode class so WM_CHAR and WM_IME_CHAR carry UTF-16 regardless of the code page.
+	WNDCLASSW wndClass = { CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS, WndProc, 0, 0, hInstance,
+                       LoadIconW (hInstance, MAKEINTRESOURCEW(IDI_ApplicationIcon)),
+                       nullptr/*LoadCursor(nullptr, IDC_ARROW)*/,
+                       (HBRUSH)GetStockObject(BLACK_BRUSH), nullptr,
+	                     L"Game Window" };
+  RegisterClassW( &wndClass );
+#else
   WNDCLASS wndClass = { CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS, WndProc, 0, 0, hInstance,
                        LoadIcon (hInstance, MAKEINTRESOURCE(IDI_ApplicationIcon)),
                        nullptr/*LoadCursor(nullptr, IDC_ARROW)*/,
                        (HBRUSH)GetStockObject(BLACK_BRUSH), nullptr,
 	                     TEXT("Game Window") };
   RegisterClass( &wndClass );
+#endif
+#if defined(GENONLINE)
+
+	// The splash gets its own frameless window; the game window stays hidden until W3DDisplay hands over,
+	// so it never shows stale splash pixels while its frame, size and render device are set up
+	ApplicationSplashHWnd = createSplashWindow(hInstance, wndClass.hIcon);
+#endif
 
    // Create our main window
+#if defined(GENONLINE)
+	windowStyle =  WS_POPUP;
+	if (ApplicationSplashHWnd == nullptr)
+		windowStyle |= WS_VISIBLE;
+#else
 	windowStyle =  WS_POPUP|WS_VISIBLE;
+#endif
 	if (runWindowed)
 		windowStyle |= WS_MINIMIZEBOX | WS_SYSMENU | WS_DLGFRAME | WS_CAPTION;
 	else
@@ -727,6 +1014,34 @@ static Bool initializeAppWindows( HINSTANCE hInstance, Int nCmdShow, Bool runWin
 
 	gInitializing = true;
 
+#if defined(GENONLINE)
+	// A preprocessor directive inside the arguments of the CreateWindow macro does not compile, so the choice is made before the call.
+#if defined(GENONLINE)
+#define GAME_WINDOW_CREATE CreateWindowW
+#define GAME_WINDOW_CLASS L"Game Window"
+#define GAME_WINDOW_TITLE L"Command and Conquer Generals"
+#else
+#define GAME_WINDOW_CREATE CreateWindow
+#define GAME_WINDOW_CLASS TEXT("Game Window")
+#define GAME_WINDOW_TITLE TEXT("Command and Conquer Generals")
+#endif
+  HWND hWnd = GAME_WINDOW_CREATE( GAME_WINDOW_CLASS,
+                            GAME_WINDOW_TITLE,
+                            windowStyle,
+														(GetSystemMetrics( SM_CXSCREEN ) / 2) - (startWidth / 2), // original position X
+														(GetSystemMetrics( SM_CYSCREEN ) / 2) - (startHeight / 2),// original position Y
+														// Lorenzen nudged the window higher
+														// so the constantdebug report would
+														// not get obliterated by assert windows, thank you.
+														//(GetSystemMetrics( SM_CXSCREEN ) / 2) - (startWidth / 2),   //this works with any screen res
+														//(GetSystemMetrics( SM_CYSCREEN ) / 25) - (startHeight / 25),//this works with any screen res
+														rect.right-rect.left,
+														rect.bottom-rect.top,
+														nullptr,
+														nullptr,
+														hInstance,
+														nullptr );
+#else
   HWND hWnd = CreateWindow( TEXT("Game Window"),
                             TEXT("Command and Conquer Generals"),
                             windowStyle,
@@ -743,24 +1058,57 @@ static Bool initializeAppWindows( HINSTANCE hInstance, Int nCmdShow, Bool runWin
 														nullptr,
 														hInstance,
 														nullptr );
+#endif
+#if defined(GENONLINE)
+#undef GAME_WINDOW_CREATE
+#undef GAME_WINDOW_CLASS
+#undef GAME_WINDOW_TITLE
+#endif
 
 
 	if (!runWindowed)
+#if defined(GENONLINE)
+	{
+#if defined(GENONLINE_WINDOWED_FULLSCREEN)
+		// GenOnline @feature arcticdolphin 21/11/2026 A borderless window stays a normal window so the taskbar and other windows work.
+		SetWindowPos(hWnd, HWND_TOP, 0, 0, 0, 0,SWP_NOSIZE |SWP_NOMOVE);
+#else
+		SetWindowPos(hWnd, HWND_TOPMOST, 0, 0, 0, 0,SWP_NOSIZE |SWP_NOMOVE);
+#endif
+#else
 	{	SetWindowPos(hWnd, HWND_TOPMOST, 0, 0, 0, 0,SWP_NOSIZE |SWP_NOMOVE);
+#endif
 	}
 	else
 		SetWindowPos(hWnd, HWND_TOP, 0, 0, 0, 0,SWP_NOSIZE |SWP_NOMOVE);
 
+#if defined(GENONLINE)
+	if (ApplicationSplashHWnd == nullptr)
+	{
+		SetFocus(hWnd);
+#else
 	SetFocus(hWnd);
+#endif
 
+#if defined(GENONLINE)
+		SetForegroundWindow(hWnd);
+		ShowWindow( hWnd, nCmdShow );
+		UpdateWindow( hWnd );
+	}
+#else
 	SetForegroundWindow(hWnd);
 	ShowWindow( hWnd, nCmdShow );
 	UpdateWindow( hWnd );
+#endif
 
 	// save our application window handle for future use
 	ApplicationHWnd = hWnd;
 	gInitializing = false;
+#if defined(GENONLINE)
+	if (!runWindowed || ApplicationSplashHWnd != nullptr) {
+#else
 	if (!runWindowed) {
+#endif
 		gDoPaint = false;
 	}
 
@@ -769,12 +1117,16 @@ static Bool initializeAppWindows( HINSTANCE hInstance, Int nCmdShow, Bool runWin
 }
 
 // Necessary to allow memory managers and such to have useful critical sections
-static CriticalSection critSec1, critSec2, critSec3, critSec4, critSec5;
+static CriticalSection critSec1, critSec2, critSec3, critSec4;
 
 // UnHandledExceptionFilter ===================================================
 /** Handler for unhandled win32 exceptions. */
 //=============================================================================
+#if defined(GENONLINE)
+static void WriteGameCrashData( struct _EXCEPTION_POINTERS* e_info )
+#else
 static LONG WINAPI UnHandledExceptionFilter( struct _EXCEPTION_POINTERS* e_info )
+#endif
 {
 	DumpExceptionInfo( e_info->ExceptionRecord->ExceptionCode, e_info );
 #ifdef RTS_ENABLE_CRASHDUMP
@@ -782,10 +1134,39 @@ static LONG WINAPI UnHandledExceptionFilter( struct _EXCEPTION_POINTERS* e_info 
 	{
 		// Create both minimal and full memory dumps
 		TheMiniDumper->TriggerMiniDumpForException(e_info, DumpType_Minimal);
+#if defined(GENONLINE)
+		// GenOnline @tweak arcticdolphin 24/11/2026 A full dump holds the whole process memory and is only wanted in debug mode.
+		if (GenOnlineServicesManager::Settings.Debug_Enabled())
+			TheMiniDumper->TriggerMiniDumpForException(e_info, DumpType_Full);
+#else
 		TheMiniDumper->TriggerMiniDumpForException(e_info, DumpType_Full);
+#endif
 	}
 
 	MiniDumper::shutdownMiniDumper();
+#endif
+#if defined(GENONLINE)
+}
+
+// GenOnline @bugfix arcticdolphin 21/11/2026 A fault while writing the crash data of the game must not stop the Sentry report.
+static void WriteGameCrashDataGuarded( struct _EXCEPTION_POINTERS* e_info )
+{
+	__try
+	{
+		WriteGameCrashData(e_info);
+	}
+	__except (EXCEPTION_EXECUTE_HANDLER)
+	{
+	}
+}
+
+static LONG WINAPI UnHandledExceptionFilter( struct _EXCEPTION_POINTERS* e_info )
+{
+	// The game dumps come first, then the Sentry filter waits while its crash daemon uploads the report.
+	// The game ends the process itself because the Sentry filter asks Windows to keep searching, which opens the crash dialog.
+	WriteGameCrashDataGuarded(e_info);
+	LONG sentryResult = EXCEPTION_EXECUTE_HANDLER;
+	GenOnlineServicesManager::ForwardCrashToSentry(e_info, &sentryResult);
 #endif
 	return EXCEPTION_EXECUTE_HANDLER;
 }
@@ -812,19 +1193,11 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		TheUnicodeStringCriticalSection = &critSec2;
 		TheDmaCriticalSection = &critSec3;
 		TheMemoryPoolCriticalSection = &critSec4;
-		TheDebugLogCriticalSection = &critSec5;
 
 		// initialize the memory manager early
 		initMemoryManager();
 
-		/// @todo remove this force set of working directory later
-		Char buffer[ _MAX_PATH ];
-		GetModuleFileName( nullptr, buffer, sizeof( buffer ) );
-		if (Char *pEnd = strrchr(buffer, '\\'))
-		{
-			*pEnd = 0;
-		}
-		::SetCurrentDirectory(buffer);
+		CommandLine::parseCommandLineForStartup();
 
 
 		#ifdef RTS_DEBUG
@@ -845,11 +1218,17 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		// Force to be loaded from a file, not a resource so same exe can be used in germany and retail.
  		gLoadScreenBitmap = (HBITMAP)LoadImage(hInstance, "Install_Final.bmp",	IMAGE_BITMAP, 0, 0, LR_SHARED|LR_LOADFROMFILE);
 
-		CommandLine::parseCommandLineForStartup();
-
 #ifdef RTS_ENABLE_CRASHDUMP
 		// Initialize minidump facilities - requires TheGlobalData so performed after parseCommandLineForStartup
-		MiniDumper::initMiniDumper(TheGlobalData->getPath_UserData());
+#if defined(GENONLINE)
+		{
+			// GenOnline @tweak arcticdolphin 24/11/2026 Dumps go to the GenOnline root, Documents is often synced to the cloud.
+			const std::string dumpParent = GenOnlineClientFile::CrashDumpParentFolder();
+			MiniDumper::initMiniDumper(dumpParent.empty() ? TheGlobalData->getPath_UserData().str() : dumpParent.c_str(), 'G');
+		}
+#else
+		MiniDumper::initMiniDumper(TheGlobalData->getPath_UserData().str(), 'G');
+#endif
 #endif
 		// register windows class and create application window
 		if(!TheGlobalData->m_headless && initializeAppWindows(hInstance, nCmdShow, TheGlobalData->m_windowed) == false)
@@ -857,10 +1236,22 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 			return exitcode;
 		}
 
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 21/11/2026 Initialise Steam for the Generals app id when steam_api.dll is present.
+		GenOnlineServicesManager::AttemptLoadSteam();
+#endif
+#if defined(GENONLINE)
+
+#endif
 		// save our application instance for future use
 		ApplicationHInstance = hInstance;
 
+#if defined(GENONLINE)
+		// the splash window owns the bitmap while it exists
+		if (gLoadScreenBitmap!=nullptr && ApplicationSplashHWnd == nullptr) {
+#else
 		if (gLoadScreenBitmap!=nullptr) {
+#endif
 			::DeleteObject(gLoadScreenBitmap);
 			gLoadScreenBitmap = nullptr;
 		}
@@ -900,6 +1291,14 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		// run the game main loop
 		exitcode = GameMain();
 
+#if defined(GENONLINE)
+		// startup ended before the first frame was drawn
+		if (ApplicationSplashHWnd != nullptr) {
+			::DestroyWindow(ApplicationSplashHWnd);
+			ApplicationSplashHWnd = nullptr;
+		}
+
+#endif
 		delete TheVersion;
 		TheVersion = nullptr;
 

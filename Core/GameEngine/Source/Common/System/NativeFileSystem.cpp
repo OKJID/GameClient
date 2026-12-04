@@ -104,6 +104,15 @@ bool NativeFileSystem::create_directories(const AsciiString& path) {
     return std::filesystem::create_directories(GetSafePath(path.str()), ec);
 }
 
+bool NativeFileSystem::create_directories(const std::wstring& path) {
+    std::wstring safePath = path;
+#ifdef __APPLE__
+    std::replace(safePath.begin(), safePath.end(), L'\\', L'/');
+#endif
+    std::error_code ec;
+    return std::filesystem::create_directories(safePath, ec);
+}
+
 bool NativeFileSystem::is_directory(const std::string& path) {
     std::error_code ec;
     return std::filesystem::is_directory(GetSafePath(path), ec);
