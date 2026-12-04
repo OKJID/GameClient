@@ -140,6 +140,10 @@ endfunction()
 # Writes THIRD_PARTY_NOTICES.txt and copies the GPL text as LICENSE-GPL3.txt next to the exe of target.
 function(rts_add_license_files target)
     _rts_notices_manifest(manifest_file)
+    set(license_dir "$<TARGET_FILE_DIR:${target}>")
+    if(APPLE)
+        set(license_dir "$<TARGET_BUNDLE_CONTENT_DIR:${target}>/Resources")
+    endif()
     set(vcpkg_dir "")
     if(VCPKG_INSTALLED_DIR AND VCPKG_TARGET_TRIPLET)
         set(vcpkg_dir "${VCPKG_INSTALLED_DIR}")
@@ -151,10 +155,10 @@ function(rts_add_license_files target)
             "-DVCPKG_TARGET_TRIPLET=${VCPKG_TARGET_TRIPLET}"
             "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}"
             "-DPROGRAM=$<TARGET_FILE_NAME:${target}>"
-            "-DOUTPUT=$<TARGET_FILE_DIR:${target}>/THIRD_PARTY_NOTICES.txt"
+            "-DOUTPUT=${license_dir}/THIRD_PARTY_NOTICES.txt"
             -P "${RTS_NOTICES_SCRIPT}"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_SOURCE_DIR}/LICENSE.md" "$<TARGET_FILE_DIR:${target}>/LICENSE-GPL3.txt"
+            "${CMAKE_SOURCE_DIR}/LICENSE.md" "${license_dir}/LICENSE-GPL3.txt"
         VERBATIM)
 endfunction()
 
