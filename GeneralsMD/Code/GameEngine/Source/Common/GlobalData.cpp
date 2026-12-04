@@ -1447,7 +1447,7 @@ void GlobalData::parseCustomDefinition()
 	}
 }
 
-long tempExeCRC = 2339762132;
+long tempExeCRC = 566047164;
 
 
 UnsignedInt GlobalData::generateExeCRC()
