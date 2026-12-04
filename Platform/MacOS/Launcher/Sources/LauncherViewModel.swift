@@ -397,15 +397,24 @@ class LauncherViewModel: ObservableObject {
     }
 
     private func loadOnlineSettings() {
-        guard let json = SettingsJsonHelper.readSettings() else {
+        if let json = SettingsJsonHelper.readSettings() {
+            _applyOnlineSettings(json)
             return
         }
 
+        guard let legacyJson = SettingsJsonHelper.readLegacySettings() else {
+            return
+        }
+
+        _applyOnlineSettings(legacyJson)
+        _writeOnlineSettings()
+    }
+
+    private func _applyOnlineSettings(_ json: [String: Any]) {
         let camera = json["camera"] as? [String: Any]
         cameraMinHeight = camera?["min_height"] as? Double ?? SettingsDefaults.cameraMinHeight
         cameraMaxHeight = camera?["max_height_only_when_lobby_host"] as? Double ?? SettingsDefaults.cameraMaxHeight
         cameraMaxHeightLocal = camera?["max_height_local"] as? Double ?? SettingsDefaults.cameraMaxHeightLocal
-        cameraMoveSpeed = camera?["move_speed_ratio"] as? Double ?? SettingsDefaults.cameraMoveSpeed
 
         let render = json["render"] as? [String: Any]
         limitFramerate = render?["limit_framerate"] as? Bool ?? SettingsDefaults.limitFramerate
@@ -416,10 +425,6 @@ class LauncherViewModel: ObservableObject {
         } else {
             fpsLimit = SettingsDefaults.fpsLimit
         }
-        statsOverlay = render?["stats_overlay"] as? Bool ?? SettingsDefaults.statsOverlay
-
-        let network = json["network"] as? [String: Any]
-        useAlternativeEndpoint = network?["use_alternative_endpoint"] as? Bool ?? SettingsDefaults.useAlternativeEndpoint
     }
 
     func selectGame(_ id: GameID) {
@@ -535,15 +540,16 @@ class LauncherViewModel: ObservableObject {
 
     private func saveSettings() {
         guard !isInitializing else { return }
+        _writeOnlineSettings()
+    }
+
+    private func _writeOnlineSettings() {
         SettingsJsonHelper.writeSettings(
             cameraMinHeight: cameraMinHeight,
             cameraMaxHeight: cameraMaxHeight,
             cameraMaxHeightLocal: cameraMaxHeightLocal,
-            cameraMoveSpeed: cameraMoveSpeed,
             limitFramerate: limitFramerate,
-            fpsLimit: Int(fpsLimit),
-            statsOverlay: statsOverlay,
-            useAlternativeEndpoint: useAlternativeEndpoint
+            fpsLimit: Int(fpsLimit)
         )
     }
 

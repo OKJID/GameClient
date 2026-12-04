@@ -1,12 +1,26 @@
 import Foundation
 
 struct SettingsJsonHelper {
+    private static let legacySettingsFileName = "settings.json"
+
     static var settingsFilePath: URL? {
         GameProfile.current.onlineSettingsFileURL
     }
 
+    private static var legacySettingsFilePath: URL? {
+        settingsFilePath?.deletingLastPathComponent().appendingPathComponent(legacySettingsFileName)
+    }
+
     static func readSettings() -> [String: Any]? {
-        guard let path = settingsFilePath else {
+        _readJson(at: settingsFilePath)
+    }
+
+    static func readLegacySettings() -> [String: Any]? {
+        _readJson(at: legacySettingsFilePath)
+    }
+
+    private static func _readJson(at path: URL?) -> [String: Any]? {
+        guard let path else {
             return nil
         }
 
@@ -22,11 +36,8 @@ struct SettingsJsonHelper {
         cameraMinHeight: Double,
         cameraMaxHeight: Double,
         cameraMaxHeightLocal: Double,
-        cameraMoveSpeed: Double,
         limitFramerate: Bool,
-        fpsLimit: Int,
-        statsOverlay: Bool,
-        useAlternativeEndpoint: Bool
+        fpsLimit: Int
     ) {
         guard let path = settingsFilePath else {
             return
@@ -38,32 +49,18 @@ struct SettingsJsonHelper {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: nil)
         }
         
-        var json: [String: Any] = [:]
-        if FileManager.default.fileExists(atPath: path.path),
-           let data = try? Data(contentsOf: path),
-           let existingJson = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] {
-            json = existingJson
-        }
+        var json = readSettings() ?? [:]
         
         var camera = json["camera"] as? [String: Any] ?? [:]
         camera["min_height"] = cameraMinHeight
         camera["max_height_only_when_lobby_host"] = cameraMaxHeight
         camera["max_height_local"] = cameraMaxHeightLocal
-        camera["move_speed_ratio"] = cameraMoveSpeed
         json["camera"] = camera
         
         var render = json["render"] as? [String: Any] ?? [:]
         render["limit_framerate"] = limitFramerate
         render["fps_limit"] = fpsLimit
-        render["stats_overlay"] = statsOverlay
         json["render"] = render
-        
-        var network = json["network"] as? [String: Any] ?? [:]
-        network["use_alternative_endpoint"] = useAlternativeEndpoint
-        if network["http_version"] == nil {
-            network["http_version"] = 0
-        }
-        json["network"] = network
 
         if let data = try? JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted]),
            let jsonString = String(data: data, encoding: .utf8) {

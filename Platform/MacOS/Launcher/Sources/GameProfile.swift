@@ -343,7 +343,7 @@ extension GameProfile {
         localeRequiredFiles: GameProfile.localeFilesRequiredToBoot,
         localeDirName: "Data",
         localeFileName: "generals.csf",
-        onlineSettingsRelativePath: "GeneralsOnlineData/settings.json",
+        onlineSettingsRelativePath: "GeneralsOnlineData/settings.client.json",
         supportedSettings: [
             .gameLanguage,
             .windowedEdgeScroll,
@@ -353,12 +353,9 @@ extension GameProfile {
             .cameraMaxHeight,
             .cameraMaxHeightLocal,
             .cameraMinHeight,
-            .cameraSpeed,
             .limitFramerate,
             .fpsLimit,
-            .statsOverlay,
             .genOnlineCommunityPatch,
-            .altEndpoint,
             .verboseLogging
         ],
         kind: .base,
