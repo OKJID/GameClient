@@ -2,6 +2,7 @@
 
 #include "WBMacFramePump.h"
 #include "WBMacIdentity.h"
+#include "WBMacRenderDevice.h"
 
 #include "MacOSNativeWindow.h"
 #include "MacOSSceneOverlay.h"
@@ -9,8 +10,6 @@
 #include "imgui.h"
 #include "imgui_impl_dx8wrapper.h"
 #include "imgui_impl_osx.h"
-
-#include "WW3D2/dx8wrapper.h"
 
 namespace
 {
@@ -71,7 +70,7 @@ void WBMacFramePump::renderOverlay()
 
 bool WBMacFramePump::hasRenderDevice() const
 {
-	return m_deviceWindow != nullptr && IsWindow(m_deviceWindow) && DX8Wrapper::_Get_D3D_Device8() != nullptr;
+	return m_deviceWindow != nullptr && IsWindow(m_deviceWindow) && WBMacRenderDeviceReady();
 }
 
 void WBMacFramePump::pumpEvents(double waitSeconds) const
