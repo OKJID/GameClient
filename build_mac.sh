@@ -58,7 +58,7 @@ cmake --build "$BUILD_DIR" --config Release
 
 echo "========================================="
 echo "✅ Release build completed successfully!"
-echo "App bundle path: $BUILD_DIR/GeneralsMD/GeneralsOnlineZH.app"
+echo "App bundle path: $BUILD_DIR/GeneralsMD/genonline_zerohour.app"
 
 if [ "$BUILD_LAUNCHER" = true ]; then
     echo "========================================="

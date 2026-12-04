@@ -88,11 +88,10 @@ endif()
 
 if(APPLE)
     set_target_properties(g_generals PROPERTIES
-        OUTPUT_NAME GeneralsVanilla
         WIN32_EXECUTABLE FALSE
         MACOSX_BUNDLE TRUE
         MACOSX_BUNDLE_GUI_IDENTIFIER "com.playgenerals.vanilla"
-        MACOSX_BUNDLE_BUNDLE_NAME "GeneralsVanilla"
+        MACOSX_BUNDLE_BUNDLE_NAME "genonline_generals"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "1.8.0"
         MACOSX_BUNDLE_BUNDLE_VERSION "1"
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/Platform/MacOS/Info.plist.in"

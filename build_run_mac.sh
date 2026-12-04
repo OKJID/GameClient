@@ -124,13 +124,17 @@ fi
 if [ "$RUN_VANILLA" = true ]; then
     GAME_BUILD_DIR="build/macos/Generals"
     GAME_DATA_DIR="$HOME/Command and Conquer Generals Data"
-    GAME_EXECUTABLE="GeneralsVanilla"
+    GAME_EXECUTABLE="genonline_generals"
+    GAME_RESOURCE_DIR="$GENERALS_INSTALL_PATH/Command and Conquer Generals"
+    GENONLINE_GAME="generals"
     WB_EXECUTABLE="WorldBuilderV"
     WB_BUILD_OPTION="RTS_BUILD_GENERALS_WORLDBUILDER"
 else
     GAME_BUILD_DIR="build/macos/GeneralsMD"
     GAME_DATA_DIR="$HOME/Command and Conquer Generals Zero Hour Data"
-    GAME_EXECUTABLE="GeneralsOnlineZH"
+    GAME_EXECUTABLE="genonline_zerohour"
+    GAME_RESOURCE_DIR="$GENERALS_INSTALL_PATH/Command and Conquer Generals Zero Hour"
+    GENONLINE_GAME="zerohour"
     WB_EXECUTABLE="WorldBuilderZH"
     WB_BUILD_OPTION="RTS_BUILD_ZEROHOUR_WORLDBUILDER"
 fi
@@ -194,6 +198,16 @@ if [ "$DO_TEST" = true ]; then
     exit $TEST_EXIT
 fi
 
+# ── Generals Online Data Pack ──
+# Players get this pack with the community patch, a development run packs GenOnline/data itself.
+GENONLINE_PACK_DIR="build/macos/genonline_data"
+if ! python3 GenOnline/tools/pack_genonline_data.py "$GENONLINE_GAME" mac "$GENONLINE_PACK_DIR"; then
+    exit 1
+fi
+if ! cp -f "$GENONLINE_PACK_DIR/genonline_$GENONLINE_GAME@mac.gpk" "$GAME_RESOURCE_DIR/Data/genonline_$GENONLINE_GAME.gpk"; then
+    exit 1
+fi
+
 sleep 1
 
 LOG_DIR="Platform/MacOS/Build/Logs"
@@ -240,8 +254,8 @@ if [ "$RUN_WB" = true ]; then
     killall -9 WorldBuilderZH 2>/dev/null
     killall -9 WorldBuilderV 2>/dev/null
 else
-    killall -9 GeneralsOnlineZH 2>/dev/null
-    killall -9 GeneralsVanilla 2>/dev/null
+    killall -9 genonline_zerohour 2>/dev/null
+    killall -9 genonline_generals 2>/dev/null
 fi
 killall -9 lldb 2>/dev/null
 

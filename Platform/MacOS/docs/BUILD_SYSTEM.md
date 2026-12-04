@@ -48,7 +48,7 @@ cmake --build build/macos
   │    Links: Metal, AppKit│    Input, Audio, Stubs    │
   │      QuartzCore        │                           │
   │                       │                           │
-  │  GeneralsOnlineZH ─────┼──► .app bundle            │
+  │  genonline_zerohour ───┼──► .app bundle            │
   │    Links: z_gameengine │                           │
   │      z_gameenginedevice│                           │
   │      macos_platform    │                           │
@@ -63,7 +63,7 @@ cmake --build build/macos
 | Target | Type | Output | Description |
 |:---|:---|:---|:---|
 | `macos_platform` | STATIC | `libmacos_platform.a` | All macOS-specific code |
-| `GeneralsOnlineZH` | EXECUTABLE | `.app` bundle | Zero Hour application |
+| `genonline_zerohour` | EXECUTABLE | `.app` bundle | Zero Hour application |
 | `z_gameengine` | STATIC | `libz_gameengine.a` | ZH engine library |
 | `z_gameenginedevice` | STATIC | `libz_gameenginedevice.a` | ZH device library |
 | `metal_bridge_tests` | EXECUTABLE | `Tests/metal_bridge_tests` | Metal bridge unit tests |

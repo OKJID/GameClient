@@ -78,11 +78,11 @@ Flags can be combined: `sh build_run_mac.sh --clean --screenshot`
 
 ## Launcher & Distribution
 
-The **Launcher** is a SwiftUI app (`Platform/MacOS/Launcher/`) that replaces `GeneralsOnlineZH` as the `.app` entry point. It:
+The **Launcher** is a SwiftUI app (`Platform/MacOS/Launcher/`) that replaces `genonline_zerohour` as the `.app` entry point. It:
 1. Presents a folder picker for the user to select the game data directory
 2. Validates the selection (checks for `INIZH.big` + `INI.big` markers)
 3. Persists the path to `UserDefaults`
-4. Launches `GeneralsOnlineZH` with `GENERALS_INSTALL_PATH` set in the environment
+4. Launches `genonline_zerohour` with `GENERALS_INSTALL_PATH` set in the environment
 5. Terminates itself after launch
 
 ### Distribution Pipeline (`assemble_distribution.sh`)
@@ -112,7 +112,7 @@ Useful patterns in the log:
 
 ### Game does not launch
 - Verify `.big` files exist and `GENERALS_INSTALL_PATH` is correct
-- Kill stale processes: `killall GeneralsOnlineZH`
+- Kill stale processes: `killall genonline_zerohour`
 - Clean rebuild: `sh build_run_mac.sh --clean`
 
 ### Black screen

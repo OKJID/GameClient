@@ -12,7 +12,7 @@
             "name": "macOS: Visual Debug C&C Generals",
             "type": "cppdbg",
             "request": "launch",
-            "program": "${workspaceFolder}/build/macos/GeneralsMD/GeneralsOnlineZH.app/Contents/MacOS/GeneralsOnlineZH",
+            "program": "${workspaceFolder}/build/macos/GeneralsMD/genonline_zerohour.app/Contents/MacOS/genonline_zerohour",
             "args": [
                 "-win"
             ],

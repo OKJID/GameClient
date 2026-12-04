@@ -36,7 +36,7 @@ sh build_mac.sh --launcher --clean    # clean + full distribution package
 
 | Subsystem | Status | Details |
 |:---|:---|:---|
-| **Build** | ✅ Complete | `GeneralsOnlineZH.app` bundle (ARM64) |
+| **Build** | ✅ Complete | `genonline_zerohour.app` bundle (ARM64) |
 | **Rendering** | ✅ Complete | Full DX8→Metal pipeline: terrain, units, water, particles, UI, fog of war, MSAA |
 | **Input** | ✅ Complete | MacOSKeyboard + MacOSMouse via NSEvent |
 | **File System** | ✅ Complete | Dual-tier VFS: loose files + .big archives, case-insensitive lookup |

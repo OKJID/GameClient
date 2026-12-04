@@ -7,7 +7,7 @@
 #   sh run_launcher.sh --refresh_swift             # recompile the Swift launcher first
 #   sh run_launcher.sh 2>&1 | tee launcher.log     # also save to file
 
-# pkill -SEGV -x 'GeneralsOnlineZH|GeneralsVanilla'
+# pkill -SEGV -x 'genonline_zerohour|genonline_generals'
 
 LAUNCHER_NAME="GeneralsLauncher"
 APP_DIR="build/dist/Generals Online.app"

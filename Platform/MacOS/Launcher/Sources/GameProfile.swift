@@ -324,8 +324,8 @@ extension GameProfile {
         userDataDirName: "Command and Conquer Generals Zero Hour Data",
         requiredArchive: "INIZH.big",
         forbiddenArchive: nil,
-        bundleName: "GeneralsOnlineZH.app",
-        executableName: "GeneralsOnlineZH",
+        bundleName: "genonline_zerohour.app",
+        executableName: "genonline_zerohour",
         worldBuilderExecutableName: "WorldBuilderZH",
         patchAssetsDirName: "Assets",
         patchMarkers: [
@@ -372,8 +372,8 @@ extension GameProfile {
         userDataDirName: "Command and Conquer Generals Data",
         requiredArchive: "INI.big",
         forbiddenArchive: "INIZH.big",
-        bundleName: "GeneralsVanilla.app",
-        executableName: "GeneralsVanilla",
+        bundleName: "genonline_generals.app",
+        executableName: "genonline_generals",
         worldBuilderExecutableName: "WorldBuilderV",
         patchAssetsDirName: "AssetsGenerals",
         patchMarkers: [

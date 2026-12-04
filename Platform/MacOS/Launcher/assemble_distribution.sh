@@ -29,9 +29,9 @@ fi
 
 LAUNCHER_NAME="GeneralsLauncher"
 FINAL_APP_NAME="Generals Online"
-CMAKE_APP_DIR="../../../build/macos/GeneralsMD/GeneralsOnlineZH.app"
-CMAKE_VANILLA_APP_DIR="../../../build/macos/Generals/GeneralsVanilla.app"
-VANILLA_BINARY_NAME="GeneralsVanilla"
+CMAKE_APP_DIR="../../../build/macos/GeneralsMD/genonline_zerohour.app"
+CMAKE_VANILLA_APP_DIR="../../../build/macos/Generals/genonline_generals.app"
+VANILLA_BINARY_NAME="genonline_generals"
 CMAKE_WORLDBUILDER_ZH_APP_DIR="../../../build/macos/GeneralsMD/WorldBuilderZH.app"
 WORLDBUILDER_ZH_BINARY_NAME="WorldBuilderZH"
 CMAKE_WORLDBUILDER_V_APP_DIR="../../../build/macos/Generals/WorldBuilderV.app"
@@ -115,7 +115,7 @@ CONTENTS_DIR="$FINAL_APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
 FRAMEWORKS_DIR="$CONTENTS_DIR/Frameworks"
-GAME_BINARY="$MACOS_DIR/GeneralsOnlineZH"
+GAME_BINARY="$MACOS_DIR/genonline_zerohour"
 VANILLA_BINARY="$MACOS_DIR/$VANILLA_BINARY_NAME"
 
 # Both games share this shell: their Resources are byte-identical and classic
