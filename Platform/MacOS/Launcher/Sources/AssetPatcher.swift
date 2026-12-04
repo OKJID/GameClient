@@ -49,7 +49,6 @@ class AssetPatcher: ObservableObject {
     static let patchURL = "https://github.com/Okladnoj/GeneralsOnline-MacPatch/releases/latest/download/GO_Mac_Patch.zip"
 
     static let mapsDirName = "Maps"
-    static let onlineDataDirName = "GeneralsOnlineGameData"
 
     private static let conflictingEAFiles = [
         "PatchData.big",
@@ -59,6 +58,10 @@ class AssetPatcher: ObservableObject {
     ]
 
     static let retiredPatchFiles: [String] = []
+
+    static let retiredUserDataFiles = [
+        "GeneralsOnlineGameData/500_900_CommunityPatch_CoreINI.big"
+    ]
 
     // MARK: - Public API
 
@@ -239,13 +242,13 @@ class AssetPatcher: ObservableObject {
 
             let userDataDir = target.profile.userDataDirURL
             let redirects = [
-                mapsDirName: userDataDir.appendingPathComponent(mapsDirName),
-                onlineDataDirName: userDataDir.appendingPathComponent(onlineDataDirName)
+                mapsDirName: userDataDir.appendingPathComponent(mapsDirName)
             ]
             try merge(from: sourceDir, to: target.directory, fm: fm, log: log, redirects: redirects)
 
             dropInstalledMaps(named: mapNames, from: target.directory.appendingPathComponent(mapsDirName), fm: fm, log: log)
             dropRetiredPatchFiles(from: target.directory, fm: fm, log: log)
+            dropRetiredUserDataFiles(from: userDataDir, fm: fm, log: log)
             quarantineForeignArchives(from: target.directory, fm: fm, log: log)
             try PatchVersions.markCurrent(at: target.directory)
 
@@ -279,6 +282,24 @@ class AssetPatcher: ObservableObject {
 
             log?("[*] Removed retired patch file: \(name)\n")
         }
+    }
+
+    static func dropRetiredUserDataFiles(from userDataDir: URL, fm: FileManager, log: ((String) -> Void)?) {
+        for name in retiredUserDataFiles {
+            let stale = userDataDir.appendingPathComponent(name)
+            guard fm.fileExists(atPath: stale.path) else { continue }
+            guard (try? fm.removeItem(at: stale)) != nil else { continue }
+
+            log?("[*] Removed retired file: \(stale.path)\n")
+            dropFolderIfEmpty(stale.deletingLastPathComponent(), fm: fm)
+        }
+    }
+
+    private static func dropFolderIfEmpty(_ folder: URL, fm: FileManager) {
+        guard let contents = try? fm.contentsOfDirectory(atPath: folder.path) else { return }
+        guard contents.allSatisfy({ $0 == ".DS_Store" }) else { return }
+
+        try? fm.removeItem(at: folder)
     }
 
     static func dropInstalledMaps(named names: [String], from installMaps: URL, fm: FileManager, log: ((String) -> Void)?) {
