@@ -10,28 +10,10 @@
 
 #include <Utility/time_compat.h>
 
-static const CGKeyCode KEY_CODE_ESCAPE = 53;
-static const short KEY_STATE_DOWN = (short)0x8000;
 static const BYTE AC_LINE_OFFLINE = 0;
 static const BYTE AC_LINE_ONLINE = 1;
 static const BYTE BATTERY_FLAG_NONE = 128;
 static const BYTE SYSTEM_STATUS_BATTERY_SAVER = 1;
-
-HWND GetForegroundWindow()
-{
-	if (![NSApp isActive])
-	{
-		return nullptr;
-	}
-
-	return (__bridge HWND)[NSApp keyWindow];
-}
-
-int IsIconic(HWND hwnd)
-{
-	NSWindow *window = (__bridge NSWindow *)MacOS_ResolveNativeWindow(hwnd);
-	return window != nil && window.isMiniaturized;
-}
 
 void MacOS_BringWindowToFront(HWND hwnd)
 {
@@ -55,17 +37,6 @@ bool MacOS_OpenWebPage(const char *url)
 	}
 
 	return [NSWorkspace.sharedWorkspace openURL:page];
-}
-
-short GetAsyncKeyState(int virtualKey)
-{
-	if (virtualKey != VK_ESCAPE)
-	{
-		return 0;
-	}
-
-	const bool isDown = CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, KEY_CODE_ESCAPE);
-	return isDown ? KEY_STATE_DOWN : 0;
 }
 
 HMONITOR MonitorFromWindow(HWND, DWORD)

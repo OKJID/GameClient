@@ -358,6 +358,7 @@ function(macos_platform_add_game_glue target)
         ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Source/Main/MacOSRichMessageBox.cpp
         ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Source/Input/MacOSMouse.mm
         ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Source/Input/MacOSGameClientFactory.cpp
+        ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Source/System/MacOSGameWindowState.mm
     )
 
     set_source_files_properties(
@@ -365,6 +366,7 @@ function(macos_platform_add_game_glue target)
         ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Source/Main/MacOSHotkeyEdits.mm
         ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Source/Main/MacOSPngWriter.mm
         ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Source/Input/MacOSMouse.mm
+        ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Source/System/MacOSGameWindowState.mm
         PROPERTIES
             SKIP_PRECOMPILE_HEADERS ON
             LANGUAGE OBJCXX
@@ -389,6 +391,7 @@ function(macos_platform_add_game_glue target)
         ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Source/Main/MacOSHotkeyEdits.mm
         ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Source/Main/MacOSPngWriter.mm
         ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Source/Input/MacOSMouse.mm
+        ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Source/System/MacOSGameWindowState.mm
         PROPERTIES
             COMPILE_OPTIONS "-fobjc-arc;-include;${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Include/metal_prefix.h"
     )
