@@ -34,7 +34,7 @@ extension SettingKey {
         case .gameLanguage, .windowedEdgeScroll, .showHotkeyLabels, .wasdMapScroll, .commandAsControl, .genOnlineMenusOverMods: return .interface
         case .cameraMaxHeight, .cameraMaxHeightLocal, .cameraMinHeight, .cameraSpeed: return .camera
         case .limitFramerate, .fpsLimit, .statsOverlay: return .performance
-        case .altEndpoint: return .network
+        case .genOnlineCommunityPatch, .altEndpoint: return .network
         case .verboseLogging: return .diagnostics
         }
     }
@@ -86,6 +86,8 @@ struct SettingRow: View {
             _buildToggle(L10n.settings.commandAsControl, L10n.settings.commandAsControlDesc, $viewModel.commandAsControl)
         case .genOnlineMenusOverMods:
             _buildToggle(L10n.settings.genOnlineMenusOverMods, L10n.settings.genOnlineMenusOverModsDesc, $viewModel.genOnlineMenusOverMods)
+        case .genOnlineCommunityPatch:
+            _buildToggle(L10n.settings.genOnlineCommunityPatch, L10n.settings.genOnlineCommunityPatchDesc, $viewModel.genOnlineCommunityPatch)
         case .cameraMaxHeight:
             _buildSlider(
                 L10n.settings.cameraMaxHeight, $viewModel.cameraMaxHeight,

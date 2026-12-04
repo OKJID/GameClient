@@ -121,6 +121,12 @@ class LauncherViewModel: ObservableObject {
             reportSettingChange("genonline_menus_over_mods", genOnlineMenusOverMods)
         }
     }
+    @Published var genOnlineCommunityPatch: Bool = GenOnlineDataPacks.isCommunityPatchEnabled {
+        didSet {
+            GenOnlineDataPacks.isCommunityPatchEnabled = genOnlineCommunityPatch
+            reportSettingChange("genonline_community_patch", genOnlineCommunityPatch)
+        }
+    }
     @Published var gameLanguage: String = SettingsDefaults.gameLanguage {
         didSet {
             guard !isInitializing else { return }
@@ -547,6 +553,7 @@ class LauncherViewModel: ObservableObject {
         wasdMapScroll = SettingsDefaults.wasdMapScroll
         commandAsControl = SettingsDefaults.commandAsControl
         genOnlineMenusOverMods = SettingsDefaults.genOnlineMenusOverMods
+        genOnlineCommunityPatch = SettingsDefaults.genOnlineCommunityPatch
         gameLanguage = SettingsDefaults.gameLanguage
         cameraMinHeight = SettingsDefaults.cameraMinHeight
         cameraMaxHeight = SettingsDefaults.cameraMaxHeight
@@ -1124,7 +1131,7 @@ class LauncherViewModel: ObservableObject {
         let arguments: [String]
         switch _launchArguments(for: profile) {
         case .success(let modArguments):
-            arguments = modArguments
+            arguments = modArguments + _dataPackArguments(for: profile)
         case .failure(let error):
             Analytics.logLaunchFailed(reason: error.analyticsReason)
             alertMessage = error.alertMessage(for: profile)
@@ -1257,6 +1264,13 @@ class LauncherViewModel: ObservableObject {
         }
 
         return .success(["-mod", configURL.path])
+    }
+
+    private func _dataPackArguments(for profile: GameProfile) -> [String] {
+        guard genOnlineCommunityPatch, profile.supports(.genOnlineCommunityPatch) else { return [] }
+        guard let directory = installDirectory(for: profile) else { return [] }
+
+        return GenOnlineDataPacks.communityPatchArguments(installDirectory: directory)
     }
 
     func hotkeyFiles(for profile: GameProfile) -> HotkeyFiles? {

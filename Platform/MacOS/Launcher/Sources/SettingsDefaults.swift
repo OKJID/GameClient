@@ -6,6 +6,7 @@ struct SettingsDefaults {
     static let wasdMapScroll = false
     static let commandAsControl = false
     static let genOnlineMenusOverMods = false
+    static let genOnlineCommunityPatch = true
     static let gameLanguage = "english"
     
     static let cameraMinHeight: Double = 210.0

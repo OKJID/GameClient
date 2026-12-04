@@ -102,6 +102,7 @@ enum Analytics {
             (.wasdMapScroll, "wasd_map_scroll", vm.wasdMapScroll.gaFlag),
             (.commandAsControl, "command_as_control", vm.commandAsControl.gaFlag),
             (.genOnlineMenusOverMods, "genonline_menus_over_mods", vm.genOnlineMenusOverMods.gaFlag),
+            (.genOnlineCommunityPatch, "genonline_community_patch", vm.genOnlineCommunityPatch.gaFlag),
             (.limitFramerate, "limit_framerate", vm.limitFramerate.gaFlag),
             (.fpsLimit, "fps_limit", Int(vm.fpsLimit)),
             (.statsOverlay, "stats_overlay", vm.statsOverlay.gaFlag),

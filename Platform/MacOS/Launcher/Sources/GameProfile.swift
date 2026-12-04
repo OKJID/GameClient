@@ -45,6 +45,7 @@ enum SettingKey: String, CaseIterable, Identifiable {
     case wasdMapScroll
     case commandAsControl
     case genOnlineMenusOverMods
+    case genOnlineCommunityPatch
     case cameraMaxHeight
     case cameraMaxHeightLocal
     case cameraMinHeight
@@ -356,6 +357,7 @@ extension GameProfile {
             .limitFramerate,
             .fpsLimit,
             .statsOverlay,
+            .genOnlineCommunityPatch,
             .altEndpoint,
             .verboseLogging
         ],
@@ -443,13 +445,14 @@ extension GameProfile {
             localeDirName: localeDirName,
             localeFileName: localeFileName,
             onlineSettingsRelativePath: onlineSettingsRelativePath,
-            supportedSettings: kind == .base ? supportedSettings : supportedSettings + GameProfile.modOnlySettings,
+            supportedSettings: kind == .base ? supportedSettings : supportedSettings.subtracting(GameProfile.baseOnlySettings).union(GameProfile.modOnlySettings),
             kind: kind,
             mod: mod
         )
     }
 
     static let modOnlySettings: [SettingKey] = [.genOnlineMenusOverMods]
+    static let baseOnlySettings: [SettingKey] = [.genOnlineCommunityPatch]
 
     static let baseGames: [GameProfile] = [.generals, .zeroHour]
 
