@@ -11,7 +11,8 @@ enum LogsSharer {
         let worldBuilderPrefix = CrashSource.worldBuilder.fileNamePrefix
         return [
             base.appendingPathComponent("MacDebug.txt"),
-            base.appendingPathComponent("GeneralsOnlineData/GeneralsOnline.log"),
+            base.appendingPathComponent("GeneralsOnlineData/logs/genonline_zerohour.log"),
+            base.appendingPathComponent("GeneralsOnlineData/logs/genonline_generals.log"),
             base.appendingPathComponent(worldBuilderPrefix + "MacDebug.txt")
         ] + crashReportNames.map { base.appendingPathComponent($0) }
           + crashReportNames.map { base.appendingPathComponent(worldBuilderPrefix + $0) }
