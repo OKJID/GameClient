@@ -22,6 +22,9 @@
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
 #include "GameNetwork/GenOnline/GenOnlineGame.h"
 #include "GameNetwork/LANAPICallbacks.h"
+#ifdef __APPLE__
+#include "Common/System/NativeFileSystem.h"
+#endif
 
 #include <chrono>
 #include <filesystem>
@@ -314,7 +317,11 @@ namespace
 		{
 			return;
 		}
+#ifdef __APPLE__
+		std::ifstream file(NativeFileSystem::native_path(path), std::ios::binary);
+#else
 		std::ifstream file(path, std::ios::binary);
+#endif
 		const std::string body((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 		if (!body.empty() && GenOnlineChatFilterList::Parse(body, s_chatFilterList))
 		{
@@ -330,10 +337,18 @@ namespace
 			return;
 		}
 		std::error_code ec;
+#ifdef __APPLE__
+		std::filesystem::create_directories(NativeFileSystem::native_path(GenOnlineClientFile::RootFolder()), ec);
+#else
 		std::filesystem::create_directories(GenOnlineClientFile::RootFolder(), ec);
+#endif
 		const std::wstring tempPath = path + L".tmp";
 		{
+#ifdef __APPLE__
+			std::ofstream file(NativeFileSystem::native_path(tempPath), std::ios::binary | std::ios::trunc);
+#else
 			std::ofstream file(tempPath, std::ios::binary | std::ios::trunc);
+#endif
 			file.write(body.data(), static_cast<std::streamsize>(body.size()));
 			if (!file.good())
 			{

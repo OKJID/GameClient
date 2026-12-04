@@ -1,13 +1,10 @@
 #include "MacOSVideoAudioStream.h"
 #include "AVAudioBridge.h"
 
-#include <MacTypes.h>
-#ifndef Byte
-typedef unsigned char Byte;
-#endif
-
+#define Byte AppleByte
 #import <AVFoundation/AVFoundation.h>
 #import <AudioToolbox/AudioToolbox.h>
+#undef Byte
 
 MacOSVideoAudioStream::MacOSVideoAudioStream()
     : m_playerNode(nullptr)

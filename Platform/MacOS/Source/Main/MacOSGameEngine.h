@@ -23,7 +23,6 @@ protected:
 	ArchiveFileSystem* createArchiveFileSystem() override;
 	NetworkInterface* createNetwork();
 	Radar* createRadar(Bool dummy) override;
-	WebBrowser* createWebBrowser() override;
 	AudioManager* createAudioManager(Bool dummy) override;
 	ParticleSystemManager* createParticleSystemManager(Bool dummy) override;
 };

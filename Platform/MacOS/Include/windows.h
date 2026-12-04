@@ -10,7 +10,7 @@
 
 #define __AIFF__
 
-#include <Utility/CppMacros.h>
+#include <Precompiled/CppMacros.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -127,6 +127,8 @@ typedef uint32_t ULONG;
 
 typedef long long LONGLONG;
 typedef unsigned long long ULONGLONG;
+typedef uintptr_t DWORD_PTR;
+typedef unsigned char* PUCHAR;
 typedef void* LPVOID;
 typedef const char* LPCSTR;
 typedef char* LPSTR;
@@ -410,6 +412,8 @@ inline LONG RegOpenKeyExA(HKEY, LPCSTR, DWORD, DWORD, HKEY*) { return 1; }
 inline LONG RegCreateKeyExA(HKEY, LPCSTR, DWORD, LPSTR, DWORD, DWORD, void*, HKEY*, DWORD*) { return 1; }
 inline LONG RegQueryValueExA(HKEY, LPCSTR, DWORD*, DWORD*, BYTE*, DWORD*) { return 1; }
 inline LONG RegSetValueExA(HKEY, LPCSTR, DWORD, DWORD, const BYTE*, DWORD) { return 1; }
+#define RRF_RT_REG_SZ 0x00000002
+inline LONG RegGetValueW(HKEY, LPCWSTR, LPCWSTR, DWORD, DWORD*, void*, DWORD*) { return 1; }
 inline LONG RegCloseKey(HKEY) { return 0; }
 
 #define RegOpenKeyEx RegOpenKeyExA
@@ -467,7 +471,12 @@ inline char* itoa(int value, char* str, int base) {
 #define _P_NOWAIT 0
 inline int _spawnl(int mode, const char* cmdname, const char* arg0, ...) { return -1; }
 
-#define GetLastError() 0
+inline DWORD& ThreadLastError() {
+    static thread_local DWORD lastError = ERROR_SUCCESS;
+    return lastError;
+}
+inline DWORD GetLastError() { return ThreadLastError(); }
+inline void SetLastError(DWORD error) { ThreadLastError() = error; }
 #define FORMAT_MESSAGE_FROM_SYSTEM 0x00001000
 inline DWORD FormatMessage(DWORD, const void*, DWORD, DWORD, char* lpBuffer, DWORD nSize, va_list*) {
     if (lpBuffer && nSize > 0) lpBuffer[0] = '\0';
@@ -514,7 +523,10 @@ inline int GetVersionEx(OSVERSIONINFO* os) {
 
 #define LOCALE_SYSTEM_DEFAULT 0x0800
 typedef void* HINSTANCE;
-inline HINSTANCE ShellExecuteA(HWND, LPCSTR, LPCSTR, LPCSTR, LPCSTR, INT) { return (HINSTANCE)33; }
+bool MacOS_OpenWebPage(const char* url);
+inline HINSTANCE ShellExecuteA(HWND, LPCSTR, LPCSTR file, LPCSTR, LPCSTR, INT) {
+    return (HINSTANCE)(intptr_t)(MacOS_OpenWebPage(file) ? 33 : 31);
+}
 typedef struct _WIN32_FIND_DATAA {
     DWORD dwFileAttributes;
     char cFileName[260];
@@ -523,7 +535,6 @@ typedef WIN32_FIND_DATAA WIN32_FIND_DATA;
 
 typedef int (*FARPROC)();
 inline void* LoadLibrary(const char* lpFileName) { return NULL; }
-inline FARPROC GetProcAddress(void* hModule, const char* lpProcName) { return NULL; }
 inline BOOL FreeLibrary(void* hModule) { return TRUE; }
 
 inline int GetDateFormat(DWORD, DWORD, const void*, const char* format, char* dateStr, int cchDate) {
@@ -703,6 +714,7 @@ typedef struct tagBITMAPINFO {
 #define DIB_RGB_COLORS 0
 
 #define FW_NORMAL 400
+#define FW_SEMIBOLD 600
 #define FW_BOLD   700
 #define DEFAULT_CHARSET 1
 #define OUT_DEFAULT_PRECIS 0
@@ -856,5 +868,12 @@ inline void EnterCriticalSection(CRITICAL_SECTION* cs) {
 inline void LeaveCriticalSection(CRITICAL_SECTION* cs) {
     pthread_mutex_unlock(cs);
 }
+
+#include "MacOSWinTime.h"
+#include "MacOSWinCrt.h"
+#include "MacOSWinFile.h"
+#include "MacOSWinEvent.h"
+#include "MacOSWinModule.h"
+#include "MacOSWinDesktop.h"
 
 #endif // __APPLE__

@@ -20,7 +20,9 @@
 
 #include "GameNetwork/GenOnline/GenOnlineInclude.h"	// NetworkLog
 
+#ifndef __APPLE__
 #include <process.h>
+#endif
 
 #include <cstdio>
 #include <cstring>
@@ -37,6 +39,7 @@ namespace
 // Events that wait for the game. The oldest HelloNeeded is dropped first, so a game that never polls cannot grow the list.
 constexpr size_t kMaxEvents = 64;
 
+#ifndef __APPLE__
 constexpr DWORD kPipeBufferBytes = 32768;
 constexpr DWORD kPipeRetryWaitMs = 1000;
 // The worker wakes at least this often, so a missed wake never stalls it for longer.
@@ -96,6 +99,7 @@ void CloseEvent(HANDLE& handle)
 		handle = nullptr;
 	}
 }
+#endif
 } // namespace
 
 void WriteOutboundHeader(uint8_t* header, uint32_t bodyLength, uint8_t frameType, uint32_t sequence, uint64_t timestampMicros)
@@ -582,12 +586,14 @@ bool ReaderTable::TakeInbound(TakenInbound* out)
 	return false;
 }
 
+#ifndef __APPLE__
 std::string PipeName()
 {
 	char name[64];
 	std::snprintf(name, sizeof(name), "\\\\.\\pipe\\genonline-caster-%lu", static_cast<unsigned long>(GetCurrentProcessId()));
 	return name;
 }
+#endif
 
 PipeServer::PipeServer(ReaderTable& table)
 	: m_table(table)
@@ -600,6 +606,7 @@ PipeServer::~PipeServer()
 	Stop();
 }
 
+#ifndef __APPLE__
 bool PipeServer::Start(uint32_t maxReaders)
 {
 	if (m_thread != nullptr)
@@ -674,6 +681,7 @@ void PipeServer::Wake()
 		SetEvent(m_wakeEvent);
 	}
 }
+#endif
 
 bool PipeServer::ProcessInboundBytes(int index, uint32_t bytesTransferred)
 {
@@ -702,6 +710,7 @@ bool PipeServer::ProcessInboundBytes(int index, uint32_t bytesTransferred)
 	}
 }
 
+#ifndef __APPLE__
 unsigned __stdcall PipeServer::WorkerThunk(void* param)
 {
 	static_cast<PipeServer*>(param)->WorkerProc();
@@ -1015,4 +1024,5 @@ void PipeServer::WorkerProc()
 		CloseSlot(i);
 	}
 }
+#endif
 } // namespace GenOnlineLocalApi

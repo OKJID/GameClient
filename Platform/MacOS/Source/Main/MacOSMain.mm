@@ -10,6 +10,7 @@
 #define Byte MacByte
 #define RGBColor MacRGBColor
 #define BOOL MacBOOL
+#define unichar MacUnichar
 #import <Foundation/Foundation.h>
 #import <Cocoa/Cocoa.h>
 #import <Metal/Metal.h>
@@ -17,6 +18,7 @@
 #undef Byte
 #undef RGBColor
 #undef BOOL
+#undef unichar
 
 #include <cstdlib>
 #include <cstring>
@@ -24,6 +26,8 @@
 #include <ctime>
 #include <unistd.h>
 
+#include "Precompiled/BasePrecomp.h"
+#include "WWLib/bittype.h"
 #include "WWLib/always.h"
 #include <windows.h>
 
@@ -78,7 +82,7 @@ extern Int GameMain();
 
 // ── Critical sections (mirrors WinMain.cpp line 773) ──
 
-static CriticalSection critSec1, critSec2, critSec3, critSec4, critSec5;
+static CriticalSection critSec1, critSec2, critSec3, critSec4;
 
 static void observeSystemSleep() {
     NSNotificationCenter* center = [[NSWorkspace sharedWorkspace] notificationCenter];
@@ -236,7 +240,6 @@ extern "C" void MacOS_SyncFullscreenWindowLevel();
     TheUnicodeStringCriticalSection = &critSec2;
     TheDmaCriticalSection = &critSec3;
     TheMemoryPoolCriticalSection = &critSec4;
-    TheDebugLogCriticalSection = &critSec5;
 
     // 3. Memory manager (mirrors line 824)
     initMemoryManager();

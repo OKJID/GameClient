@@ -228,9 +228,16 @@ list(APPEND GAMEENGINE_SRC
 )
 
 if(APPLE)
+    list(REMOVE_ITEM GAMEENGINE_SRC
+        Source/GameNetwork/GenOnline/Provider/GenOnlinePluginPlatformWin32.cpp
+        Source/GameNetwork/GenOnline/WifiLowLatency.cpp
+    )
     list(APPEND GAMEENGINE_SRC
         Include/GameNetwork/GenOnline/DiscordRichPresence_Apple.h
+        Include/GameNetwork/GenOnline/GenOnlineLogFile_Apple.h
         Source/GameNetwork/GenOnline/DiscordRichPresence_Apple.cpp
+        Source/GameNetwork/GenOnline/GenOnlineLocalApiPipe_Apple.cpp
+        Source/GameNetwork/GenOnline/Provider/GenOnlinePluginPlatform_Apple.cpp
     )
 endif()
 

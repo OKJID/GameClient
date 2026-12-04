@@ -73,6 +73,9 @@ static DWORD WINAPI screenshotThreadFunc(LPVOID param)
 	strlcat(pathname, "Screenshots\\", ARRAY_SIZE(pathname));
 	CreateDirectory(pathname, nullptr);
 	strlcat(pathname, data->leafname, ARRAY_SIZE(pathname));
+#ifdef __APPLE__
+	ConvertToNativePath(pathname);
+#endif
 
 	const unsigned int width = data->width;
 	const unsigned int height = data->height;

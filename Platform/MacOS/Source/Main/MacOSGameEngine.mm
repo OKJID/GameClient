@@ -1,7 +1,6 @@
 // MacOSGameEngine.mm — macOS game engine following Win32GameEngine structure
 //
-// 10 of 12 factory methods are identical to Win32GameEngine.
-// Only LocalFileSystem, ArchiveFileSystem, WebBrowser, and AudioManager differ.
+// Only LocalFileSystem, ArchiveFileSystem, and AudioManager differ.
 
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
@@ -32,7 +31,6 @@ extern MacOSMouse *TheMacOSMouse;
 #include "W3DDevice/Common/W3DRadar.h"
 #include "Common/Radar.h"
 #include "Common/GameAudio.h"
-#include "W3DDevice/GameClient/W3DWebBrowser.h"
 #include "GameClient/ParticleSys.h"
 #include "GameNetwork/NetworkInterface.h"
 #include "GameClient/IMEManager.h"
@@ -664,7 +662,6 @@ ParticleSystemManager* MacOSGameEngine::createParticleSystemManager(Bool dummy)
 
 LocalFileSystem* MacOSGameEngine::createLocalFileSystem() { return NEW MacOSLocalFileSystem; }
 ArchiveFileSystem* MacOSGameEngine::createArchiveFileSystem() { return NEW BIGFileSystem; }
-WebBrowser* MacOSGameEngine::createWebBrowser() { return nullptr; }
 class MacOSAudioManagerDummy : public MacOSAudioManager
 {
 public:

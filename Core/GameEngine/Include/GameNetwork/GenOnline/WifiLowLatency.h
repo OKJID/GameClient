@@ -4,6 +4,11 @@
 class WifiLowLatency
 {
 public:
+#ifdef __APPLE__
+	static void Begin() {}
+	static void End() {}
+#else
 	static void Begin();	///< Match start, returns at once.
 	static void End();		///< Match end or shutdown, waits 250 ms at most for the worker.
+#endif
 };

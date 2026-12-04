@@ -118,13 +118,23 @@ void Measure(const std::shared_ptr<Measurement>& pMeasurement)
 			fd_set readable;
 			FD_ZERO(&readable);
 			FD_SET(sock, &readable);
+#ifdef __APPLE__
+			timeval timeout = { 0, (suseconds_t)(waitMs * 1000) };
+			if (select(sock + 1, &readable, nullptr, nullptr, &timeout) <= 0)
+				continue;
+#else
 			timeval timeout = { 0, (long)(waitMs * 1000) };
 			if (select(0, &readable, nullptr, nullptr, &timeout) <= 0)
 				continue;
+#endif
 
 			char buffer[64];
 			sockaddr_in from = {};
+#ifdef __APPLE__
+			socklen_t fromLength = sizeof(from);
+#else
 			int fromLength = sizeof(from);
+#endif
 			int received;
 			while ((received = recvfrom(sock, buffer, sizeof(buffer), 0, (sockaddr*)&from, &fromLength)) > 0)
 			{

@@ -864,7 +864,11 @@ static std::wstring PendingUploadPath(uint64_t matchID)
 static std::string FileStamp(const std::string& path)
 {
 	std::error_code error;
+#ifdef __APPLE__
+	const std::filesystem::path filePath = NativeFileSystem::native_path(path);
+#else
 	const std::filesystem::path filePath(path);
+#endif
 	const uintmax_t size = std::filesystem::file_size(filePath, error);
 	if (error)
 	{
@@ -875,7 +879,11 @@ static std::string FileStamp(const std::string& path)
 	{
 		return std::string();
 	}
+#ifdef __APPLE__
+	return std::to_string(size) + ":" + std::to_string((int64_t)writeTime.time_since_epoch().count());
+#else
 	return std::to_string(size) + ":" + std::to_string(writeTime.time_since_epoch().count());
+#endif
 }
 
 // The bytes of a file of a pending record, empty when it is gone, was overwritten by a later match or is over the upload limit.
@@ -885,7 +893,11 @@ static std::vector<uint8_t> ReadStampedFile(const std::string& path, const std::
 	{
 		return std::vector<uint8_t>();
 	}
+#ifdef __APPLE__
+	std::ifstream file(NativeFileSystem::native_path(path), std::ios::binary);
+#else
 	std::ifstream file(std::filesystem::path(path), std::ios::binary);
+#endif
 	std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 	if (!file.good() && !file.eof())
 	{
@@ -950,7 +962,11 @@ void GenOnlineServicesManager::WritePendingUploadRecord(uint64_t matchID, const 
 
 	CreateDirectoryW(GenOnlineClientFile::RootFolder().c_str(), nullptr);
 	CreateDirectoryW(folder.c_str(), nullptr);
+#ifdef __APPLE__
+	std::ofstream file(NativeFileSystem::native_path(PendingUploadPath(matchID)), std::ios::binary | std::ios::trunc);
+#else
 	std::ofstream file(std::filesystem::path(PendingUploadPath(matchID)), std::ios::binary | std::ios::trunc);
+#endif
 	file << text;
 	if (!file.good())
 	{
@@ -1024,7 +1040,11 @@ void GenOnlineServicesManager::ResumePendingUploads()
 	std::vector<GenOnlineMatchUploads::PendingUploadRecord> records;
 	std::vector<std::filesystem::path> paths;
 	std::error_code error;
+#ifdef __APPLE__
+	for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(NativeFileSystem::native_path(folder), error))
+#else
 	for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(std::filesystem::path(folder), error))
+#endif
 	{
 		if (!entry.is_regular_file(error) || entry.path().extension() != L".json")
 		{
@@ -1999,8 +2019,12 @@ void GenOnlineServicesManager::InitSentry()
 	{
 		strDumpPath = strRootPath + L"\\crashes\\";
 
+#ifdef __APPLE__
+		NativeFileSystem::create_directories(strDumpPath);
+#else
 		std::error_code ec;
 		std::filesystem::create_directories(strDumpPath, ec);
+#endif
 	}
 
 	sentry_options_t* options = sentry_options_new();
@@ -2008,7 +2032,11 @@ void GenOnlineServicesManager::InitSentry()
 	sentry_options_set_dsn(options, GENONLINE_SENTRY_DSN);
 	if (!strDumpPath.empty())
 	{
+#ifdef __APPLE__
+		sentry_options_set_database_path(options, NativeFileSystem::native_path(strDumpPath).c_str());
+#else
 		sentry_options_set_database_pathw(options, strDumpPath.c_str());
+#endif
 	}
 
 	std::string strVersionStr = GetSentryRelease();
@@ -2021,6 +2049,7 @@ void GenOnlineServicesManager::InitSentry()
 	// the stacks of a minidump or keep the file, and the game writes its own dumps anyway.
 	sentry_options_set_crash_reporting_mode(options, SENTRY_CRASH_REPORTING_MODE_NATIVE);
 
+#ifndef __APPLE__
 	// The Sentry crash daemon ships as CrashReportHandler.exe beside the game. EAC lets a process whose name starts with CrashReport
 	// read the game after a crash.
 	wchar_t exePath[MAX_PATH] = {};
@@ -2036,6 +2065,7 @@ void GenOnlineServicesManager::InitSentry()
 			sentry_options_set_handler_pathw(options, strHandlerPath.c_str());
 		}
 	}
+#endif
 
 	sentry_options_set_environment(options, EnvironmentName());
 
@@ -2138,6 +2168,7 @@ static const DWORD ReleaseCrashExceptionCode = 0xE0524352;
 // Kept apart from the caller because a function with __try cannot hold objects that need unwinding.
 static void RaiseReleaseCrashForSentry(LPTOP_LEVEL_EXCEPTION_FILTER sentryCrashFilter)
 {
+#ifndef __APPLE__
 	__try
 	{
 		RaiseException(ReleaseCrashExceptionCode, EXCEPTION_NONCONTINUABLE, 0, nullptr);
@@ -2145,6 +2176,7 @@ static void RaiseReleaseCrashForSentry(LPTOP_LEVEL_EXCEPTION_FILTER sentryCrashF
 	__except (sentryCrashFilter(GetExceptionInformation()), EXCEPTION_EXECUTE_HANDLER)
 	{
 	}
+#endif
 }
 
 void GenOnlineServicesManager::ReportReleaseCrashToSentry(const char* reason)

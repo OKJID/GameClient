@@ -81,6 +81,8 @@ set(AUDIO_SRC
     Source/Audio/AVAudioBridge.h
     Source/Audio/MacOSVideoAudioStream.mm
     Source/Audio/MacOSVideoAudioStream.h
+    Source/Audio/MacOSMovieVoice.mm
+    Include/MacOSMovieVoice.h
     Source/Audio/AdpcmWavDecoder.cpp
     Source/Audio/AdpcmWavDecoder.h
 )
@@ -100,6 +102,20 @@ set(SYSTEM_SRC
     Include/MacOSGdiBackend.h
     Source/System/MacOSNativeWindow.cpp
     Include/MacOSNativeWindow.h
+    Source/System/MacOSWinDesktop.mm
+    Include/MacOSWinDesktop.h
+    Include/MacOSWinTime.h
+    Include/MacOSWinCrt.h
+    Include/MacOSWinFile.h
+    Source/System/MacOSWinEvent.cpp
+    Include/MacOSWinEvent.h
+    Source/System/MacOSWinModule.cpp
+    Include/MacOSWinModule.h
+    Source/System/MacOSWinHttp.cpp
+    Include/winhttp.h
+    Source/System/MacOSWinCrypt.cpp
+    Include/wincrypt.h
+    Include/bcrypt.h
     Include/MacOSSceneOverlay.h
 )
 
@@ -163,6 +179,8 @@ find_library(AUDIOTOOLBOX_FRAMEWORK AudioToolbox REQUIRED)
 find_library(AVFOUNDATION_FRAMEWORK AVFoundation REQUIRED)
 find_library(CORETEXT_FRAMEWORK CoreText REQUIRED)
 find_library(COREGRAPHICS_FRAMEWORK CoreGraphics REQUIRED)
+find_library(SECURITY_FRAMEWORK Security REQUIRED)
+find_library(CFNETWORK_FRAMEWORK CFNetwork REQUIRED)
 
 target_link_libraries(macos_platform PUBLIC
     ${METAL_FRAMEWORK}
@@ -175,6 +193,8 @@ target_link_libraries(macos_platform PUBLIC
     ${AVFOUNDATION_FRAMEWORK}
     ${CORETEXT_FRAMEWORK}
     ${COREGRAPHICS_FRAMEWORK}
+    ${SECURITY_FRAMEWORK}
+    ${CFNETWORK_FRAMEWORK}
 )
 
 # ── Project dependencies ──
@@ -236,7 +256,7 @@ target_compile_options(macos_platform PRIVATE
 )
 
 target_precompile_headers(macos_platform PRIVATE
-    [["Utility/CppMacros.h"]]
+    [["Precompiled/CppMacros.h"]]
 )
 
 # Disable PCH for ObjC++ files — PCH is compiled as C++ which conflicts with .mm
@@ -250,8 +270,10 @@ set_source_files_properties(
     Source/Metal/MetalShaderProgram.mm
     Source/Input/MacOSKeyboard.mm
     Source/System/MacOSLocalFileSystem.mm
+    Source/System/MacOSWinDesktop.mm
     Source/Audio/AVAudioBridge.mm
     Source/Audio/MacOSVideoAudioStream.mm
+    Source/Audio/MacOSMovieVoice.mm
     PROPERTIES
         SKIP_PRECOMPILE_HEADERS ON
         LANGUAGE OBJCXX
@@ -276,6 +298,7 @@ function(macos_platform_add_engine_glue target)
         ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Source/Metal/dx8wrapper_metal.mm
         ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Source/Metal/MetalVertexBuffer8.mm
         ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Source/Metal/MetalIndexBuffer8.mm
+        ${CMAKE_SOURCE_DIR}/Core/Libraries/Source/WWVegas/WWDownload/urlBuilder.cpp
     )
 
     # MacOSMain.mm is added by each game's Main CMakeLists and keeps that target's
@@ -314,6 +337,12 @@ endfunction()
 
 function(macos_platform_add_game_glue target)
     macos_platform_add_engine_glue(${target})
+
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/tools/sentry-native/sentry-crash"
+            "$<TARGET_FILE_DIR:${target}>/sentry-crash"
+    )
 
     target_sources(${target} PRIVATE
         ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Source/Main/MacOSGameEngine.mm

@@ -74,6 +74,9 @@
 #include "GameNetwork/GenOnline/GenOnlineStatsInterface.h"
 #include "GameNetwork/GenOnline/NetworkMesh.h"
 #include <steam/steamnetworkingsockets.h>
+#ifdef __APPLE__
+#include <steam/isteamnetworkingutils.h>
+#endif
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"	// PSPlayerStats
 #include "GameNetwork/NetworkInterface.h"	// TheNetwork
 #include "Common/NameKeyGenerator.h"
@@ -98,6 +101,10 @@
 #include <string>
 #include <vector>
 
+#ifdef __APPLE__
+#undef min
+#undef max
+#endif
 #include "LocalApi.pb.h"
 
 namespace

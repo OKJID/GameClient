@@ -1386,13 +1386,7 @@ WindowMsgHandledType WOLBuddyOverlayRCMenuSystem( GameWindow *window, UnsignedIn
 				{
 					DEBUG_LOG(("buttonStatsID was pushed"));
 					GameSpyCloseOverlay(GSOVERLAY_PLAYERINFO);
-#ifdef __APPLE__
-					UnicodeString uniNick;
-					uniNick.translate(nick);
-					SetLookAtPlayer(profileID, uniNick);
-#else
 					SetLookAtPlayer(profileID,nick );
-#endif
 					GameSpyOpenOverlay(GSOVERLAY_PLAYERINFO);
 					PSRequest req;
 					req.requestType = PSRequest::PSREQUEST_READPLAYERSTATS;

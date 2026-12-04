@@ -19,7 +19,11 @@
 #pragma once
 
 #ifdef RTS_ENABLE_CRASHDUMP
+#ifndef __APPLE__
 #include "DbgHelpLoader.h"
+#else
+#include <windows.h>
+#endif
 #include <string>
 
 enum DumpType CPP_11(: Char)

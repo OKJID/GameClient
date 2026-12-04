@@ -1036,7 +1036,7 @@ MapSelectMsgResult MapSelectList::handleSystemMessage( UnsignedInt msg, WindowMs
 			GadgetComboBoxGetSelectedPos(control, &pos);
 			if (pos < 0)
 				return MAP_SELECT_MSG_HANDLED;
-			m_filter->m_numPlayers = (Int)GadgetComboBoxGetItemData(control, pos);
+			m_filter->m_numPlayers = (Int)(intptr_t)GadgetComboBoxGetItemData(control, pos);
 			repopulate(getSelectedMap());
 			return MAP_SELECT_MSG_HANDLED;
 		}

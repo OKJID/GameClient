@@ -28,6 +28,9 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#ifdef __APPLE__
+#include <thread>
+#endif
 
 namespace GenOnlineLocalApi
 {
@@ -221,11 +224,43 @@ public:
 	void Stop();
 	// Tells the worker that new frames are queued.
 	void Wake();
+#ifdef __APPLE__
+	bool IsRunning() const { return m_thread.joinable(); }
+#else
 	bool IsRunning() const { return m_thread != nullptr; }
+#endif
 
 private:
 	enum { kSendChunkBytes = 8192 };
 
+#ifdef __APPLE__
+	struct Slot
+	{
+		int socket = -1;
+		uint32_t inboundLength = 0;
+		uint8_t inbound[kInboundHeaderBytes + kMaxInboundBodyBytes] = {};
+		uint8_t sendBuffer[kSendChunkBytes] = {};
+	};
+
+	bool OpenListener();
+	void CloseDescriptors();
+	void WorkerProc();
+	void AcceptReader();
+	void CloseSlot(int index);
+	bool ReadFromReader(int index);
+	bool WriteToReader(int index);
+	bool HasOutboundFrames(int index) const;
+	bool ProcessInboundBytes(int index, uint32_t bytesTransferred);
+
+	ReaderTable& m_table;
+	std::thread m_thread;
+	int m_listener = -1;
+	int m_wakeReadEnd = -1;
+	int m_wakeWriteEnd = -1;
+	std::atomic<bool> m_shuttingDown{false};
+	std::unique_ptr<Slot[]> m_slots;
+	int m_maxReaders = kMaxReaders;
+#else
 	enum class SlotState
 	{
 		Closed,
@@ -273,5 +308,6 @@ private:
 	std::unique_ptr<Slot[]> m_slots;
 	// Only the first m_maxReaders slots are used, and the pipe allows as many instances.
 	int m_maxReaders = kMaxReaders;
+#endif
 };
 } // namespace GenOnlineLocalApi

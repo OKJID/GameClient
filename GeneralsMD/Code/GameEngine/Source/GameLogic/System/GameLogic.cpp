@@ -2974,11 +2974,6 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 
 			Player *player = ThePlayerList->getPlayerFromSlotIndex(i);
 
-			DEBUG_INFO_MAC(("[START_SLOT] slot=%d isAI=%d isHuman=%d name='%s' nameKey=%d playerFound=%d playerIndex=%d startPos=%d",
-				i, slot->isAI() ? 1 : 0, slot->isHuman() ? 1 : 0, playerName.str(),
-				(Int)TheNameKeyGenerator->nameToKey(playerName), player != nullptr ? 1 : 0,
-				player != nullptr ? player->getPlayerIndex() : -1, slot->getStartPos()));
-
 			if (slot->getPlayerTemplate() == PLAYERTEMPLATE_OBSERVER)
 			{
 				slot->setPlayerTemplate(0);

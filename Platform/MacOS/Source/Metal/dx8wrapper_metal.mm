@@ -18,7 +18,6 @@
 #include "WW3D2/statistics.h"
 #include "WW3D2/textureloader.h"
 #include "WW3D2/missingtexture.h"
-#include "WWMath/pot.h"
 #include "WWLib/bound.h"
 #include "WW3D2/dx8vertexbuffer.h"
 #include "WW3D2/dx8indexbuffer.h"
@@ -37,6 +36,7 @@
 #include "WWLib/ffactory.h"
 #include "WW3D2/assetmgr.h"
 
+#include <bit>
 #include <d3dx8core.h>
 
 #include "MetalDevice8.h"
@@ -407,8 +407,6 @@ void DX8Wrapper::Compute_Caps(WW3DFormat display_format)
 	delete CurrentCaps;
 	CurrentCaps = new DX8Caps(D3DInterface, D3DDevice, D3DFormat_To_WW3DFormat(DisplayFormat), CurrentAdapterIdentifier);
 }
-
-inline DWORD F2DW(float f) { return *((unsigned*)&f); }
 
 void DX8Wrapper::Set_Default_Global_Render_States()
 {
@@ -1980,7 +1978,7 @@ TextureClass* DX8Wrapper::Create_Render_Target(int width, int height, WW3DFormat
 	if (height > 0 && height < width) {
 		poweroftwosize = height;
 	}
-	poweroftwosize = ::Find_POT(poweroftwosize);
+	poweroftwosize = std::bit_ceil(static_cast<unsigned int>(poweroftwosize));
 
 	if (poweroftwosize > dx8caps.MaxTextureWidth) {
 		poweroftwosize = dx8caps.MaxTextureWidth;
@@ -2022,7 +2020,7 @@ void DX8Wrapper::Create_Render_Target(int width, int height, WW3DFormat format, 
 	if (height > 0 && height < width) {
 		poweroftwosize = height;
 	}
-	poweroftwosize = ::Find_POT(poweroftwosize);
+	poweroftwosize = std::bit_ceil(static_cast<unsigned int>(poweroftwosize));
 
 	if (poweroftwosize > dx8caps.MaxTextureWidth) {
 		poweroftwosize = dx8caps.MaxTextureWidth;

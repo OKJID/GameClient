@@ -12,11 +12,6 @@ void OSDisplaySetBusyState(bool, bool) {}
 #include "Common/AsciiString.h"
 AsciiString g_LastErrorDump;
 
-#include "Common/INI.h"
-#include "GameNetwork/WOLBrowser/WebBrowser.h"
-const FieldParse WebBrowserURL::m_URLFieldParseTable[] = { {0} };
-WebBrowser* TheWebBrowser = nullptr;
-
 #include "WWLib/registry.h"
 RegistryClass::RegistryClass(const char*, bool) : Key(0), IsValid(false) {}
 RegistryClass::~RegistryClass() {}

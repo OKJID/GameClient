@@ -48,6 +48,9 @@ void BringGameWindowToFront()
 	{
 		return;
 	}
+#ifdef __APPLE__
+	MacOS_BringWindowToFront(ApplicationHWnd);
+#else
 	if (IsIconic(ApplicationHWnd))
 	{
 		ShowWindow(ApplicationHWnd, SW_RESTORE);
@@ -61,6 +64,7 @@ void BringGameWindowToFront()
 	flash.hwnd = ApplicationHWnd;
 	flash.dwFlags = FLASHW_ALL | FLASHW_TIMERNOFG;
 	FlashWindowEx(&flash);
+#endif
 }
 
 constexpr int64_t BROWSER_TIMEOUT_MS = 10 * 60 * 1000;
@@ -123,7 +127,11 @@ public:
 		address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 		address.sin_port = 0;
 		u_long nonBlocking = 1;
+#ifdef __APPLE__
+		socklen_t length = sizeof(address);
+#else
 		int length = sizeof(address);
+#endif
 		if (bind(m_listen, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0 ||
 			listen(m_listen, 4) != 0 ||
 			ioctlsocket(m_listen, FIONBIO, &nonBlocking) != 0 ||
@@ -223,7 +231,13 @@ private:
 		// The answer is small, a short wait for the send buffer is enough.
 		u_long blocking = 0;
 		ioctlsocket(m_client, FIONBIO, &blocking);
+#ifdef __APPLE__
+		const timeval timeout = { 1, 0 };
+		const int noSignal = 1;
+		setsockopt(m_client, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, sizeof(noSignal));
+#else
 		DWORD timeout = 1000;
+#endif
 		setsockopt(m_client, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&timeout), sizeof(timeout));
 		send(m_client, response.data(), static_cast<int>(response.size()), 0);
 		shutdown(m_client, SD_SEND);
@@ -447,12 +461,7 @@ void GenOnlineSignIn::OpenBrowser(int attempt)
 
 	const std::string url = BuildAuthorizeUrl(m_discovery.authorization_endpoint, GENONLINE_CLIENT_ID, m_redirectUri, m_state, challenge, m_promptLogin);
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[SignIn] Opening the browser sign-in, listening on port %d", m_listener->Port());
-#ifdef __APPLE__
-	const std::string openCommand = "open '" + url + "'";
-	system(openCommand.c_str());
-#else
 	ShellExecuteA(NULL, "open", url.c_str(), NULL, NULL, SW_SHOWNORMAL);
-#endif
 }
 
 void GenOnlineSignIn::ExchangeCode(const std::string& code, int attempt)

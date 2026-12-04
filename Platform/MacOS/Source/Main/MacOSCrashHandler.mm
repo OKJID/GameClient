@@ -5,10 +5,12 @@
 #define Byte MacByte
 #define RGBColor MacRGBColor
 #define BOOL MacBOOL
+#define unichar MacUnichar
 #import <Foundation/Foundation.h>
 #undef Byte
 #undef RGBColor
 #undef BOOL
+#undef unichar
 
 #include <cstdlib>
 #include <cstring>
@@ -26,7 +28,8 @@
 #include <mach/mach_vm.h>
 #include <sys/ucontext.h>
 
-#include "Utility/CppMacros.h"
+#include "Precompiled/BasePrecomp.h"
+#include "WWLib/bittype.h"
 #include "WWLib/always.h"
 #include <windows.h>
 

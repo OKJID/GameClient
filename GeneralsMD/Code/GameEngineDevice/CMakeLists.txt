@@ -180,14 +180,6 @@ set(GAMEENGINEDEVICE_SRC
 #    Source/Win32Device/GameClient/Win32Mouse.cpp
 )
 
-if(APPLE)
-    list(REMOVE_ITEM GAMEENGINEDEVICE_SRC
-        Include/Win32Device/Common/Win32GameEngine.h
-        Source/Win32Device/Common/Win32GameEngine.cpp
-        Source/Win32Device/Common/Win32OSDisplay.cpp
-    )
-endif()
-
 add_library(z_gameenginedevice STATIC)
 
 target_sources(z_gameenginedevice PRIVATE ${GAMEENGINEDEVICE_SRC})

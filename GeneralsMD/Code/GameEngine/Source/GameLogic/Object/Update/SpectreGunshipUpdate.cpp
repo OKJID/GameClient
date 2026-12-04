@@ -618,8 +618,6 @@ UpdateSleepTime SpectreGunshipUpdate::update()
 #if RETAIL_COMPATIBLE_CRC
 				  // TheSuperHackers @fix The particle system is now decoupled from the logic crc
 				  const ParticleSystemTemplate *tmp = data->m_gattlingStrafeFXParticleSystem;
-				  // TheSuperHackers @fix The particle system is now decoupled from the logic crc
-#if RETAIL_COMPATIBLE_CRC
 				  if (tmp && gattling && gattling->testStatus( OBJECT_STATUS_IS_FIRING_WEAPON) )
 #else
 				  if (gattling && gattling->testStatus( OBJECT_STATUS_IS_FIRING_WEAPON) )

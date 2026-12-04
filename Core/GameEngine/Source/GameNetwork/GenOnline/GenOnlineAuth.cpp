@@ -16,6 +16,9 @@
 #include "GameNetwork/GameSpyOverlay.h"
 #include "Common/GameEngine.h"
 #include "Common/ArchiveFileSystem.h"
+#ifdef __APPLE__
+#include "Common/System/NativeFileSystem.h"
+#endif
 #include "../json.hpp"
 
 #pragma comment(lib, "Crypt32.lib")
@@ -390,14 +393,22 @@ std::string GenOnlineAuthInterface::GetCredentialsFilePath()
 		return std::string();
 	}
 	std::error_code ec;
+#ifdef __APPLE__
+	std::filesystem::create_directories(NativeFileSystem::native_path(root), ec);
+#else
 	std::filesystem::create_directories(root, ec);
+#endif
 	// debug supports multi inst, so needs seperate tokens
 #if defined(_DEBUG) && !defined(GENONLINE_BUILD_ENVIRONMENT)
 	const std::wstring file = std::format(L"credentials_dev_env_{}.json", rts::ClientInstance::getInstanceIndex());
 #else
 	const std::wstring file = std::filesystem::path(CredentialsFileName()).wstring();
 #endif
+#ifdef __APPLE__
+	return NativeFileSystem::native_path(root + L"\\" + file).string();
+#else
 	return std::filesystem::path(root + L"\\" + file).string();
+#endif
 }
 
 
@@ -583,7 +594,11 @@ static std::vector<std::string> GameFolderArchiveNames()
 	}
 	for (const AsciiString& path : TheArchiveFileSystem->getGameFolderArchives())
 	{
+#ifdef __APPLE__
+		names.push_back(NativeFileSystem::native_path(std::string(path.str())).filename().string());
+#else
 		names.push_back(std::filesystem::path(path.str()).filename().string());
+#endif
 	}
 	return names;
 }

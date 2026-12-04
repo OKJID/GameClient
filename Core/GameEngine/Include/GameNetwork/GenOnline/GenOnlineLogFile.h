@@ -3,13 +3,16 @@
 // Self-contained helpers for the GenOnline client log: size rotation, UTC timestamps and the session header system info
 
 #include <windows.h>
+#ifndef __APPLE__
 #include <intrin.h>
+#endif
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
 
+#ifndef __APPLE__
 inline uint64_t GetLogFileSize(const std::string& strPath)
 {
 	WIN32_FILE_ATTRIBUTE_DATA attributes = {};
@@ -19,6 +22,7 @@ inline uint64_t GetLogFileSize(const std::string& strPath)
 	}
 	return (static_cast<uint64_t>(attributes.nFileSizeHigh) << 32) | attributes.nFileSizeLow;
 }
+#endif
 
 // genonline_zerohour.log -> genonline_zerohour.1.log
 inline std::string GetRotatedLogFileName(const std::string& strPath)
@@ -89,6 +93,9 @@ inline std::string GetLocalUtcOffsetString()
 	return buffer;
 }
 
+#ifdef __APPLE__
+#include "GameNetwork/GenOnline/GenOnlineLogFile_Apple.h"
+#else
 inline std::string GetProcessStartUtcTimestamp()
 {
 	FILETIME creationTime = {};
@@ -237,3 +244,4 @@ inline std::vector<std::string> GetSystemInfoLogLines()
 	lines.push_back("Local UTC offset: " + GetLocalUtcOffsetString());
 	return lines;
 }
+#endif

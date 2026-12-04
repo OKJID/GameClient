@@ -69,7 +69,11 @@ static std::filesystem::path fixFilenameFromWindowsPath(const Char *filename, In
 		// for a relative path. The first part of a relative path is then matched like the parts after it.
 		std::filesystem::path pathFixed = path.root_path();
 		std::filesystem::path pathCurrent = path.root_path();
+#ifdef __APPLE__
+		for (const auto& p : path.relative_path())
+#else
 		for (auto& p : path.relative_path())
+#endif
 		{
 			std::filesystem::path pathFixedPart;
 			if (std::filesystem::exists(pathCurrent / p, ec))

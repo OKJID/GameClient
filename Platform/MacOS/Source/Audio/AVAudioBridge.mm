@@ -2,14 +2,10 @@
 #import "../Utils/MacDebug.h"
 #import "../Main/MacOSCrashTrail.h"
 
-// Restore Byte typedef required by AudioToolbox, which was undefined by metal_prefix.h
-#include <MacTypes.h>
-#ifndef Byte
-typedef unsigned char Byte;
-#endif
-
+#define Byte AppleByte
 #import <AVFoundation/AVFoundation.h>
 #import <AudioToolbox/AudioToolbox.h>
+#undef Byte
 #import <AppKit/AppKit.h>
 #import <os/lock.h>
 #include <algorithm>
@@ -827,6 +823,11 @@ void avbridge_pauseAll(void) {
 void avbridge_resumeAll(void) {
     NSError *err = nil;
     [gEngine startAndReturnError:&err];
+}
+
+void avbridge_restart_if_stopped(void) {
+    if (!canStartPlayback()) return;
+    ensure_engine_running();
 }
 
 #pragma mark - Public API: Listener

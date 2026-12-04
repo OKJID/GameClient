@@ -1819,7 +1819,11 @@ static bool UtcTextToLocalTime(const std::string& strTime, SYSTEMTIME& localTime
 	int day = 0;
 	int hour = 0;
 	int minute = 0;
+#ifdef __APPLE__
+	if (sscanf(strTime.c_str(), "%d-%d-%dT%d:%d", &year, &month, &day, &hour, &minute) != 5)
+#else
 	if (sscanf_s(strTime.c_str(), "%d-%d-%dT%d:%d", &year, &month, &day, &hour, &minute) != 5)
+#endif
 	{
 		return false;
 	}

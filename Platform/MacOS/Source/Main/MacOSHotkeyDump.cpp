@@ -290,7 +290,7 @@ namespace
 		Get_WW3D_Format( sourceFormat, sourceBytesPerPixel, targa );
 
 		char palette[256 * 4];
-		targa.SetPalette( palette );
+		targa.SetPalette( palette, sizeof( palette ) );
 		if ( targa.Load( filename, TGAF_IMAGE, false ) != 0 )
 			return false;
 

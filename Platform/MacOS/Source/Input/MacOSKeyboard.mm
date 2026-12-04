@@ -231,7 +231,6 @@ void MacOSKeyboard::getKey(KeyboardIO *result) {
   result->key = ev.keyCode;
   result->state = ev.isDown ? KEY_STATE_DOWN : KEY_STATE_UP;
   result->status = KeyboardIO::STATUS_UNUSED;
-  result->keyDownTimeMsec = ev.time;
 }
 
 void MacOSKeyboard::addEvent(unsigned char keyCode, bool isDown,

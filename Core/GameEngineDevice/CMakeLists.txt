@@ -203,12 +203,14 @@ if(APPLE)
     list(REMOVE_ITEM GAMEENGINEDEVICE_SRC
         Include/MilesAudioDevice/MilesAudioManager.h
         Include/VideoDevice/Bink/BinkVideoPlayer.h
+        Include/Win32Device/Common/Win32GameEngine.h
         Include/Win32Device/Common/Win32LocalFile.h
         Include/Win32Device/Common/Win32LocalFileSystem.h
         Include/Win32Device/GameClient/Win32DIKeyboard.h
         Include/Win32Device/GameClient/Win32Mouse.h
         Source/MilesAudioDevice/MilesAudioManager.cpp
         Source/VideoDevice/Bink/BinkVideoPlayer.cpp
+        Source/Win32Device/Common/Win32GameEngine.cpp
         Source/Win32Device/Common/Win32LocalFile.cpp
         Source/Win32Device/Common/Win32LocalFileSystem.cpp
         Source/Win32Device/GameClient/Win32DIKeyboard.cpp

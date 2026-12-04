@@ -16,6 +16,7 @@ extern HWND ApplicationHWnd;
 
 static const double BIN_MS = 0.05;
 
+#ifndef __APPLE__
 // from system32 only, and without KB2533623 the search flag is rejected so retry by the full system path
 static HMODULE loadSystemLibrary(const char* name)
 {
@@ -43,6 +44,7 @@ static Bool dwmComposing()
 	BOOL enabled = FALSE;
 	return s_enabled != nullptr && SUCCEEDED(s_enabled(&enabled)) && enabled;
 }
+#endif
 
 AdaptiveQuality& AdaptiveQuality::get()
 {
@@ -239,7 +241,9 @@ void AdaptiveQuality::checkPower()
 {
 	m_powerChecked = TRUE;
 
+#ifndef __APPLE__
 	static_assert(sizeof(AqGuid) == sizeof(GUID), "AqGuid must match GUID");
+#endif
 	SYSTEM_POWER_STATUS status = {};
 	if (!::GetSystemPowerStatus(&status))
 	{
@@ -250,6 +254,7 @@ void AdaptiveQuality::checkPower()
 	AqGuid overlay = {};
 	Bool havePlan = FALSE;
 	Bool haveOverlay = FALSE;
+#ifndef __APPLE__
 	HMODULE powrprof = loadSystemLibrary("powrprof.dll");
 	if (powrprof != nullptr)
 	{
@@ -272,6 +277,7 @@ void AdaptiveQuality::checkPower()
 		}
 		::FreeLibrary(powrprof);
 	}
+#endif
 
 	m_power = AdaptiveQualityPower::classify(status.ACLineStatus, status.BatteryFlag, status.SystemStatusFlag, havePlan ? &plan : nullptr, haveOverlay ? &overlay : nullptr);
 	_snprintf_s(m_planName, sizeof(m_planName), _TRUNCATE, "%s", AdaptiveQualityPower::planName(havePlan ? &plan : nullptr));
@@ -283,7 +289,11 @@ void AdaptiveQuality::checkPower()
 	}
 	if (m_power.savesPower())
 	{
+#ifdef __APPLE__
+		showMessage(TheGameText->FETCH_OR_SUBSTITUTE("GUI:AdaptiveQualityLowPowerMode", L"Power saving is on: turn off Low Power Mode."));
+#else
 		showMessage(TheGameText->FETCH_OR_SUBSTITUTE("GUI:AdaptiveQualityPowerSaving", L"Power saving is on: set Windows to Best performance."));
+#endif
 	}
 }
 
@@ -314,7 +324,11 @@ void AdaptiveQuality::checkDisplay()
 	{
 		refreshMs = 1000.0 / mode.dmDisplayFrequency;
 	}
+#ifdef __APPLE__
+	const Bool synced = m_intervalSynced;
+#else
 	const Bool synced = m_windowed ? dwmComposing() : m_intervalSynced;
+#endif
 	if (refreshMs != m_refreshMs || synced != m_presentSynced)
 	{
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "[ADAPTIVE] display: %.0f Hz synced=%d windowed=%d", 1000.0 / refreshMs, (int)synced, (int)m_windowed);

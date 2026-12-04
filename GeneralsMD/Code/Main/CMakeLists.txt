@@ -78,7 +78,7 @@ if(APPLE)
         WIN32_EXECUTABLE FALSE
         MACOSX_BUNDLE TRUE
         MACOSX_BUNDLE_GUI_IDENTIFIER "com.playgenerals.online"
-        MACOSX_BUNDLE_BUNDLE_NAME "GeneralsOnlineZH"
+        MACOSX_BUNDLE_BUNDLE_NAME "genonline_zerohour"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "1.4.0"
         MACOSX_BUNDLE_BUNDLE_VERSION "1"
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/Platform/MacOS/Info.plist.in"
@@ -118,12 +118,6 @@ if(APPLE)
     target_link_libraries(z_generals PRIVATE macos_platform)
     macos_platform_add_game_glue(z_generals)
     add_dependencies(z_generals metal_shaders)
-
-    add_custom_command(TARGET z_generals POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/tools/sentry-native/crashpad_handler"
-            "$<TARGET_FILE_DIR:z_generals>/crashpad_handler"
-    )
 
     # EAC/EOS: @rpath must include Frameworks/ so dlopen(easyanticheat.dylib)
     # can resolve its @rpath/libEOSSDK-Mac-Shipping.dylib dependency at runtime.

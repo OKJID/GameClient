@@ -602,6 +602,9 @@ ResolvedProxyPolicy ResolveProxyPolicy(const ServiceConnectionSettings& settings
 	ResolvedProxyPolicy result = ResolveProxyRoutes(settings, destinationURL);
 	for (auto& route : result.routes)
 	{
+#ifdef __APPLE__
+		route.allowIntegratedAuth = false;
+#endif
 		route.integratedAuthPossible = route.allowIntegratedAuth;
 		if (!settings.windowsLogin)
 			route.allowIntegratedAuth = false;

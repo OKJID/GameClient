@@ -90,6 +90,7 @@
 // ── FVF defines ────────────────────────────────────────────────────────
 
 #define D3DFVF_RESERVED0 0x001
+#define D3DFVF_POSITION_MASK 0x00E
 #define D3DFVF_XYZ 0x002
 #define D3DFVF_XYZRHW 0x004
 #define D3DFVF_XYZB1 0x006
@@ -132,6 +133,11 @@
 #define D3DVSD_END() 0xFFFFFFFF
 #define D3DVSD_STREAM(s) (0x80000000 | (s))
 #define D3DVSD_REG(r, t) ((r) | ((t) << 16))
+
+// ── Shader token macros ────────────────────────────────────────────────
+
+#define D3DPS_VERSION(major, minor) (0xFFFF0000 | ((major) << 8) | (minor))
+#define D3DPS_END() 0x0000FFFF
 
 // ── Texture argument defines ───────────────────────────────────────────
 

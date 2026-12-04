@@ -8,6 +8,9 @@
 #include "GameNetwork/GenOnline/GenOnlineInit.h"
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
 #include "GameNetwork/GenOnline/Provider/GenOnlinePluginPlatform.h"
+#ifdef __APPLE__
+#include "Common/System/NativeFileSystem.h"
+#endif
 
 #include <cstdio>
 #include <filesystem>
@@ -37,7 +40,11 @@ std::filesystem::path CacheFolder()
 {
 	AsciiString folder;
 	folder.format(MAP_PREVIEW_DIR_PATH, TheGlobalData->getPath_UserData().str());
+#ifdef __APPLE__
+	return NativeFileSystem::native_path(std::string(folder.str()));
+#else
 	return std::filesystem::path(folder.str());
+#endif
 }
 
 // The cache file name holds the size of the image because the texture is padded to powers of two.

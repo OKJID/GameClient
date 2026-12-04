@@ -9,6 +9,7 @@ private:
   void *m_CurrentCommandBuffer;
   void *m_CurrentDrawable;
   void *m_CurrentEncoder;
+  void *m_PresentedTexture;
   bool m_InScene;
 
   DWORD m_RenderStates[256];
@@ -58,6 +59,7 @@ private:
   uint64_t BuildPSOKey(DWORD fvf, UINT stride);
   void *GetDepthStencilState();
   void CreateDepthTexture(UINT width, UINT height);
+  HRESULT CopyPresentedFrame(MetalSurface8 *destination);
   void ApplyPerDrawState();
   void *GetSamplerState(DWORD stage);
   void BindUniforms(DWORD fvf);

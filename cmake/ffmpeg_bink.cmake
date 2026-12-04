@@ -8,12 +8,13 @@ set(FFMPEG_BINK_SHA256 "464beb5e7bf0c311e68b45ae2f04e9cc2af88851abb4082231742a74
 set(FFMPEG_BINK_ROOT "${CMAKE_BINARY_DIR}/_deps/ffmpeg_bink")
 set(FFMPEG_BINK_BUILD_DIR "${FFMPEG_BINK_ROOT}/build")
 set(FFMPEG_BINK_PREFIX "${FFMPEG_BINK_ROOT}/install")
-set(FFMPEG_BINK_STAMP "${FFMPEG_BINK_PREFIX}/built-${FFMPEG_BINK_VERSION}-macos${CMAKE_OSX_DEPLOYMENT_TARGET}")
+set(FFMPEG_BINK_STAMP "${FFMPEG_BINK_PREFIX}/built-${FFMPEG_BINK_VERSION}-swresample-macos${CMAKE_OSX_DEPLOYMENT_TARGET}")
 set(FFMPEG_BINK_INCLUDE_DIR "${FFMPEG_BINK_PREFIX}/include")
 set(FFMPEG_BINK_LIBRARIES
     "${FFMPEG_BINK_PREFIX}/lib/libavformat.a"
     "${FFMPEG_BINK_PREFIX}/lib/libavcodec.a"
     "${FFMPEG_BINK_PREFIX}/lib/libswscale.a"
+    "${FFMPEG_BINK_PREFIX}/lib/libswresample.a"
     "${FFMPEG_BINK_PREFIX}/lib/libavutil.a"
     "-framework CoreFoundation"
     "-framework CoreVideo"
@@ -50,7 +51,6 @@ if(NOT EXISTS "${FFMPEG_BINK_STAMP}")
             --disable-network
             --disable-avdevice
             --disable-avfilter
-            --disable-swresample
             --enable-demuxer=bink
             --enable-decoder=bink,binkaudio_rdft,binkaudio_dct
             "--extra-cflags=${FFMPEG_BINK_TARGET_FLAG}"

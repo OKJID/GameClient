@@ -45,10 +45,15 @@
 extern "C" {
 	#include <libavcodec/avcodec.h>
 	#include <libswscale/swscale.h>
+#ifdef __APPLE__
+	#include <libavutil/pixdesc.h>
+#endif
 }
 
 #include "VideoDevice/FFmpeg/FFmpegPcmConverter.h"
-#ifdef RTS_HAS_MODERN_MEDIA
+#ifdef __APPLE__
+#include <MacOSMovieVoice.h>
+#elif defined(RTS_HAS_MODERN_MEDIA)
 #include "OpenALAudioDevice/OpenALAudioManager.h"
 #if defined(GENONLINE)
 #include "OpenALAudioDevice/OpenALMovieVoice.h"
@@ -62,17 +67,12 @@ extern "C" {
 extern "C" {
 	#include <libavcodec/avcodec.h>
 	#include <libswscale/swscale.h>
-	#include <libavutil/pixdesc.h>
 }
 
 #ifdef RTS_HAS_OPENAL
 #include "OpenALAudioDevice/OpenALAudioManager.h"
 #include "OpenALAudioDevice/OpenALAudioStream.h"
 #endif
-#endif
-
-#ifdef __APPLE__
-#include "Common/IVideoAudioStream.h"
 #endif
 
 #include <chrono>
@@ -140,7 +140,11 @@ static float movieAudioGain(Real volume)
         return 0;
     const Int percent = static_cast<Int>((volume * 0.8f) * 100) + 1;
     const Int binkVolume = (32768 * percent) / 100;
+#ifdef __APPLE__
+    return std::pow(binkVolume / 32768.0f, 5.0f / 3.0f);
+#else
     return OpenALAudioManager::directSoundGain(binkVolume / 32768.0f);
+#endif
 }
 #endif
 #endif
@@ -232,7 +236,9 @@ void	FFmpegVideoPlayer::loseFocus()
 #endif
 {
 #if defined(GENONLINE)
-#if defined(RTS_HAS_MODERN_MEDIA)
+#ifdef __APPLE__
+    return OpenALMovieVoice::create();
+#elif defined(RTS_HAS_MODERN_MEDIA)
     if (TheAudio != nullptr)
         return static_cast<OpenALAudioManager *>(TheAudio)->createMovieVoice();
 #endif
@@ -361,6 +367,7 @@ VideoStreamInterface*	FFmpegVideoPlayer::open( AsciiString movieTitle )
 		snprintf( localizedFilePath, ARRAY_SIZE(localizedFilePath), VIDEO_LANG_PATH_FORMAT, GetRegistryLanguage().str(), pVideo->m_filename.str(), VIDEO_EXT );
 		File* file =  TheFileSystem->openFile(localizedFilePath);
 		DEBUG_ASSERTLOG(!file, ("opened localized bink file %s", localizedFilePath));
+#ifdef __APPLE__
 		if (!file && GetRegistryLanguage().compareNoCase("english") != 0)
 		{
 			char englishFilePath[ _MAX_PATH ];
@@ -368,6 +375,7 @@ VideoStreamInterface*	FFmpegVideoPlayer::open( AsciiString movieTitle )
 			file = TheFileSystem->openFile(englishFilePath);
 			DEBUG_ASSERTLOG(!file, ("opened english bink file %s", englishFilePath));
 		}
+#endif
 		if (!file)
 		{
 			char filePath[ _MAX_PATH ];
@@ -939,20 +947,15 @@ FFmpegVideoStream::FFmpegVideoStream(FFmpegFile* file)
 	// Release the audio handle if it's already in use
 	OpenALAudioStream* audioStream = (OpenALAudioStream*)TheAudio->getHandleForBink();
 	audioStream->reset();
-#elif defined(__APPLE__)
-	IVideoAudioStream* audioStream = static_cast<IVideoAudioStream*>(TheAudio->getHandleForBink());
-	if (audioStream) audioStream->reset();
 #endif
 
 	// Decode until we have our first video frame
 	while (m_good && m_gotFrame == false)
 		m_good = m_ffmpegFile->decodePacket();
 
-#ifdef RTS_USE_OPENAL
+ #ifdef RTS_USE_OPENAL
 	// Start audio playback
 	audioStream->play();
-#elif defined(__APPLE__)
-	if (audioStream) audioStream->play();
 #endif
 
 	m_startTime = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -1013,40 +1016,6 @@ void FFmpegVideoStream::onFrame(AVFrame *frame, int stream_idx, int stream_type,
 		ALenum format = OpenALAudioManager::getALFormat(frame->ch_layout.nb_channels, bytesPerSample * 8);
 		audioStream->bufferData(frameData, frameSize, format, frame->sample_rate);
 	}
-#elif defined(__APPLE__)
-	else if (stream_type == AVMEDIA_TYPE_AUDIO) {
-		IVideoAudioStream* audioStream = static_cast<IVideoAudioStream*>(TheAudio->getHandleForBink());
-		if (!audioStream) return;
-		audioStream->update();
-		AVSampleFormat sampleFmt = static_cast<AVSampleFormat>(frame->format);
-		const int bytesPerSample = av_get_bytes_per_sample(sampleFmt);
-		const int frameSize = av_samples_get_buffer_size(nullptr, frame->ch_layout.nb_channels, frame->nb_samples, sampleFmt, 1);
-		uint8_t* frameData = frame->data[0];
-
-		if (av_sample_fmt_is_planar(sampleFmt))
-		{
-			videoStream->m_audioBuffer = static_cast<uint8_t*>(av_realloc(videoStream->m_audioBuffer, frameSize));
-			if (videoStream->m_audioBuffer == nullptr)
-			{
-				DEBUG_LOG(("Failed to allocate audio buffer"));
-				return;
-			}
-
-			for (int sample_idx = 0; sample_idx < frame->nb_samples; sample_idx++)
-			{
-				int byte_offset = sample_idx * bytesPerSample;
-				for (int channel_idx = 0; channel_idx < frame->ch_layout.nb_channels; channel_idx++)
-				{
-					uint8_t* dst = &videoStream->m_audioBuffer[byte_offset * frame->ch_layout.nb_channels + channel_idx * bytesPerSample];
-					uint8_t* src = &frame->data[channel_idx][byte_offset];
-					memcpy(dst, src, bytesPerSample);
-				}
-			}
-			frameData = videoStream->m_audioBuffer;
-		}
-
-		audioStream->bufferData(frameData, frameSize, frame->ch_layout.nb_channels, bytesPerSample * 8, frame->sample_rate);
-	}
 #endif
 #endif
 #if defined(GENONLINE)
@@ -1091,9 +1060,6 @@ void FFmpegVideoStream::update()
 	// Start audio playback
 	OpenALAudioStream* audioStream = (OpenALAudioStream*)TheAudio->getHandleForBink();
 	audioStream->play();
-#elif defined(__APPLE__)
-	IVideoAudioStream* audioStream = static_cast<IVideoAudioStream*>(TheAudio->getHandleForBink());
-	if (audioStream) audioStream->update();
 #endif
 #endif
 #if defined(GENONLINE)

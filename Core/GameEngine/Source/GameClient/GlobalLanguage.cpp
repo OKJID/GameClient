@@ -222,6 +222,7 @@ static const UIFontFile UIFontFiles[] =
 	{ "Fonts\\IBMPlexSans-Bold.ttf", "IBM Plex Sans", FW_BOLD },
 };
 
+#ifndef __APPLE__
 // GDI silently substitutes a missing face, so ask the DC which face it really selected.
 static Bool isUIFontFaceSelected(HDC dc, const UIFontFile &fontFile)
 {
@@ -242,6 +243,7 @@ static Bool isUIFontFaceSelected(HDC dc, const UIFontFile &fontFile)
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "UI font: GDI selected '%s' instead of '%s'", selectedFace, fontFile.face);
 	return FALSE;
 }
+#endif
 
 void GlobalLanguage::registerUIFonts()
 {
@@ -277,6 +279,7 @@ void GlobalLanguage::registerUIFonts()
 		m_uiFontHandles.push_back(handle);
 	}
 
+#ifndef __APPLE__
 	HDC dc = CreateCompatibleDC(nullptr);
 	Bool facesSelected = dc != nullptr;
 	for (Int faceIndex = 0; facesSelected && faceIndex < (Int)ARRAY_SIZE(UIFontFiles); ++faceIndex)
@@ -292,6 +295,7 @@ void GlobalLanguage::registerUIFonts()
 		unregisterUIFonts();
 		return;
 	}
+#endif
 
 	m_uiFontRegistered = TRUE;
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "UI font: IBM Plex Sans registered, the retail UI faces draw with it");

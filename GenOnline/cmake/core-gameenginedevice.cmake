@@ -39,6 +39,14 @@ macro(genonline_core_gameenginedevice_targets)
         )
     endif()
 
+    if(APPLE AND FFMPEG_FOUND)
+        target_sources(corei_gameenginedevice_private INTERFACE
+            Include/VideoDevice/FFmpeg/FFmpegPcmConverter.h
+            Source/VideoDevice/FFmpeg/FFmpegPcmConverter.cpp
+        )
+        target_compile_definitions(corei_gameenginedevice_private INTERFACE RTS_HAS_MODERN_MEDIA)
+    endif()
+
     if(RTS_BUILD_OPTION_MODERN_MEDIA)
         # A static OpenAL Soft export links Threads::Threads.
         find_package(Threads REQUIRED)

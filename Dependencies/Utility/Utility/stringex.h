@@ -20,6 +20,10 @@
 
 #include <string.h>
 #include <ctype.h>
+#ifdef __APPLE__
+#include <wchar.h>
+#include <wctype.h>
+#endif
 
 
 // Declaration

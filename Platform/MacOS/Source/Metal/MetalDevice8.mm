@@ -74,7 +74,8 @@ MetalDevice8* g_theMetalDevice = nullptr;
 MetalDevice8::MetalDevice8()
     : m_RefCount(1), m_Device(nullptr), m_CommandQueue(nullptr),
       m_MetalLayer(nullptr), m_CurrentCommandBuffer(nullptr),
-      m_CurrentDrawable(nullptr), m_CurrentEncoder(nullptr), m_InScene(false),
+      m_CurrentDrawable(nullptr), m_CurrentEncoder(nullptr),
+      m_PresentedTexture(nullptr), m_InScene(false),
       m_RTTColorTexture(nullptr), m_RTTDepthTexture(nullptr),
       m_RTTSurface(nullptr), m_RTTWidth(0), m_RTTHeight(0), m_RTTColorHasAlpha(true),
       m_StreamSource(nullptr), m_StreamStride(0), m_IndexBuffer(nullptr),
@@ -280,6 +281,7 @@ MetalDevice8::~MetalDevice8() {
   CLEAR_MTL(CurrentEncoder);
   CLEAR_MTL(CurrentCommandBuffer);
   CLEAR_MTL(CurrentDrawable);
+  CLEAR_MTL(PresentedTexture);
   CLEAR_MTL(CommandQueue);
   g_MetalMTLDevice = nullptr;
   g_theMetalDevice = nullptr;
@@ -1453,6 +1455,8 @@ STDMETHODIMP MetalDevice8::Present(const void *s, const void *d, HWND w,
     CLEAR_MTL(CurrentEncoder);
   }
   if (m_CurrentDrawable && m_CurrentCommandBuffer) {
+    CLEAR_MTL(PresentedTexture);
+    SET_MTL(PresentedTexture, MTL_DRAWABLE.texture);
     [MTL_CMD_BUF presentDrawable:MTL_DRAWABLE];
   }
   if (m_CurrentCommandBuffer) {
@@ -1602,6 +1606,50 @@ STDMETHODIMP MetalDevice8::CreateImageSurface(UINT w, UINT h, D3DFORMAT f,
 //  Surface / Texture Operations
 // ─────────────────────────────────────────────────────
 
+HRESULT MetalDevice8::CopyPresentedFrame(MetalSurface8 *destination) {
+  if (!m_PresentedTexture)
+    return E_FAIL;
+  if (BytesPerPixelFromD3D(destination->GetD3DFormat()) != 4)
+    return E_FAIL;
+
+  id<MTLTexture> frame = (__bridge id<MTLTexture>)m_PresentedTexture;
+  const UINT width = std::min((UINT)frame.width, destination->GetWidth());
+  const UINT height = std::min((UINT)frame.height, destination->GetHeight());
+  const UINT pitch = width * 4;
+
+  id<MTLBuffer> pixels = [MTL_DEVICE newBufferWithLength:pitch * height
+                                                 options:MTLResourceStorageModeShared];
+  if (!pixels)
+    return E_FAIL;
+
+  id<MTLCommandBuffer> commands = [MTL_QUEUE commandBuffer];
+  id<MTLBlitCommandEncoder> blit = [commands blitCommandEncoder];
+  [blit copyFromTexture:frame sourceSlice:0 sourceLevel:0
+           sourceOrigin:MTLOriginMake(0, 0, 0) sourceSize:MTLSizeMake(width, height, 1)
+               toBuffer:pixels destinationOffset:0
+ destinationBytesPerRow:pitch destinationBytesPerImage:pitch * height];
+  [blit endEncoding];
+  [commands commit];
+  [commands waitUntilCompleted];
+  if (commands.status != MTLCommandBufferStatusCompleted)
+    return E_FAIL;
+
+  D3DLOCKED_RECT locked;
+  HRESULT hr = destination->LockRect(&locked, nullptr, 0);
+  if (FAILED(hr))
+    return hr;
+
+  const uint8_t *sourceRow = static_cast<const uint8_t *>(pixels.contents);
+  uint8_t *destinationRow = static_cast<uint8_t *>(locked.pBits);
+  for (UINT y = 0; y < height; y++) {
+    memcpy(destinationRow, sourceRow, pitch);
+    sourceRow += pitch;
+    destinationRow += locked.Pitch;
+  }
+  destination->UnlockRect();
+  return D3D_OK;
+}
+
 STDMETHODIMP MetalDevice8::CopyRects(IDirect3DSurface8 *src, const void *sr,
                                      UINT c, IDirect3DSurface8 *dst,
                                      const void *dp) {
@@ -1656,6 +1704,10 @@ STDMETHODIMP MetalDevice8::CopyRects(IDirect3DSurface8 *src, const void *sr,
       dstTex->MarkWritten();
       return D3D_OK;
     }
+  }
+
+  if (src == m_DefaultRTSurface && !srcTex && !dstTex) {
+    return CopyPresentedFrame(dstSurf);
   }
 
   // ── Case 1: GPU src → GPU dst (both have parent textures) ──

@@ -1,7 +1,7 @@
 include(${CMAKE_SOURCE_DIR}/cmake/imgui.cmake)
 
 set(WORLDBUILDER_PRECOMPILED_HEADERS
-    [["Utility/CppMacros.h"]]
+    [["Precompiled/CppMacros.h"]]
     [["WWLib/always.h"]]
     [["Common/STLTypedefs.h"]]
     [["StdAfx.h"]]

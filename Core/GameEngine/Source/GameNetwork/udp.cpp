@@ -296,7 +296,11 @@ Int UDP::Bind(UnsignedInt IP,UnsignedShort Port)
   {
     status=GetStatus();
     //CERR("Bind failure (" << status << ") IP " << IP << " PORT " << Port )
+#ifdef __APPLE__
+    close(fd);
+#else
     closesocket(fd);
+#endif
     fd=0;
     return(status);
   }

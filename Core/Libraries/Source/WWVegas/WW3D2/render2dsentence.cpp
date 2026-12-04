@@ -40,9 +40,11 @@
 #include "dx8wrapper.h"
 
 #ifdef __APPLE__
+#define Byte MacByte
 #include <CoreGraphics/CoreGraphics.h>
 #include <CoreText/CoreText.h>
 #include <CoreFoundation/CoreFoundation.h>
+#undef Byte
 #endif
 
 
@@ -2051,6 +2053,14 @@ bool
 FontCharsClass::Create_GDI_Font (const char *font_name)
 {
 #ifdef __APPLE__
+#if defined(GENONLINE)
+	const UIFontSubstituteStruct *ui_font = Find_UI_Font_Substitute (font_name);
+	if (ui_font != nullptr) {
+		font_name = IsBold ? UIFontBoldFace : ui_font->Face;
+	}
+	IsUIFont = (ui_font != nullptr);
+
+#endif
 	const char *fontToUseForGenerals = "Arial";
 	bool doingGenerals = false;
 	if (strcmp(font_name, "Generals")==0) {
