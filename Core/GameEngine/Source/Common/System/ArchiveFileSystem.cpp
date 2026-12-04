@@ -439,6 +439,11 @@ Bool ArchiveFileSystem::parseMountEntry(const AsciiString& text, ArchiveMountEnt
 	return TRUE;
 }
 
+#ifdef __APPLE__
+static Bool areGenOnlineMenusBelowActiveMod();
+static Bool isGenOnlineOnlineScreenFile(char* path);
+#endif
+
 void ArchiveFileSystem::mountListedArchive(const ArchiveMountEntry& entry, Int priority, std::vector<AsciiString>* genOnlineArchives)
 {
 	std::string fullPath = entry.m_path.str();
@@ -479,7 +484,14 @@ void ArchiveFileSystem::mountListedArchive(const ArchiveMountEntry& entry, Int p
 			continue;
 		}
 		const Bool genOnline = getBaseFilename(AsciiString(bigPath.c_str())).startsWithNoCase("genonline_");
+#ifdef __APPLE__
+		const Bool keepsOnlineScreensOnly = genOnline && areGenOnlineMenusBelowActiveMod();
+		if (keepsOnlineScreensOnly)
+			DEBUG_FILESYSTEM_MAC(("GO data pack %s adds only the GO online screens under the active mod", bigPath.c_str()));
+		ArchiveFile* archiveFile = openArchiveFile(bigPath.c_str(), keepsOnlineScreensOnly ? isGenOnlineOnlineScreenFile : nullptr);
+#else
 		ArchiveFile* archiveFile = openArchiveFile(bigPath.c_str());
+#endif
 		if (archiveFile == nullptr)
 		{
 			NetworkLog(ELogVerbosity::LOG_RELEASE, "Archive %s could not be opened", bigPath.c_str());
@@ -572,6 +584,39 @@ static Bool areGenOnlineMenusBelowActiveMod()
 
 	OptionPreferences options;
 	return !options.getGenOnlineMenusOverMods();
+}
+
+static Bool isGenOnlineOnlineScreenFile(char* path)
+{
+	static const char* const onlineScreenPrefixes[] = {
+		"window\\menus\\genonline", "window\\menus\\gosignindialog.wnd", "window\\menus\\proxylogin.wnd",
+		"data\\genonline\\headertemplate", "fonts\\", "art\\textures\\genonline_" };
+	static const char* const onlineScreenMappedImages[] = {
+		"zz_genonline_uikit2.ini", "zz_genonline_icons.ini", "zz_genonline_shields.ini" };
+	static const std::string mappedImagesFolder = "data\\ini\\mappedimages\\";
+
+	std::string name(path);
+	for (char& c : name)
+		c = c == '/' ? '\\' : static_cast<char>(tolower(static_cast<unsigned char>(c)));
+
+	for (const char* prefix : onlineScreenPrefixes)
+	{
+		if (name.compare(0, strlen(prefix), prefix) == 0)
+			return TRUE;
+	}
+
+	const std::string leaf = name.substr(name.find_last_of('\\') + 1);
+	if (name.compare(0, mappedImagesFolder.size(), mappedImagesFolder) == 0)
+	{
+		for (const char* mappedImage : onlineScreenMappedImages)
+		{
+			if (leaf == mappedImage)
+				return TRUE;
+		}
+	}
+
+	DEBUG_FILESYSTEM_MAC(("GO file left to the active mod: %s", path));
+	return FALSE;
 }
 #endif
 
