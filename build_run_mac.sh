@@ -299,6 +299,15 @@ if [ "$RUN_WB" != true ] && [ -f "$MEDALLION_SRC" ]; then
     cp -f "$MEDALLION_SRC" "$GAME_BUNDLE/Contents/Resources/medallion_logo.png"
 fi
 
+# Sign the game as the release does, so the Keychain keeps its permission across rebuilds
+GAME_SIGNING_IDENTITY="Developer ID Application: Dmytriy Okladnoy (GUDMPDW2D2)"
+GAME_SIGNING_IDENTIFIER="com.playgenerals.online"
+if [ "$RUN_WB" != true ] && security find-identity -v -p codesigning | grep -qF "$GAME_SIGNING_IDENTITY"; then
+    if ! codesign --force --identifier "$GAME_SIGNING_IDENTIFIER" -s "$GAME_SIGNING_IDENTITY" "$GAME_BUNDLE"; then
+        exit 1
+    fi
+fi
+
 export GENERALS_FPS_LIMIT="$GAME_FPS_LIMIT"
 
 # Screenshot delay (default 12s)
@@ -337,6 +346,11 @@ if [ -n "$MOD_PATH" ]; then
 
     echo "Mod: $MOD_PATH"
     GAME_ARGS+=(-mod "$MOD_PATH")
+fi
+
+# Zero Hour without a mod loads the community patch of Generals Online, as the launcher does
+if [ -z "$MOD_PATH" ] && [ "$GENONLINE_GAME" = "zerohour" ] && [ "$RUN_WB" != true ] && [ -f "$GAME_RESOURCE_DIR/Data/community_patch.gpk" ]; then
+    GAME_ARGS+=(-settings '{"data":{"include":["data/genonline_zerohour.gpk","data/community_patch.gpk"]}}')
 fi
 
 if [ ! -x "$GAME_CMD" ]; then
