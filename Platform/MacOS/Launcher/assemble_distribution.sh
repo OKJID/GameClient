@@ -56,7 +56,6 @@ PKG_DISTRIBUTION="$PKG_WORK_DIR/distribution.xml"
 PKG_SCRIPTS_DIR="installer/scripts"
 EOS_SDK_NAME="libEOSSDK-Mac-Shipping.dylib"
 INSTRUCTIONS_BUILDER="../../../Dependencies/general_online_zh/build.sh"
-GENONLINE_DATA_PACKER="../../../Dependencies/GeneralsOnline-MacPatch/pack_genonline_data.sh"
 API_SNAPSHOTS_DIR="../../../Dependencies/general_online_zh/public/api"
 DONATION_ICONS_INLINER="../../../Dependencies/general_online_zh/scripts/put_svg_string.sh"
 SECRET_READER="../../../Dependencies/general_online_zh/scripts/read_secret.sh"
@@ -376,17 +375,6 @@ if [ -f "www/instructions.html" ]; then
     cp "www/instructions.html" "$OUTPUTS_DIR/$INSTRUCTIONS_NAME"
 else
     echo "⚠️ Warning: www/instructions.html not found, skipping HTML instructions."
-fi
-
-echo "📦 Packing the Generals Online data into the community patch..."
-# The packs ship in the community patch, a separate release of the MacPatch
-# repository, so its own pack_upload.sh publishes them.
-if [ -f "$GENONLINE_DATA_PACKER" ]; then
-    if ! bash "$GENONLINE_DATA_PACKER"; then
-        echo "⚠️ Warning: the Generals Online data packs were not built, the community patch keeps its old ones."
-    fi
-else
-    echo "⚠️ Warning: $GENONLINE_DATA_PACKER not found, the community patch keeps its old Generals Online data packs."
 fi
 
 echo "🗜️ [7/7] Creating final deployment ZIP and installer..."
