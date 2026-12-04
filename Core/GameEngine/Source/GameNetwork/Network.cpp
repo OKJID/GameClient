@@ -61,7 +61,7 @@
 #endif
 
 
-#if defined(DEBUG_CRC) && !RETAIL_COMPATIBLE_NETWORKING
+#if defined(DEBUG_CRC) && !RETAIL_COMPATIBLE_NETWORKING && !defined(__APPLE__)
 Int NET_CRC_INTERVAL = 1;
 #else
 Int NET_CRC_INTERVAL = 100;
