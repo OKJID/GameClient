@@ -838,13 +838,21 @@ void GenOnlineServicesManager::CommitReplay(AsciiString absoluteReplayPath)
 static std::wstring PendingUploadFolder()
 {
 	const std::wstring root = GenOnlineClientFile::RootFolder();
+#if !defined(_WIN32)
+	return root.empty() ? root : (std::filesystem::path(root) / "pending_uploads").wstring();
+#else
 	return root.empty() ? root : root + L"\\pending_uploads";
+#endif
 }
 
 static std::wstring PendingUploadPath(uint64_t matchID)
 {
 	const std::wstring folder = PendingUploadFolder();
+#if !defined(_WIN32)
+	return folder.empty() ? folder : (std::filesystem::path(folder) / (std::to_string(matchID) + ".json")).wstring();
+#else
 	return folder.empty() ? folder : folder + L"\\" + std::to_wstring(matchID) + L".json";
+#endif
 }
 
 // The size and write time of a file, empty when it cannot be read.
@@ -862,7 +870,12 @@ static std::string FileStamp(const std::string& path)
 	{
 		return std::string();
 	}
+#if !defined(_WIN32)
+	// The libc++ file clock counts in a 128-bit integer, which std::to_string does not take.
+	return std::to_string(size) + ":" + std::to_string(static_cast<long long>(writeTime.time_since_epoch().count()));
+#else
 	return std::to_string(size) + ":" + std::to_string(writeTime.time_since_epoch().count());
+#endif
 }
 
 // The bytes of a file of a pending record, empty when it is gone, was overwritten by a later match or is over the upload limit.
@@ -887,7 +900,11 @@ static void DeletePendingUploadRecord(uint64_t matchID)
 	const std::wstring path = PendingUploadPath(matchID);
 	if (!path.empty())
 	{
+#if !defined(_WIN32)
+		std::thread([path]() { std::error_code error; std::filesystem::remove(path, error); }).detach();
+#else
 		std::thread([path]() { DeleteFileW(path.c_str()); }).detach();
+#endif
 	}
 }
 
@@ -935,8 +952,13 @@ void GenOnlineServicesManager::WritePendingUploadRecord(uint64_t matchID, const 
 		return;
 	}
 
+#if !defined(_WIN32)
+	std::error_code directoryError;
+	std::filesystem::create_directories(folder, directoryError);
+#else
 	CreateDirectoryW(GenOnlineClientFile::RootFolder().c_str(), nullptr);
 	CreateDirectoryW(folder.c_str(), nullptr);
+#endif
 	std::ofstream file(std::filesystem::path(PendingUploadPath(matchID)), std::ios::binary | std::ios::trunc);
 	file << text;
 	if (!file.good())

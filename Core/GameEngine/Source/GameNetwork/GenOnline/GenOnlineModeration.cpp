@@ -30,7 +30,9 @@
 #include <map>
 #include <stdexcept>
 #include <windows.h>
+#if defined(_WIN32)
 #include <shellapi.h>
+#endif
 
 namespace
 {
@@ -298,7 +300,11 @@ namespace
 		{
 			return std::wstring();
 		}
+#if !defined(_WIN32)
+		return (std::filesystem::path(root) / (GenOnlineServicesManager::GetEnvironment() == GenOnlineServicesManager::EEnvironment::TEST ? "chat_filter_env_test.json" : "chat_filter.json")).wstring();
+#else
 		return root + (GenOnlineServicesManager::GetEnvironment() == GenOnlineServicesManager::EEnvironment::TEST ? L"\\chat_filter_env_test.json" : L"\\chat_filter.json");
+#endif
 	}
 
 	// The last good list on disk lets the filter work offline and before the first download.
@@ -314,7 +320,11 @@ namespace
 		{
 			return;
 		}
+#if !defined(_WIN32)
+		std::ifstream file(std::filesystem::path(path), std::ios::binary);
+#else
 		std::ifstream file(path, std::ios::binary);
+#endif
 		const std::string body((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 		if (!body.empty() && GenOnlineChatFilterList::Parse(body, s_chatFilterList))
 		{
@@ -333,17 +343,29 @@ namespace
 		std::filesystem::create_directories(GenOnlineClientFile::RootFolder(), ec);
 		const std::wstring tempPath = path + L".tmp";
 		{
+#if !defined(_WIN32)
+			std::ofstream file(std::filesystem::path(tempPath), std::ios::binary | std::ios::trunc);
+#else
 			std::ofstream file(tempPath, std::ios::binary | std::ios::trunc);
+#endif
 			file.write(body.data(), static_cast<std::streamsize>(body.size()));
 			if (!file.good())
 			{
 				return;
 			}
 		}
+#if !defined(_WIN32)
+		std::filesystem::rename(tempPath, path, ec);
+		if (ec)
+		{
+			std::filesystem::remove(tempPath, ec);
+		}
+#else
 		if (MoveFileExW(tempPath.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) == 0)
 		{
 			DeleteFileW(tempPath.c_str());
 		}
+#endif
 	}
 
 	void FetchChatFilterList(bool bBypassCache)

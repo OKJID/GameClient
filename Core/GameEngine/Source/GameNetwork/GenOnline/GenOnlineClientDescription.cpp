@@ -16,6 +16,10 @@ std::string GenOnlineBuildClientDescription()
 
 bool GenOnlineWriteClientDescription()
 {
+#if !defined(_WIN32)
+	const std::string text = GenOnlineBuildClientDescription();
+	return fwrite(text.data(), 1, text.size(), stdout) == text.size() && fflush(stdout) == 0;
+#else
 	// A GUI subsystem process has no console, the launcher passes a pipe as its standard output.
 	HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
 	if (output == nullptr || output == INVALID_HANDLE_VALUE)
@@ -33,6 +37,7 @@ bool GenOnlineWriteClientDescription()
 		data += written;
 		remaining -= written;
 	}
+#endif
 
 	return true;
 }

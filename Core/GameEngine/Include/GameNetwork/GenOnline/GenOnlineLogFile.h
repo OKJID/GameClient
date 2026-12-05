@@ -2,8 +2,20 @@
 
 // Self-contained helpers for the GenOnline client log: size rotation, UTC timestamps and the session header system info
 
+#if defined(_WIN32)
 #include <windows.h>
 #include <intrin.h>
+#else
+#include <chrono>
+#include <ctime>
+#include <filesystem>
+#include <stdlib.h>
+#include <sys/utsname.h>
+#include <unistd.h>
+#if defined(__APPLE__)
+#include <sys/sysctl.h>
+#endif
+#endif
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -12,12 +24,18 @@
 
 inline uint64_t GetLogFileSize(const std::string& strPath)
 {
+#if !defined(_WIN32)
+	std::error_code error;
+	const std::uintmax_t size = std::filesystem::file_size(strPath, error);
+	return error ? 0 : static_cast<uint64_t>(size);
+#else
 	WIN32_FILE_ATTRIBUTE_DATA attributes = {};
 	if (!GetFileAttributesExA(strPath.c_str(), GetFileExInfoStandard, &attributes))
 	{
 		return 0;
 	}
 	return (static_cast<uint64_t>(attributes.nFileSizeHigh) << 32) | attributes.nFileSizeLow;
+#endif
 }
 
 // genonline_zerohour.log -> genonline_zerohour.1.log
@@ -35,8 +53,86 @@ inline std::string GetRotatedLogFileName(const std::string& strPath)
 // replaces the single backup with the current log, false leaves both files as they were
 inline bool RotateLogFile(const std::string& strPath)
 {
+#if !defined(_WIN32)
+	return rename(strPath.c_str(), GetRotatedLogFileName(strPath).c_str()) == 0;
+#else
 	return MoveFileExA(strPath.c_str(), GetRotatedLogFileName(strPath).c_str(), MOVEFILE_REPLACE_EXISTING) != FALSE;
+#endif
 }
+
+#if !defined(_WIN32)
+// The same session header from the POSIX clock and system calls.
+inline std::string GetUtcTimestampNow()
+{
+	const std::chrono::system_clock::time_point now = std::chrono::system_clock::now();
+	const time_t seconds = std::chrono::system_clock::to_time_t(now);
+	const long long milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count() % 1000;
+	tm utc = {};
+	gmtime_r(&seconds, &utc);
+	char buffer[32];
+	snprintf(buffer, sizeof(buffer), "%04d-%02d-%02dT%02d:%02d:%02d.%03dZ", utc.tm_year + 1900, utc.tm_mon + 1, utc.tm_mday, utc.tm_hour, utc.tm_min, utc.tm_sec, static_cast<int>(milliseconds));
+	return buffer;
+}
+
+inline std::string GetLocalUtcOffsetString()
+{
+	const time_t seconds = time(nullptr);
+	tm local = {};
+	localtime_r(&seconds, &local);
+	const long offsetMinutes = local.tm_gmtoff / 60;
+	const long absMinutes = offsetMinutes < 0 ? -offsetMinutes : offsetMinutes;
+	char buffer[16];
+	snprintf(buffer, sizeof(buffer), "%c%02d:%02d", offsetMinutes < 0 ? '-' : '+', static_cast<int>(absMinutes / 60), static_cast<int>(absMinutes % 60));
+	return buffer;
+}
+
+inline std::string GetOsVersionForLog()
+{
+	utsname name = {};
+	if (uname(&name) != 0)
+	{
+		return "unknown";
+	}
+	return std::string(name.sysname) + " " + name.release + " " + name.machine;
+}
+
+inline std::string GetCpuBrandForLog()
+{
+	std::string brand = "unknown";
+#if defined(__APPLE__)
+	char buffer[128] = {};
+	size_t size = sizeof(buffer);
+	if (sysctlbyname("machdep.cpu.brand_string", buffer, &size, nullptr, 0) == 0)
+	{
+		brand = buffer;
+	}
+#endif
+	return brand + " (" + std::to_string(sysconf(_SC_NPROCESSORS_ONLN)) + " logical processors)";
+}
+
+inline std::string GetPhysicalMemoryForLog()
+{
+	const long pages = sysconf(_SC_PHYS_PAGES);
+	const long pageSize = sysconf(_SC_PAGE_SIZE);
+	if (pages <= 0 || pageSize <= 0)
+	{
+		return "unknown";
+	}
+	return std::to_string(static_cast<unsigned long long>(pages) * static_cast<unsigned long long>(pageSize) / (1024ull * 1024ull)) + " MB";
+}
+
+inline std::vector<std::string> GetSystemInfoLogLines()
+{
+	std::vector<std::string> lines;
+	const char* locale = getenv("LANG");
+	lines.push_back("OS: " + GetOsVersionForLog());
+	lines.push_back("CPU: " + GetCpuBrandForLog());
+	lines.push_back("Physical RAM: " + GetPhysicalMemoryForLog());
+	lines.push_back("Locale: " + std::string(locale != nullptr ? locale : "unknown"));
+	lines.push_back("Local UTC offset: " + GetLocalUtcOffsetString());
+	return lines;
+}
+#else
 
 // ISO 8601 UTC with milliseconds, e.g. 2026-11-07T08:15:02.123Z
 inline std::string FormatUtcTimestamp(const FILETIME& fileTime)
@@ -237,3 +333,4 @@ inline std::vector<std::string> GetSystemInfoLogLines()
 	lines.push_back("Local UTC offset: " + GetLocalUtcOffsetString());
 	return lines;
 }
+#endif

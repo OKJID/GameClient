@@ -1,7 +1,13 @@
 #include "GameNetwork/GenOnline/GenOnlineClientFile.h"
+#if defined(_WIN32)
 #include <windows.h>
 #include <shlobj.h>
 #include <knownfolders.h>
+#else
+#include <cstdio>
+#include <cstdlib>
+#include <unistd.h>
+#endif
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -161,6 +167,23 @@ std::wstring RootFolder()
 	{
 		return RootFolderOverride();
 	}
+#if !defined(_WIN32)
+	// The per user application data folder of macOS and of the XDG layout on Linux.
+	std::filesystem::path folder;
+#if defined(__APPLE__)
+	const char* home = getenv("HOME");
+	if (home != nullptr && home[0] != '\0')
+		folder = std::filesystem::path(home) / "Library" / "Application Support";
+#else
+	const char* dataHome = getenv("XDG_DATA_HOME");
+	const char* home = getenv("HOME");
+	if (dataHome != nullptr && dataHome[0] != '\0')
+		folder = dataHome;
+	else if (home != nullptr && home[0] != '\0')
+		folder = std::filesystem::path(home) / ".local" / "share";
+#endif
+	return folder.empty() ? std::wstring() : (folder / "genonline").wstring();
+#else
 	PWSTR folder = nullptr;
 	std::wstring path;
 	if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_DEFAULT, nullptr, &folder)) && folder != nullptr && folder[0] != L'\0')
@@ -169,6 +192,7 @@ std::wstring RootFolder()
 	}
 	CoTaskMemFree(folder);
 	return path;
+#endif
 }
 
 std::string CrashDumpParentFolder()
@@ -176,6 +200,12 @@ std::string CrashDumpParentFolder()
 	const std::wstring root = RootFolder();
 	if (root.empty())
 		return std::string();
+#if !defined(_WIN32)
+	std::error_code error;
+	const std::filesystem::path crashes = std::filesystem::path(root) / "crashes";
+	std::filesystem::create_directories(crashes, error);
+	return error ? std::string() : crashes.string() + "/";
+#else
 	const std::wstring folder = root + L"\\crashes\\";
 	CreateDirectoryW(root.c_str(), nullptr);
 	CreateDirectoryW(folder.c_str(), nullptr);
@@ -188,12 +218,17 @@ std::string CrashDumpParentFolder()
 	WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, folder.c_str(), -1, &path[0], size, nullptr, &usedDefaultChar);
 	path.resize(size - 1);
 	return usedDefaultChar ? std::string() : path;
+#endif
 }
 
 std::wstring DefaultPath()
 {
 	const std::wstring root = RootFolder();
+#if !defined(_WIN32)
+	return root.empty() ? root : (std::filesystem::path(root) / "settings.client.json").wstring();
+#else
 	return root.empty() ? root : root + L"\\settings.client.json";
+#endif
 }
 
 nlohmann::json MergeOverlay(const nlohmann::json& base, const nlohmann::json& overlay)
@@ -283,6 +318,24 @@ bool ParseOverlay(const std::string& value, nlohmann::json& overlay, std::string
 
 ReadResult Read(const std::wstring& path, const std::vector<KnownKey>& knownKeys)
 {
+#if !defined(_WIN32)
+	std::error_code error;
+	const std::filesystem::path filePath(path);
+	if (!std::filesystem::exists(filePath, error))
+	{
+		return Classify(false, false, std::string(), knownKeys);
+	}
+	std::string bytes;
+	bool bReadable = false;
+	const std::uintmax_t size = std::filesystem::file_size(filePath, error);
+	if (!error && size <= (std::uintmax_t)kMaxFileBytes)
+	{
+		std::ifstream stream(filePath, std::ios::binary);
+		bytes.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+		bReadable = stream.good() || stream.eof();
+	}
+	return Classify(true, bReadable, bytes, knownKeys);
+#else
 	HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
 	if (file == INVALID_HANDLE_VALUE)
 	{
@@ -312,6 +365,7 @@ ReadResult Read(const std::wstring& path, const std::vector<KnownKey>& knownKeys
 	}
 	CloseHandle(file);
 	return Classify(true, bReadable, bytes, knownKeys);
+#endif
 }
 
 bool SendCrashReports(const ReadResult& file)
@@ -421,6 +475,65 @@ std::string ChooseEnvironment(const std::string& tag, const std::string& overrid
 	return overrideValue.empty() ? EnvironmentOfTag(tag) : overrideValue;
 }
 
+#if !defined(_WIN32)
+static bool WriteAndSync(FILE* file, const std::string& bytes)
+{
+	bool bWritten = bytes.empty() || fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
+	bWritten = bWritten && fflush(file) == 0 && fsync(fileno(file)) == 0;
+	return fclose(file) == 0 && bWritten;
+}
+
+bool CreateNew(const std::wstring& path, const std::string& bytes)
+{
+	if (path.empty())
+	{
+		return false;
+	}
+	const std::filesystem::path filePath(path);
+	std::error_code error;
+	std::filesystem::create_directories(filePath.parent_path(), error);
+	// The x mode fails on an existing file, so a file that appears in the meantime is never replaced.
+	FILE* file = fopen(filePath.c_str(), "wbx");
+	if (file == nullptr)
+	{
+		return false;
+	}
+	const bool bWritten = WriteAndSync(file, bytes);
+	if (!bWritten)
+	{
+		std::filesystem::remove(filePath, error);
+	}
+	return bWritten;
+}
+
+bool WriteExisting(const std::wstring& path, const std::string& bytes)
+{
+	std::error_code error;
+	const std::filesystem::path filePath(path);
+	if (path.empty() || !std::filesystem::exists(filePath, error))
+	{
+		return false;
+	}
+	std::filesystem::path tempPath = filePath;
+	tempPath += "." + std::to_string(getpid()) + ".tmp";
+	FILE* file = fopen(tempPath.c_str(), "wb");
+	if (file == nullptr)
+	{
+		return false;
+	}
+	bool bWritten = WriteAndSync(file, bytes);
+	if (bWritten)
+	{
+		std::filesystem::rename(tempPath, filePath, error);
+		bWritten = !error;
+	}
+	if (!bWritten)
+	{
+		std::filesystem::remove(tempPath, error);
+	}
+	return bWritten;
+}
+#else
 bool CreateNew(const std::wstring& path, const std::string& bytes)
 {
 	const size_t slash = path.find_last_of(L"\\/");
@@ -514,4 +627,5 @@ bool WriteExisting(const std::wstring& path, const std::string& bytes)
 	}
 	return bWritten;
 }
+#endif
 }

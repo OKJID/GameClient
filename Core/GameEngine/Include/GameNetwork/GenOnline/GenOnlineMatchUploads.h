@@ -198,6 +198,7 @@ namespace GenOnlineMatchUploads
 		std::string statsStamp;
 	};
 
+#if defined(_WIN32)
 	// Text in one code page converted to another, empty when the conversion fails.
 	inline std::string ConvertCodePage(const std::string& text, UINT fromCodePage, UINT toCodePage)
 	{
@@ -221,6 +222,16 @@ namespace GenOnlineMatchUploads
 		WideCharToMultiByte(toCodePage, 0, wide.data(), wideLength, &converted[0], length, nullptr, nullptr);
 		return converted;
 	}
+#else
+#ifndef CP_UTF8
+#define CP_UTF8 65001
+#endif
+	// POSIX paths are UTF-8 already, so the text passes through unchanged.
+	inline std::string ConvertCodePage(const std::string& text, UINT, UINT)
+	{
+		return text;
+	}
+#endif
 
 	// The service accepts the result of a match again for 24 hours.
 	constexpr int64_t PendingRecordLifetimeSeconds = 24 * 60 * 60;

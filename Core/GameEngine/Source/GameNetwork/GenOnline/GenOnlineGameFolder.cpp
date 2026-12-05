@@ -8,6 +8,12 @@
 #include "GameNetwork/GenOnline/GenOnlineClientFile.h"
 
 #include <windows.h>
+#if !defined(_WIN32)
+#include <filesystem>
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>
+#endif
+#endif
 
 namespace
 {
@@ -34,6 +40,11 @@ namespace
 		{
 			return false;
 		}
+#if !defined(_WIN32)
+		// POSIX file functions take UTF-8, which holds every folder name.
+		ansi = std::filesystem::path(wide).string();
+		return true;
+#endif
 		BOOL usedDefault = FALSE;
 		const int length = WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, wide.c_str(), (int)wide.size(), nullptr, 0, nullptr, &usedDefault);
 		if (length <= 0 || usedDefault)
@@ -56,6 +67,10 @@ namespace
 		{
 			return false;
 		}
+#if !defined(_WIN32)
+		std::error_code error;
+		return std::filesystem::is_regular_file(std::filesystem::path(folder) / MarkerOf(game), error);
+#else
 		std::wstring path = folder;
 		if (path.back() != L'\\' && path.back() != L'/')
 		{
@@ -64,10 +79,26 @@ namespace
 		path += MarkerOf(game);
 		const DWORD attributes = GetFileAttributesW(path.c_str());
 		return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
+#endif
 	}
 
 	std::wstring ExecutableFolder()
 	{
+#if !defined(_WIN32)
+		std::error_code error;
+#if defined(__APPLE__)
+		char buffer[4096];
+		uint32_t size = sizeof(buffer);
+		if (_NSGetExecutablePath(buffer, &size) != 0)
+		{
+			return std::wstring();
+		}
+		const std::filesystem::path executable = std::filesystem::canonical(buffer, error);
+#else
+		const std::filesystem::path executable = std::filesystem::canonical("/proc/self/exe", error);
+#endif
+		return error ? std::wstring() : executable.parent_path().wstring();
+#else
 		wchar_t buffer[MAX_PATH];
 		const DWORD length = GetModuleFileNameW(nullptr, buffer, MAX_PATH);
 		if (length == 0 || length >= MAX_PATH)
@@ -77,6 +108,7 @@ namespace
 		std::wstring path(buffer, length);
 		const size_t slash = path.find_last_of(L"\\/");
 		return slash == std::wstring::npos ? std::wstring() : path.substr(0, slash);
+#endif
 	}
 
 	std::wstring RegistryInstallFolder()
@@ -99,6 +131,11 @@ namespace
 	// Only the default Steam library is checked, a game in another library is found through the launcher or the registry.
 	std::wstring SteamFolder(const char* game)
 	{
+#if !defined(_WIN32)
+		// Steam ships the game for Windows only, so there is no native Steam folder to check.
+		(void)game;
+		return std::wstring();
+#else
 		wchar_t steamPath[MAX_PATH];
 		DWORD size = sizeof(steamPath);
 		if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", L"SteamPath", RRF_RT_REG_SZ, nullptr, steamPath, &size) != ERROR_SUCCESS)
@@ -118,6 +155,7 @@ namespace
 			}
 		}
 		return folder;
+#endif
 	}
 
 	bool UseFolder(const std::wstring& folder, const char* game)
