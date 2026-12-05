@@ -18,8 +18,8 @@
 #   - the notary keychain profile "generals-online", set up once with
 #     xcrun notarytool store-credentials generals-online --apple-id <Apple ID> --team-id GUDMPDW2D2
 
-VERSION="3.0.0"
-BUILD="50"
+VERSION="3.0.1"
+BUILD="51"
 
 if [ -f ".env" ]; then
     set -a
@@ -39,14 +39,14 @@ WORLDBUILDER_V_BINARY_NAME="WorldBuilderV"
 DIST_DIR="build/dist"
 OUTPUTS_DIR="outputs"
 FINAL_APP_DIR="$DIST_DIR/$FINAL_APP_NAME.app"
-ZIP_NAME="Generals_Online_Mac_Alpha.zip"
-DMG_NAME="Generals_Online_Mac_Alpha.dmg"
+ZIP_NAME="Generals_Online_macOS.zip"
+DMG_NAME="Generals_Online_macOS.dmg"
 INSTRUCTIONS_NAME="Instructions.html"
 SIGNING_IDENTITY="Developer ID Application: Dmytriy Okladnoy (GUDMPDW2D2)"
 INSTALLER_IDENTITY="Developer ID Installer: Dmytriy Okladnoy (GUDMPDW2D2)"
 NOTARY_PROFILE="generals-online"
 NOTARIZATION_ARCHIVE="$DIST_DIR/notarization.zip"
-PKG_NAME="Generals_Online_Mac_Alpha.pkg"
+PKG_NAME="Generals_Online_macOS.pkg"
 PKG_IDENTIFIER="com.playgenerals.online.pkg"
 PKG_WORK_DIR="build/installer"
 PKG_ROOT="$PKG_WORK_DIR/root"
@@ -54,7 +54,10 @@ PKG_COMPONENTS="$PKG_WORK_DIR/components.plist"
 PKG_COMPONENT_NAME="GeneralsOnline.pkg"
 PKG_DISTRIBUTION="$PKG_WORK_DIR/distribution.xml"
 PKG_SCRIPTS_DIR="installer/scripts"
-EOS_SDK_NAME="libEOSSDK-Mac-Shipping.dylib"
+PLUGIN_MANIFEST_SCRIPT="../../../Dependencies/genonline-plugin-sdk/cmake/GeneratePluginManifest.cmake"
+PLUGIN_SIGNING_KEY="$HOME/.minisign/genonline_plugins_macos.key"
+PLUGIN_SIGNING_KEY_SECRET="GENONLINE_PLUGIN_SIGNING_KEY_MACOS"
+EAC_BOOTSTRAPPER_ENTITLEMENTS="EacBootstrapper.entitlements"
 INSTRUCTIONS_BUILDER="../../../Dependencies/general_online_zh/build.sh"
 API_SNAPSHOTS_DIR="../../../Dependencies/general_online_zh/public/api"
 DONATION_ICONS_INLINER="../../../Dependencies/general_online_zh/scripts/put_svg_string.sh"
@@ -122,6 +125,11 @@ VANILLA_BINARY="$MACOS_DIR/$VANILLA_BINARY_NAME"
 if [ -f "$CMAKE_VANILLA_APP_DIR/Contents/MacOS/$VANILLA_BINARY_NAME" ]; then
     echo "📂 Adding classic Generals binary..."
     cp "$CMAKE_VANILLA_APP_DIR/Contents/MacOS/$VANILLA_BINARY_NAME" "$VANILLA_BINARY"
+    # The Easy Anti-Cheat bootstrapper of each game names its own binary.
+    if [ -d "$CMAKE_VANILLA_APP_DIR/Contents/Resources/eac/$VANILLA_BINARY_NAME" ]; then
+        mkdir -p "$RESOURCES_DIR/eac"
+        cp -R "$CMAKE_VANILLA_APP_DIR/Contents/Resources/eac/$VANILLA_BINARY_NAME" "$RESOURCES_DIR/eac/$VANILLA_BINARY_NAME"
+    fi
 else
     echo "⚠️ Warning: $CMAKE_VANILLA_APP_DIR not built, shipping Zero Hour only."
     VANILLA_BINARY=""
@@ -176,14 +184,6 @@ if [ $? -ne 0 ]; then
 fi
 
 echo "🔒 [2/7] Cleaning RPATHs..."
-
-# dylibbundler modifies all dylibs in Frameworks/, including libEOSSDK-Mac-Shipping.dylib
-# (EAC plugin dependency), corrupting its original code signature.
-# Restore the original from the CMake build output.
-EOS_SDK_BUILD="$CMAKE_APP_DIR/Contents/Frameworks/$EOS_SDK_NAME"
-if [ -f "$EOS_SDK_BUILD" ]; then
-    cp -f "$EOS_SDK_BUILD" "$FRAMEWORKS_DIR/$EOS_SDK_NAME"
-fi
 
 retarget_rpaths() {
     binary="$1"
@@ -291,7 +291,8 @@ fi
 echo "🔏 [5/7] Signing and notarizing the finished bundle..."
 # Signing has to come last: compiling the launcher in and editing Info.plist
 # both invalidate an earlier seal. Nested code is signed from the inside out
-# and the bundle itself last; the EOS SDK keeps the signature of Epic.
+# and the bundle itself last. The EOS SDK is signed again as well, because the
+# hardened runtime loads no library signed by another team.
 sign() {
     codesign --force --timestamp --options runtime -s "$SIGNING_IDENTITY" "$@"
 }
@@ -323,8 +324,8 @@ sign_game_binary_as_app() {
 }
 
 sign_nested_code() {
-    for item in "$FRAMEWORKS_DIR"/*.dylib "$MACOS_DIR"/plugins/*/*.dylib "$MACOS_DIR"/*; do
-        if [ ! -f "$item" ] || [ "$item" = "$MACOS_DIR/$LAUNCHER_NAME" ] || [ "$item" = "$FRAMEWORKS_DIR/$EOS_SDK_NAME" ]; then
+    for item in "$FRAMEWORKS_DIR"/*.dylib "$RESOURCES_DIR"/plugins/*/*.dylib "$MACOS_DIR"/*; do
+        if [ ! -f "$item" ] || [ "$item" = "$MACOS_DIR/$LAUNCHER_NAME" ]; then
             continue
         fi
 
@@ -341,7 +342,71 @@ sign_nested_code() {
     done
 }
 
-if ! sign_nested_code || ! sign "$FINAL_APP_DIR"; then
+# The bootstrapper loads the Easy Anti-Cheat module signed by Epic, which the
+# hardened runtime refuses without the exception in its entitlements.
+sign_eac_bootstrappers() {
+    for bootstrapper in "$RESOURCES_DIR"/eac/*/start_protected_game.app; do
+        if [ ! -d "$bootstrapper" ]; then
+            continue
+        fi
+
+        if ! sign --entitlements "$EAC_BOOTSTRAPPER_ENTITLEMENTS" "$bootstrapper"; then
+            return 1
+        fi
+    done
+}
+
+resolve_plugin_signing_key() {
+    if [ -f "$PLUGIN_SIGNING_KEY" ]; then
+        echo "$PLUGIN_SIGNING_KEY"
+        return 0
+    fi
+
+    key_file=$(mktemp)
+    if ! sh "$SECRET_READER" "$PLUGIN_SIGNING_KEY_SECRET" > "$key_file"; then
+        rm -f "$key_file"
+        return 1
+    fi
+    echo "$key_file"
+}
+
+# Apple signing rewrites the plugin library, so every plugin manifest is
+# written and signed again over the files as they ship.
+seal_plugin_manifests() {
+    for plugin_dir in "$RESOURCES_DIR"/plugins/*; do
+        if [ ! -f "$plugin_dir/plugin.manifest" ]; then
+            continue
+        fi
+
+        plugin_name=$(basename "$plugin_dir")
+        plugin_version=$(plutil -extract version raw -o - "$plugin_dir/plugin.manifest")
+        # The manifest script finds no files under a relative folder and writes an empty list.
+        plugin_dir_absolute=$(cd "$plugin_dir" && pwd)
+        if ! cmake -DPLUGIN_DIR="$plugin_dir_absolute" -DPLUGIN_NAME="$plugin_name" -DPLUGIN_VERSION="$plugin_version" \
+            -DPLUGIN_API_VERSION=1 -P "$PLUGIN_MANIFEST_SCRIPT"; then
+            echo "❌ Writing the manifest of $plugin_name failed!"
+            return 1
+        fi
+
+        if ! key_file=$(resolve_plugin_signing_key); then
+            echo "❌ No plugin signing key: neither $PLUGIN_SIGNING_KEY nor $PLUGIN_SIGNING_KEY_SECRET in Firebase"
+            return 1
+        fi
+
+        minisign -S -s "$key_file" -m "$plugin_dir/plugin.manifest" -x "$plugin_dir/plugin.manifest.minisig"
+        signed=$?
+        if [ "$key_file" != "$PLUGIN_SIGNING_KEY" ]; then
+            rm -f "$key_file"
+        fi
+        if [ $signed -ne 0 ]; then
+            echo "❌ Signing the manifest of $plugin_name failed!"
+            return 1
+        fi
+        echo "   🔏 $plugin_name $plugin_version: manifest signed"
+    done
+}
+
+if ! sign_nested_code || ! sign_eac_bootstrappers || ! seal_plugin_manifests || ! sign "$FINAL_APP_DIR"; then
     echo "❌ Signing with $SIGNING_IDENTITY failed!"
     exit 1
 fi
