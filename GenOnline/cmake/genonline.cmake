@@ -3,6 +3,11 @@
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}")
 include(${CMAKE_CURRENT_LIST_DIR}/third-party-notices.cmake)
 
+# Off Windows the compat shims stand in for the Windows SDK headers the game includes.
+if(NOT WIN32)
+    include_directories(BEFORE "${CMAKE_SOURCE_DIR}/Core/Libraries/Source/WWVegas/compat/win32_shims")
+endif()
+
 set(RTS_NEEDS_LEGACY_MEDIA TRUE)
 if(RTS_BUILD_OPTION_MODERN_MEDIA AND NOT RTS_BUILD_OPTION_LEGACY_MEDIA AND NOT RTS_BUILD_GENERALS_TOOLS AND
    NOT RTS_BUILD_ZEROHOUR_TOOLS AND NOT RTS_BUILD_CORE_EXTRAS)
