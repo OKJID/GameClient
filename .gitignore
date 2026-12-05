@@ -86,3 +86,6 @@ Platform/MacOS/Build/Logs/
 /Dependencies/GeneralsOnline-MacPatch/
 # Locale voice and video packs
 /Dependencies/GeneralsOnline-MacLocales/
+# Generals Online EOS plugin and plugin SDK (forks of community-outpost)
+/Dependencies/genonline-eos-plugin/
+/Dependencies/genonline-plugin-sdk/

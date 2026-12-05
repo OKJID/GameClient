@@ -335,8 +335,11 @@ function(macos_platform_add_engine_glue target)
     )
 endfunction()
 
+include(${CMAKE_CURRENT_LIST_DIR}/GenOnlinePlugin.cmake)
+
 function(macos_platform_add_game_glue target)
     macos_platform_add_engine_glue(${target})
+    macos_platform_add_genonline_plugin(${target})
 
     add_custom_command(TARGET ${target} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different

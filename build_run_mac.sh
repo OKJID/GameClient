@@ -11,6 +11,7 @@
 #   sh build_run_mac.sh --crc_logs            # build + run with full crc logs
 #   sh build_run_mac.sh --rep_def             # build + ran replay
 #   sh build_run_mac.sh --mod=Contra007       # build + run with a mod (see MOD_PATH) Silent_Death | Apocalptic | ShockWave | RotR
+#   sh build_run_mac.sh --eac                 # build with the genonline_eos plugin + run through the Easy Anti-Cheat bootstrapper
 #   sh build_run_mac.sh --mod=X --buildmapcache  # build + write <install>/Maps/MapCache.ini from every visible map, then quit
 #   sh build_run_mac.sh --dumphotkeys         # build + write Platform/MacOS/Build/Logs/hotkey-dump.json headless, then quit
 #   sh build_run_mac.sh --dumphotkeys=/abs/path.json  # same, custom dump path (combine with --mod=X for a mod's set)
@@ -51,6 +52,7 @@ HOTKEY_DUMP_FILE=""
 HOTKEY_EDIT_FILE=""
 DO_CONSOLE_LOGS=true
 DO_DEBUG=true
+DO_EAC=false
 TEST_FILTER=""
 SCREENSHOT_DELAY=""
 
@@ -100,6 +102,9 @@ for arg in "$@"; do
             ;;
         --mod=*)
             MOD_PATH="${arg#--mod=}"
+            ;;
+        --eac)
+            DO_EAC=true
             ;;
     esac
 done
@@ -169,7 +174,13 @@ else
     WB_BUILD_VALUE="OFF"
 fi
 echo "WorldBuilder target ($WB_BUILD_OPTION): $WB_BUILD_VALUE"
-cmake -S . -B build/macos "-D$WB_BUILD_OPTION=$WB_BUILD_VALUE" > /dev/null
+if [ "$DO_EAC" = true ]; then
+    EAC_BUILD_VALUE="ON"
+else
+    EAC_BUILD_VALUE="OFF"
+fi
+echo "Easy Anti-Cheat (MACOS_GENONLINE_EAC): $EAC_BUILD_VALUE"
+cmake -S . -B build/macos "-D$WB_BUILD_OPTION=$WB_BUILD_VALUE" "-DMACOS_GENONLINE_EAC=$EAC_BUILD_VALUE" > /dev/null
 if [ $? -ne 0 ]; then
     exit 1
 fi
@@ -353,6 +364,17 @@ if [ -z "$MOD_PATH" ] && [ "$GENONLINE_GAME" = "zerohour" ] && [ "$RUN_WB" != tr
     GAME_ARGS+=(-settings '{"data":{"include":["data/genonline_zerohour.gpk","data/community_patch.gpk"]}}')
 fi
 
+# The plugin list rides on a settings overlay, so the run never rewrites settings.client.json
+EAC_BOOTSTRAPPER="$GAME_BUNDLE/Contents/Resources/eac/$GAME_EXECUTABLE/start_protected_game.app/Contents/MacOS/start_protected_game"
+if [ "$DO_EAC" = true ] && [ "$RUN_WB" != true ]; then
+    if [ ! -x "$EAC_BOOTSTRAPPER" ]; then
+        echo "ERROR: Easy Anti-Cheat bootstrapper not found at $EAC_BOOTSTRAPPER"
+        echo "       The build stages it only when the EOS client pair is in the environment or in Firebase."
+        exit 1
+    fi
+    GAME_ARGS+=(-settings '{"plugins":[{"name":"genonline_eos","anticheat":true}]}')
+fi
+
 if [ ! -x "$GAME_CMD" ]; then
     echo "ERROR: $GAME_NAME executable not found at $GAME_CMD"
     echo "       Check RUN_VANILLA and RUN_WB in the Game Selection section."
@@ -396,6 +418,18 @@ elif [ "$DO_SCREENSHOT" = true ]; then
     echo "Killing game (pid=$GAME_PID)..."
     kill $GAME_PID 2>/dev/null
     wait $GAME_PID 2>/dev/null
+elif [ "$DO_EAC" = true ] && [ "$RUN_WB" != true ]; then
+    # The bootstrapper starts the game as its own process and exits, so the run waits for the game itself
+    "$EAC_BOOTSTRAPPER" "${GAME_ARGS[@]}" > "$LOG_FILE" 2>&1
+    GAME_PID=$(pgrep -n -f "$GAME_EXECUTABLE.app/Contents/.*MacOS/$GAME_EXECUTABLE")
+    if [ -z "$GAME_PID" ]; then
+        echo "ERROR: the bootstrapper did not start the game, see ~/Library/Caches/com.epicgames.easyanticheat/*/*/anticheatlauncher.log"
+        exit 1
+    fi
+    echo "Game started by the Easy Anti-Cheat bootstrapper (pid=$GAME_PID), waiting for it to exit..."
+    while kill -0 "$GAME_PID" 2>/dev/null; do
+        sleep 1
+    done
 else
     if [ ${#GAME_ARGS[@]} -gt 0 ]; then
         open -W -n "$GAME_BUNDLE" --stdout "$PWD/$LOG_FILE" --stderr "$PWD/$LOG_FILE" "${OPEN_ENV[@]}" --args "${GAME_ARGS[@]}"

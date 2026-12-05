@@ -4,6 +4,7 @@
 #   sh build_mac.sh                       # build release version
 #   sh build_mac.sh --launcher            # build release version with launcher
 #   sh build_mac.sh --launcher --clean    # clean + build release version with launcher
+#   sh build_mac.sh --launcher --eac      # build with the genonline_eos plugin and the Easy Anti-Cheat bootstrapper
 
 #!!! OnlineServices_Init.cpp (MAC_PARITY_SHIFT_ADD_BASE)
 #!!! python3 Platform/MacOS/Tools/exe_parity_crc.py 
@@ -20,6 +21,7 @@ set -e
 
 BUILD_LAUNCHER=false
 DO_CLEAN=false
+BUILD_EAC=OFF
 
 for arg in "$@"; do
     case "$arg" in
@@ -28,6 +30,9 @@ for arg in "$@"; do
             ;;
         --clean)
             DO_CLEAN=true
+            ;;
+        --eac)
+            BUILD_EAC=ON
             ;;
     esac
 done
@@ -50,7 +55,8 @@ fi
 echo "[2/3] Configuring CMake for Release (preset: macos)..."
 # The 'macos' preset in CMakePresets.json automatically sets CMAKE_BUILD_TYPE=Release
 # The distribution ships both WorldBuilders next to the games, so the release build always includes them.
-cmake --preset macos -DRTS_BUILD_ZEROHOUR_WORLDBUILDER=ON -DRTS_BUILD_GENERALS_WORLDBUILDER=ON
+# Easy Anti-Cheat is passed on every run, so a build without --eac drops what an earlier --eac build cached.
+cmake --preset macos -DRTS_BUILD_ZEROHOUR_WORLDBUILDER=ON -DRTS_BUILD_GENERALS_WORLDBUILDER=ON -DMACOS_GENONLINE_EAC=$BUILD_EAC
 
 echo "[3/3] Building the project..."
 # Ninja automatically parallelizes the build based on available CPU cores
