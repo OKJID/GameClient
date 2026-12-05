@@ -85,7 +85,7 @@ namespace
 		const Int count = GadgetComboBoxGetLength(combo);
 		for (Int i = 0; i < count; ++i)
 		{
-			if ((Int)GadgetComboBoxGetItemData(combo, i) == data)
+			if ((Int)(intptr_t)GadgetComboBoxGetItemData(combo, i) == data)
 			{
 				return i;
 			}
@@ -281,7 +281,7 @@ namespace
 		const Int count = GadgetComboBoxGetLength(combo);
 		for (Int i = 0; i < count && index < 0; ++i)
 		{
-			const Int data = (Int)GadgetComboBoxGetItemData(combo, i);
+			const Int data = (Int)(intptr_t)GadgetComboBoxGetItemData(combo, i);
 			if (special)
 			{
 				if (data == wantedTemplate)
@@ -507,7 +507,7 @@ namespace
 			for (Int i = 0; i < count; ++i)
 			{
 				char text[24];
-				sprintf(text, " %d", (Int)GadgetComboBoxGetItemData(screen.comboStartingCash, i));
+				sprintf(text, " %d", (Int)(intptr_t)GadgetComboBoxGetItemData(screen.comboStartingCash, i));
 				allowed += text;
 			}
 			message = allowed;

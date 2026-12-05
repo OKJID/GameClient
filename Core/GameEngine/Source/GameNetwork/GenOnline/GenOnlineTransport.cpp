@@ -507,7 +507,7 @@ Bool GenOnlineTransport::sendQueued()
             // CRITICAL FIX: Create a temporary buffer with ONLY header + data
             // Do NOT send the entire TransportMessage struct which contains metadata
             // (length, addr, port fields that corrupt the packet on the wire)
-            std::vector<byte> packetData;
+            std::vector<unsigned char> packetData;
             packetData.resize(totalLen);
             
             // Copy header

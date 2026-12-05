@@ -644,7 +644,8 @@ static void drawGoShellPlainBar( GameWindow *window, WinInstanceData *instData )
 		return;
 	}
 
-	Int progress = (Int)window->winGetUserData();
+	// GenOnline @fix bobtista 03/12/2026 The user data holds an Int, which a 64-bit pointer narrows to through intptr_t.
+	Int progress = (Int)(intptr_t)window->winGetUserData();
 	if (progress > 100)
 	{
 		progress = 100;
@@ -679,7 +680,8 @@ static void drawGoShellLoadBar( GameWindow *window, WinInstanceData *instData )
 	window->winGetSize(&width, &height);
 	TheWindowManager->winDrawThreePieceImage(left, center, nullptr, right, x, y, width, height);
 
-	Int progress = (Int)window->winGetUserData();
+	// GenOnline @fix bobtista 03/12/2026 The user data holds an Int, which a 64-bit pointer narrows to through intptr_t.
+	Int progress = (Int)(intptr_t)window->winGetUserData();
 	if (progress < 0)
 	{
 		progress = 0;

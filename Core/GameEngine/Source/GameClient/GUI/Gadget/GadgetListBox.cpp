@@ -3566,7 +3566,8 @@ void ApplyListBoxRowAnimation(GameWindow *window, Int rowIndex, Int rowHeight, I
 	Int key = rowIndex;
 	if (list.mode == LIST_ROW_ANIM_ID)
 	{
-		key = (Int)GadgetListBoxGetItemData(window, rowIndex);
+		// GenOnline @fix bobtista 03/12/2026 The item data holds an Int, which a 64-bit pointer narrows to through intptr_t.
+		key = (Int)(intptr_t)GadgetListBoxGetItemData(window, rowIndex);
 		if (key <= 0)
 			return;
 	}
