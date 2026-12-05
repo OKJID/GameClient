@@ -13,7 +13,7 @@ set -e
 FINAL_APP_NAME="Generals Online"
 DIST_DIR="build/dist"
 OUTPUTS_DIR="outputs"
-DMG_NAME="Generals_Online_Mac_Alpha.dmg"
+DMG_NAME="Generals_Online_macOS.dmg"
 DMG_OUTPUT="$OUTPUTS_DIR/$DMG_NAME"
 
 if [ ! -d "$DIST_DIR/$FINAL_APP_NAME.app" ]; then

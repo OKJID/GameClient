@@ -94,9 +94,9 @@ Run via `sh build_mac.sh --launcher`. Performs 6 steps:
 3. **Compile Launcher** — `swiftc` compiles `LauncherApp.swift` + `MainView.swift` into the app bundle
 4. **Inject assets** — `background.png`, `dir_image.png`, `AppIcon.png` → `Contents/Resources/`; patches `Info.plist` to set `CFBundleExecutable` to `GeneralsLauncher`
 5. **Generate README** — creates `README_INSTALL.md` with Gatekeeper bypass instructions (`xattr -cr`)
-6. **Create ZIP** — packages `Generals Online.app` + README into `outputs/Generals_Online_Mac_Alpha.zip`
+6. **Create ZIP** — packages `Generals Online.app` + README into `outputs/Generals_Online_macOS.zip`
 
-Final output: `Platform/MacOS/Launcher/outputs/Generals_Online_Mac_Alpha.zip`
+Final output: `Platform/MacOS/Launcher/outputs/Generals_Online_macOS.zip`
 
 ## Logging
 
