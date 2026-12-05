@@ -237,15 +237,27 @@ macro(genonline_core_gameengine_targets)
         find_package(CURL CONFIG REQUIRED)
         find_package(GameNetworkingSockets CONFIG REQUIRED)
         find_package(sentry CONFIG REQUIRED)
-        find_package(genonline-plugin-sdk CONFIG REQUIRED)
+        # A checkout of genonline-plugin-sdk stands in for the vcpkg port on platforms where vcpkg does not build it.
+        set(GENONLINE_PLUGIN_SDK_DIR "" CACHE PATH "Checkout of genonline-plugin-sdk used instead of the vcpkg port")
+        if(GENONLINE_PLUGIN_SDK_DIR AND NOT TARGET GenOnline::PluginApi)
+            add_library(GenOnline::PluginApi INTERFACE IMPORTED)
+            set_target_properties(GenOnline::PluginApi PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${GENONLINE_PLUGIN_SDK_DIR}/include")
+        elseif(NOT TARGET GenOnline::PluginApi)
+            find_package(genonline-plugin-sdk CONFIG REQUIRED)
+        endif()
         include(${CMAKE_SOURCE_DIR}/GenOnline/cmake/monocypher.cmake)
+        # Off Windows the sign-in and the plugin checks hash with OpenSSL in place of bcrypt.
+        if(NOT WIN32)
+            find_package(OpenSSL REQUIRED)
+            target_link_libraries(corei_gameengine_public INTERFACE OpenSSL::Crypto)
+        endif()
 
         target_link_libraries(corei_gameengine_public INTERFACE
             CURL::libcurl
             GameNetworkingSockets::GameNetworkingSockets_s
             sentry::sentry
             GenOnline::PluginApi
-            bcrypt
+            $<$<PLATFORM_ID:Windows>:bcrypt>
             monocypher
             stb
         )
