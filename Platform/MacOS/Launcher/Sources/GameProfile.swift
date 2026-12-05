@@ -54,6 +54,7 @@ enum SettingKey: String, CaseIterable, Identifiable {
     case fpsLimit
     case statsOverlay
     case altEndpoint
+    case easyAntiCheat
     case verboseLogging
 
     var id: String { rawValue }
@@ -173,8 +174,28 @@ struct GameProfile: Identifiable {
         return userDataDirURL.appendingPathComponent(relativePath)
     }
 
+    var easyAntiCheatBootstrapperURL: URL? {
+        guard let bootstrapperURL = Bundle.main.resourceURL?
+            .appendingPathComponent("eac")
+            .appendingPathComponent(executableName)
+            .appendingPathComponent("start_protected_game.app/Contents/MacOS/start_protected_game"),
+              FileManager.default.fileExists(atPath: bootstrapperURL.path) else {
+            return nil
+        }
+
+        return bootstrapperURL
+    }
+
     func supports(_ key: SettingKey) -> Bool {
-        supportedSettings.contains(key)
+        guard supportedSettings.contains(key) else {
+            return false
+        }
+
+        guard key == .easyAntiCheat else {
+            return true
+        }
+
+        return easyAntiCheatBootstrapperURL != nil
     }
 
     func supportsAny(_ keys: [SettingKey]) -> Bool {
@@ -356,6 +377,7 @@ extension GameProfile {
             .limitFramerate,
             .fpsLimit,
             .genOnlineCommunityPatch,
+            .easyAntiCheat,
             .verboseLogging
         ],
         kind: .base,

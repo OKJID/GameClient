@@ -2,6 +2,7 @@ import Foundation
 
 struct SettingsJsonHelper {
     private static let legacySettingsFileName = "settings.json"
+    private static let antiCheatPluginName = "genonline_eos"
 
     static var settingsFilePath: URL? {
         GameProfile.current.onlineSettingsFileURL
@@ -31,13 +32,32 @@ struct SettingsJsonHelper {
         }
         return json
     }
-    
+
+    static func isAntiCheatPluginEnabled(in json: [String: Any]) -> Bool {
+        let plugins = json["plugins"] as? [[String: Any]] ?? []
+        return plugins.contains { _isAntiCheatPlugin($0) && $0["anticheat"] as? Bool == true }
+    }
+
+    private static func _isAntiCheatPlugin(_ plugin: [String: Any]) -> Bool {
+        plugin["name"] as? String == antiCheatPluginName
+    }
+
+    private static func _plugins(_ current: Any?, withAntiCheat isEnabled: Bool) -> [[String: Any]] {
+        let otherPlugins = (current as? [[String: Any]] ?? []).filter { !_isAntiCheatPlugin($0) }
+        guard isEnabled else {
+            return otherPlugins
+        }
+
+        return [["name": antiCheatPluginName, "anticheat": true]] + otherPlugins
+    }
+
     static func writeSettings(
         cameraMinHeight: Double,
         cameraMaxHeight: Double,
         cameraMaxHeightLocal: Double,
         limitFramerate: Bool,
-        fpsLimit: Int
+        fpsLimit: Int,
+        easyAntiCheat: Bool
     ) {
         guard let path = settingsFilePath else {
             return
@@ -61,6 +81,8 @@ struct SettingsJsonHelper {
         render["limit_framerate"] = limitFramerate
         render["fps_limit"] = fpsLimit
         json["render"] = render
+
+        json["plugins"] = _plugins(json["plugins"], withAntiCheat: easyAntiCheat)
 
         if let data = try? JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted]),
            let jsonString = String(data: data, encoding: .utf8) {

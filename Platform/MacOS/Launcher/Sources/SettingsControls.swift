@@ -24,7 +24,7 @@ extension SettingKey {
         switch self {
         case .cameraMaxHeight: return .lobbyHost
         case .cameraMaxHeightLocal: return .offline
-        case .altEndpoint: return .online
+        case .altEndpoint, .easyAntiCheat: return .online
         default: return .global
         }
     }
@@ -34,7 +34,7 @@ extension SettingKey {
         case .gameLanguage, .windowedEdgeScroll, .showHotkeyLabels, .wasdMapScroll, .commandAsControl, .genOnlineMenusOverMods: return .interface
         case .cameraMaxHeight, .cameraMaxHeightLocal, .cameraMinHeight, .cameraSpeed: return .camera
         case .limitFramerate, .fpsLimit, .statsOverlay: return .performance
-        case .genOnlineCommunityPatch, .altEndpoint: return .network
+        case .genOnlineCommunityPatch, .altEndpoint, .easyAntiCheat: return .network
         case .verboseLogging: return .diagnostics
         }
     }
@@ -125,6 +125,8 @@ struct SettingRow: View {
             _buildToggle(L10n.settings.statsOverlay, "", $viewModel.statsOverlay)
         case .altEndpoint:
             _buildToggle(L10n.settings.altEndpoint, "", $viewModel.useAlternativeEndpoint)
+        case .easyAntiCheat:
+            _buildToggle(L10n.settings.easyAntiCheat, L10n.settings.easyAntiCheatDesc, $viewModel.easyAntiCheat)
         case .verboseLogging:
             VStack(spacing: 16) {
                 _buildToggle(L10n.settings.verboseLogging, "", $viewModel.verboseLogging)

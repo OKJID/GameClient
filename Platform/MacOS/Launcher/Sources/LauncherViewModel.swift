@@ -170,7 +170,14 @@ class LauncherViewModel: ObservableObject {
             reportSettingChange("alternative_endpoint", useAlternativeEndpoint)
         }
     }
-    
+
+    @Published var easyAntiCheat: Bool = SettingsDefaults.easyAntiCheat {
+        didSet {
+            saveSettings()
+            reportSettingChange("easy_anti_cheat", easyAntiCheat)
+        }
+    }
+
     @Published var verboseLogging: Bool = SettingsDefaults.verboseLogging {
         didSet {
             OptionsIniHelper.writeValue(value: verboseLogging ? "yes" : "no", forKey: "VerboseEngineLogging")
@@ -399,6 +406,7 @@ class LauncherViewModel: ObservableObject {
     private func loadOnlineSettings() {
         if let json = SettingsJsonHelper.readSettings() {
             _applyOnlineSettings(json)
+            _dropAntiCheatWithoutBootstrapper()
             return
         }
 
@@ -425,6 +433,18 @@ class LauncherViewModel: ObservableObject {
         } else {
             fpsLimit = SettingsDefaults.fpsLimit
         }
+
+        easyAntiCheat = SettingsJsonHelper.isAntiCheatPluginEnabled(in: json)
+    }
+
+    // A plugin left on by a build with Easy Anti-Cheat stops online play in a build that ships no bootstrapper.
+    private func _dropAntiCheatWithoutBootstrapper() {
+        guard easyAntiCheat, !GameProfile.current.supports(.easyAntiCheat) else {
+            return
+        }
+
+        easyAntiCheat = false
+        _writeOnlineSettings()
     }
 
     func selectGame(_ id: GameID) {
@@ -549,7 +569,8 @@ class LauncherViewModel: ObservableObject {
             cameraMaxHeight: cameraMaxHeight,
             cameraMaxHeightLocal: cameraMaxHeightLocal,
             limitFramerate: limitFramerate,
-            fpsLimit: Int(fpsLimit)
+            fpsLimit: Int(fpsLimit),
+            easyAntiCheat: easyAntiCheat
         )
     }
 
@@ -569,6 +590,7 @@ class LauncherViewModel: ObservableObject {
         fpsLimit = SettingsDefaults.fpsLimit
         statsOverlay = SettingsDefaults.statsOverlay
         useAlternativeEndpoint = SettingsDefaults.useAlternativeEndpoint
+        easyAntiCheat = SettingsDefaults.easyAntiCheat
         verboseLogging = SettingsDefaults.verboseLogging
     }
 
@@ -1146,7 +1168,7 @@ class LauncherViewModel: ObservableObject {
         }
 
         let task = Process()
-        task.executableURL = executableURL
+        task.executableURL = _launchExecutableURL(for: profile, gameURL: executableURL)
         task.currentDirectoryURL = executableURL.deletingLastPathComponent()
         task.arguments = arguments
         task.environment = _launchEnvironment(for: profile)
@@ -1219,6 +1241,14 @@ class LauncherViewModel: ObservableObject {
         env[LauncherSession.startedAtEnvironmentKey] = String(Int(LauncherSession.startedAt.timeIntervalSince1970))
         env[SupportIdentity.environmentKey] = SupportIdentity.current
         return env
+    }
+
+    private func _launchExecutableURL(for profile: GameProfile, gameURL: URL) -> URL {
+        guard profile.supports(.easyAntiCheat), easyAntiCheat, let bootstrapperURL = profile.easyAntiCheatBootstrapperURL else {
+            return gameURL
+        }
+
+        return bootstrapperURL
     }
 
     private func _worldBuilderEnvironment(for profile: GameProfile) -> [String: String] {

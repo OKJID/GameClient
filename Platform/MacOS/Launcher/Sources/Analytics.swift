@@ -107,6 +107,7 @@ enum Analytics {
             (.fpsLimit, "fps_limit", Int(vm.fpsLimit)),
             (.statsOverlay, "stats_overlay", vm.statsOverlay.gaFlag),
             (.altEndpoint, "alternative_endpoint", vm.useAlternativeEndpoint.gaFlag),
+            (.easyAntiCheat, "easy_anti_cheat", vm.easyAntiCheat.gaFlag),
             (.verboseLogging, "verbose_logging", vm.verboseLogging.gaFlag),
             (.cameraSpeed, "camera_move_speed", vm.cameraMoveSpeed),
             (.cameraMaxHeightLocal, "camera_max_height_local", Int(vm.cameraMaxHeightLocal))
