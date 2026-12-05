@@ -31,16 +31,20 @@ struct GOModuleInfo {
 };
 
 #include <windows.h>
+#if defined(_WIN32)
 #include <psapi.h>
 #include <wincrypt.h>
 #include <softpub.h>
+#endif
 #include <string>
 #include <vector>
 #include <iostream>
 
+#if defined(_WIN32)
 #pragma comment(lib, "psapi.lib")
 #pragma comment(lib, "crypt32.lib")
 #pragma comment(lib, "wintrust.lib")
+#endif
 
 // -----------------------------
 // UTF-8 <-> UTF-16 helpers
@@ -64,6 +68,10 @@ std::string ToUtf8(const std::wstring& s) {
 std::vector<GOModuleInfo> GetLoadedModules() {
     std::vector<GOModuleInfo> modules;
 
+#if !defined(_WIN32)
+    // List the loaded images through dyld on macOS and dl_iterate_phdr on Linux.
+    return modules;
+#else
     HMODULE hMods[1024];
     DWORD cbNeeded;
 
@@ -108,6 +116,7 @@ std::vector<GOModuleInfo> GetLoadedModules() {
     }
 
     return modules;
+#endif
 }
 
 

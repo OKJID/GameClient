@@ -45,11 +45,13 @@
 #include <random>
 #include <algorithm>
 
+#if defined(_WIN32)
 extern "C"
 {
 	__declspec(dllexport) DWORD NvOptimusEnablement = 0x00000001;
 	__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 }
+#endif
 
 GenOnlineServicesManager* GenOnlineServicesManager::m_pOnlineServicesManager = nullptr;
 std::recursive_mutex GenOnlineServicesManager::m_singletonMutex;
@@ -1968,6 +1970,9 @@ void GenOnlineServicesManager::Tick()
 
 // INT_MIN until InitSentry ran, then the sentry_init result
 static int s_sentryInitResult = INT_MIN;
+#if !defined(_WIN32)
+typedef LONG (*LPTOP_LEVEL_EXCEPTION_FILTER)(struct _EXCEPTION_POINTERS*);
+#endif
 // The Sentry exception filter, called by the game filter after the game writes its own dumps
 static LPTOP_LEVEL_EXCEPTION_FILTER s_sentryCrashFilter = nullptr;
 static Bool s_bSentryActive = FALSE;
@@ -1984,6 +1989,12 @@ void GenOnlineServicesManager::InitSentry()
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "[Connection] curl initialization failed (%d)", curlInitialization);
 		return;
 	}
+
+#if !defined(_WIN32)
+	// Start the Sentry crash daemon on POSIX. The Windows setup uses wide paths, CrashReportHandler.exe and the SEH filter chain.
+	s_sentryOffReason = "crash reports are not set up on this platform";
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Sentry] Off, %s", s_sentryOffReason);
+#else
 
 #if !_DEBUG
 	if (GENONLINE_SENTRY_DSN[0] == '\0')
@@ -2092,6 +2103,7 @@ void GenOnlineServicesManager::InitSentry()
 	// scope data set before sentry_init is dropped
 	UpdateSentryUser();
 #endif
+#endif
 }
 
 void GenOnlineServicesManager::UpdateSentryUser()
@@ -2147,6 +2159,9 @@ static const DWORD ReleaseCrashExceptionCode = 0xE0524352;
 // Kept apart from the caller because a function with __try cannot hold objects that need unwinding.
 static void RaiseReleaseCrashForSentry(LPTOP_LEVEL_EXCEPTION_FILTER sentryCrashFilter)
 {
+#if !defined(_WIN32)
+	(void)sentryCrashFilter;
+#else
 	__try
 	{
 		RaiseException(ReleaseCrashExceptionCode, EXCEPTION_NONCONTINUABLE, 0, nullptr);
@@ -2154,6 +2169,7 @@ static void RaiseReleaseCrashForSentry(LPTOP_LEVEL_EXCEPTION_FILTER sentryCrashF
 	__except (sentryCrashFilter(GetExceptionInformation()), EXCEPTION_EXECUTE_HANDLER)
 	{
 	}
+#endif
 }
 
 void GenOnlineServicesManager::ReportReleaseCrashToSentry(const char* reason)

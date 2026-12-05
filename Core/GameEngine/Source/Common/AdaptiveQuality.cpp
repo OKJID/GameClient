@@ -16,6 +16,7 @@ extern HWND ApplicationHWnd;
 
 static const double BIN_MS = 0.05;
 
+#if defined(_WIN32)
 // from system32 only, and without KB2533623 the search flag is rejected so retry by the full system path
 static HMODULE loadSystemLibrary(const char* name)
 {
@@ -43,6 +44,12 @@ static Bool dwmComposing()
 	BOOL enabled = FALSE;
 	return s_enabled != nullptr && SUCCEEDED(s_enabled(&enabled)) && enabled;
 }
+#else
+static Bool dwmComposing()
+{
+	return FALSE;
+}
+#endif
 
 AdaptiveQuality& AdaptiveQuality::get()
 {
@@ -239,6 +246,10 @@ void AdaptiveQuality::checkPower()
 {
 	m_powerChecked = TRUE;
 
+#if !defined(_WIN32)
+	// Read the battery and low power mode from IOKit on macOS and UPower on Linux.
+	return;
+#else
 	static_assert(sizeof(AqGuid) == sizeof(GUID), "AqGuid must match GUID");
 	SYSTEM_POWER_STATUS status = {};
 	if (!::GetSystemPowerStatus(&status))
@@ -285,6 +296,7 @@ void AdaptiveQuality::checkPower()
 	{
 		showMessage(TheGameText->FETCH_OR_SUBSTITUTE("GUI:AdaptiveQualityPowerSaving", L"Power saving is on: set Windows to Best performance."));
 	}
+#endif
 }
 
 void AdaptiveQuality::recordFrame(double ms, double deadlineMs)
@@ -303,6 +315,7 @@ void AdaptiveQuality::recordFrame(double ms, double deadlineMs)
 void AdaptiveQuality::checkDisplay()
 {
 	double refreshMs = 1000.0 / 60.0;
+#if defined(_WIN32)
 	HMONITOR monitor = ApplicationHWnd != nullptr ? ::MonitorFromWindow(ApplicationHWnd, MONITOR_DEFAULTTONEAREST) : nullptr;
 	MONITORINFOEXA info;
 	memset(&info, 0, sizeof(info));
@@ -314,6 +327,7 @@ void AdaptiveQuality::checkDisplay()
 	{
 		refreshMs = 1000.0 / mode.dmDisplayFrequency;
 	}
+#endif
 	const Bool synced = m_windowed ? dwmComposing() : m_intervalSynced;
 	if (refreshMs != m_refreshMs || synced != m_presentSynced)
 	{

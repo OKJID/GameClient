@@ -272,6 +272,10 @@ void GenOnlineSocialInterface::SendLocalPresenceStatus()
 
 void GenOnlineSocialInterface::TickAutoAway()
 {
+#if !defined(_WIN32)
+	// Read the idle time from the SDL input events for auto away on POSIX.
+	return;
+#else
 	LASTINPUTINFO lastInput = { sizeof(LASTINPUTINFO), 0 };
 	if (!GetLastInputInfo(&lastInput))
 	{
@@ -287,6 +291,7 @@ void GenOnlineSocialInterface::TickAutoAway()
 	{
 		SendLocalPresenceStatus();
 	}
+#endif
 }
 
 void GenOnlineSocialInterface::SetLocalPresenceStatus(const std::string& status)

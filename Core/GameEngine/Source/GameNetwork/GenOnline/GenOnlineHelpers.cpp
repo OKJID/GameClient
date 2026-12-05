@@ -366,6 +366,10 @@ std::vector<uint8_t> Base64Decode(const std::string& encodedData) {
 
 std::string getGameExeCRC()
 {
+#if !defined(_WIN32)
+    // Hash the text segment of the Mach-O or ELF image on POSIX.
+    return "";
+#else
     HMODULE hModule = GetModuleHandle(NULL);
     if (!hModule) return "";
 
@@ -405,6 +409,7 @@ std::string getGameExeCRC()
         }
     }
     return "";
+#endif
 }
 
 int RoundUpLatencyToFrameInterval(int latency, int frameInterval)
@@ -424,6 +429,24 @@ int ConvertMSLatencyToFrames(int ms)
 	return (int)ceil((ms / (float)MSEC_PER_SECOND) * (float)LOGICFRAMES_PER_SECOND);
 }
 
+#if !defined(_WIN32)
+// The machine id, MAC address and volume serial of the sign-in need POSIX sources:
+// IOPlatformUUID and the boot volume UUID on macOS, /etc/machine-id on Linux, and getifaddrs for the MAC address.
+std::string GetMachineGuid()
+{
+    return "";
+}
+
+std::string GetPrimaryMacAddress()
+{
+    return "";
+}
+
+std::string GetVolumeSerial()
+{
+    return "";
+}
+#else
 #include <windows.h>
 #include <iphlpapi.h>
 #include <iostream>
@@ -489,3 +512,4 @@ std::string GetVolumeSerial() {
     }
     return "";
 }
+#endif

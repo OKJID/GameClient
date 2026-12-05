@@ -32,6 +32,10 @@ namespace
 		static const Icu icu = []()
 		{
 			Icu loaded;
+#if !defined(_WIN32)
+			// Load ICU on POSIX, libicucore on macOS and libicuuc on Linux. Without it the filter skips normalization.
+			return loaded;
+#else
 			HMODULE module = LoadLibraryExW(L"icu.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
 			if (module == nullptr)
 			{
@@ -52,6 +56,7 @@ namespace
 				return Icu();
 			}
 			return loaded;
+#endif
 		}();
 		return icu;
 	}
