@@ -227,6 +227,12 @@ list(APPEND GAMEENGINE_SRC
     Source/GameNetwork/GenOnline/WifiLowLatency.cpp
 )
 
+# The plugin platform layer of Windows has a POSIX counterpart that refuses to load plugins.
+if(NOT WIN32)
+    list(REMOVE_ITEM GAMEENGINE_SRC Source/GameNetwork/GenOnline/Provider/GenOnlinePluginPlatformWin32.cpp)
+    list(APPEND GAMEENGINE_SRC Source/GameNetwork/GenOnline/Provider/GenOnlinePluginPlatformPosix.cpp)
+endif()
+
 macro(genonline_core_gameengine_targets)
     target_include_directories(corei_gameengine_public INTERFACE
         Include/GameNetwork/GenOnline/Vendor/

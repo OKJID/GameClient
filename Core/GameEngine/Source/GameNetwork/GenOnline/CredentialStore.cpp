@@ -3,12 +3,16 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#if defined(_WIN32)
 #include <wincrypt.h>
+#endif
 #include <cstdio>
 #include <mutex>
 #include <vector>
 
+#if defined(_WIN32)
 #pragma comment(lib, "Crypt32.lib")
+#endif
 
 namespace ServiceConnection
 {
@@ -38,6 +42,25 @@ std::string Describe(const char* operation, unsigned long code)
 	return std::string("[Connection] Credentials ") + operation + " failed (" + std::to_string(code) + "), kept for this session only";
 }
 
+#if !defined(_WIN32)
+// Protect the file with the macOS keychain or the Linux secret service. Until then
+// nothing is written and the login stays in memory for this session.
+bool Protect(const std::string& plain, std::string& blob, unsigned long& error)
+{
+	(void)plain;
+	(void)blob;
+	error = 0;
+	return false;
+}
+
+bool Unprotect(const std::string& blob, std::string& plain, unsigned long& error)
+{
+	(void)blob;
+	(void)plain;
+	error = 0;
+	return false;
+}
+#else
 bool Protect(const std::string& plain, std::string& blob, unsigned long& error)
 {
 	DATA_BLOB input{ (DWORD)plain.size(), (BYTE*)plain.data() };
@@ -66,6 +89,7 @@ bool Unprotect(const std::string& blob, std::string& plain, unsigned long& error
 	LocalFree(output.pbData);
 	return true;
 }
+#endif
 
 void Normalize(Json& doc)
 {
