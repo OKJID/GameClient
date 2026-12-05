@@ -50,7 +50,8 @@
 #include <fcntl.h>
 #include <io.h>
 #include <sys/stat.h>
-#if defined(GENONLINE)
+#if defined(GENONLINE) && defined(_WIN32)
+// GenOnline @fix bobtista 03/12/2026 share.h and _fsopen exist only in the Windows runtime.
 #include <share.h>
 #endif
 #include <stdlib.h>
@@ -192,7 +193,7 @@ Bool LocalFile::open( const Char *filename, Int access, size_t bufferSize )
 		mode = binary ? "rb" : "r";
 	}
 
-#if defined(GENONLINE)
+#if defined(GENONLINE) && defined(_WIN32)
 	// GenOnline @feature arcticdolphin 21/11/2026 The replay is locked while the game writes it
 	if (m_access & EXCLUSIVE)
 		m_file = _fsopen(filename, mode, _SH_DENYRW);

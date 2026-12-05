@@ -391,7 +391,7 @@ inline Int64 getPerformanceCounterFrequency()
 	return tmp;
 }
 
-#if defined(GENONLINE)
+#if defined(GENONLINE) && defined(_WIN32)
 // Startup splash window created by WinMain; the game window stays hidden until handed over here
 HWND ApplicationSplashHWnd = nullptr;
 
@@ -437,6 +437,16 @@ static void updateStartupSplash()
 	}
 
 	finishStartupSplash();
+}
+
+#elif defined(GENONLINE)
+// GenOnline @fix bobtista 03/12/2026 Only WinMain creates the startup splash, so the other platforms have none to update.
+static void finishStartupSplash()
+{
+}
+
+static void updateStartupSplash()
+{
 }
 
 #endif

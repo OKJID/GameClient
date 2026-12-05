@@ -218,6 +218,7 @@ static const UIFontFile UIFontFiles[] =
 	{ "Fonts\\IBMPlexSans-Bold.ttf", "IBM Plex Sans", FW_BOLD },
 };
 
+#if defined(_WIN32)
 // GDI silently substitutes a missing face, so ask the DC which face it really selected.
 static Bool isUIFontFaceSelected(HDC dc, const UIFontFile &fontFile)
 {
@@ -292,14 +293,23 @@ void GlobalLanguage::registerUIFonts()
 	m_uiFontRegistered = TRUE;
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "UI font: IBM Plex Sans registered, the retail UI faces draw with it");
 }
+#else
+// GenOnline @fix bobtista 03/12/2026 Register the UI fonts with CoreText on macOS and fontconfig on Linux.
+void GlobalLanguage::registerUIFonts()
+{
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "UI font: the font files are not registered on this platform, the retail fonts stay");
+}
+#endif
 #endif
 
 void GlobalLanguage::unregisterUIFonts()
 {
+#if defined(_WIN32)
 	for (size_t handleIndex = 0; handleIndex < m_uiFontHandles.size(); ++handleIndex)
 	{
 		RemoveFontMemResourceEx(m_uiFontHandles[handleIndex]);
 	}
+#endif
 	m_uiFontHandles.clear();
 	m_uiFontRegistered = FALSE;
 #endif
