@@ -1185,7 +1185,8 @@ void FFmpegVideoStream::frameRender( VideoBuffer *buffer )
 
 	switch (buffer->format()) {
 		case VideoBuffer::TYPE_R8G8B8:
-			dst_pix_fmt = AV_PIX_FMT_RGB24;
+			// GenOnline @bugfix bobtista 03/12/2026 An R8G8B8 surface stores blue, green and red in memory order, which FFmpeg names BGR24.
+			dst_pix_fmt = AV_PIX_FMT_BGR24;
 			break;
 		case VideoBuffer::TYPE_X8R8G8B8:
 			dst_pix_fmt = AV_PIX_FMT_BGR0;
