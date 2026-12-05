@@ -58,6 +58,7 @@ PLUGIN_MANIFEST_SCRIPT="../../../Dependencies/genonline-plugin-sdk/cmake/Generat
 PLUGIN_SIGNING_KEY="$HOME/.minisign/genonline_plugins_macos.key"
 PLUGIN_SIGNING_KEY_SECRET="GENONLINE_PLUGIN_SIGNING_KEY_MACOS"
 EAC_BOOTSTRAPPER_ENTITLEMENTS="EacBootstrapper.entitlements"
+EAC_GAME_ENTITLEMENTS="EacGame.entitlements"
 INSTRUCTIONS_BUILDER="../../../Dependencies/general_online_zh/build.sh"
 API_SNAPSHOTS_DIR="../../../Dependencies/general_online_zh/public/api"
 DONATION_ICONS_INLINER="../../../Dependencies/general_online_zh/scripts/put_svg_string.sh"
@@ -319,7 +320,15 @@ is_game_binary() {
     [ "$1" = "$GAME_BINARY" ] || { [ -n "$VANILLA_BINARY" ] && [ "$1" = "$VANILLA_BINARY" ]; }
 }
 
+# A game with an Easy Anti-Cheat bootstrapper loads the module of Epic, which
+# maps code into memory and which the hardened runtime refuses without the
+# exceptions in its entitlements.
 sign_game_binary_as_app() {
+    if [ -d "$RESOURCES_DIR/eac/$(basename "$1")" ]; then
+        sign --identifier "$APP_BUNDLE_IDENTIFIER" --entitlements "$EAC_GAME_ENTITLEMENTS" "$1"
+        return
+    fi
+
     sign --identifier "$APP_BUNDLE_IDENTIFIER" "$1"
 }
 
