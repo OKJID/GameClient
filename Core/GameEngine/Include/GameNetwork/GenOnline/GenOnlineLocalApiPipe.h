@@ -241,9 +241,11 @@ private:
 		HANDLE connectEvent = nullptr;
 		HANDLE readEvent = nullptr;
 		HANDLE writeEvent = nullptr;
+#if defined(_WIN32)
 		OVERLAPPED connectOverlapped = {};
 		OVERLAPPED readOverlapped = {};
 		OVERLAPPED writeOverlapped = {};
+#endif
 		bool readPending = false;
 		bool writePending = false;
 		uint32_t inboundLength = 0;

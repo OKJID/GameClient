@@ -3,7 +3,9 @@
 #include "GameNetwork/GenOnline/NetBytes.h"
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
 
+#if defined(_WIN32)
 #include <ws2ipdef.h>
+#endif
 #include <algorithm>
 #include <cstdio>
 #include <chrono>

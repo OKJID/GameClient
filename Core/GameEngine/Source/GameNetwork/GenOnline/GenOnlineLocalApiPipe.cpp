@@ -42,6 +42,7 @@ constexpr DWORD kPipeRetryWaitMs = 1000;
 // The worker wakes at least this often, so a missed wake never stalls it for longer.
 constexpr DWORD kPipeIdleWaitMs = 250;
 
+#if defined(_WIN32)
 // A security descriptor whose only access control entry grants the current user full access to the pipe.
 struct PipeSecurity
 {
@@ -96,6 +97,7 @@ void CloseEvent(HANDLE& handle)
 		handle = nullptr;
 	}
 }
+#endif
 } // namespace
 
 void WriteOutboundHeader(uint8_t* header, uint32_t bodyLength, uint8_t frameType, uint32_t sequence, uint64_t timestampMicros)
@@ -582,6 +584,43 @@ bool ReaderTable::TakeInbound(TakenInbound* out)
 	return false;
 }
 
+#if !defined(_WIN32)
+// The local API is a named pipe on Windows. POSIX needs a Unix domain socket, until then the server does not start.
+std::string PipeName()
+{
+	return std::string();
+}
+
+PipeServer::PipeServer(ReaderTable& table)
+	: m_table(table)
+	, m_slots(new Slot[kMaxReaders])
+{
+}
+
+PipeServer::~PipeServer()
+{
+}
+
+bool PipeServer::Start(uint32_t maxReaders)
+{
+	(void)maxReaders;
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[LocalApi] The local API pipe is not available on this platform");
+	return false;
+}
+
+void PipeServer::Stop()
+{
+}
+
+void PipeServer::Wake()
+{
+}
+
+void PipeServer::CloseSlot(int index)
+{
+	(void)index;
+}
+#else
 std::string PipeName()
 {
 	char name[64];
@@ -1015,4 +1054,5 @@ void PipeServer::WorkerProc()
 		CloseSlot(i);
 	}
 }
+#endif
 } // namespace GenOnlineLocalApi

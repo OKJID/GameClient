@@ -76,7 +76,9 @@
 #include "GameNetwork/GameSpy/GSConfig.h"
 
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
+#if defined(_WIN32)
 #include <ws2ipdef.h>
+#endif
 #include <format>
 #include <cmath>
 #include "GameNetwork/GenOnline/GenOnlineInit.h"

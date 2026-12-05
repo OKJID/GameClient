@@ -1,7 +1,11 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#if defined(_WIN32)
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#else
+#include <winsock.h>
+#endif
 
 #include "GameNetwork/GenOnline/GenOnlineRegionPing.h"
 #include "GameNetwork/GenOnline/GenOnlineInit.h"
@@ -12,7 +16,9 @@
 #include <memory>
 #include <thread>
 
+#if defined(_WIN32)
 #pragma comment(lib, "ws2_32.lib")
+#endif
 
 using namespace GenOnlineRealtime;
 
@@ -118,13 +124,24 @@ void Measure(const std::shared_ptr<Measurement>& pMeasurement)
 			fd_set readable;
 			FD_ZERO(&readable);
 			FD_SET(sock, &readable);
+#if defined(_WIN32)
 			timeval timeout = { 0, (long)(waitMs * 1000) };
 			if (select(0, &readable, nullptr, nullptr, &timeout) <= 0)
 				continue;
+#else
+			// POSIX select checks the descriptors below its first argument.
+			timeval timeout = { 0, (suseconds_t)(waitMs * 1000) };
+			if (select(sock + 1, &readable, nullptr, nullptr, &timeout) <= 0)
+				continue;
+#endif
 
 			char buffer[64];
 			sockaddr_in from = {};
+#if defined(_WIN32)
 			int fromLength = sizeof(from);
+#else
+			socklen_t fromLength = sizeof(from);
+#endif
 			int received;
 			while ((received = recvfrom(sock, buffer, sizeof(buffer), 0, (sockaddr*)&from, &fromLength)) > 0)
 			{

@@ -20,6 +20,53 @@
 #include "Common/StatsUploader.h"
 #include "Common/AsciiString.h"
 
+#if !defined(_WIN32)
+#include <curl/curl.h>
+#include <stdio.h>
+
+// POSIX has no WinINet, libcurl sends the same request.
+void UploadStatsToServer(const AsciiString& url, const void *data, unsigned int dataLen, unsigned int seed)
+{
+	if (url.isEmpty() || data == nullptr || dataLen == 0)
+		return;
+
+	CURL *curl = curl_easy_init();
+	if (curl == nullptr)
+	{
+		printf("Stats upload: curl_easy_init failed\n");
+		return;
+	}
+
+	char seedHeader[64];
+	snprintf(seedHeader, sizeof(seedHeader), "X-Game-Seed: %u", seed);
+	struct curl_slist *headers = curl_slist_append(nullptr, "Content-Type: application/gzip");
+	headers = curl_slist_append(headers, seedHeader);
+
+	curl_easy_setopt(curl, CURLOPT_URL, url.str());
+	curl_easy_setopt(curl, CURLOPT_USERAGENT, "GeneralsStatsExporter/1.0");
+	curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+	curl_easy_setopt(curl, CURLOPT_POSTFIELDS, data);
+	curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)dataLen);
+	// GenOnline @fix bobtista 05/12/2026 Bound the upload like WinINet's default timeouts so a stalled server cannot hang the game.
+	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 30000L);
+	curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, 60000L);
+
+	const CURLcode result = curl_easy_perform(curl);
+	if (result == CURLE_OK)
+	{
+		long statusCode = 0;
+		curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &statusCode);
+		printf("Stats upload: %s -> %ld\n", url.str(), statusCode);
+	}
+	else
+	{
+		printf("Stats upload: request failed (%s)\n", curl_easy_strerror(result));
+	}
+
+	curl_slist_free_all(headers);
+	curl_easy_cleanup(curl);
+}
+#else
 #include <windows.h>
 #include <wininet.h>
 #include <stdio.h>
@@ -102,3 +149,4 @@ void UploadStatsToServer(const AsciiString& url, const void *data, unsigned int 
 	InternetCloseHandle(hConnect);
 	InternetCloseHandle(hInternet);
 }
+#endif

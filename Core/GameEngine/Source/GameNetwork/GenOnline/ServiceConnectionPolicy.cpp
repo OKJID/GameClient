@@ -3,9 +3,11 @@
 #include "GameNetwork/GenOnline/Realtime/RealtimeRest.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeSignIn.h"
 
+#if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <winhttp.h>
+#endif
 #include <algorithm>
 #include <cctype>
 #include <sstream>
@@ -15,15 +17,19 @@
 #include <map>
 #include <chrono>
 
+#if defined(_WIN32)
 #pragma comment(lib, "winhttp.lib")
+#endif
 
 namespace ServiceConnection
 {
 namespace
 {
+#if defined(_WIN32)
 // The precompiled header includes wininet.h, whose INTERNET_SCHEME_* values differ from the WinHTTP proxy schemes.
 constexpr INTERNET_SCHEME WinHttpSchemeHttp = (INTERNET_SCHEME)1;
 constexpr INTERNET_SCHEME WinHttpSchemeHttps = (INTERNET_SCHEME)2;
+#endif
 
 std::string Lower(std::string value)
 {
@@ -249,6 +255,7 @@ bool StaticProxy(const std::wstring& proxy, const std::wstring& bypass, const st
 	return true;
 }
 
+#if defined(_WIN32)
 struct ResolverContext
 {
 	std::atomic<unsigned> references{1};
@@ -291,6 +298,7 @@ void CALLBACK ProxyCallback(HINTERNET, DWORD_PTR value, DWORD status, void* info
 }
 
 // websocket lookups use the matching http scheme
+#endif
 std::string ProxyDestination(std::string destination)
 {
 	if (destination.compare(0, 6, "wss://") == 0)
@@ -306,6 +314,7 @@ bool IsLoopbackDestination(const std::string& destination)
 	return GenOnlineRealtime::IsLoopbackURL(lookup, "https") || GenOnlineRealtime::IsLoopbackURL(lookup, "http");
 }
 
+#if defined(_WIN32)
 ResolvedProxyPolicy AutoProxy(const std::wstring& destination, WINHTTP_AUTOPROXY_OPTIONS& options)
 {
 	ResolvedProxyPolicy result;
@@ -406,11 +415,13 @@ ResolvedProxyPolicy AutoProxy(const std::wstring& destination, WINHTTP_AUTOPROXY
 	return result;
 }
 
+#endif
 std::string SourceOfRoutes(const ResolvedProxyPolicy& result)
 {
 	return result.routes.empty() || result.routes.front().direct ? std::string("Direct") : ProxyDisplayName(result.routes.front().url);
 }
 
+#if defined(_WIN32)
 ResolvedProxyPolicy ApplyOptionalWpadFallback(ResolvedProxyPolicy result, bool autoDetect, bool explicitPac,
 	const std::wstring& proxy, const std::wstring& bypass, const std::string& destination)
 {
@@ -436,6 +447,7 @@ ResolvedProxyPolicy ApplyOptionalWpadFallback(ResolvedProxyPolicy result, bool a
 	}
 	return result;
 }
+#endif
 }
 
 bool ValidateProxyURL(const std::string& proxyURL, std::string& error)
@@ -449,15 +461,25 @@ namespace
 // Wine has no Windows proxy settings and no working proxy resolver
 bool IsRunningUnderWine()
 {
+#if !defined(_WIN32)
+	// A native POSIX client resolves the proxy like Wine does, from the environment.
+	return true;
+#else
 	const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
 	return ntdll != nullptr && GetProcAddress(ntdll, "wine_get_version") != nullptr;
+#endif
 }
 
 std::string EnvironmentText(const char* name)
 {
+#if !defined(_WIN32)
+	const char* value = getenv(name);
+	return value != nullptr ? std::string(value) : std::string();
+#else
 	char buffer[2048];
 	const DWORD length = GetEnvironmentVariableA(name, buffer, sizeof(buffer));
 	return length > 0 && length < sizeof(buffer) ? std::string(buffer, length) : std::string();
+#endif
 }
 
 std::string FirstEnvironmentText(std::initializer_list<const char*> names)
@@ -550,6 +572,7 @@ ResolvedProxyPolicy ResolveProxyRoutes(const ServiceConnectionSettings& settings
 	const std::string destination = ProxyDestination(destinationURL);
 	if (IsRunningUnderWine())
 		return ResolveWineProxy(destination);
+#if defined(_WIN32)
 	WINHTTP_CURRENT_USER_IE_PROXY_CONFIG config{};
 	if (!WinHttpGetIEProxyConfigForCurrentUser(&config))
 	{
@@ -594,6 +617,7 @@ ResolvedProxyPolicy ResolveProxyRoutes(const ServiceConnectionSettings& settings
 		result.source = "Direct";
 	}
 	return result;
+#endif
 }
 }
 
@@ -650,6 +674,20 @@ bool ProxyKey(const ServiceConnectionSettings& settings, const std::string& dest
 	KeyPart(key, settings.proxyMode);
 	KeyPart(key, settings.proxyURL);
 	key += settings.windowsLogin ? "1" : "0";
+#if !defined(_WIN32)
+	KeyPart(key, EnvironmentText("https_proxy") + EnvironmentText("HTTPS_PROXY") + EnvironmentText("http_proxy") + EnvironmentText("HTTP_PROXY")
+		+ EnvironmentText("all_proxy") + EnvironmentText("ALL_PROXY") + EnvironmentText("no_proxy") + EnvironmentText("NO_PROXY"));
+	if (systemFingerprint)
+	{
+		*systemFingerprint = key;
+	}
+	if (failureSource)
+	{
+		*failureSource = "Direct";
+	}
+	(void)failure;
+	return true;
+#else
 	WINHTTP_CURRENT_USER_IE_PROXY_CONFIG config{};
 	if (!WinHttpGetIEProxyConfigForCurrentUser(&config))
 	{
@@ -675,6 +713,7 @@ bool ProxyKey(const ServiceConnectionSettings& settings, const std::string& dest
 	GlobalFree(config.lpszProxyBypass);
 	GlobalFree(config.lpszAutoConfigUrl);
 	return true;
+#endif
 }
 
 struct ProxyWork

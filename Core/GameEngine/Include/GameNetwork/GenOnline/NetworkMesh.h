@@ -1,7 +1,9 @@
 #pragma once
 
 #include "GenOnlineInclude.h"
+#if defined(_WIN32)
 #include <ws2ipdef.h>
+#endif
 #include <chrono>
 #include <mutex>
 #include "GameNetwork/GenOnline/Provider/GenOnlinePluginHost.h"

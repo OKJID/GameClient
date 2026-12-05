@@ -10,7 +10,9 @@
 #include "Common/FileSystem.h"
 #include "Common/file.h"
 #include "Common/StatsExporter.h"
+#if defined(_WIN32)
 #include <ws2tcpip.h>
+#endif
 #include "GameClient/DisplayStringManager.h"
 #include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/ConnectionManager.h"
