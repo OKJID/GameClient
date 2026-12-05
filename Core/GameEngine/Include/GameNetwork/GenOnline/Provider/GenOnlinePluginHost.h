@@ -83,7 +83,7 @@ public:
 	// Set from plugin threads when the local client has to leave the lobby.
 	static std::atomic<bool> g_bPendingExitLobby;
 
-	// Starts GenOnline Anti-Cheat and loads plugins/<name>/<name>.dll next to the game executable. The external anticheat
+	// Starts GenOnline Anti-Cheat and loads <name>/<name>.dll or .dylib from GenOnlinePluginPlatform::PluginsFolder. The external anticheat
 	// plugin loads when there is one, else the first transport plugin loads for its transport and linked account only.
 	// An empty plugin list loads no plugin DLL.
 	static void LoadPlugin(const std::vector<GenOnlinePluginRoles::PluginEntry>& plugins);

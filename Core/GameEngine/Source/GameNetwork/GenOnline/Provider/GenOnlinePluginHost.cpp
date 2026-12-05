@@ -21,7 +21,6 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "GameNetwork/GenOnline/Provider/GenOnlinePluginHost.h"
-#include "GameNetwork/GenOnline/Provider/GenOnlinePluginKeys.h"
 #include "GameNetwork/GenOnline/Provider/GenOnlinePluginPlatform.h"
 #include "GameNetwork/GenOnline/Provider/GenOnlinePluginTrust.h"
 
@@ -59,7 +58,7 @@ constexpr uint32_t kLinkedAccountApiMinSize = static_cast<uint32_t>(sizeof(GenOn
 constexpr uint32_t kAnticheatApiMinSize = static_cast<uint32_t>(offsetof(GenOnlinePluginAnticheatApi, MessageArrived) + sizeof(void*));
 constexpr uint32_t kTransportApiMinSize = static_cast<uint32_t>(offsetof(GenOnlinePluginTransportApi, DisconnectAll) + sizeof(void*));
 
-constexpr const char* s_pluginPublicKeys[] = { GenOnlinePluginKeys::kPluginsCurrent, GenOnlinePluginKeys::kPluginsNext };
+const std::span<const char* const> s_pluginPublicKeys = GenOnlinePluginPlatform::PluginPublicKeys();
 
 // The plugin names that this build loads, each with the lowest manifest version that it accepts, so an older
 // signed plugin cannot replace a newer one. A name that the list does not hold is refused. A new plugin gets an
@@ -673,8 +672,8 @@ void GenOnlinePluginHost::LoadPlugin(const std::vector<GenOnlinePluginRoles::Plu
 		return;
 	}
 
-	const std::string pluginsFolder = to_utf8(exeDirectory + L"plugins");
-	const std::string pluginPathUtf8 = GenOnlinePluginPlatform::JoinPath(pluginsFolder, pluginName + "\\" + pluginName + ".dll");
+	const std::string pluginsFolder = GenOnlinePluginPlatform::PluginsFolder(to_utf8(exeDirectory));
+	const std::string pluginPathUtf8 = GenOnlinePluginPlatform::JoinPath(pluginsFolder, pluginName + "\\" + GenOnlinePluginPlatform::PluginModuleFileName(pluginName));
 
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Plugin] Attempting to load plugin from %s", pluginPathUtf8.c_str());
 

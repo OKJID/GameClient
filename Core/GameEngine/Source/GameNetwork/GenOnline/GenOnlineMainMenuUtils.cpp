@@ -53,6 +53,7 @@
 #include "Common/GameEngine.h"
 #include "Common/GlobalData.h"
 #include "GameNetwork/GenOnline/Provider/GenOnlinePluginHost.h"
+#include "GameNetwork/GenOnline/Provider/GenOnlinePluginPlatform.h"
 
 
 ///////////////////////////////////////////////////////////////////////////////////////
@@ -222,7 +223,7 @@ void GenOnlineStartPatchCheck()
 	else if (GenOnlinePluginHost::DidPluginFailToLoad()) // Did we have something to load but it failed?
 	{
         std::string strPlugin = GenOnlinePluginHost::GetPluginName();
-        std::string pluginPath = std::format("plugins/{}/{}.dll", strPlugin.c_str(), strPlugin.c_str());
+        std::string pluginPath = std::format("plugins/{}/{}", strPlugin.c_str(), GenOnlinePluginPlatform::PluginModuleFileName(strPlugin).c_str());
 
 		UnicodeString strErrorMssage;
         strErrorMssage.format(L"Failed to load the AntiCheat plugin from path: %hs. Please make sure the plugin is installed correctly.", pluginPath.c_str());

@@ -24,6 +24,7 @@
 
 #include <array>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -100,4 +101,11 @@ void UnloadModule(Module module);
 
 // True when the loaded module comes from the locked file. The check runs after the module code ran.
 bool IsModuleBackedByFile(Module module, Handle lockedFile);
+
+std::string PluginsFolder(const std::string& executableFolder);
+
+std::string PluginModuleFileName(const std::string& pluginName);
+
+// Each platform ships plugins from its own publisher, so each platform names its own minisign public keys.
+std::span<const char* const> PluginPublicKeys();
 } // namespace GenOnlinePluginPlatform

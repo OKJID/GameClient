@@ -21,6 +21,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "GameNetwork/GenOnline/Provider/GenOnlinePluginPlatform.h"
+#include "GameNetwork/GenOnline/Provider/GenOnlinePluginKeys.h"
 
 #include <windows.h>
 #include <bcrypt.h>
@@ -549,5 +550,21 @@ bool IsModuleBackedByFile(Module module, Handle lockedFile)
 		&& IdentityOfPath(modulePath, moduleIdentity)
 		&& GetFileIdentity(lockedFile, lockedIdentity)
 		&& IsSameFile(moduleIdentity, lockedIdentity);
+}
+
+std::string PluginsFolder(const std::string& executableFolder)
+{
+	return executableFolder + "plugins";
+}
+
+std::string PluginModuleFileName(const std::string& pluginName)
+{
+	return pluginName + ".dll";
+}
+
+std::span<const char* const> PluginPublicKeys()
+{
+	static constexpr const char* kKeys[] = { GenOnlinePluginKeys::kPluginsCurrent, GenOnlinePluginKeys::kPluginsNext };
+	return kKeys;
 }
 } // namespace GenOnlinePluginPlatform

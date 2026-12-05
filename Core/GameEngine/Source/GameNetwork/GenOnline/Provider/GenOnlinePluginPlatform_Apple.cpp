@@ -1,6 +1,7 @@
 #include "PreRTS.h"
 
 #include "GameNetwork/GenOnline/Provider/GenOnlinePluginPlatform.h"
+#include "GameNetwork/GenOnline/Provider/GenOnlinePluginKeys_Apple.h"
 
 #include "Common/System/NativeFileSystem.h"
 
@@ -308,5 +309,22 @@ bool IsModuleBackedByFile(Module module, Handle lockedFile)
 		&& stat(modulePath.c_str(), &moduleInfo) == 0
 		&& GetFileIdentity(lockedFile, lockedIdentity)
 		&& IsSameFile(IdentityOf(moduleInfo), lockedIdentity);
+}
+
+// Code signing refuses data files in Contents/MacOS, and the plugin folder holds its manifest and signature.
+std::string PluginsFolder(const std::string& executableFolder)
+{
+	return std::filesystem::path(JoinPath(executableFolder, "..\\Resources\\plugins")).lexically_normal().string();
+}
+
+std::string PluginModuleFileName(const std::string& pluginName)
+{
+	return pluginName + ".dylib";
+}
+
+std::span<const char* const> PluginPublicKeys()
+{
+	static constexpr const char* kKeys[] = { GenOnlinePluginKeysApple::kPluginsCurrent, GenOnlinePluginKeysApple::kPluginsNext };
+	return kKeys;
 }
 } // namespace GenOnlinePluginPlatform

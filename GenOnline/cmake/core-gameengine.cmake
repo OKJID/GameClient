@@ -235,6 +235,7 @@ if(APPLE)
     list(APPEND GAMEENGINE_SRC
         Include/GameNetwork/GenOnline/DiscordRichPresence_Apple.h
         Include/GameNetwork/GenOnline/GenOnlineLogFile_Apple.h
+        Include/GameNetwork/GenOnline/Provider/GenOnlinePluginKeys_Apple.h
         Source/GameNetwork/GenOnline/DiscordRichPresence_Apple.cpp
         Source/GameNetwork/GenOnline/GenOnlineLocalApiPipe_Apple.cpp
         Source/GameNetwork/GenOnline/Provider/GenOnlinePluginPlatform_Apple.cpp

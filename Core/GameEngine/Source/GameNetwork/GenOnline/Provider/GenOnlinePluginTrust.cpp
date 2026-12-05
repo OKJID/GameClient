@@ -646,7 +646,7 @@ bool PluginFiles::OpenUnverifiedMainFile(const std::string& pluginsFolder, const
 		return false;
 	}
 
-	Platform::Handle file = Platform::OpenLockedFile(Platform::JoinPath(pluginFolder, pluginName + ".dll"), outError);
+	Platform::Handle file = Platform::OpenLockedFile(Platform::JoinPath(pluginFolder, Platform::PluginModuleFileName(pluginName)), outError);
 	if (file == nullptr)
 	{
 		Close();
@@ -657,7 +657,7 @@ bool PluginFiles::OpenUnverifiedMainFile(const std::string& pluginsFolder, const
 	m_mainFile = file;
 	if (!Platform::GetFinalPath(file, m_mainFilePath))
 	{
-		outError = "cannot resolve the final path of " + pluginName + ".dll";
+		outError = "cannot resolve the final path of " + Platform::PluginModuleFileName(pluginName);
 		Close();
 		return false;
 	}
@@ -827,11 +827,11 @@ bool VerifyPluginFolder(const std::string& pluginsFolder, const std::string& plu
 		return false;
 	}
 
-	const std::string mainKey = ToLowerAscii(pluginName + ".dll");
+	const std::string mainKey = ToLowerAscii(Platform::PluginModuleFileName(pluginName));
 	const bool bMainListed = std::any_of(listedFiles.begin(), listedFiles.end(), [&mainKey](const ListedFile& file) { return file.key == mainKey; });
 	if (!bMainListed)
 	{
-		outError = "the manifest does not list " + pluginName + ".dll";
+		outError = "the manifest does not list " + Platform::PluginModuleFileName(pluginName);
 		return false;
 	}
 
@@ -917,7 +917,7 @@ bool VerifyPluginFolder(const std::string& pluginsFolder, const std::string& plu
 	std::string finalPath;
 	if (!Platform::GetFinalPath(files.m_mainFile, finalPath))
 	{
-		outError = "cannot resolve the final path of " + pluginName + ".dll";
+		outError = "cannot resolve the final path of " + Platform::PluginModuleFileName(pluginName);
 		return false;
 	}
 
