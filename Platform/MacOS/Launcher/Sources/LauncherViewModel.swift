@@ -1167,10 +1167,11 @@ class LauncherViewModel: ObservableObject {
             return
         }
 
+        let launch = _launchCommand(for: profile, gameURL: executableURL, arguments: arguments)
         let task = Process()
-        task.executableURL = _launchExecutableURL(for: profile, gameURL: executableURL)
+        task.executableURL = launch.executableURL
         task.currentDirectoryURL = executableURL.deletingLastPathComponent()
-        task.arguments = arguments
+        task.arguments = launch.arguments
         task.environment = _launchEnvironment(for: profile)
 
         do {
@@ -1243,12 +1244,13 @@ class LauncherViewModel: ObservableObject {
         return env
     }
 
-    private func _launchExecutableURL(for profile: GameProfile, gameURL: URL) -> URL {
+    // The bootstrapper consumes -anticheat_settings and forwards the other arguments to the game.
+    private func _launchCommand(for profile: GameProfile, gameURL: URL, arguments: [String]) -> (executableURL: URL, arguments: [String]) {
         guard profile.supports(.easyAntiCheat), easyAntiCheat, let bootstrapperURL = profile.easyAntiCheatBootstrapperURL else {
-            return gameURL
+            return (gameURL, arguments)
         }
 
-        return bootstrapperURL
+        return (bootstrapperURL, ["-anticheat_settings=\(profile.easyAntiCheatSettingsFileName)"] + arguments)
     }
 
     private func _worldBuilderEnvironment(for profile: GameProfile) -> [String: String] {

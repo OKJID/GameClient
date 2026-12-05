@@ -174,12 +174,18 @@ struct GameProfile: Identifiable {
         return userDataDirURL.appendingPathComponent(relativePath)
     }
 
+    var easyAntiCheatSettingsFileName: String {
+        "Settings_\(executableName).json"
+    }
+
     var easyAntiCheatBootstrapperURL: URL? {
-        guard let bootstrapperURL = Bundle.main.resourceURL?
-            .appendingPathComponent("eac")
-            .appendingPathComponent(executableName)
-            .appendingPathComponent("start_protected_game.app/Contents/MacOS/start_protected_game"),
-              FileManager.default.fileExists(atPath: bootstrapperURL.path) else {
+        let contentsURL = Bundle.main.bundleURL.appendingPathComponent("Contents")
+        let bootstrapperURL = contentsURL.appendingPathComponent("start_protected_game.app/Contents/MacOS/start_protected_game")
+        let settingsURL = contentsURL
+            .appendingPathComponent("EasyAntiCheat")
+            .appendingPathComponent(easyAntiCheatSettingsFileName)
+        guard FileManager.default.fileExists(atPath: bootstrapperURL.path),
+              FileManager.default.fileExists(atPath: settingsURL.path) else {
             return nil
         }
 

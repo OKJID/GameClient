@@ -120,16 +120,22 @@ RESOURCES_DIR="$CONTENTS_DIR/Resources"
 FRAMEWORKS_DIR="$CONTENTS_DIR/Frameworks"
 GAME_BINARY="$MACOS_DIR/genonline_zerohour"
 VANILLA_BINARY="$MACOS_DIR/$VANILLA_BINARY_NAME"
+EAC_BOOTSTRAPPER="$CONTENTS_DIR/start_protected_game.app"
+
+# The launcher picks the Easy Anti-Cheat settings of a game binary by this name.
+eac_settings_name() {
+    echo "Settings_$1.json"
+}
 
 # Both games share this shell: their Resources are byte-identical and classic
 # Generals carries no libraries of its own, so it needs only its binary here.
 if [ -f "$CMAKE_VANILLA_APP_DIR/Contents/MacOS/$VANILLA_BINARY_NAME" ]; then
     echo "📂 Adding classic Generals binary..."
     cp "$CMAKE_VANILLA_APP_DIR/Contents/MacOS/$VANILLA_BINARY_NAME" "$VANILLA_BINARY"
-    # The Easy Anti-Cheat bootstrapper of each game names its own binary.
-    if [ -d "$CMAKE_VANILLA_APP_DIR/Contents/Resources/eac/$VANILLA_BINARY_NAME" ]; then
-        mkdir -p "$RESOURCES_DIR/eac"
-        cp -R "$CMAKE_VANILLA_APP_DIR/Contents/Resources/eac/$VANILLA_BINARY_NAME" "$RESOURCES_DIR/eac/$VANILLA_BINARY_NAME"
+    # Both games share the Easy Anti-Cheat bootstrapper, each with its own settings file.
+    VANILLA_EAC_SETTINGS="$CMAKE_VANILLA_APP_DIR/Contents/EasyAntiCheat/$(eac_settings_name "$VANILLA_BINARY_NAME")"
+    if [ -f "$VANILLA_EAC_SETTINGS" ] && [ -d "$CONTENTS_DIR/EasyAntiCheat" ]; then
+        cp "$VANILLA_EAC_SETTINGS" "$CONTENTS_DIR/EasyAntiCheat/"
     fi
 else
     echo "⚠️ Warning: $CMAKE_VANILLA_APP_DIR not built, shipping Zero Hour only."
@@ -324,7 +330,7 @@ is_game_binary() {
 # maps code into memory and which the hardened runtime refuses without the
 # exceptions in its entitlements.
 sign_game_binary_as_app() {
-    if [ -d "$RESOURCES_DIR/eac/$(basename "$1")" ]; then
+    if [ -f "$CONTENTS_DIR/EasyAntiCheat/$(eac_settings_name "$(basename "$1")")" ]; then
         sign --identifier "$APP_BUNDLE_IDENTIFIER" --entitlements "$EAC_GAME_ENTITLEMENTS" "$1"
         return
     fi
@@ -353,16 +359,12 @@ sign_nested_code() {
 
 # The bootstrapper loads the Easy Anti-Cheat module signed by Epic, which the
 # hardened runtime refuses without the exception in its entitlements.
-sign_eac_bootstrappers() {
-    for bootstrapper in "$RESOURCES_DIR"/eac/*/start_protected_game.app; do
-        if [ ! -d "$bootstrapper" ]; then
-            continue
-        fi
+sign_eac_bootstrapper() {
+    if [ ! -d "$EAC_BOOTSTRAPPER" ]; then
+        return 0
+    fi
 
-        if ! sign --entitlements "$EAC_BOOTSTRAPPER_ENTITLEMENTS" "$bootstrapper"; then
-            return 1
-        fi
-    done
+    sign --entitlements "$EAC_BOOTSTRAPPER_ENTITLEMENTS" "$EAC_BOOTSTRAPPER"
 }
 
 resolve_plugin_signing_key() {
@@ -415,7 +417,7 @@ seal_plugin_manifests() {
     done
 }
 
-if ! sign_nested_code || ! sign_eac_bootstrappers || ! seal_plugin_manifests || ! sign "$FINAL_APP_DIR"; then
+if ! sign_nested_code || ! sign_eac_bootstrapper || ! seal_plugin_manifests || ! sign "$FINAL_APP_DIR"; then
     echo "❌ Signing with $SIGNING_IDENTITY failed!"
     exit 1
 fi

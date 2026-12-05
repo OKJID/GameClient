@@ -365,7 +365,7 @@ if [ -z "$MOD_PATH" ] && [ "$GENONLINE_GAME" = "zerohour" ] && [ "$RUN_WB" != tr
 fi
 
 # The plugin list rides on a settings overlay, so the run never rewrites settings.client.json
-EAC_BOOTSTRAPPER="$GAME_BUNDLE/Contents/Resources/eac/$GAME_EXECUTABLE/start_protected_game.app/Contents/MacOS/start_protected_game"
+EAC_BOOTSTRAPPER="$GAME_BUNDLE/Contents/start_protected_game.app/Contents/MacOS/start_protected_game"
 if [ "$DO_EAC" = true ] && [ "$RUN_WB" != true ]; then
     if [ ! -x "$EAC_BOOTSTRAPPER" ]; then
         echo "ERROR: Easy Anti-Cheat bootstrapper not found at $EAC_BOOTSTRAPPER"
@@ -420,7 +420,7 @@ elif [ "$DO_SCREENSHOT" = true ]; then
     wait $GAME_PID 2>/dev/null
 elif [ "$DO_EAC" = true ] && [ "$RUN_WB" != true ]; then
     # The bootstrapper starts the game as its own process and exits, so the run waits for the game itself
-    "$EAC_BOOTSTRAPPER" "${GAME_ARGS[@]}" > "$LOG_FILE" 2>&1
+    "$EAC_BOOTSTRAPPER" "-anticheat_settings=Settings_$GAME_EXECUTABLE.json" "${GAME_ARGS[@]}" > "$LOG_FILE" 2>&1
     GAME_PID=$(pgrep -n -f "$GAME_EXECUTABLE.app/Contents/.*MacOS/$GAME_EXECUTABLE")
     if [ -z "$GAME_PID" ]; then
         echo "ERROR: the bootstrapper did not start the game, see ~/Library/Caches/com.epicgames.easyanticheat/*/*/anticheatlauncher.log"

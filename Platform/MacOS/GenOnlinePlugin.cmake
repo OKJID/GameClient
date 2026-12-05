@@ -107,33 +107,39 @@ endfunction()
 
 macos_genonline_eos_plugin_project()
 
-# The bootstrapper reads EasyAntiCheat/Settings.json next to its app and resolves the game path from that folder.
+# The launcher picks this file with -anticheat_settings, and the bootstrapper resolves the game path from the folder of its app.
 function(macos_genonline_eac_settings target outputFile)
     set(binaryName "$<TARGET_FILE_NAME:${target}>")
     string(CONFIGURE [=[{
     "title": "Generals Online",
-    "executable": "../../../MacOS/@binaryName@",
+    "executable": "MacOS/@binaryName@",
     "productid": "@GENONLINE_EOS_PRODUCT_ID@",
     "sandboxid": "@GENONLINE_EOS_SANDBOX_ID@",
     "deploymentid": "@GENONLINE_EOS_DEPLOYMENT_ID@",
-    "requested_splash": "EasyAntiCheat/SplashScreen.png",
     "wait_for_game_process_exit": "false",
-    "hide_bootstrapper": "false",
-    "hide_gui": "false"
+    "hide_bootstrapper": "true",
+    "hide_gui": "true",
+    "hide_logo_animation": "true"
 }
 ]=] settings @ONLY)
     file(GENERATE OUTPUT "${outputFile}" CONTENT "${settings}")
 endfunction()
 
 # GenOnlinePluginPlatform::PluginsFolder on macOS is Contents/Resources/plugins of the game bundle.
+# Easy Anti-Cheat finds the game in its integrity catalog by the path from the folder of the bootstrapper, so the
+# bootstrapper and EasyAntiCheat sit in Contents with the game binary below them.
 function(macos_platform_add_genonline_plugin target)
-    set(bundlePluginDir "$<TARGET_BUNDLE_CONTENT_DIR:${target}>/Resources/plugins/genonline_eos")
-    set(bundleEacDir "$<TARGET_BUNDLE_CONTENT_DIR:${target}>/Resources/eac/$<TARGET_FILE_NAME:${target}>")
+    set(bundleContentsDir "$<TARGET_BUNDLE_CONTENT_DIR:${target}>")
+    set(bundlePluginDir "${bundleContentsDir}/Resources/plugins/genonline_eos")
+    set(eacRemoveCommand
+        COMMAND "${CMAKE_COMMAND}" -E rm -rf "${bundleContentsDir}/start_protected_game.app"
+        COMMAND "${CMAKE_COMMAND}" -E rm -rf "${bundleContentsDir}/EasyAntiCheat"
+        COMMAND "${CMAKE_COMMAND}" -E rm -rf "${bundleContentsDir}/Resources/eac")
     get_property(hasCredentials GLOBAL PROPERTY MACOS_GENONLINE_EOS_HAS_CREDENTIALS)
     if(NOT TARGET genonline_eos_plugin OR NOT hasCredentials)
         add_custom_target(${target}_genonline_eos ALL
             COMMAND "${CMAKE_COMMAND}" -E rm -rf "${bundlePluginDir}"
-            COMMAND "${CMAKE_COMMAND}" -E rm -rf "${bundleEacDir}"
+            ${eacRemoveCommand}
             VERBATIM)
         add_dependencies(${target}_genonline_eos ${target})
         return()
@@ -145,14 +151,17 @@ function(macos_platform_add_genonline_plugin target)
             -m "${bundlePluginDir}/plugin.manifest" -x "${bundlePluginDir}/plugin.manifest.minisig")
     endif()
 
-    set(eacCommand COMMAND "${CMAKE_COMMAND}" -E rm -rf "${bundleEacDir}")
+    set(eacCommand ${eacRemoveCommand})
     get_property(hasBootstrapper GLOBAL PROPERTY MACOS_GENONLINE_EAC_HAS_BOOTSTRAPPER)
     if(hasBootstrapper)
         set(eacSettingsFile "${CMAKE_CURRENT_BINARY_DIR}/${target}_eac_settings.json")
         macos_genonline_eac_settings(${target} "${eacSettingsFile}")
+        set(eacToolsDir "${MACOS_GENONLINE_EAC_TOOLS_DIR}/dist")
         list(APPEND eacCommand
-            COMMAND "${CMAKE_COMMAND}" -E copy_directory "${MACOS_GENONLINE_EAC_TOOLS_DIR}/dist" "${bundleEacDir}"
-            COMMAND "${CMAKE_COMMAND}" -E copy "${eacSettingsFile}" "${bundleEacDir}/EasyAntiCheat/Settings.json")
+            COMMAND "${CMAKE_COMMAND}" -E copy_directory "${eacToolsDir}/start_protected_game.app" "${bundleContentsDir}/start_protected_game.app"
+            COMMAND "${CMAKE_COMMAND}" -E copy_directory "${eacToolsDir}/EasyAntiCheat" "${bundleContentsDir}/EasyAntiCheat"
+            COMMAND "${CMAKE_COMMAND}" -E rm -f "${bundleContentsDir}/EasyAntiCheat/Settings.json"
+            COMMAND "${CMAKE_COMMAND}" -E copy "${eacSettingsFile}" "${bundleContentsDir}/EasyAntiCheat/Settings_$<TARGET_FILE_NAME:${target}>.json")
     endif()
 
     ExternalProject_Get_Property(genonline_eos_plugin BINARY_DIR)
