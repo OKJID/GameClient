@@ -581,8 +581,8 @@ void GenOnlineCreateGame()
 	Bool useStats = GadgetCheckBoxIsChecked(checkBoxUseStats);
 	Bool bRequireEac = GadgetCheckBoxIsChecked(checkBoxRequireEac);
 
-	// The lobby screen changes the observers and the armies, so a new lobby starts with the last choice made there.
-	Bool bAllowObservers = pref.allowsObservers();
+	// A new lobby always allows observers and starts with the last army limit chosen in the lobby screen.
+	const Bool bAllowObservers = TRUE;
 	Bool limitArmies = FALSE;
 	Bool limitSuperweapons = FALSE;
 #if RTS_ZEROHOUR

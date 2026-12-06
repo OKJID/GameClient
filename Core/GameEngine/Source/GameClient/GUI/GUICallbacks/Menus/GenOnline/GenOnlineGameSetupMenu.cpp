@@ -281,17 +281,20 @@ struct IconCellLayout
 	Int barsSize;
 };
 
-static IconCellLayout iconCellLayout(const IconCellState &cell, Int x, Int y, Int height)
+static IconCellLayout iconCellLayout(const IconCellState &cell, Int x, Int y, Int width, Int height)
 {
 	IconCellLayout layout;
 	const Int pad = (std::max)(1, GameWindowManager::winScaleLayoutSize(1));
-	const Int gap = (std::max)(1, GameWindowManager::winScaleLayoutSize(2));
+	const Int minGap = (std::max)(1, GameWindowManager::winScaleLayoutSize(2));
 	layout.box = height - 2 * pad;
 	layout.boxTop = y + pad;
-	layout.shieldLeft = x + layout.box + gap;
 	// The shield is lobby wide, so a lobby without one packs the bars against the box on every row.
 	layout.shieldSize = cell.shield ? (Int)(height * 0.7f) : 0;
 	layout.barsSize = (Int)(height * 0.6f);
+	// The icons are square and the cell stretches with the screen width, so the free width spreads evenly between the icons.
+	const Int gaps = cell.shield ? 2 : 1;
+	const Int gap = (std::max)(minGap, (width - layout.box - layout.shieldSize - layout.barsSize) / gaps);
+	layout.shieldLeft = x + layout.box + gap;
 	layout.barsLeft = cell.shield ? layout.shieldLeft + layout.shieldSize + gap : layout.shieldLeft;
 	layout.barsTop = y + (height - layout.barsSize) / 2;
 	return layout;
@@ -605,10 +608,37 @@ static Bool localMeshSettling(GenOnlineGame* game)
 	return FALSE;
 }
 
+// The service rates a player as down while any link of the player is not up, which includes the links other players still form to a newcomer.
+static const UnsignedInt LINK_SETTLE_MS = 20000;
+struct LinkDown
+{
+	int64_t userID;
+	UnsignedInt since;
+};
+static LinkDown s_linkDown[MAX_SLOTS];
+
+// A player rated down stays connecting for LINK_SETTLE_MS, or while the own mesh still settles.
+static Bool linkSettling(GenOnlineGame* game, Int slotIdx, const GenOnlineRealtime::PlayerHealth& health)
+{
+	LinkDown& down = s_linkDown[slotIdx];
+	if (health.bars > 0)
+	{
+		down.since = 0;
+		return FALSE;
+	}
+	const UnsignedInt now = timeGetTime();
+	if (down.since == 0 || down.userID != health.user_id)
+	{
+		down.userID = health.user_id;
+		down.since = now | 1;
+	}
+	return now - down.since < LINK_SETTLE_MS || localMeshSettling(game);
+}
+
 static const GenOnlineRealtime::PlayerHealth* settledHealthOfSlot(GenOnlineGame* game, Int slotIdx)
 {
 	const GenOnlineRealtime::PlayerHealth* health = connectionHealthOfSlot(game, slotIdx);
-	if (health != nullptr && health->bars <= 0 && localMeshSettling(game))
+	if (health != nullptr && linkSettling(game, slotIdx, *health))
 		return nullptr;
 	return health;
 }
@@ -680,7 +710,7 @@ void GenOnlinePingTooltip(GameWindow *window, WinInstanceData *instData, Unsigne
 	{
 		if (genericPingWindow[i] != window)
 			continue;
-		const IconCellLayout layout = iconCellLayout(iconCellState[i], winPosX, winPosY, winHeight);
+		const IconCellLayout layout = iconCellLayout(iconCellState[i], winPosX, winPosY, winWidth, winHeight);
 		if (x >= layout.barsLeft && x < layout.barsLeft + layout.barsSize && y > winPosY && y < winPosY + winHeight)
 			showSlotCard(window, i);
 		return;
@@ -1646,7 +1676,7 @@ static void updateCameraHeightFocus()
 	s_cameraEntryFocused = focused;
 }
 
-// The host changes the observer seat and the army limit in the lobby, and a new lobby starts with the last choice.
+// The host changes the observer seat and the army limit in the lobby. A new lobby starts with the last army limit and always allows observers.
 static void handleObserversAndArmiesClick(GameWindow *checkBox)
 {
 	GenOnlineLobbyInterface *lobby = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
@@ -1656,17 +1686,14 @@ static void handleObserversAndArmiesClick(GameWindow *checkBox)
 	}
 
 	const bool checked = GadgetCheckBoxIsChecked(checkBox) != FALSE;
-	CustomMatchPreferences pref;
 	if (checkBox == checkBoxAllowObservers)
 	{
-		pref.setAllowsObserver(checked);
 		lobby->UpdateCurrentLobbyObserversAndArmies(&checked, nullptr);
+		return;
 	}
-	else
-	{
-		pref.setFactionsLimited(checked);
-		lobby->UpdateCurrentLobbyObserversAndArmies(nullptr, &checked);
-	}
+	CustomMatchPreferences pref;
+	pref.setFactionsLimited(checked);
+	lobby->UpdateCurrentLobbyObserversAndArmies(nullptr, &checked);
 	pref.write();
 }
 
@@ -1835,7 +1862,7 @@ static void WOLRefreshConnectionIndicators(void)
             if (health->bars > 0)
                 connectionIndicatorState[i] = health->bars - 1;
             else
-                connectionIndicatorState[i] = localMeshSettling(game) ? CONNECTION_INDICATOR_CONNECTING : CONNECTION_INDICATOR_WARNING;
+                connectionIndicatorState[i] = linkSettling(game, i, *health) ? CONNECTION_INDICATOR_CONNECTING : CONNECTION_INDICATOR_WARNING;
             continue;
         }
 
@@ -1899,7 +1926,7 @@ static void WOLConnectionIndicatorDraw(GameWindow *window, WinInstanceData *inst
     if (!cell.human)
         return;
 
-    const IconCellLayout layout = iconCellLayout(cell, x, y, height);
+    const IconCellLayout layout = iconCellLayout(cell, x, y, width, height);
     const Int box = layout.box;
     const Int boxLeft = x;
     const Int boxTop = layout.boxTop;
