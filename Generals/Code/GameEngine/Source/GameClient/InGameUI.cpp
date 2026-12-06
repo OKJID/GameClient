@@ -7277,11 +7277,12 @@ void InGameUI::calcUnitInfoScaleFactor()
 Real InGameUI::getUnitInfoScaleFactor()
 {
 #if defined(GENONLINE)
-	// GenOnline @bugfix arcticdolphin 30/11/2026 Unit information scales with the camera height the player chose against the default camera height, so it follows zoom and the lobby camera height.
-	// The current height also moves with every bump of the terrain under the camera, which made the unit information change size while scrolling.
-	Real cameraHeight = TheTacticalView != nullptr ? TheTacticalView->getHeightAboveGround() : 0.0f;
-	if (cameraHeight <= 0.0f && TheTacticalView != nullptr)
-		cameraHeight = TheTacticalView->getCurrentHeightAboveGround();
+	// GenOnline @bugfix arcticdolphin 02/12/2026 Unit information scales with the height the camera is at against the default camera height, so it follows zoom and the lobby camera height.
+	// The height the player aims for jumps a whole step on each zoom input while the camera glides there, and the height above the ground moves with
+	// every bump of the terrain under the camera, so the scale uses the camera height without the terrain under its pivot.
+	Real cameraHeight = 0.0f;
+	if (TheTacticalView != nullptr)
+		cameraHeight = TheTacticalView->getCurrentHeightAboveGround() + TheTacticalView->getTerrainHeightAtPivot();
 	return cameraHeight > 0.0f ? m_unitInfoResolutionScaleFactor * GENONLINE_DEFAULT_LOBBY_CAMERA_ZOOM / cameraHeight : m_unitInfoResolutionScaleFactor;
 #else
 	return m_unitInfoResolutionScaleFactor;

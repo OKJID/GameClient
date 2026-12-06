@@ -46,7 +46,7 @@ static void drawFramerateBar();
 #include "Common/FramePacer.h"
 #if defined(GENONLINE)
 #include "Common/AdaptiveQuality.h"
-#include "GameClient/GenOnlineCameraMenu.h"
+#include "GameClient/GenOnlineInGamePanel.h"
 #endif
 #include "Common/ThingFactory.h"
 #include "Common/GlobalData.h"
@@ -110,6 +110,7 @@ static void drawFramerateBar();
 #if defined(GENONLINE)
 #include "WW3D2/dx8wrapper.h"
 #include "GameNetwork/GenOnline/GenOnlineInit.h"
+#include "Common/GameEngine.h"
 #endif
 #include "WWLib/TARGA.h"
 
@@ -646,6 +647,8 @@ Bool W3DDisplay::setDisplayMode( UnsignedInt xres, UnsignedInt yres, UnsignedInt
 	// GenOnline @feature arcticdolphin 01/12/2026 The fullscreen mode of settings.client.json comes with every mode change, so it can change while running.
 	const bool oldBorderless = DX8Wrapper::Is_GenOnline_Borderless();
 	DX8Wrapper::Set_GenOnline_Borderless(GenOnlineServicesManager::Settings.Render_UseBorderless());
+	// GenOnline @feature arcticdolphin 03/12/2026 A change of the vsync setting reaches the running device through this reset.
+	DX8Wrapper::Set_GenOnline_VSync(GenOnlineServicesManager::Settings.Graphics_VSync());
 #endif
 
 	if (WW3D_ERROR_OK == WW3D::Set_Device_Resolution(xres,yres,bitdepth,windowed,true))
@@ -842,6 +845,13 @@ void W3DDisplay::init2DScene()
 /** Initialize or re-initialize the W3D display system.  Here we need to
   * create our window, and get our 3D hardware setup and online */
 //=============================================================================
+#if defined(GENONLINE)
+static void genOnlineRenderLog(const char *line)
+{
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "%s", line);
+}
+
+#endif
 void W3DDisplay::init()
 {
 
@@ -928,8 +938,12 @@ void W3DDisplay::init()
 			SortingRendererClass::SetMinVertexBufferSize(1);
 		}
 #if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 02/12/2026 Render backend lines go to the release log, so a tester log shows device and texture failures.
+		DX8Wrapper::Set_GenOnline_Log(genOnlineRenderLog);
 		// GenOnline @feature arcticdolphin 22/11/2026 The render settings of settings.client.json pick the Direct3D backend before it starts.
 		DX8Wrapper::Set_GenOnline_Render_Backend(GenOnlineServicesManager::Settings.Render_UseD3D9Ex(), GenOnlineServicesManager::Settings.Render_UseBorderless());
+		// GenOnline @feature arcticdolphin 03/12/2026 The vsync setting of settings.client.json is in place before the first device is created.
+		DX8Wrapper::Set_GenOnline_VSync(GenOnlineServicesManager::Settings.Graphics_VSync());
 		// GenOnline @feature arcticdolphin 01/12/2026 Borderless runs at the desktop resolution of its monitor.
 		if (!TheGlobalData->m_windowed && DX8Wrapper::Is_GenOnline_Borderless())
 		{
@@ -2117,6 +2131,20 @@ void W3DDisplay::draw()
 		return;
 
 #if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 02/12/2026 A removed or hung device takes no reset, so the game says why and quits instead of freezing.
+	if (DX8Wrapper::Is_Device_Removed())
+	{
+		static Bool told = FALSE;
+		if (!told)
+		{
+			told = TRUE;
+			::MessageBoxA(ApplicationHWnd, "The graphics driver stopped responding, so Generals Online has to close. Updating the graphics driver often helps.",
+				"Generals Online", MB_OK | MB_ICONERROR | MB_TOPMOST);
+			TheGameEngine->setQuitting(TRUE);
+		}
+		return;
+	}
+
 	updateStartupSplash();
 
 #endif
@@ -2329,8 +2357,8 @@ AGAIN:
 
 				// draw the user interface
 #if defined(GENONLINE)
-				// GenOnline @feature arcticdolphin 01/12/2026 The camera menu can hide the whole interface for clean screenshots and recordings.
-				if (!GenOnlineCameraMenuIsInterfaceHidden())
+				// GenOnline @feature arcticdolphin 01/12/2026 TOGGLE_ALL_INTERFACE hides the whole interface for clean screenshots and recordings.
+				if (!GenOnlineInGamePanelIsInterfaceHidden())
 #endif
 				TheInGameUI->DRAW();
 
@@ -3133,8 +3161,9 @@ void W3DDisplay::drawImage( const Image *image, Int startX, Int startY,
 	// A stretched image samples half a texel inside its rect so atlas neighbours do not bleed in.
 	const Int imageWidth = image->getImageWidth();
 	const Int imageHeight = image->getImageHeight();
-	const Bool stretchedX = endX - startX != imageWidth;
-	const Bool stretchedY = endY - startY != imageHeight;
+	const Bool sampleEdges = BitIsSet( image->getStatus(), IMAGE_STATUS_SAMPLE_EDGES );
+	const Bool stretchedX = !sampleEdges && endX - startX != imageWidth;
+	const Bool stretchedY = !sampleEdges && endY - startY != imageHeight;
 	const Int texelsU = rotated ? imageHeight : imageWidth;
 	const Int texelsV = rotated ? imageWidth : imageHeight;
 	if ((rotated ? stretchedY : stretchedX) && texelsU > 1)

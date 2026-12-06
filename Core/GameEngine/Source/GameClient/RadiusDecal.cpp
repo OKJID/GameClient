@@ -67,6 +67,10 @@ void RadiusDecalTemplate::createRadiusDecal(const Coord3D& pos, Real radius, con
 	result.m_empty = false;
 
 #if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 28/11/2026 Observers reach the decal for every player, and headless replays have no shadow manager.
+	if (TheProjectedShadowManager == nullptr)
+		return;
+
 	if (!m_onlyVisibleToOwningPlayer || owningPlayer->getPlayerIndex() == ThePlayerList->getLocalPlayer()->getPlayerIndex()
 									 || ThePlayerList->getLocalPlayer()->isPlayerObserver())
 #else

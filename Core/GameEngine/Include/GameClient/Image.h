@@ -49,6 +49,8 @@ typedef enum
 #if defined(GENONLINE)
 	// GenOnline @feature arcticdolphin 08/11/2026 Window images can fit their window without stretching.
 	IMAGE_STATUS_KEEP_ASPECT					= 0x00000004,  // window draws fit the image inside the window at its own aspect
+	// GenOnline @tweak arcticdolphin 03/12/2026 Small retail art padded by transparent texels keeps its soft retail edge when stretched.
+	IMAGE_STATUS_SAMPLE_EDGES					= 0x00000008,  // stretched draws sample out to the outer texel edges as retail does
 #endif
 
 	IMAGE_STATUS_END // keep after the last named flag
@@ -60,6 +62,7 @@ static const char *const imageStatusNames[] =
 	"RAW_TEXTURE",
 #if defined(GENONLINE)
 	"KEEP_ASPECT",
+	"SAMPLE_EDGES",
 #endif
 	nullptr
 };

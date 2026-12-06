@@ -108,7 +108,7 @@ constexpr const Real NearZ = MAP_XY_FACTOR; ///< Set the near to MAP_XY_FACTOR. 
 #endif
 #if defined(GENONLINE)
 #include "GameNetwork/GenOnline/GenOnlineInit.h"
-#include "GameClient/GenOnlineCameraMenu.h"
+#include "GameClient/GenOnlineInGamePanel.h"
 class GenOnlineLobbyInterface;
 #endif
 
@@ -1272,8 +1272,8 @@ static void drawablePostDraw( Drawable *draw, void *userData )
 	if (draw->isDrawableEffectivelyHidden() || FXPitch < 0.0f)
 		return;
 #if defined(GENONLINE)
-	// GenOnline @feature arcticdolphin 01/12/2026 The camera menu hides the health bars and other unit icons with the interface.
-	if (GenOnlineCameraMenuIsInterfaceHidden())
+	// GenOnline @feature arcticdolphin 01/12/2026 TOGGLE_ALL_INTERFACE hides the health bars and other unit icons with the interface.
+	if (GenOnlineInGamePanelIsInterfaceHidden())
 		return;
 #endif
 

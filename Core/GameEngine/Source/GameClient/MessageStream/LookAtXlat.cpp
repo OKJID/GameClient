@@ -48,7 +48,7 @@
 #include "GameClient/View.h"
 #include "GameClient/Drawable.h"
 #if defined(GENONLINE)
-#include "GameClient/GenOnlineCameraMenu.h"
+#include "GameClient/GenOnlineInGamePanel.h"
 #endif
 #include "GameClient/LookAtXlat.h"
 #include "GameLogic/Module/UpdateModule.h"
@@ -328,7 +328,7 @@ GameMessageDisposition LookAtTranslator::translateGameMessage(const GameMessage 
 				TheTacticalView->userResetPivotToGround();
 #if defined(GENONLINE)
 				// GenOnline @feature arcticdolphin 01/12/2026 The home view is the one saved in the camera menu when there is one.
-				if (!GenOnlineCameraMenuApplyDefaultView())
+				if (!GenOnlineInGamePanelApplyDefaultView())
 #endif
 				{
 					TheTacticalView->userSetAngleToDefault();
