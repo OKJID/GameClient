@@ -96,39 +96,30 @@ void BIGFileSystem::init() {
 #if RTS_ZEROHOUR
     // load original Generals assets
 #if defined(GENONLINE)
-    // The Steam install ships them in ZH_Generals, which the scan above already mounted. Mounting the Generals install as well would only add its mods.
-    if (TheLocalFileSystem->doesFileExist("ZH_Generals\\INI.big")) {
+    // GenOnline @bugfix arcticdolphin 02/12/2026 Only complete retail Generals data is mounted, so a stale or merged folder is skipped.
+    std::string ansi;
+    const char* source = nullptr;
+    const int index = GenOnlineGameFolder::FindGeneralsFolderForZeroHour(ansi, source);
+    if (index == 0) {
+      // The scan skips ZH_Generals, so it is mounted here. Mounting the Generals install as well would only add its mods.
       m_generalsBaseSource = "ZH_Generals folder";
-      return;
+      if (!loadArchiveFilesFromDirectory("ZH_Generals\\", "*.big"))
+        NetworkLog(ELogVerbosity::LOG_RELEASE, "Generals folder ZH_Generals mounted no archives");
+    } else if (index > 0) {
+      m_generalsBaseSource.format("Generals folder from %s %s", source, ansi.c_str());
+      // The file search appends the mask to the folder as is, so the folder needs its own trailing separator.
+      if (!ansi.empty() && ansi.back() != '\\' && ansi.back() != '/')
+        ansi += '\\';
+      if (!loadArchiveFilesFromDirectory(AsciiString(ansi.c_str()), "*.big"))
+        NetworkLog(ELogVerbosity::LOG_RELEASE, "Generals folder %s mounted no archives", ansi.c_str());
     }
-    // The Generals folder the launcher chose wins over the registry, which an EA App or a moved install may not have set.
-    const std::string configured = GenOnlineGameFolder::Configured("generals");
-    if (GenOnlineGameFolder::HasArchives(configured, "generals")) {
-      const std::wstring wide = from_utf8(configured);
-      const int length = WideCharToMultiByte(CP_ACP, 0, wide.c_str(), -1, nullptr, 0, nullptr, nullptr);
-      if (length > 1) {
-        std::string ansi(length - 1, '\0');
-        WideCharToMultiByte(CP_ACP, 0, wide.c_str(), -1, &ansi[0], length, nullptr, nullptr);
-        m_generalsBaseSource.format("Generals folder from settings.client.json %s", ansi.c_str());
-        loadArchiveFilesFromDirectory(AsciiString(ansi.c_str()), "*.big");
-        return;
-      }
-    }
-
-#endif
+#else
     AsciiString installPath;
     GetStringFromGeneralsRegistry("", "InstallPath", installPath );
     //@todo this will need to be ramped up to a crash for release
     DEBUG_ASSERTCRASH(!installPath.isEmpty(), ("Be 1337! Go install Generals!"));
-#if defined(GENONLINE)
-    if (!installPath.isEmpty()) {
-      m_generalsBaseSource.format("Generals install folder %s", installPath.str());
-#else
     if (!installPath.isEmpty())
-#endif
       loadArchiveFilesFromDirectory(installPath, "*.big");
-#if defined(GENONLINE)
-    }
 #endif
 #endif
 }
@@ -279,8 +270,22 @@ Bool BIGFileSystem::loadArchiveFilesFromDirectory(AsciiString dir, AsciiString f
 	TheLocalFileSystem->getFileListInDirectory(dir, "", fileMask, filenameList, TRUE);
 
 	Bool actuallyAdded = FALSE;
+#if defined(GENONLINE)
+	Int retailMounted = 0;
+	Int otherMounted = 0;
+	Int excludedCount = 0;
+	std::vector<std::string> archiveLines;
+	const char* retailTier = "";
+#endif
 	FilenameListIter it = filenameList.begin();
 	while (it != filenameList.end()) {
+#if defined(GENONLINE) && RTS_ZEROHOUR
+		// GenOnline @bugfix arcticdolphin 02/12/2026 ZH_Generals is mounted by init() only when it passes the Generals folder rule.
+		if (dir.isEmpty() && !overwrite && isGeneralsArchivePath(*it, FALSE)) {
+			it++;
+			continue;
+		}
+#endif
 #if RTS_ZEROHOUR
 		// TheSuperHackers @bugfix bobtista 18/11/2025 Skip duplicate INIZH.big in Data\INI to prevent CRC mismatches.
 		// English, Chinese, and Korean SKUs shipped with two INIZH.big files (one in Run directory, one in Run\Data\INI).
@@ -300,6 +305,7 @@ Bool BIGFileSystem::loadArchiveFilesFromDirectory(AsciiString dir, AsciiString f
 		// The first scan is the game folder, the second one the Generals install: the retail archives are the bottom of the lookup
 		const Int priority = overwrite ? getNextModPriority() : getGameFolderArchivePriority((*it), dir.isNotEmpty(), zeroHour);
 		if (priority == ARCHIVE_PRIORITY_EXCLUDED) {
+			++excludedCount;
 			it++;
 			continue;
 		}
@@ -317,11 +323,29 @@ Bool BIGFileSystem::loadArchiveFilesFromDirectory(AsciiString dir, AsciiString f
 			m_archiveFileMap[(*it)] = archiveFile;
 			DEBUG_LOG(("BIGFileSystem::loadArchiveFilesFromDirectory - %s inserted into the archive file map.", (*it).str()));
 			actuallyAdded = TRUE;
+#if defined(GENONLINE)
+			if (priority >= ARCHIVE_PRIORITY_RETAIL) {
+				++retailMounted;
+				retailTier = getPriorityTierName(priority, zeroHour);
+			} else {
+				++otherMounted;
+				FileInfo fileInfo;
+				const unsigned long long size = TheLocalFileSystem->getFileInfo((*it), &fileInfo) ? (static_cast<unsigned long long>(fileInfo.sizeHigh) << 32) | fileInfo.sizeLow : 0;
+				archiveLines.push_back("  " + std::string((*it).str()) + " " + std::to_string(size) + " bytes, priority " + std::to_string(priority) + " (" + getPriorityTierName(priority, zeroHour) + "), "
+					+ std::to_string(archiveFile->getShadowedFiles()) + " files shadowed");
+			}
+#endif
 		}
 
 		it++;
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 02/12/2026 The release log shows what each folder mounted, so a folder that mounts nothing is visible.
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "%s", formatMountSummary(dir.str(), retailMounted, otherMounted, excludedCount, retailTier).c_str());
+	for (const std::string& line : archiveLines)
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "%s", line.c_str());
+#endif
 	return actuallyAdded;
 }
 
@@ -334,10 +358,10 @@ void BIGFileSystem::loadMods()
 
 	// Order, highest first: loose files of the game folder, the GO menu layouts of the genonline_ data packs, -mod and -modDir, the BIGs of the game folders that are not retail (data.exclude removes some),
 	// the data packs of data.include or the baseline pack, the retail archives. The BIGs of the game folders were mounted by init().
+	for (const std::string& line : GenOnlineGameFolder::SelectionLog())
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "%s", line.c_str());
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "Generals data: %s", m_generalsBaseSource.isEmpty() ? "none" : m_generalsBaseSource.str());
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "Game folder archives above the data packs: %d", static_cast<int>(m_gameFolderArchives.size()));
-	for (const AsciiString& gameFolderArchive : m_gameFolderArchives)
-		NetworkLog(ELogVerbosity::LOG_RELEASE, "  %s", gameFolderArchive.str());
 
 	mountDataPacks(settings.Data_HasInclude() ? &settings.Data_Include() : nullptr);
 #endif

@@ -204,6 +204,11 @@ public:
 
 	static Bool isRetailArchive(const AsciiString& path, Bool generalsFolder, Bool zeroHour);
 
+	/// The name of the priority tier of a game folder archive for the release log
+	static const char* getPriorityTierName(Int priority, Bool zeroHour);
+	/// The one line summary of a mounted folder for the release log
+	static std::string formatMountSummary(const std::string& folder, Int retail, Int other, Int excluded, const char* retailTier);
+
 	/// BIGs of the game folders that are not retail and not excluded by data.exclude, which are mounted above the data packs
 	const std::vector<AsciiString>& getGameFolderArchives() const { return m_gameFolderArchives; }
 

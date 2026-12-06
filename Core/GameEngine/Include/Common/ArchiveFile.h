@@ -60,6 +60,8 @@ public:
 #if defined(GENONLINE)
 	void									setPriority(Int priority) { m_priority = priority; }
 	Int										getPriority() const { return m_priority; }
+	void									setShadowedFiles(Int count) { m_shadowedFiles = count; }
+	Int										getShadowedFiles() const { return m_shadowedFiles; }
 #endif
 
 	void									getFileListInDirectory(const AsciiString& currentDirectory, const AsciiString& originalDirectory, const AsciiString& searchName, FilenameList &filenameList, Bool searchSubdirectories) const;
@@ -73,6 +75,7 @@ protected:
 protected:
 #if defined(GENONLINE)
 	Int m_priority = ARCHIVE_PRIORITY_RETAIL;	///< lookup priority in the archive file system, lower wins
+	Int m_shadowedFiles = 0;	///< files of this archive that an archive of a higher priority already provides
 #endif
 	File *m_file; ///< file pointer to the archive file on disk.  Kept open so we don't have to continuously open and close the file all the time.
 	FileInfo m_fileInfo; ///< file info of the archive file on disk.
