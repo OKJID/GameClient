@@ -624,6 +624,7 @@ public:
 	void ResetHostMigrationFlags()
 	{
 		m_bHostMigrated = false;
+		m_bHostTransferred = false;
 		m_bPendingHostHasLeft = false;
 	}
 
@@ -632,6 +633,8 @@ public:
 	std::vector<LobbyEntry> m_vecLobbies;
 
 	bool m_bHostMigrated = false;
+	// The previous host is still a member, so the host handed the lobby over and did not leave.
+	bool m_bHostTransferred = false;
 	bool m_bPendingHostHasLeft = false;
 
 	void SetLobbyTryingToJoin(LobbyEntry lobby)

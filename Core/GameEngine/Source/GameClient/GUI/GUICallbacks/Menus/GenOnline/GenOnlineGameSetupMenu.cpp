@@ -3599,11 +3599,13 @@ void GenOnlineGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 			ServiceConfig& serviceConf = GenOnlineServicesManager::GetInstance()->GetServiceConfig();
 			bool bHostMigrationEnabledOnService = serviceConf.lobby.host_migration;
 
-			if (bHostMigrationEnabledOnService)
+			if (bHostMigrationEnabledOnService || pLobbyInterface->m_bHostTransferred)
 			{
 				if (pLobbyInterface->m_bHostMigrated)
 				{
+					const bool bTransferred = pLobbyInterface->m_bHostTransferred;
 					pLobbyInterface->m_bHostMigrated = false;
+					pLobbyInterface->m_bHostTransferred = false;
 
 					// If we are in-game, nothing to do here, the game handles it for us
 					if (!TheGenOnlineGame->isGameInProgress()) // in progress is in game, ingame is just in lobby
@@ -3618,13 +3620,19 @@ void GenOnlineGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 
 							NetworkLog(ELogVerbosity::LOG_RELEASE, "Host left and server migrated the host to us...");
 
-							GadgetListBoxAddEntryText(GenOnlineListboxGameSetupChat, UnicodeString(L"Host: The previous host left. You are now the host."), GOUIColor(GOUICOLOR_MUTED, GameMakeColor(192, 192, 192, 255)), -1, -1);
+							const UnicodeString line = bTransferred
+								? TheGameText->FETCH_OR_SUBSTITUTE("GO:HostTransferredToYou", L"Host: You are now the host.")
+								: UnicodeString(L"Host: The previous host left. You are now the host.");
+							GadgetListBoxAddEntryText(GenOnlineListboxGameSetupChat, line, GOUIColor(GOUICOLOR_MUTED, GameMakeColor(192, 192, 192, 255)), -1, -1);
 
 							// NOTE: don't need to mark ourselves ready, the service did it for us upon migration
 						}
 						else
 						{
-							GadgetListBoxAddEntryText(GenOnlineListboxGameSetupChat, UnicodeString(L"Host: The previous host left. A new host was selected."), GOUIColor(GOUICOLOR_MUTED, GameMakeColor(192, 192, 192, 255)), -1, -1);
+							const UnicodeString line = bTransferred
+								? TheGameText->FETCH_OR_SUBSTITUTE("GO:HostTransferred", L"Host: The host handed the game to another player.")
+								: UnicodeString(L"Host: The previous host left. A new host was selected.");
+							GadgetListBoxAddEntryText(GenOnlineListboxGameSetupChat, line, GOUIColor(GOUICOLOR_MUTED, GameMakeColor(192, 192, 192, 255)), -1, -1);
 						}
 
 						GameWindow* buttonBuddy = TheWindowManager->winGetWindowFromId(NULL, NAMEKEY("GameSpyGameOptionsMenu.wnd:ButtonCommunicator"));

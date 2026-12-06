@@ -1113,6 +1113,8 @@ void GenOnlineLobbyInterface::ApplyLobbyUpdate(LobbyEntry lobbyEntry, const std:
 			if (lobbyEntry.lobby_type != ELobbyType::QuickMatch)
 			{
 				m_bHostMigrated = true;
+				m_bHostTransferred = std::any_of(parsedMembers.begin(), parsedMembers.end(),
+					[&](const LobbyMemberEntry& member) { return member.IsHuman() && member.user_id == m_CurrentLobby.owner; });
 			}
 		}
 
