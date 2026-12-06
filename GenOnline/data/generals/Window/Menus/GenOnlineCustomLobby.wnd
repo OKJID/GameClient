@@ -939,14 +939,14 @@ WINDOW
                       MULTISELECT: 0,
                       COLUMNS: 10,
                       COLUMNSWIDTH: 4,
-                      COLUMNSWIDTH: 50,
-                      COLUMNSWIDTH: 25,
+                      COLUMNSWIDTH: 39,
+                      COLUMNSWIDTH: 20,
                       COLUMNSWIDTH: 0,
                       COLUMNSWIDTH: 9,
-                      COLUMNSWIDTH: 0,
-                      COLUMNSWIDTH: 0,
-                      COLUMNSWIDTH: 0,
-                      COLUMNSWIDTH: 0,
+                      COLUMNSWIDTH: 4,
+                      COLUMNSWIDTH: 4,
+                      COLUMNSWIDTH: 4,
+                      COLUMNSWIDTH: 4,
                       COLUMNSWIDTH: 12,
                       FORCESELECT: 0;
         LISTBOXENABLEDUPBUTTONDRAWDATA = IMAGE: VSliderUpButtonEnabled, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
@@ -1110,7 +1110,7 @@ WINDOW
       WINDOW
         WINDOWTYPE = PUSHBUTTON;
         SCREENRECT = UPPERLEFT: 64 77,
-                     BOTTOMRIGHT: 292 97,
+                     BOTTOMRIGHT: 242 97,
                      CREATIONRESOLUTION: 800 600;
         NAME = "WOLCustomLobby.wnd:ButtonHeaderName";
         STATUS = ENABLED;
@@ -1204,7 +1204,7 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = STATICTEXT;
-        SCREENRECT = UPPERLEFT: 501 77,
+        SCREENRECT = UPPERLEFT: 498 77,
                      BOTTOMRIGHT: 519 97,
                      CREATIONRESOLUTION: 800 600;
         NAME = "WOLCustomLobby.wnd:StaticTextHeaderCorner";
@@ -1252,8 +1252,8 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = PUSHBUTTON;
-        SCREENRECT = UPPERLEFT: 292 77,
-                     BOTTOMRIGHT: 406 97,
+        SCREENRECT = UPPERLEFT: 242 77,
+                     BOTTOMRIGHT: 333 97,
                      CREATIONRESOLUTION: 800 600;
         NAME = "WOLCustomLobby.wnd:ButtonHeaderMap";
         STATUS = ENABLED;
@@ -1299,8 +1299,8 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = PUSHBUTTON;
-        SCREENRECT = UPPERLEFT: 406 77,
-                     BOTTOMRIGHT: 447 97,
+        SCREENRECT = UPPERLEFT: 333 77,
+                     BOTTOMRIGHT: 444 97,
                      CREATIONRESOLUTION: 800 600;
         NAME = "WOLCustomLobby.wnd:ButtonHeaderPlayers";
         STATUS = ENABLED;
@@ -1346,8 +1346,8 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = PUSHBUTTON;
-        SCREENRECT = UPPERLEFT: 447 77,
-                     BOTTOMRIGHT: 501 97,
+        SCREENRECT = UPPERLEFT: 444 77,
+                     BOTTOMRIGHT: 498 97,
                      CREATIONRESOLUTION: 800 600;
         NAME = "WOLCustomLobby.wnd:ButtonHeaderPing";
         STATUS = ENABLED;
@@ -1393,8 +1393,8 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = USER;
-        SCREENRECT = UPPERLEFT: 281 84,
-                     BOTTOMRIGHT: 289 90,
+        SCREENRECT = UPPERLEFT: 231 84,
+                     BOTTOMRIGHT: 239 90,
                      CREATIONRESOLUTION: 800 600;
         NAME = "WOLCustomLobby.wnd:WindowHeaderArrow";
         STATUS = ENABLED+IMAGE+NOINPUT+NOFOCUS;

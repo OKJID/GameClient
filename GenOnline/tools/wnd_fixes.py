@@ -339,7 +339,7 @@ LIST_HEADERS = {
                 "WOLCustomLobby.wnd:ButtonHeaderMap",
                 None,  # ladder
                 "WOLCustomLobby.wnd:ButtonHeaderPlayers",
-                None,  # lock, the lock, observer, ranked and anti-cheat columns have no width so the name has room
+                None,  # lock, the players header reaches over the lock, observer, ranked and anti-cheat icon columns
                 None,  # observers
                 None,  # ranked
                 None,  # anti-cheat
