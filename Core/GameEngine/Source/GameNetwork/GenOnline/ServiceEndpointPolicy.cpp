@@ -133,6 +133,11 @@ std::string SignInIssuer(const std::string& origin)
 	return origin;
 }
 
+std::string SignInDiscoveryURL(const std::string& origin)
+{
+	return SignInIssuer(origin) + "/.well-known/openid-configuration";
+}
+
 std::string RouteHost(const std::string& route)
 {
 	const auto schemeEnd = route.find("://");

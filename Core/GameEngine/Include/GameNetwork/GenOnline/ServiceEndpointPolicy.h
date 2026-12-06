@@ -25,6 +25,8 @@ std::string CredentialServerKey(const ServiceConnectionSettings& settings);
 std::vector<std::string> BootstrapRoutes(const std::string& environment, const ServiceConnectionSettings& settings);
 // The token issuer the service at origin must announce, without a trailing slash
 std::string SignInIssuer(const std::string& origin);
+// The discovery document of the service at origin, read from its issuer so the browser sign-in runs on the host the providers know
+std::string SignInDiscoveryURL(const std::string& origin);
 std::string RouteHost(const std::string& route);
 // https and wss on the base host and port, http and ws instead when the base is http on a loopback host
 bool IsTrustedServiceURL(const std::string& url, const std::string& base, bool websocket);

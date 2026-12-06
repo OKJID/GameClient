@@ -416,7 +416,7 @@ void GenOnlineSignIn::WithDiscovery(const std::string& origin, int attempt, std:
 		return;
 	}
 
-	const std::string url = origin + "/.well-known/openid-configuration";
+	const std::string url = ServiceConnection::SignInDiscoveryURL(origin);
 	std::map<std::string, std::string> headers;
 	GenOnlineServicesManager::GetInstance()->GetHTTPManager()->SendGETRequest(url.c_str(), EIPProtocolVersion::DONT_CARE, headers,
 		[this, attempt, origin, next](bool bSuccess, int statusCode, std::string strBody, HTTPRequest*)
@@ -433,7 +433,8 @@ void GenOnlineSignIn::WithDiscovery(const std::string& origin, int attempt, std:
 				return;
 			}
 			OpenIdConfiguration configuration;
-			if (!ParseOpenIdConfiguration(strBody, origin, ServiceConnection::SignInIssuer(origin), configuration, result.error))
+			const std::string issuer = ServiceConnection::SignInIssuer(origin);
+			if (!ParseOpenIdConfiguration(strBody, issuer, issuer, configuration, result.error))
 			{
 				Finish(attempt, result);
 				return;
