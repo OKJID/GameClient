@@ -493,6 +493,22 @@ struct BuildIdentity : WireObject
 	}
 };
 
+// A taken slot of a lobby list entry, a player or an AI.
+struct LobbySummarySlot : WireObject
+{
+	int index = 0;
+	// "player", "ai_easy", "ai_medium" or "ai_brutal".
+	std::string state;
+	std::optional<Member> member;
+
+	template <class V> void Fields(V& v)
+	{
+		v("index", index);
+		v("state", state);
+		v("member", member);
+	}
+};
+
 struct LobbySummary : WireObject
 {
 	int64_t id = 0;
@@ -517,6 +533,8 @@ struct LobbySummary : WireObject
 	// The game of the host client, "generals" or "zerohour". An older service leaves it out.
 	std::optional<std::string> game;
 	std::string created_at;
+	// The players and AI of the lobby. An older service leaves it out.
+	std::optional<std::vector<LobbySummarySlot> > slots;
 
 	template <class V> void Fields(V& v)
 	{
@@ -537,6 +555,7 @@ struct LobbySummary : WireObject
 		v("build", build);
 		v("game", game);
 		v("created_at", created_at);
+		v("slots", slots);
 	}
 };
 

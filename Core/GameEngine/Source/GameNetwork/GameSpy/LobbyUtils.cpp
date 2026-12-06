@@ -787,10 +787,15 @@ static void gameTooltip(GameWindow *window,
 		section(value);
 		for (const LobbyMemberEntry &member : lobbyEntry.members)
 		{
-			if (member.IsHuman())
+			if (member.IsHuman() && member.user_id == lobbyEntry.owner)
 			{
 				value.format(L"%d ms", member.latency);
 				add(from_utf8(member.display_name).c_str(), value, LatencyBars(member.latency), TRUE);
+			}
+			else if (member.IsHuman())
+			{
+				// The list measures the connection to the host only.
+				add(from_utf8(member.display_name).c_str(), UnicodeString::TheEmptyString, 0, TRUE);
 			}
 			else if (member.m_SlotState == SLOT_EASY_AI || member.m_SlotState == SLOT_MED_AI || member.m_SlotState == SLOT_BRUTAL_AI)
 			{
@@ -919,7 +924,10 @@ static void gameTooltip(GameWindow *window,
 		if (member.IsHuman())
 		{
 			UnicodeString plrName;
-			plrName.format(L"%s [%dms latency]", from_utf8(member.display_name).c_str(), member.latency);
+			if (member.user_id == lobbyEntry.owner)
+				plrName.format(L"%s [%dms latency]", from_utf8(member.display_name).c_str(), member.latency);
+			else
+				plrName.format(L"%s", from_utf8(member.display_name).c_str());
 
 			// TODO_GENONLINE: We don't have stats info
 			//tmp.format(TheGameText->fetch("TOOLTIP:GameInfoPlayer"), plrName.str(), slot->getWins(), slot->getLosses());

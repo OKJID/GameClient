@@ -268,7 +268,7 @@ std::string GenOnlineLobbyMapPath(const std::string &mapPath, bool official)
 	return mapPath.empty() ? mapPath : GameMapPath(mapPath, official);
 }
 
-// A lobby list entry of the hub. The list carries the host as the only member.
+// A lobby list entry of the hub. An older service lists only the host as a member.
 static LobbyEntry LobbyEntryFromSummary(const GenOnlineRealtime::LobbySummary& summary)
 {
 	LobbyEntry lobbyEntry;
@@ -314,6 +314,29 @@ static LobbyEntry LobbyEntryFromSummary(const GenOnlineRealtime::LobbySummary& s
 	host.region = summary.region;
 	host.latency = summary.latency_ms;
 	lobbyEntry.members.push_back(host);
+	if (summary.slots.has_value())
+	{
+		for (const GenOnlineRealtime::LobbySummarySlot& slot : *summary.slots)
+		{
+			LobbyMemberEntry member;
+			member.m_SlotState = SlotStateFromWire(slot.state);
+			if (slot.index >= 0 && slot.index < MAX_SLOTS)
+			{
+				member.m_SlotIndex = (uint16_t)slot.index;
+			}
+			if (member.m_SlotState == SlotState::SLOT_PLAYER)
+			{
+				if (!slot.member.has_value() || slot.member->id == summary.host.id)
+				{
+					continue;
+				}
+				member.user_id = slot.member->id;
+				member.display_name = slot.member->name;
+			}
+			member.region = summary.region;
+			lobbyEntry.members.push_back(member);
+		}
+	}
 	return lobbyEntry;
 }
 
