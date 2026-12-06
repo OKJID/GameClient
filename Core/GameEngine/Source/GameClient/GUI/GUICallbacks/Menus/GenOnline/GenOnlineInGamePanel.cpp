@@ -56,9 +56,9 @@ namespace
 {
 	const Real PitchStepDegrees = 1.0f;
 	const Real RotationStepDegrees = 5.0f;
-	const Int ScrollStep = 5;
+	const Int ScrollStep = 10;
 	const Int ScrollMin = 10;
-	const Int ScrollMax = 145;
+	const Int ScrollMax = 500;
 	const Int VolumeStep = 5;
 
 	// 800x600 layout units, scaled to the display where they are used.
@@ -75,6 +75,8 @@ namespace
 	const Int EntryHeight = 14;
 	const Int BottomMargin = 4;
 	const Int MinimumPageHeight = 24;
+	// The Communicator page keeps one height, so a long conversation scrolls instead of growing the panel.
+	const Int CommunicatorPageHeight = 200;
 	const Int Inset = 3;
 	const Int IconSize = 10;
 	const Int TabIconSize = 12;
@@ -1031,7 +1033,9 @@ namespace
 		}
 		// The panel only moves up for a tall tab for as long as that tab is open, the dragged position stays as it is.
 		const Int footer = entryShown() ? scaleY(EntryHeight) + padY : 0;
-		const GenOnlineInGamePanelPlacement placement = GenOnlineInGamePanelPlace(wantedTop, stripHeight + padY, total + footer, scaleY(MinimumPageHeight),
+		const Bool fixedPage = s_tab == GENONLINE_PANEL_COMMUNICATOR;
+		const Int content = fixedPage ? scaleY(CommunicatorPageHeight) : total;
+		const GenOnlineInGamePanelPlacement placement = GenOnlineInGamePanelPlace(wantedTop, stripHeight + padY, content + footer, scaleY(MinimumPageHeight),
 			bottomLimit(), (Int)TheDisplay->getHeight() - scaleY(BottomMargin));
 		const Int top = placement.top;
 		const Int pageTop = top + stripHeight;
@@ -1053,7 +1057,7 @@ namespace
 		}
 		s_firstRow = clamp(0, s_firstRow, (std::min)(lastFirst, (std::max)(0, count - 1)));
 
-		const Int pageHeight = (std::min)(total, maxPage);
+		const Int pageHeight = fixedPage ? maxPage : (std::min)(total, maxPage);
 		parent->winSetPosition(left, top);
 		parent->winSetSize(width, pageTop + pageHeight + footer + padY - top);
 		strip->winSetPosition(0, 0);
@@ -2516,9 +2520,14 @@ void GenOnlineInGamePanelToggle(GenOnlineInGamePanelTab tab)
 		return;
 	}
 	// Taking the keyboard back keeps the focused row, a newly opened panel or tab starts on its first row.
+	// The player list starts on the tab strip, since a focused player row hides the connection of that player.
 	if (!current.open || current.tab != next.tab)
 	{
-		s_focusFirstRow = TRUE;
+		s_focusFirstRow = next.tab != GENONLINE_PANEL_DIPLOMACY;
+		if (next.tab == GENONLINE_PANEL_DIPLOMACY)
+		{
+			s_focusRow = -1;
+		}
 	}
 	selectTab(next.tab);
 	s_dirty = TRUE;

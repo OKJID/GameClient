@@ -27,6 +27,7 @@
 #include "GameClient/GenOnlineMenuColor.h"
 #include "GameClient/GenOnlineUIKit.h"
 #include "GameClient/GenOnlineDockChat.h"
+#include "GameClient/GenOnlineInGamePanel.h"
 #include "GameClient/GenOnlineMenus.h"
 #include "GameClient/GenOnlineMiniProfile.h"
 #include "GameClient/GenOnlineSanctionDialog.h"
@@ -3210,6 +3211,15 @@ Bool GenOnlineJoinInvite(int64_t peer, int64_t lobbyID, UnicodeString *failure)
 
 void GenOnlineOpenCommunicator(Int tab, int64_t conversationKey)
 {
+	// In a match only a conversation opens, and it opens in the in-game panel.
+	if (GenOnlineInGamePanelIsAvailable())
+	{
+		if (conversationKey >= 0)
+		{
+			GenOnlineInGamePanelOpenConversation(conversationKey);
+		}
+		return;
+	}
 	if (s_active)
 	{
 		if (conversationKey >= 0)
