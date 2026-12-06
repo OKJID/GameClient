@@ -162,9 +162,8 @@ void GenOnlineScoreActionsUpdate()
 		{
 			continue;
 		}
-		const bool hasStaffActions = row.offered && GenOnlineStaffMenuFor(row.user).Any();
-		row.report->winHide(!row.offered || (!CanReportMatchUser(row.user) && !hasStaffActions));
-		setLabel(row.report, hasStaffActions ? TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOStaffActions", L"Actions") : TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOReportPlayer", L"Report"));
+		row.report->winHide(!row.offered || !CanReportMatchUser(row.user));
+		setLabel(row.report, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOReportPlayer", L"Report"));
 		row.block->winHide(!row.offered);
 		const bool blocked = IsUserBlocked(row.user);
 		setLabel(row.block, TheGameText->FETCH_OR_SUBSTITUTE(blocked ? "GUI:GOUnblock" : "GUI:GOBlock", GenOnlineRealtime::MatchBlockLabel(blocked)));
@@ -189,7 +188,7 @@ Bool GenOnlineScoreActionsSelected(GameWindow *control)
 			Int x, y, width, height;
 			control->winGetScreenPosition(&x, &y);
 			control->winGetSize(&width, &height);
-			GenOnlineOpenPlayerReportMenu(row.user, CanReportMatchUser(row.user), GenOnlineStaffMenuFor(row.user), row.name, x, y + height, showNotice);
+			GenOnlineOpenPlayerReportMenu(row.user, CanReportMatchUser(row.user), row.name, x, y + height, showNotice);
 			return TRUE;
 		}
 	}

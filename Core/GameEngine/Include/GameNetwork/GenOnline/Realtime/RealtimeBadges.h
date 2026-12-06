@@ -22,11 +22,35 @@
 
 #include "GameNetwork/GenOnline/Realtime/RealtimeMessages.h"
 
+#include <algorithm>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace GenOnlineRealtime
 {
+
+// The highest staff rank of the badges, 0 for no badges. Empty when a badge has no rank, as from an older service, so the rank is unknown.
+inline std::optional<int64_t> StaffRankOf(const BadgeMap& definitions, const std::vector<std::string>& badges)
+{
+	int64_t rank = 0;
+	for (const std::string& badge : badges)
+	{
+		auto it = definitions.find(badge);
+		if (it == definitions.end() || !it->second.rank.has_value())
+		{
+			return std::nullopt;
+		}
+		rank = (std::max)(rank, *it->second.rank);
+	}
+	return rank;
+}
+
+// Staff act only on a user of a strictly lower rank, as the service checks. An unknown rank leaves the check to the service.
+inline bool MayModerateRank(const std::optional<int64_t>& actorRank, const std::optional<int64_t>& targetRank)
+{
+	return !actorRank.has_value() || !targetRank.has_value() || *actorRank > *targetRank;
+}
 
 inline int BadgeHexDigit(char c)
 {
