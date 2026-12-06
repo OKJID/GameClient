@@ -938,12 +938,15 @@ static void handleStartingCashSelection()
 	if (pLobbyInterface != nullptr)
 	{
 		// A new lobby starts with the host's last choice, as the other settings do.
-		if (pLobbyInterface->CanChangeLobbySettings())
+		const Bool host = pLobbyInterface->CanChangeLobbySettings();
+		Bool saved = FALSE;
+		if (host)
 		{
 			CustomMatchPreferences pref;
 			pref.setStartingCash(startingCash);
-			pref.write();
+			saved = pref.write();
 		}
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[GenOnline] Starting cash %u selected, host %d, saved %d", startingCashValue, (int)host, (int)saved);
 		pLobbyInterface->UpdateCurrentLobby_StartingCash(startingCashValue);
 	}
 }
