@@ -106,6 +106,13 @@ const FieldParse MapMetaDataReader::m_mapFieldParseTable[] =
 	{ "Player_6_Start",					INI::parseCoord3D,	nullptr,	offsetof( MapMetaDataReader, m_waypoints ) + sizeof(Coord3D) * 5 },
 	{ "Player_7_Start",					INI::parseCoord3D,	nullptr,	offsetof( MapMetaDataReader, m_waypoints ) + sizeof(Coord3D) * 6 },
 	{ "Player_8_Start",					INI::parseCoord3D,	nullptr,	offsetof( MapMetaDataReader, m_waypoints ) + sizeof(Coord3D) * 7 },
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 The map caches of the GenOnline data pack list the starts of 12 player maps.
+	{ "Player_9_Start",					INI::parseCoord3D,	nullptr,	offsetof( MapMetaDataReader, m_waypoints ) + sizeof(Coord3D) * 8 },
+	{ "Player_10_Start",				INI::parseCoord3D,	nullptr,	offsetof( MapMetaDataReader, m_waypoints ) + sizeof(Coord3D) * 9 },
+	{ "Player_11_Start",				INI::parseCoord3D,	nullptr,	offsetof( MapMetaDataReader, m_waypoints ) + sizeof(Coord3D) * 10 },
+	{ "Player_12_Start",				INI::parseCoord3D,	nullptr,	offsetof( MapMetaDataReader, m_waypoints ) + sizeof(Coord3D) * 11 },
+#endif
 
 	{ "InitialCameraPosition",	INI::parseCoord3D,	nullptr,	offsetof( MapMetaDataReader, m_initialCameraPosition ) },
 
@@ -171,6 +178,9 @@ void INI::parseMapCacheDefinition( INI* ini )
 #endif
 
 	AsciiString startingCamName;
+	// GenOnline @bugfix arcticdolphin 27/11/2026 A cache written by a build with more slots lists more players than m_waypoints holds.
+	if (md.m_numPlayers > MAX_SLOTS)
+		md.m_numPlayers = MAX_SLOTS;
 	for (Int i=0; i<md.m_numPlayers; ++i)
 	{
 		startingCamName.format("Player_%d_Start", i+1); // start pos waypoints are 1-based

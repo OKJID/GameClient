@@ -30,6 +30,7 @@
 #include "GameClient/MapPreviewIcons.h"
 #include "GameClient/MapUtil.h"
 #include "GameLogic/GameLogic.h"
+#include "GameNetwork/GenOnline/GenOnlineClientFile.h"
 #include "GameNetwork/GenOnline/json.hpp"
 
 #include <math.h>
@@ -38,15 +39,9 @@
 
 typedef nlohmann::ordered_json MapCacheJsonDoc;
 
-struct MapCacheJsonEntry
-{
-	UnsignedInt m_fileSize;
-	UnsignedInt m_crc;
-	MapTypedObjectVector m_objects;
-};
-typedef std::map<AsciiString, MapCacheJsonEntry> MapCacheJsonEntryMap;
+typedef std::map<AsciiString, MapMetaData> MapCacheJsonEntryMap;
 
-static MapCacheJsonEntryMap s_entries; ///< typed objects read from the file or parsed, keyed by the MapCache key
+static MapCacheJsonEntryMap s_entries; ///< maps read from the file or parsed, keyed by the MapCache key
 static std::set<AsciiString> s_unreadableMaps; ///< maps the lazy parse failed on, not retried this session
 static Bool s_isLoaded = FALSE;
 static Bool s_isDirty = FALSE;
@@ -56,6 +51,9 @@ static const char *const s_fileName = "mapcache.json";
 //-------------------------------------------------------------------------------------------------
 static AsciiString getMapCacheJsonPath( const MapCache &cache )
 {
+	const std::string clientPath = GenOnlineClientFile::GameFile(s_fileName);
+	if (!clientPath.empty())
+		return AsciiString(clientPath.c_str());
 	AsciiString path = cache.getUserMapDir();
 	path.concat('\\');
 	path.concat(s_fileName);
@@ -181,6 +179,8 @@ static void loadMapCacheJson( const MapCache &cache )
 	s_entries.clear();
 
 	const AsciiString path = getMapCacheJsonPath(cache);
+	if (path.isEmpty())
+		return;
 	FILE *fp = fopen(path.str(), "rb");
 	if (fp == nullptr)
 		return;
@@ -193,49 +193,61 @@ static void loadMapCacheJson( const MapCache &cache )
 	Bool ok = !ferror(fp);
 	fclose(fp);
 
-	if (ok)
+	MapCacheJsonMapVector maps;
+	if (!ok || !parseMapCacheJsonText(text, maps))
 	{
-		try
-		{
-			const MapCacheJsonDoc root = MapCacheJsonDoc::parse(text);
-			if (root.at("version").get<Int>() != MAP_CACHE_JSON_VERSION)
-			{
-				DEBUG_LOG(("MapCacheJson - '%s' has another version, rebuilding it", path.str()));
-				s_isDirty = TRUE;
-				return;
-			}
-
-			const MapCacheJsonDoc &maps = root.at("maps");
-			MapCacheJsonDoc::const_iterator it = maps.begin();
-			for (; it != maps.end(); ++it)
-			{
-				const MapCacheJsonDoc &item = *it;
-				if (!item.contains("objects"))
-					continue;
-
-				const AsciiString mapKey = portablePathToMapKey(fromJsonString(item.at("path").get<std::string>()));
-				if (mapKey.isEmpty())
-					continue;
-
-				MapCacheJsonEntry entry;
-				entry.m_fileSize = item.at("fileSize").get<UnsignedInt>();
-				entry.m_crc = item.at("crc").get<UnsignedInt>();
-				readObjects(item.at("objects"), entry.m_objects);
-				s_entries[mapKey] = entry;
-			}
-		}
-		catch (...)
-		{
-			ok = FALSE;
-		}
-	}
-
-	if (!ok)
-	{
-		s_entries.clear();
 		moveBadFileAside(path);
 		s_isDirty = TRUE;
+		return;
 	}
+
+	MapCacheJsonMapVector::iterator it = maps.begin();
+	for (; it != maps.end(); ++it)
+	{
+		const AsciiString mapKey = portablePathToMapKey(it->m_portablePath);
+		if (mapKey.isEmpty())
+			continue;
+		it->m_data.m_fileName = mapKey;
+		s_entries[mapKey] = it->m_data;
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+static MapCacheJsonDoc coordToJson( const Coord3D &pos )
+{
+	MapCacheJsonDoc item;
+	item["x"] = roundPosition(pos.x);
+	item["y"] = roundPosition(pos.y);
+	item["z"] = roundPosition(pos.z);
+	return item;
+}
+
+//-------------------------------------------------------------------------------------------------
+static Coord3D coordFromJson( const MapCacheJsonDoc &item )
+{
+	Coord3D pos;
+	pos.x = item.at("x").get<Real>();
+	pos.y = item.at("y").get<Real>();
+	pos.z = item.at("z").get<Real>();
+	return pos;
+}
+
+//-------------------------------------------------------------------------------------------------
+static MapCacheJsonDoc coordsToJson( const Coord3DList &positions )
+{
+	MapCacheJsonDoc list = MapCacheJsonDoc::array();
+	Coord3DList::const_iterator it = positions.begin();
+	for (; it != positions.end(); ++it)
+		list.push_back(coordToJson(*it));
+	return list;
+}
+
+//-------------------------------------------------------------------------------------------------
+static void coordsFromJson( const MapCacheJsonDoc &list, Coord3DList &outPositions )
+{
+	MapCacheJsonDoc::const_iterator it = list.begin();
+	for (; it != list.end(); ++it)
+		outPositions.push_back(coordFromJson(*it));
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -257,37 +269,33 @@ static MapCacheJsonDoc objectsToJson( const MapTypedObjectVector &objects )
 }
 
 //-------------------------------------------------------------------------------------------------
-static MapCacheJsonDoc mapToJson( const AsciiString &mapKey, const MapMetaData &md )
+static MapCacheJsonDoc mapToJson( const MapCacheJsonMap &map )
 {
+	const MapMetaData &md = map.m_data;
 	MapCacheJsonDoc entry;
-	entry["path"] = toJsonString(TheGameState->realMapPathToPortableMapPath(mapKey));
+	entry["path"] = toJsonString(map.m_portablePath);
 	entry["fileSize"] = md.m_filesize;
 	entry["crc"] = md.m_CRC;
+	entry["timestampLo"] = md.m_timestamp.m_lowTimeStamp;
+	entry["timestampHi"] = md.m_timestamp.m_highTimeStamp;
 	entry["official"] = md.m_isOfficial ? true : false;
 	entry["multiplayer"] = md.m_isMultiplayer ? true : false;
 	entry["players"] = md.m_numPlayers;
+	entry["nameLookupTag"] = toJsonString(md.m_nameLookupTag);
 
 	MapCacheJsonDoc extent;
-	extent["minX"] = roundPosition(md.m_extent.lo.x);
-	extent["minY"] = roundPosition(md.m_extent.lo.y);
-	extent["maxX"] = roundPosition(md.m_extent.hi.x);
-	extent["maxY"] = roundPosition(md.m_extent.hi.y);
+	extent["min"] = coordToJson(md.m_extent.lo);
+	extent["max"] = coordToJson(md.m_extent.hi);
 	entry["extent"] = extent;
 
-	MapCacheJsonDoc starts = MapCacheJsonDoc::array();
-	AsciiString waypointName;
-	for (Int i = 0; i < md.m_numPlayers; ++i)
-	{
-		waypointName.format("Player_%d_Start", i + 1); // start pos waypoints are 1-based
-		WaypointMap::const_iterator wpIt = md.m_waypoints.find(waypointName);
-		if (wpIt == md.m_waypoints.end())
-			continue;
-		MapCacheJsonDoc start;
-		start["x"] = roundPosition(wpIt->second.x);
-		start["y"] = roundPosition(wpIt->second.y);
-		starts.push_back(start);
-	}
-	entry["starts"] = starts;
+	MapCacheJsonDoc waypoints = MapCacheJsonDoc::object();
+	WaypointMap::const_iterator wpIt = md.m_waypoints.begin();
+	for (; wpIt != md.m_waypoints.end(); ++wpIt)
+		waypoints[toJsonString(wpIt->first)] = coordToJson(wpIt->second);
+	entry["waypoints"] = waypoints;
+
+	entry["supplyPositions"] = coordsToJson(md.m_supplyPositions);
+	entry["techPositions"] = coordsToJson(md.m_techPositions);
 
 	// maps never parsed for their types have no "objects" yet
 	if (md.m_typedObjects.m_isKnown)
@@ -297,38 +305,121 @@ static MapCacheJsonDoc mapToJson( const AsciiString &mapKey, const MapMetaData &
 }
 
 //-------------------------------------------------------------------------------------------------
-static void writeMapCacheJson( MapCache &cache )
+static MapCacheJsonMap mapFromJson( const MapCacheJsonDoc &item )
 {
-	const AsciiString mapDir = cache.getMapDir();
-	const AsciiString userMapDir = cache.getUserMapDir();
+	MapCacheJsonMap map;
+	map.m_portablePath = fromJsonString(item.at("path").get<std::string>());
 
-	std::string text;
+	MapMetaData &md = map.m_data;
+	md.m_filesize = item.at("fileSize").get<UnsignedInt>();
+	md.m_CRC = item.at("crc").get<UnsignedInt>();
+	md.m_timestamp.m_lowTimeStamp = item.at("timestampLo").get<UnsignedInt>();
+	md.m_timestamp.m_highTimeStamp = item.at("timestampHi").get<UnsignedInt>();
+	md.m_isOfficial = item.at("official").get<bool>() ? TRUE : FALSE;
+	md.m_isMultiplayer = item.at("multiplayer").get<bool>() ? TRUE : FALSE;
+	md.m_numPlayers = item.at("players").get<Int>();
+	md.m_nameLookupTag = fromJsonString(item.at("nameLookupTag").get<std::string>());
+	md.m_doesExist = TRUE;
+
+	const MapCacheJsonDoc &extent = item.at("extent");
+	md.m_extent.lo = coordFromJson(extent.at("min"));
+	md.m_extent.hi = coordFromJson(extent.at("max"));
+
+	const MapCacheJsonDoc &waypoints = item.at("waypoints");
+	MapCacheJsonDoc::const_iterator wpIt = waypoints.begin();
+	for (; wpIt != waypoints.end(); ++wpIt)
+		md.m_waypoints[fromJsonString(wpIt.key())] = coordFromJson(wpIt.value());
+	md.m_waypoints.m_numStartSpots = md.m_numPlayers;
+
+	coordsFromJson(item.at("supplyPositions"), md.m_supplyPositions);
+	coordsFromJson(item.at("techPositions"), md.m_techPositions);
+
+	if (item.contains("objects"))
+	{
+		readObjects(item.at("objects"), md.m_typedObjects.m_objects);
+		md.m_typedObjects.m_isKnown = TRUE;
+	}
+	return map;
+}
+
+//-------------------------------------------------------------------------------------------------
+std::string mapCacheJsonText( const MapCacheJsonMapVector &maps )
+{
 	try
 	{
 		MapCacheJsonDoc root;
 		root["version"] = (Int)MAP_CACHE_JSON_VERSION;
 		root["generator"] = "Generals Online";
+		root["slots"] = (Int)MAX_SLOTS;
 
-		MapCacheJsonDoc maps = MapCacheJsonDoc::array();
-		MapCache::const_iterator it = cache.begin();
-		for (; it != cache.end(); ++it)
-		{
-			if (isCacheablePath(it->first, mapDir, userMapDir))
-				maps.push_back(mapToJson(it->first, it->second));
-		}
-		root["maps"] = maps;
-		text = root.dump();
+		MapCacheJsonDoc list = MapCacheJsonDoc::array();
+		MapCacheJsonMapVector::const_iterator it = maps.begin();
+		for (; it != maps.end(); ++it)
+			list.push_back(mapToJson(*it));
+		root["maps"] = list;
+		return root.dump();
 	}
 	catch (...)
+	{
+		return std::string();
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool parseMapCacheJsonText( const std::string &text, MapCacheJsonMapVector &outMaps )
+{
+	outMaps.clear();
+	try
+	{
+		const MapCacheJsonDoc root = MapCacheJsonDoc::parse(text);
+		if (root.at("version").get<Int>() != MAP_CACHE_JSON_VERSION)
+			return FALSE;
+
+		const MapCacheJsonDoc &maps = root.at("maps");
+		if (!maps.is_array())
+			return FALSE;
+
+		MapCacheJsonDoc::const_iterator it = maps.begin();
+		for (; it != maps.end(); ++it)
+			outMaps.push_back(mapFromJson(*it));
+		return TRUE;
+	}
+	catch (...)
+	{
+		outMaps.clear();
+		return FALSE;
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+static void writeMapCacheJson( MapCache &cache )
+{
+	const AsciiString mapDir = cache.getMapDir();
+	const AsciiString userMapDir = cache.getUserMapDir();
+
+	MapCacheJsonMapVector maps;
+	MapCache::const_iterator it = cache.begin();
+	for (; it != cache.end(); ++it)
+	{
+		if (!isCacheablePath(it->first, mapDir, userMapDir))
+			continue;
+		MapCacheJsonMap map;
+		map.m_portablePath = TheGameState->realMapPathToPortableMapPath(it->first);
+		map.m_data = it->second;
+		maps.push_back(map);
+	}
+
+	const std::string text = mapCacheJsonText(maps);
+	if (text.empty())
 	{
 		DEBUG_LOG(("MapCacheJson - could not build the JSON text"));
 		return;
 	}
 
-	TheFileSystem->createDirectory(userMapDir);
-
 	// Write to a temp file and swap it in so a failed write never leaves a truncated mapcache.json
 	const AsciiString path = getMapCacheJsonPath(cache);
+	if (path.isEmpty())
+		return;
 	AsciiString tempPath = path;
 	tempPath.concat(".tmp");
 	FILE *fp = fopen(tempPath.str(), "wb");
@@ -363,27 +454,24 @@ static void writeMapCacheJson( MapCache &cache )
 static Bool applyStoredObjects( const AsciiString &mapKey, MapMetaData &md )
 {
 	MapCacheJsonEntryMap::const_iterator it = s_entries.find(mapKey);
-	if (it == s_entries.end() || md.m_CRC == 0)
+	if (it == s_entries.end() || md.m_CRC == 0 || !it->second.m_typedObjects.m_isKnown)
 		return FALSE;
-	if (it->second.m_fileSize != md.m_filesize || it->second.m_crc != md.m_CRC)
+	if (it->second.m_filesize != md.m_filesize || it->second.m_CRC != md.m_CRC)
 		return FALSE;
 
-	md.m_typedObjects.m_objects = it->second.m_objects;
-	md.m_typedObjects.m_isKnown = TRUE;
+	md.m_typedObjects = it->second.m_typedObjects;
 	return TRUE;
 }
 
 //-------------------------------------------------------------------------------------------------
-static void storeObjects( const AsciiString &mapKey, const MapMetaData &md )
+static void storeMap( const AsciiString &mapKey, const MapMetaData &md )
 {
 	MapCacheJsonEntryMap::iterator it = s_entries.find(mapKey);
-	if (it != s_entries.end() && it->second.m_fileSize == md.m_filesize && it->second.m_crc == md.m_CRC)
+	if (it != s_entries.end() && it->second.m_typedObjects.m_isKnown
+		&& it->second.m_filesize == md.m_filesize && it->second.m_CRC == md.m_CRC)
 		return;
 
-	MapCacheJsonEntry &entry = s_entries[mapKey];
-	entry.m_fileSize = md.m_filesize;
-	entry.m_crc = md.m_CRC;
-	entry.m_objects = md.m_typedObjects.m_objects;
+	s_entries[mapKey] = md;
 	s_isDirty = TRUE;
 }
 
@@ -394,6 +482,29 @@ static void loadOnce( const MapCache &cache )
 		return;
 	s_isLoaded = TRUE;
 	loadMapCacheJson(cache);
+}
+
+//-------------------------------------------------------------------------------------------------
+void loadUserMapsFromMapCacheJson( MapCache &cache )
+{
+	if (TheGameState == nullptr || TheFileSystem == nullptr)
+		return;
+
+	loadOnce(cache);
+
+	const AsciiString userMapDir = cache.getUserMapDir();
+	MapCacheJsonEntryMap::const_iterator it = s_entries.begin();
+	for (; it != s_entries.end(); ++it)
+	{
+		if (it->first.startsWithNoCase(userMapDir))
+			cache[it->first] = it->second;
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+void markMapCacheJsonDirty()
+{
+	s_isDirty = TRUE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -415,7 +526,7 @@ void syncMapCacheJson( MapCache &cache )
 
 		MapMetaData &md = it->second;
 		if (md.m_typedObjects.m_isKnown)
-			storeObjects(it->first, md);
+			storeMap(it->first, md);
 		else
 			applyStoredObjects(it->first, md);
 	}
@@ -425,6 +536,36 @@ void syncMapCacheJson( MapCache &cache )
 		s_isDirty = FALSE;
 		writeMapCacheJson(cache);
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool applyMapCacheJsonStarts( MapCache &cache, const AsciiString &mapKey, MapMetaData &md )
+{
+	if (TheGameState == nullptr || TheFileSystem == nullptr || md.m_CRC == 0)
+		return FALSE;
+
+	loadOnce(cache);
+
+	MapCacheJsonEntryMap::const_iterator it = s_entries.find(mapKey);
+	if (it == s_entries.end() || it->second.m_filesize != md.m_filesize || it->second.m_CRC != md.m_CRC)
+		return FALSE;
+
+	const Int numPlayers = it->second.m_numPlayers;
+	if (numPlayers > MAX_SLOTS)
+		return FALSE;
+
+	AsciiString waypointName;
+	for (Int i = 0; i < numPlayers; ++i)
+	{
+		waypointName.format("Player_%d_Start", i + 1); // start pos waypoints are 1-based
+		WaypointMap::const_iterator wpIt = it->second.m_waypoints.find(waypointName);
+		if (wpIt == it->second.m_waypoints.end())
+			return FALSE;
+		md.m_waypoints[waypointName] = wpIt->second;
+	}
+	md.m_numPlayers = max(1, numPlayers);
+	md.m_isMultiplayer = (md.m_numPlayers >= 2);
+	return TRUE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -466,7 +607,7 @@ Bool ensureMapTypedObjects( const AsciiString &mapName )
 	md.m_typedObjects.m_isKnown = TRUE;
 
 	if (isCacheablePath(mapKey, TheMapCache->getMapDir(), TheMapCache->getUserMapDir()))
-		storeObjects(mapKey, md);
+		storeMap(mapKey, md);
 
 	if (s_isDirty)
 	{

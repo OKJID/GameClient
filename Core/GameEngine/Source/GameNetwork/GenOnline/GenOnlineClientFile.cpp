@@ -195,6 +195,20 @@ std::wstring RootFolder()
 #endif
 }
 
+#if defined(_WIN32)
+static std::string NarrowPath(const std::wstring& wide)
+{
+	BOOL usedDefaultChar = FALSE;
+	const int size = WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, wide.c_str(), -1, nullptr, 0, nullptr, &usedDefaultChar);
+	if (size <= 0 || usedDefaultChar)
+		return std::string();
+	std::string path(size, '\0');
+	WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, wide.c_str(), -1, &path[0], size, nullptr, &usedDefaultChar);
+	path.resize(size - 1);
+	return usedDefaultChar ? std::string() : path;
+}
+#endif
+
 std::string CrashDumpParentFolder()
 {
 	const std::wstring root = RootFolder();
@@ -209,15 +223,31 @@ std::string CrashDumpParentFolder()
 	const std::wstring folder = root + L"\\crashes\\";
 	CreateDirectoryW(root.c_str(), nullptr);
 	CreateDirectoryW(folder.c_str(), nullptr);
+	return NarrowPath(folder);
+#endif
+}
 
-	BOOL usedDefaultChar = FALSE;
-	const int size = WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, folder.c_str(), -1, nullptr, 0, nullptr, &usedDefaultChar);
-	if (size <= 0 || usedDefaultChar)
+std::string GameFile(const char* leaf)
+{
+	const std::wstring root = RootFolder();
+	if (root.empty())
 		return std::string();
-	std::string path(size, '\0');
-	WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, folder.c_str(), -1, &path[0], size, nullptr, &usedDefaultChar);
-	path.resize(size - 1);
-	return usedDefaultChar ? std::string() : path;
+#if defined(RTS_ZEROHOUR)
+	const wchar_t* gameFolder = L"zerohour";
+#else
+	const wchar_t* gameFolder = L"generals";
+#endif
+#if !defined(_WIN32)
+	std::error_code error;
+	const std::filesystem::path folder = std::filesystem::path(root) / gameFolder;
+	std::filesystem::create_directories(folder, error);
+	return error ? std::string() : (folder / leaf).string();
+#else
+	const std::wstring folder = root + L"\\" + gameFolder;
+	CreateDirectoryW(root.c_str(), nullptr);
+	CreateDirectoryW(folder.c_str(), nullptr);
+	const std::string narrow = NarrowPath(folder);
+	return narrow.empty() ? narrow : narrow + "\\" + leaf;
 #endif
 }
 

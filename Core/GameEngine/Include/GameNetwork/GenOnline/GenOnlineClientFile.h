@@ -60,6 +60,10 @@ namespace GenOnlineClientFile
 	// RootFolder()\crashes\ in the code page of the char file APIs, empty when the folder cannot be resolved or represented.
 	std::string CrashDumpParentFolder();
 
+	// RootFolder()\<game>\leaf in the code page of the char file APIs, empty when the folder cannot be resolved or represented.
+	// Each game has its own folder because both games write files with the same names and game specific content.
+	std::string GameFile(const char* leaf);
+
 	// Objects merge key by key with the overlay winning, any other value, an array included, replaces the base value.
 	nlohmann::json MergeOverlay(const nlohmann::json& base, const nlohmann::json& overlay);
 	// Removes from settings every key the overlay sets, so a save never writes an overlay value into the file.
