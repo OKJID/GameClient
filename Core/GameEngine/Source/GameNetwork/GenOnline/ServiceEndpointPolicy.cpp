@@ -111,13 +111,14 @@ std::vector<std::string> BootstrapRoutes(const std::string& environment, const S
 	}
 	if (environment == "dev")
 		return {"https://localhost:9000"};
+	// The alternate domains mirror the services for players whose network blocks generals.online.
 	if (environment == "test")
-		return {"https://api-test.generals.online"};
+		return {"https://api-test.generals.online", "https://api-test.go.oldanal.com", "https://api-test.go.killtoll.dad", "https://api-test.go.youbantoo.club"};
 	if (environment != "live")
 		return {};
 	if (settings.serverMode != "automatic")
 		return {};
-	return {"https://api.generals.online"};
+	return {"https://api.generals.online", "https://api.go.oldanal.com", "https://api.go.killtoll.dad", "https://api.go.youbantoo.club"};
 }
 
 std::string RouteHost(const std::string& route)
