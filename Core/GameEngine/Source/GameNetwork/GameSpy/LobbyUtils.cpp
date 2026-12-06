@@ -88,6 +88,7 @@
 #include "GameNetwork/GenOnline/GenOnlineAnticheatKind.h"
 #include "GameNetwork/GenOnline/GenOnlineDefines.h"
 #include "GameClient/GenOnlineUIKit.h"
+#include "GameClient/GenOnlineMiniProfile.h"
 #endif
 
 
@@ -169,7 +170,7 @@ static const GameListHeader gameListHeaders[] =
 	{ "WOLCustomLobby.wnd:ButtonHeaderMap", COLUMN_MAP, TRUE, GAMESORT_MAP_ASCENDING, GAMESORT_MAP_DESCENDING, "GUI:GOHeaderMap", L"Map" },
 	{ "WOLCustomLobby.wnd:ButtonHeaderPlayers", COLUMN_NUMPLAYERS, TRUE, GAMESORT_PLAYERS_ASCENDING, GAMESORT_PLAYERS_DESCENDING, "GUI:GOHeaderPlayers", L"Players" },
 	{ "WOLCustomLobby.wnd:StaticTextHeaderLock", COLUMN_PASSWORD, FALSE, GAMESORT_AGE_ASCENDING, GAMESORT_AGE_ASCENDING, nullptr, nullptr },
-	{ "WOLCustomLobby.wnd:ButtonHeaderPing", COLUMN_PING, TRUE, GAMESORT_PING_ASCENDING, GAMESORT_PING_DESCENDING, "GUI:GOHeaderPing", L"Ping" },
+	{ "WOLCustomLobby.wnd:ButtonHeaderPing", COLUMN_PING, TRUE, GAMESORT_PING_ASCENDING, GAMESORT_PING_DESCENDING, "GUI:GOHeaderConnection", L"Connection" },
 };
 static const Int GAME_LIST_HEADER_COUNT = ARRAY_SIZE(gameListHeaders);
 
@@ -545,6 +546,13 @@ static const Image *findLobbySymbol(const char *genOnlineName, const char *retai
 static std::vector<Int> s_lobbyRowPings;
 static GameWinDrawFunc s_gameListDraw = nullptr;
 
+#if defined(GENONLINE)
+static Int LatencyBars(Int ms)
+{
+	return ms < 50 ? 5 : ms < 90 ? 4 : ms < 130 ? 3 : ms < 200 ? 2 : 1;
+}
+#endif
+
 static void drawGameListPing(GameWindow *window, WinInstanceData *instData)
 {
 	if (s_gameListDraw != nullptr)
@@ -574,7 +582,7 @@ static void drawGameListPing(GameWindow *window, WinInstanceData *instData)
 			continue;
 
 		const Int ms = s_lobbyRowPings[i];
-		const Int lit = ms < 50 ? 5 : ms < 90 ? 4 : ms < 130 ? 3 : ms < 200 ? 2 : 1;
+		const Int lit = LatencyBars(ms);
 		const Color lamp = lit >= 4 ? GameMakeColor(56, 224, 122, 255) : lit == 3 ? GameMakeColor(255, 194, 15, 255) : GameMakeColor(255, 106, 74, 255);
 		const Int unit = rowHeight >= 36 ? rowHeight / 18 : 1;
 		const Int barWidth = unit * 3;
@@ -608,6 +616,9 @@ static void gameTooltip(GameWindow *window,
 	if (row == -1 || col == -1)
 	{
 		TheMouse->setCursorTooltip( UnicodeString::TheEmptyString);//TheGameText->fetch("TOOLTIP:GamesBeingFormed") );
+#if defined(GENONLINE)
+		GenOnlineHidePlayerCard();
+#endif
 		return;
 	}
 
@@ -622,7 +633,13 @@ static void gameTooltip(GameWindow *window,
 	LobbyEntry lobbyEntry = pLobbyInterface->GetLobbyFromID(ResolveGameListLobbyID(gameID));
 	if (lobbyEntry.lobbyID == -1)
 	{
+		GenOnlineHidePlayerCard();
 		return;
+	}
+	// GenOnline @feature arcticdolphin 04/12/2026 Columns with a short tooltip of their own hide the game card.
+	if (col == COLUMN_PING || col == COLUMN_NUMPLAYERS || col == COLUMN_PASSWORD || col == COLUMN_GAME || col == COLUMN_ANTICHEAT || col == COLUMN_USE_STATS)
+	{
+		GenOnlineHidePlayerCard();
 	}
 #else
 	GameSpyStagingRoom *room = TheGameSpyInfo->findStagingRoomByID(gameID);
@@ -637,8 +654,9 @@ static void gameTooltip(GameWindow *window,
 	{
 #if defined(GENONLINE)
 		// GenOnline @feature arcticdolphin 28/11/2026 The ping tooltip tells a beacon measurement apart from a location estimate.
+		// GenOnline @feature arcticdolphin 02/12/2026 The service reports the slowest link to any player of the lobby, so the column reads as the expected connection.
 		UnicodeString pingTooltip;
-		pingTooltip.format(L"%ls\n%d ms %ls", TheGameText->fetch("TOOLTIP:PingInfo").str(), lobbyEntry.latency, (lobbyEntry.latency_measured ? TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOPingMeasured", L"(measured)") : TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOPingEstimated", L"(estimated)")).str());
+		pingTooltip.format(L"%ls\n%d ms %ls", TheGameText->FETCH_OR_SUBSTITUTE("TOOLTIP:GOLobbyConnection", L"Expected connection to the furthest player in the lobby").str(), lobbyEntry.latency, (lobbyEntry.latency_measured ? TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOPingMeasured", L"(measured)") : TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOPingEstimated", L"(estimated)")).str());
 		TheMouse->setCursorTooltip( pingTooltip, 10, nullptr, 2.0f );
 		return;
 #endif
@@ -709,6 +727,98 @@ static void gameTooltip(GameWindow *window,
     }
     return;
   }
+#endif
+
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 04/12/2026 The other columns show the game as a hover card in the style of the player card.
+	{
+		std::vector<GenOnlineProfileLine> lines;
+		auto add = [&lines](const wchar_t *label, const UnicodeString &value, Int bars = 0, Bool bright = FALSE)
+		{
+			GenOnlineProfileLine line;
+			line.label = label;
+			line.value = value;
+			line.bars = bars;
+			line.bright = bright;
+			lines.push_back(line);
+		};
+		UnicodeString value;
+		std::wstring owner;
+		for (const LobbyMemberEntry &member : lobbyEntry.members)
+		{
+			if (member.user_id == lobbyEntry.owner)
+			{
+				owner = from_utf8(member.display_name);
+			}
+		}
+		auto section = [&lines](const UnicodeString &label)
+		{
+			GenOnlineProfileLine line;
+			line.label = label;
+			line.section = TRUE;
+			lines.push_back(line);
+		};
+		if (lobbyEntry.exe_crc != TheGlobalData->m_exeCRC || lobbyEntry.ini_crc != TheGlobalData->m_iniCRC)
+		{
+			GenOnlineProfileLine warning;
+			warning.label = L"Your game version differs from this lobby";
+			warning.warning = TRUE;
+			lines.push_back(warning);
+		}
+		section(UnicodeString(L"MATCH"));
+		value.format(L"%d ms", lobbyEntry.latency);
+		add(L"Connection", value, LatencyBars(lobbyEntry.latency));
+		const EAnticheatKind anticheat = ParseAnticheatKind(lobbyEntry.anticheat);
+		add(L"Anti-cheat", anticheat == EAnticheatKind::Eac ? AnticheatKindText(anticheat) : UnicodeString(L"Not required"));
+		add(L"Stats", UnicodeString(lobbyEntry.track_stats ? L"Recorded" : L"Not recorded"));
+		value.format(L"%ls%ls", lobbyEntry.friends_only ? L"Friends only" : L"Anyone", lobbyEntry.passworded ? L", password" : L"");
+		add(L"Access", value);
+		add(L"Observers", UnicodeString(lobbyEntry.allow_observers ? L"Allowed" : L"Not allowed"));
+		section(UnicodeString(L"SETTINGS"));
+		value.format(L"$%u", (unsigned)lobbyEntry.starting_cash);
+		add(L"Starting cash", value);
+		add(L"Superweapons", UnicodeString(lobbyEntry.limit_superweapons ? L"Limited" : L"Unlimited"));
+		value.format(L"%d", lobbyEntry.max_cam_height == 0 ? GENONLINE_DEFAULT_LOBBY_CAMERA_ZOOM : (Int)lobbyEntry.max_cam_height);
+		add(L"Camera height", value);
+#if !RTS_GENERALS
+		add(L"Armies", UnicodeString(lobbyEntry.vanilla_teams ? L"Limited" : L"Unlimited"));
+#endif
+		value.format(L"PLAYERS  %d / %d", lobbyEntry.current_players, lobbyEntry.max_players);
+		section(value);
+		for (const LobbyMemberEntry &member : lobbyEntry.members)
+		{
+			if (member.IsHuman())
+			{
+				value.format(L"%d ms", member.latency);
+				add(from_utf8(member.display_name).c_str(), value, LatencyBars(member.latency), TRUE);
+			}
+			else if (member.m_SlotState == SLOT_EASY_AI || member.m_SlotState == SLOT_MED_AI || member.m_SlotState == SLOT_BRUTAL_AI)
+			{
+				const char *key = member.m_SlotState == SLOT_EASY_AI ? "GUI:EasyAI" : member.m_SlotState == SLOT_MED_AI ? "GUI:MediumAI" : "GUI:HardAI";
+				add(TheGameText->fetch(key).str(), UnicodeString::TheEmptyString, 0, TRUE);
+			}
+		}
+		UnicodeString title;
+		title = UnicodeString(from_utf8(lobbyEntry.name).c_str());
+		UnicodeString subtitle;
+		subtitle.translate(lobbyEntry.map_name.c_str());
+		UnicodeString detail;
+		detail.format(L"Hosted by %ls", owner.c_str());
+		Int left, top, width, height;
+		window->winGetScreenPosition(&left, &top);
+		window->winGetSize(&width, &height);
+		TheMouse->setCursorTooltip(UnicodeString::TheEmptyString);
+		// The list carries the map path only from services that send it, and a map this client lacks has no preview.
+		const Image *map = nullptr;
+		const std::string mapPath = GenOnlineLobbyMapPath(lobbyEntry.map_path, lobbyEntry.map_official);
+		const MapMetaData *mapData = mapPath.empty() ? nullptr : TheMapCache->findMap(AsciiString(mapPath.c_str()));
+		if (mapData != nullptr)
+		{
+			map = getMapPreviewImage(mapData->m_fileName);
+		}
+		GenOnlineShowGameCard(lobbyEntry.lobbyID, title, subtitle, detail, map, lines, left, top, left + width, top + height);
+		return;
+	}
 #endif
 
 	UnicodeString tooltip;
@@ -809,7 +919,7 @@ static void gameTooltip(GameWindow *window,
 		if (member.IsHuman())
 		{
 			UnicodeString plrName;
-			plrName.format(L"%s [%hs, %dms latency]", from_utf8(member.display_name).c_str(), member.region.c_str(), member.latency);
+			plrName.format(L"%s [%dms latency]", from_utf8(member.display_name).c_str(), member.latency);
 
 			// TODO_GENONLINE: We don't have stats info
 			//tmp.format(TheGameText->fetch("TOOLTIP:GameInfoPlayer"), plrName.str(), slot->getWins(), slot->getLosses());

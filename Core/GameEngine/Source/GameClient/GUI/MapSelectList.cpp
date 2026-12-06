@@ -36,6 +36,7 @@
 #include "GameClient/GadgetListBox.h"
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/GadgetTextEntry.h"
+#include "GameClient/Mouse.h"
 #include "GameClient/GameText.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GenOnlineUIKit.h"
@@ -102,6 +103,9 @@ static DisplayString *s_countString = nullptr;
 
 // GenOnline @feature arcticdolphin 26/11/2026 An empty list says why it is empty in the middle of the list.
 static DisplayString *s_emptyString = nullptr;
+// An empty list caused by the search offers to clear it below the reason.
+static DisplayString *s_clearSearchString = nullptr;
+static IRegion2D s_clearSearchRect = { { 0, 0 }, { 0, 0 } };
 
 MapSelectFilter::MapSelectFilter()
 	: m_numPlayers(0)
@@ -115,6 +119,7 @@ MapSelectOptions::MapSelectOptions()
 	: m_includeSoloUserMaps(FALSE)
 	, m_showMedals(FALSE)
 	, m_officialOnly(FALSE)
+	, m_maxPlayers(GENONLINE_RETAIL_SLOTS)
 {
 }
 
@@ -271,13 +276,25 @@ static void clearEmptyString()
 	if (s_emptyString != nullptr)
 		TheDisplayStringManager->freeDisplayString(s_emptyString);
 	s_emptyString = nullptr;
+	if (s_clearSearchString != nullptr)
+		TheDisplayStringManager->freeDisplayString(s_clearSearchString);
+	s_clearSearchString = nullptr;
 }
+
+static Bool clearSearchHit( Int mouseX, Int mouseY )
+{
+	return s_clearSearchString != nullptr && mouseX >= s_clearSearchRect.lo.x && mouseX < s_clearSearchRect.hi.x
+		&& mouseY >= s_clearSearchRect.lo.y && mouseY < s_clearSearchRect.hi.y;
+}
+
+static void drawMapSelectContentSides( GameWindow *listbox );
 
 // The list draws as usual and an empty list adds its reason, wrapped and centred in the muted colour.
 static void drawMapSelectListbox( GameWindow *window, WinInstanceData *instData )
 {
 	if (s_listboxDraw != nullptr)
 		s_listboxDraw(window, instData);
+	drawMapSelectContentSides(window);
 
 	if (s_emptyString == nullptr || s_activeList == nullptr || s_activeList->getListbox() != window || GadgetListBoxGetNumEntries(window) > 0)
 		return;
@@ -293,7 +310,36 @@ static void drawMapSelectListbox( GameWindow *window, WinInstanceData *instData 
 	Int textWidth = 0;
 	Int textHeight = 0;
 	s_emptyString->getSize(&textWidth, &textHeight);
-	s_emptyString->draw(x + (width - textWidth) / 2, y + (height - textHeight) / 2, detailColor(), GameMakeColor(0, 0, 0, 255));
+	Int linkHeight = 0;
+	if (s_clearSearchString != nullptr)
+	{
+		if (s_clearSearchString->getFont() != window->winGetFont())
+			s_clearSearchString->setFont(window->winGetFont());
+		Int linkWidth = 0;
+		s_clearSearchString->getSize(&linkWidth, &linkHeight);
+		const Int linkY = y + (height - textHeight - linkHeight) / 2 + textHeight + linkHeight / 2;
+		s_clearSearchRect.lo.x = x + (width - linkWidth) / 2;
+		s_clearSearchRect.lo.y = linkY;
+		s_clearSearchRect.hi.x = s_clearSearchRect.lo.x + linkWidth;
+		s_clearSearchRect.hi.y = linkY + linkHeight;
+		const MouseIO *mouse = TheMouse->getMouseStatus();
+		s_clearSearchString->draw(s_clearSearchRect.lo.x, linkY, GenOnlineKitTextColor(clearSearchHit(mouse->pos.x, mouse->pos.y)), GameMakeColor(0, 0, 0, 255));
+		linkHeight += linkHeight / 2;
+	}
+	s_emptyString->draw(x + (width - textWidth) / 2, y + (height - textHeight - linkHeight) / 2, detailColor(), GameMakeColor(0, 0, 0, 255));
+}
+
+// The source tabs and the list share one content frame, so the rows between them keep the outer lines of the list.
+static void drawMapSelectContentSides( GameWindow *listbox )
+{
+	if (s_activeList == nullptr)
+		return;
+	Int x, y, width, height;
+	listbox->winGetScreenPosition(&x, &y);
+	listbox->winGetSize(&width, &height);
+	const Int top = s_activeList->getContentTop();
+	if (top < y)
+		GadgetListBoxDrawKitLines(x, top, width, y - top, TRUE, FALSE, TRUE, FALSE);
 }
 
 struct MapSelectRowSort
@@ -408,6 +454,16 @@ static Int cellImageSize( GameWindow *listbox, Int column, const Image *image )
 // Clicks in the star column toggle the favourite instead of selecting the row.
 static WindowMsgHandledType mapSelectListboxInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 {
+	if ((msg == GWM_LEFT_DOWN || msg == GWM_LEFT_UP) && s_activeList != nullptr && s_activeList->getListbox() == window
+		&& GadgetListBoxGetNumEntries(window) == 0 && clearSearchHit((Int)(mData1 & 0xFFFF), (Int)(mData1 >> 16)))
+	{
+		if (msg == GWM_LEFT_UP)
+		{
+			GenOnlinePlayKitClick();
+			s_activeList->clearSearch();
+		}
+		return MSG_HANDLED;
+	}
 	if (msg == GWM_LEFT_UP && s_activeList != nullptr && s_activeList->getListbox() == window)
 	{
 		Int row = -1;
@@ -436,7 +492,9 @@ MapSelectList::MapSelectList()
 	, m_includeSoloUserMaps(FALSE)
 	, m_showMedals(FALSE)
 	, m_officialOnly(FALSE)
+	, m_maxPlayers(GENONLINE_RETAIL_SLOTS)
 	, m_ignoreEvents(FALSE)
+	, m_contentTop(0)
 {
 	for (Int i = 0; i < MAP_SOURCE_COUNT; ++i)
 	{
@@ -469,6 +527,9 @@ void MapSelectList::init( GameWindow *parent, const char *layoutName, const MapS
 	m_includeSoloUserMaps = options.m_includeSoloUserMaps;
 	m_showMedals = options.m_showMedals;
 	m_officialOnly = options.m_officialOnly;
+	m_maxPlayers = options.m_maxPlayers;
+	if (m_filter->m_numPlayers > m_maxPlayers)
+		m_filter->m_numPlayers = 0;
 	m_rows.clear();
 
 	m_listbox = findChild("ListboxMap");
@@ -503,7 +564,7 @@ void MapSelectList::init( GameWindow *parent, const char *layoutName, const MapS
 		// each entry names its filter, so the combo needs no label: "Any players", "4 players"
 		Int index = GadgetComboBoxAddEntry(m_players, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOMapAnyPlayers", L"Any players"), nameColor());
 		GadgetComboBoxSetItemData(m_players, index, (void *)0);
-		for (Int numPlayers = 2; numPlayers <= MAX_SLOTS; ++numPlayers)
+		for (Int numPlayers = 2; numPlayers <= m_maxPlayers; ++numPlayers)
 		{
 			UnicodeString text;
 			text.format(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOMapNumPlayers", L"%d players").str(), numPlayers);
@@ -687,6 +748,25 @@ void MapSelectList::alignHeaders()
 		last->winGetSize(&headerWidth, &headerHeight);
 		last->winSetSize(listWidth - lastLeft, headerHeight);
 	}
+
+	// The source tabs span the list, the line under them is the top of the content that the search row and the list share.
+	m_contentTop = listY;
+	if (m_sources[0] != nullptr)
+	{
+		Int tabX, tabY, tabWidth, tabHeight;
+		m_sources[0]->winGetScreenPosition(&tabX, &tabY);
+		m_sources[0]->winGetSize(&tabWidth, &tabHeight);
+		m_contentTop = tabY + tabHeight;
+		GenOnlineJoinKitTabs(m_sources, MAP_SOURCE_COUNT, listX, listX + listWidth, m_contentTop);
+	}
+}
+
+void MapSelectList::clearSearch()
+{
+	if (m_search)
+		GadgetTextEntrySetText(m_search, UnicodeString::TheEmptyString);
+	m_filter->m_search = UnicodeString::TheEmptyString;
+	repopulate(getSelectedMap());
 }
 
 // The 1v1 pool is the map list of the quickmatch playlist for two players, a map with Custom set lives in the user map folder.
@@ -735,7 +815,7 @@ void MapSelectList::syncControls()
 	if (m_players)
 	{
 		Int pos = 0;
-		if (m_filter->m_numPlayers >= 2 && m_filter->m_numPlayers <= MAX_SLOTS)
+		if (m_filter->m_numPlayers >= 2 && m_filter->m_numPlayers <= m_maxPlayers)
 			pos = m_filter->m_numPlayers - 1;
 		GadgetComboBoxSetSelectedPos(m_players, pos);
 	}
@@ -761,6 +841,9 @@ Bool MapSelectList::passesScreen( const AsciiString &path, const MapMetaData &ma
 		return FALSE;
 
 	if (m_officialOnly && !isOfficial)
+		return FALSE;
+
+	if (!GenOnlineMapFitsSlots(mapData.m_numPlayers, m_maxPlayers))
 		return FALSE;
 
 	// skirmish also lists the single player maps of the user map folder
@@ -861,7 +944,13 @@ void MapSelectList::updateEmptyText()
 	}
 
 	UnicodeString text;
-	if (!m_filter->m_search.isEmpty() || m_filter->m_numPlayers > 0)
+	if (!m_filter->m_search.isEmpty())
+	{
+		GameWindow *tab = m_sources[m_filter->m_source];
+		const UnicodeString tabName = tab != nullptr ? tab->winGetText() : UnicodeString::TheEmptyString;
+		text.format(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOMapsEmptySearch", L"No maps match your search in %ls.").str(), tabName.str());
+	}
+	else if (m_filter->m_numPlayers > 0)
 		text = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOMapsEmptyFilter", L"No maps match the search or the player count.");
 	else if (m_filter->m_source == MAP_SOURCE_FAVOURITES)
 		text = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOMapsEmptyFavourites", L"No favourite maps yet. Click the star of a map or right click it to add it.");
@@ -878,6 +967,18 @@ void MapSelectList::updateEmptyText()
 		s_emptyString = TheDisplayStringManager->newDisplayString();
 	if (s_emptyString != nullptr)
 		s_emptyString->setText(text);
+
+	if (m_filter->m_search.isEmpty())
+	{
+		if (s_clearSearchString != nullptr)
+			TheDisplayStringManager->freeDisplayString(s_clearSearchString);
+		s_clearSearchString = nullptr;
+		return;
+	}
+	if (s_clearSearchString == nullptr)
+		s_clearSearchString = TheDisplayStringManager->newDisplayString();
+	if (s_clearSearchString != nullptr)
+		s_clearSearchString->setText(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOMapsClearSearch", L"Clear search"));
 }
 
 void MapSelectList::repopulate( const AsciiString &mapToSelect )
@@ -1063,9 +1164,11 @@ MapSelectMsgResult MapSelectList::handleSystemMessage( UnsignedInt msg, WindowMs
 			{
 				if (control == m_sources[i] && m_sources[i] != nullptr)
 				{
+					// The search and the player filter stay, the new source starts at its top with no map chosen.
 					m_filter->m_source = (MapSelectSource)i;
 					syncSourceTabEnds();
-					repopulate(getSelectedMap());
+					repopulate(AsciiString::TheEmptyString);
+					GadgetListBoxSetTopVisibleEntry(m_listbox, 0);
 					return MAP_SELECT_MSG_SOURCE_CHANGED;
 				}
 			}

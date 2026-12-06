@@ -53,7 +53,10 @@ GLYPHS = {
     "eye": "M2 32C10 17 20 11 32 11s22 6 30 21c-8 15-18 21-30 21S10 47 2 32zm30-12a12 12 0 1 0 0 24 12 12 0 0 0 0-24z",
 }
 # The hue of the deep shade, None for the grey of steel.
-HUES = {"green": 120, "blue": 210, "orange": 20, "amber": 40, "red": 2, "purple": 280, "teal": 168, "yellow": 50, "silver": None}
+HUES = {"green": 120, "blue": 210, "orange": 20, "amber": 40, "red": 2, "purple": 280, "teal": 168, "yellow": 50, "silver": None,
+        "eac": 222}
+# The share of the lean to yellow a colour keeps. The blue of the Easy Anti-Cheat brand turns cyan under the full lean.
+LEAN = {"eac": .25}
 # (lightness, saturation, share of the lean to yellow) from the deepest shade to the highlight, after the retail Cash
 # image, which runs from #175D12 at hue 124 to #F0FCA6 at hue 69.
 SHADES = ((.17, .72, -.12), (.31, .66, 0.0), (.50, .58, .35), (.72, .78, .8), (.90, .95, 1.0))
@@ -71,48 +74,26 @@ ICONS = {
     "GOMapIconReinforcementPad": ("reinforce", "purple"),
     "GOMapIconRepairBay": ("repair", "teal"),
     "GOMapIconArtillery": ("artillery", "silver"),
-    "GOLobbyIconStats": ("stats", "green"),
-    "GOLobbyIconPassword": ("lock", "yellow"),
     "GOLobbyIconObserver": ("eye", "silver"),
 }
 
-# image name -> the game icon of an exe, the lobby list marks the game of a lobby with it
-ROOT = Path(__file__).resolve().parents[2]
+# image name -> pixel art drawn after the retail lobby list images Password and GoodStatsIcon of SCSmShellUserInterface512:
+# a one pixel dark outline, fills in stepped bands from a light top to a deep bottom, and the stripes of the retail lock.
+# GOSetupTick and GOSetupCrown are white, so the game setup rows tint them with theme colours: the tick of a player who
+# accepted and the crown of the host.
+PIXEL_ICONS = ("GOLobbyIconPassword", "GOLobbyIconStats", "GOSetupTick", "GOSetupCrown")
+
+# image name -> the retail game emblem of the launcher in art/game-icons, the lobby list marks the game of a lobby with it
 GAME_ICONS = {
-    "GOLobbyIconGenerals": ROOT / "Generals" / "Code" / "Main" / "Generals.ico",
-    "GOLobbyIconZeroHour": ROOT / "GeneralsMD" / "Code" / "Main" / "Generals.ico",
+    "GOLobbyIconGenerals": Path(__file__).resolve().parent / "art" / "game-icons" / "generals.png",
+    "GOLobbyIconZeroHour": Path(__file__).resolve().parent / "art" / "game-icons" / "zero-hour.png",
 }
 
 
-def ico_rows(path):
-    """The largest 24 or 32 bit bitmap frame of an icon as rows of (r, g, b, a) in 0 .. 1, top row first."""
-    data = path.read_bytes()
-    frames = []
-    for i in range(struct.unpack("<H", data[4:6])[0]):
-        width, height, _, _, _, bits, _, offset = struct.unpack("<BBBBHHII", data[6 + 16 * i:22 + 16 * i])
-        if bits >= 24 and data[offset:offset + 4] != b"\x89PNG":
-            frames.append((width or 256, offset))
-    if not frames:
-        raise SystemExit(f"{path.name} has no 24 or 32 bit bitmap frame")
-    size, offset = max(frames)
-    header, bits = struct.unpack("<I", data[offset:offset + 4])[0], struct.unpack("<H", data[offset + 14:offset + 16])[0]
-    pixels = offset + header
-    stride = (size * bits // 8 + 3) & ~3
-    mask = pixels + stride * size
-    mask_stride = (size + 31) // 32 * 4
-    rows = []
-    for y in range(size - 1, -1, -1):
-        row = []
-        for x in range(size):
-            p = pixels + y * stride + x * bits // 8
-            b, g, r = data[p], data[p + 1], data[p + 2]
-            if bits == 32:
-                a = data[p + 3]
-            else:
-                a = 0 if data[mask + y * mask_stride + x // 8] & (0x80 >> (x % 8)) else 255
-            row.append((r / 255.0, g / 255.0, b / 255.0, a / 255.0))
-        rows.append(row)
-    return rows
+def png_rows(path):
+    """An 8 bit RGBA PNG as rows of (r, g, b, a) in 0 .. 1."""
+    width, height, rows = genonline_themes.read_png(path.read_bytes())
+    return [[tuple(v / 255.0 for v in p) for p in row] for row in rows]
 
 
 def resample(rows, size):
@@ -144,7 +125,7 @@ def shades(color):
         if base is None:
             out.append(colorsys.hls_to_rgb(220 / 360, min(.97, light + .08), .07))
         else:
-            toward_yellow = max(-48.0, min(48.0, (((60 - base + 180) % 360) - 180) * .6))
+            toward_yellow = max(-48.0, min(48.0, (((60 - base + 180) % 360) - 180) * .6)) * LEAN.get(color, 1.0)
             out.append(colorsys.hls_to_rgb(((base + toward_yellow * lean) % 360) / 360, light, sat))
     return out
 
@@ -232,10 +213,13 @@ def smooth(field, radius):
     return out
 
 
-def chisel(cover, color):
-    """Light the silhouette as a chiselled solid and return RETAIL_PX rows of (r, g, b, a) in 0 .. 1."""
+def chisel(cover, color, size=RETAIL_PX, units=RETAIL_PX):
+    """Light the silhouette as a chiselled solid and return size rows of (r, g, b, a) in 0 .. 1.
+
+    cover spans units retail pixels, so the soft edge keeps its retail width at any size."""
     n = len(cover)
-    bevel = BEVEL * SUPER
+    block = n // size
+    bevel = BEVEL * n / units
     height = smooth([[min(d, bevel) for d in row] for row in edge_distance(cover)], 4)
     palette = shades(color)
     length = math.sqrt(sum(v * v for v in LIGHT))
@@ -256,12 +240,12 @@ def chisel(cover, color):
             t += (.5 - y / n) * .62 + (.5 - x / n) * .2
             lit[y][x] = shade_at(palette, t)
     rows = []
-    for py in range(RETAIL_PX):
+    for py in range(size):
         row = []
-        for px in range(RETAIL_PX):
+        for px in range(size):
             acc, alpha = [0.0, 0.0, 0.0], 0.0
-            for sy in range(py * SUPER, (py + 1) * SUPER):
-                for sx in range(px * SUPER, (px + 1) * SUPER):
+            for sy in range(py * block, (py + 1) * block):
+                for sx in range(px * block, (px + 1) * block):
                     a = cover[sy][sx]
                     if a > 0.0:
                         c = lit[sy][sx]
@@ -269,7 +253,7 @@ def chisel(cover, color):
                         acc[1] += c[1] * a
                         acc[2] += c[2] * a
                         alpha += a
-            row.append((acc[0] / alpha, acc[1] / alpha, acc[2] / alpha, alpha / (SUPER * SUPER)) if alpha else (0.0, 0.0, 0.0, 0.0))
+            row.append((acc[0] / alpha, acc[1] / alpha, acc[2] / alpha, alpha / (block * block)) if alpha else (0.0, 0.0, 0.0, 0.0))
         rows.append(row)
     return fringe(rows, palette[0])
 
@@ -301,6 +285,82 @@ def to_bytes(rows):
     return [[tuple(round(max(0.0, min(1.0, v)) * 255) for v in p) for p in row] for row in rows]
 
 
+def hex_rgb(text):
+    return tuple(int(text[i:i + 2], 16) / 255.0 for i in (1, 3, 5))
+
+
+def pixel_parts(name):
+    """The parts of a pixel icon as (inside(x, y), outline, bands, stripes) from the back to the front, on the RETAIL_PX grid."""
+    if name == "GOLobbyIconPassword":
+        gold = ("#FFF0A0", "#FAD457", "#EBB42A", "#C98C12")
+        ring = lambda x, y: y <= 11.0 and 3.8 <= math.hypot(x - 15.0, y - 11.0) <= 7.8
+        legs = lambda x, y: 11.0 <= y <= 15.0 and (7.2 <= x <= 11.2 or 18.8 <= x <= 22.8)
+        return [(lambda x, y: ring(x, y) or legs(x, y), "#1E1404", gold, None),
+                (lambda x, y: 4.0 <= x <= 26.0 and 14.0 <= y <= 27.0, "#1E1404", gold, "#9A6208")]
+    if name == "GOLobbyIconStats":
+        tile = ("#F6FCFF", "#D8E8FA", "#B4CDF0", "#90B0E4")
+        red = ("#FF7A66", "#F04634", "#D2281C", "#A81610")
+        bar = lambda left, top: (lambda x, y: left <= x <= left + 4.0 and top <= y <= 24.0)
+        return [(lambda x, y: 3.0 <= x <= 27.0 and 3.0 <= y <= 27.0, "#18223E", tile, None),
+                (bar(7.0, 15.0), "#4E0C0A", red, None),
+                (bar(13.0, 8.0), "#4E0C0A", red, None),
+                (bar(19.0, 18.0), "#4E0C0A", red, None)]
+    if name in ("GOSetupTick", "GOSetupCrown"):
+        white = ("#FFFFFF", "#F0F0F0", "#DADADA", "#C2C2C2")
+        if name == "GOSetupTick":
+            stroke = [(6.5, 15.5), (12.0, 21.0), (23.5, 8.5)]
+            near = lambda x, y: min(segment_distance(x, y, stroke[i], stroke[i + 1]) for i in range(len(stroke) - 1)) <= 2.8
+            return [(near, "#141414", white, None)]
+        # three points over a band, the middle one tallest
+        crown = [(3.0, 25.5), (3.0, 7.5), (9.5, 14.5), (15.0, 3.5), (20.5, 14.5), (27.0, 7.5), (27.0, 25.5)]
+        return [(lambda x, y: inside_polygon(crown, x, y), "#141414", white, None)]
+    raise SystemExit(f"no pixel art for {name}")
+
+
+def segment_distance(x, y, a, b):
+    """The distance from x, y to the segment from a to b."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length = dx * dx + dy * dy
+    t = 0.0 if length == 0 else max(0.0, min(1.0, ((x - a[0]) * dx + (y - a[1]) * dy) / length))
+    return math.hypot(x - a[0] - t * dx, y - a[1] - t * dy)
+
+
+def inside_polygon(points, x, y):
+    """True when x, y lies inside the polygon, by the even odd rule."""
+    hit = False
+    j = len(points) - 1
+    for i in range(len(points)):
+        xi, yi = points[i]
+        xj, yj = points[j]
+        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+            hit = not hit
+        j = i
+    return hit
+
+
+def pixel_icon(name):
+    """A pixel icon as RETAIL_PX rows of (r, g, b, a) in 0 .. 1. A pixel belongs to a part when its centre does."""
+    rows = [[(0.0, 0.0, 0.0, 0.0)] * RETAIL_PX for _ in range(RETAIL_PX)]
+    for inside, outline, bands, stripes in pixel_parts(name):
+        mask = [[inside(x + .5, y + .5) for x in range(RETAIL_PX)] for y in range(RETAIL_PX)]
+        cells = [(x, y) for y in range(RETAIL_PX) for x in range(RETAIL_PX) if mask[y][x]]
+        if not cells:
+            continue
+        top = min(y for _, y in cells)
+        bottom = max(y for _, y in cells)
+        for x, y in cells:
+            edge = any(not (0 <= x + dx < RETAIL_PX and 0 <= y + dy < RETAIL_PX and mask[y + dy][x + dx])
+                       for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+            if edge:
+                color = outline
+            elif stripes and y > top + 1 and (y - top) % 3 == 0:
+                color = stripes
+            else:
+                color = bands[min(len(bands) - 1, (y - top) * len(bands) // (bottom - top + 1))]
+            rows[y][x] = (*hex_rgb(color), 1.0)
+    return rows
+
+
 def write_png(png_path, rows):
     """Write rows of (r, g, b, a) bytes with every pixel repeated to RENDER_PX."""
     scale = RENDER_PX // len(rows)
@@ -328,9 +388,11 @@ def main():
             rows = chisel(rasterise(svg_path, RETAIL_PX * SUPER), color)
             write_png(ART / f"{name}.png", to_bytes(rows))
     if not args.svg:
+        for name in PIXEL_ICONS:
+            write_png(ART / f"{name}.png", to_bytes(pixel_icon(name)))
         for name, icon in GAME_ICONS.items():
-            write_png(ART / f"{name}.png", to_bytes(resample(ico_rows(icon), RETAIL_PX)))
-    print(f"wrote {len(ICONS) + len(GAME_ICONS)} icons into {ART.relative_to(ART.parents[3])}")
+            write_png(ART / f"{name}.png", to_bytes(resample(png_rows(icon), RETAIL_PX)))
+    print(f"wrote {len(ICONS) + len(PIXEL_ICONS) + len(GAME_ICONS)} icons into {ART.relative_to(ART.parents[3])}")
 
 
 if __name__ == "__main__":

@@ -47,7 +47,6 @@
 #include "GameClient/MapUtil.h"
 #include "GameClient/MapSelectList.h"
 #include "GameNetwork/GUIUtil.h"
-#include "GameNetwork/GenOnline/GenOnlineMapVotes.h"
 
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
@@ -118,77 +117,6 @@ static void showGameSpyGameOptionsUnderlyingGUIElements( Bool show )
 		win->winEnable( show );
 }
 
-// The map the local player votes for, empty without a vote.
-static AsciiString localMapVote( GenOnlineLobbyInterface *pLobbyInterface )
-{
-	GenOnlineAuthInterface *pAuthInterface = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
-	const int64_t myUserID = pAuthInterface == nullptr ? -1 : pAuthInterface->GetUserID();
-	for (const LobbyMemberEntry &member : pLobbyInterface->GetCurrentLobby().members)
-	{
-		if (member.IsHuman() && member.user_id == myUserID)
-		{
-			return AsciiString(member.map_vote_path.c_str());
-		}
-	}
-	return AsciiString::TheEmptyString;
-}
-
-// Adds the vote count after the name of every map the players vote for.
-static void showVoteCounts()
-{
-	GenOnlineLobbyInterface *pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
-	if (pLobbyInterface == nullptr || winMapWindow == nullptr)
-	{
-		return;
-	}
-	std::vector<GenOnlineMapVoteBallot> ballots;
-	for (const LobbyMemberEntry &member : pLobbyInterface->GetCurrentLobby().members)
-	{
-		if (member.IsHuman())
-		{
-			ballots.push_back({ member.map_vote_name, member.map_vote_path });
-		}
-	}
-	const std::vector<GenOnlineMapVoteCount> counts = GenOnlineTallyMapVotes(ballots);
-	if (counts.empty())
-	{
-		return;
-	}
-
-	const Int columns = GadgetListBoxGetNumColumns(winMapWindow);
-	const Int rows = GadgetListBoxGetNumEntries(winMapWindow);
-	for (Int row = 0; row < rows; ++row)
-	{
-		const char *path = (const char *)GadgetListBoxGetItemData(winMapWindow, row);
-		const MapMetaData *mapData = path == nullptr ? nullptr : TheMapCache->findMap(AsciiString(path));
-		if (mapData == nullptr)
-		{
-			continue;
-		}
-		auto it = std::find_if(counts.begin(), counts.end(), [path](const GenOnlineMapVoteCount &count)
-			{
-				return GenOnlineSameMapPath(count.path, path);
-			});
-		if (it == counts.end())
-		{
-			continue;
-		}
-		// The name column depends on the list layout, so the count goes after the cell that shows the map name.
-		for (Int column = 0; column < columns; ++column)
-		{
-			Color color;
-			const UnicodeString text = GadgetListBoxGetTextAndColor(winMapWindow, &color, row, column);
-			if (text == mapData->m_displayName)
-			{
-				UnicodeString counted;
-				counted.format(L"%ls  (%d)", text.str(), it->votes);
-				GadgetListBoxAddEntryText(winMapWindow, counted, color, row, column);
-				break;
-			}
-		}
-	}
-}
-
 // PUBLIC FUNCTIONS ///////////////////////////////////////////////////////////////////////////////
 
 
@@ -208,6 +136,7 @@ void GenOnlineMapSelectMenuInit( WindowLayout *layout, void *userData )
 	winMapPreview = TheWindowManager->winGetWindowFromId(parent, winMapPreviewID);
 
 	MapSelectOptions options;
+	options.m_maxPlayers = TheGenOnlineGame->getSlotCount();
 #if !defined(GENONLINE_ALLOW_ALL_SETTINGS_FOR_STATS_MATCHES)
 	bool bUseStats = TheGenOnlineGame->getUseStats();
 	//if stats are enabled, only official maps can be used
@@ -225,7 +154,9 @@ void GenOnlineMapSelectMenuInit( WindowLayout *layout, void *userData )
 		tmpString.format("WOLMapSelectMenu.wnd:ButtonMapStartPosition%d", i);
 		buttonMapStartPositionID[i] = TheNameKeyGenerator->nameToKey( tmpString );
 		buttonMapStartPosition[i] = TheWindowManager->winGetWindowFromId( winMapPreview, buttonMapStartPositionID[i] );
-		DEBUG_ASSERTCRASH(buttonMapStartPosition[i], ("Could not find the ButtonMapStartPosition[%d]",i ));
+		// A layout with fewer start position markers than slots leaves the rest out.
+		if (buttonMapStartPosition[i] == nullptr)
+			continue;
 		buttonMapStartPosition[i]->winHide(TRUE);
 		buttonMapStartPosition[i]->winEnable(FALSE);
 	}
@@ -245,17 +176,14 @@ void GenOnlineMapSelectMenuInit( WindowLayout *layout, void *userData )
 	{
 		if (TheMapCache)
 			TheMapCache->updateCache();
-		// A player starts on the map of their own vote.
 		GenOnlineLobbyInterface *pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
-		const bool bVoting = pLobbyInterface != nullptr && !pLobbyInterface->CanChangeLobbySettings();
-		const AsciiString myVote = bVoting ? localMapVote(pLobbyInterface) : AsciiString::TheEmptyString;
-		mapSelectList.init( parent, "WOLMapSelectMenu.wnd", options, &mapSelectFilter, myVote.isEmpty() ? TheGenOnlineGame->getMap() : myVote );
-		showVoteCounts();
+		const bool bSuggesting = pLobbyInterface != nullptr && pLobbyInterface->CanSuggestMap();
+		mapSelectList.init( parent, "WOLMapSelectMenu.wnd", options, &mapSelectFilter, TheGenOnlineGame->getMap() );
 
 		GameWindow *okButton = TheWindowManager->winGetWindowFromId( parent, buttonOK );
-		if (bVoting && okButton != nullptr)
+		if (bSuggesting && okButton != nullptr)
 		{
-			GadgetButtonSetText(okButton, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlineMapVoteButton", L"VOTE"));
+			GadgetButtonSetText(okButton, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlineSuggestMapButton", L"SUGGEST"));
 		}
 	}
 
@@ -412,7 +340,6 @@ WindowMsgHandledType GenOnlineMapSelectMenuSystem( GameWindow *window, UnsignedI
 	}
 	if (filterResult != MAP_SELECT_MSG_IGNORED)
 	{
-		showVoteCounts();
 		return MSG_HANDLED;
 	}
 
@@ -560,12 +487,12 @@ WindowMsgHandledType GenOnlineMapSelectMenuSystem( GameWindow *window, UnsignedI
 						asciiMap.translate( map );
 
 					GenOnlineLobbyInterface *pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
-					if (pLobbyInterface != nullptr && pLobbyInterface->CanVoteForMap())
+					if (pLobbyInterface != nullptr && pLobbyInterface->CanSuggestMap())
 					{
 						const MapMetaData *mapData = TheMapCache->findMap(asciiMap);
 						if (mapData != nullptr)
 						{
-							pLobbyInterface->VoteForMap(mapData->m_displayName, asciiMap, mapData->m_isOfficial);
+							pLobbyInterface->SuggestMap(mapData->m_displayName);
 						}
 					}
 					else
