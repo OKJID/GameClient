@@ -61,6 +61,7 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/GameWindowManager.h"
+#include "GameClient/Gadget.h"
 #include "GameClient/GameText.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/GUICallbacks.h"
@@ -95,7 +96,7 @@
 #include "WW3D2/ww3d.h"
 #if defined(GENONLINE)
 #include "../GenOnlineInit.h"
-#include "GameClient/GenOnlineCameraMenu.h"
+#include "GameClient/GenOnlineInGamePanel.h"
 #endif
 
 #if defined(RTS_DEBUG)
@@ -187,6 +188,13 @@ Bool hasThingsInProduction(PlayerType playerType)
 #endif // defined(RTS_DEBUG) || defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
 
 #if defined(GENONLINE)
+// True while a text field or the in-game chat line has the keyboard.
+static Bool IsTypingInTextField()
+{
+	GameWindow* focus = TheWindowManager != nullptr ? TheWindowManager->winGetFocus() : nullptr;
+	return (focus != nullptr && BitIsSet(focus->winGetStyle(), GWS_ENTRY_FIELD)) || IsInGameChatActive();
+}
+
 enum ObserverFontSizeChange
 {
 	ObserverFontSizeChange_Increase,
@@ -3387,6 +3395,19 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 
 		//-----------------------------------------------------------------------------------------
 		case GameMessage::MSG_META_DIPLOMACY:
+#if defined(GENONLINE)
+			// GenOnline @feature arcticdolphin 02/12/2026 Tab completes commands and names in a text field and in the chat line, so it opens nothing there.
+			if (IsTypingInTextField())
+			{
+				break;
+			}
+			// GenOnline @feature arcticdolphin 01/12/2026 The Diplomacy tab of the in-game panel replaces the Diplomacy screen outside the campaign.
+			if (GenOnlineInGamePanelIsAvailable())
+			{
+				GenOnlineInGamePanelToggle(GENONLINE_PANEL_DIPLOMACY);
+			}
+			else
+#endif
 			if (TheGameLogic->isInGame() && !TheGameLogic->isInShellGame())
 			{
 				ToggleDiplomacy( FALSE );
@@ -3493,9 +3514,43 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		}
 
 		//-----------------------------------------------------------------------------------------
-		case GameMessage::MSG_META_TOGGLE_CAMERA_MENU:
+		case GameMessage::MSG_META_TOGGLE_QUICK_OPTIONS:
 		{
-			GenOnlineCameraMenuToggle();
+			// The chat line keeps the keyboard while the player types, as it does for Tab.
+			if (IsTypingInTextField())
+			{
+				break;
+			}
+			GenOnlineInGamePanelToggle(GENONLINE_PANEL_QUICK_OPTIONS);
+			disp = DESTROY_MESSAGE;
+			break;
+		}
+
+		//-----------------------------------------------------------------------------------------
+		case GameMessage::MSG_META_TOGGLE_COMMUNICATOR:
+		case GameMessage::MSG_META_ALT_TOGGLE_COMMUNICATOR:
+		{
+			// Tab completes commands and names and Home moves the cursor in a text field, so they open nothing there.
+			if (IsTypingInTextField())
+			{
+				break;
+			}
+			if (GenOnlineInGamePanelIsAvailable())
+			{
+				GenOnlineInGamePanelToggle(GENONLINE_PANEL_COMMUNICATOR);
+			}
+			else if (TheShell != nullptr && TheShell->isShellActive())
+			{
+				GameSpyToggleOverlay(GSOVERLAY_BUDDY);
+			}
+			disp = DESTROY_MESSAGE;
+			break;
+		}
+
+		//-----------------------------------------------------------------------------------------
+		case GameMessage::MSG_META_TOGGLE_NETWORK_DETAILS:
+		{
+			GenOnlineServicesManager::ToggleNetworkOverlay(2);
 			disp = DESTROY_MESSAGE;
 			break;
 		}
@@ -3692,6 +3747,23 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		case GameMessage::MSG_META_CAMERA_PITCH_RESET:
 		case GameMessage::MSG_META_ALT_CAMERA_PITCH_RESET:
 			TheTacticalView->userSetPitchToDefault();
+			break;
+		case GameMessage::MSG_META_CAMERA_PITCH_STEP_UP:
+		case GameMessage::MSG_META_ALT_CAMERA_PITCH_STEP_UP:
+			GenOnlineInGamePanelStepPitch(1);
+			break;
+		case GameMessage::MSG_META_CAMERA_PITCH_STEP_DOWN:
+		case GameMessage::MSG_META_ALT_CAMERA_PITCH_STEP_DOWN:
+			GenOnlineInGamePanelStepPitch(-1);
+			break;
+		case GameMessage::MSG_META_CAMERA_ZOOM_STEP_IN:
+			GenOnlineInGamePanelStepZoom(-1);
+			break;
+		case GameMessage::MSG_META_CAMERA_ZOOM_STEP_OUT:
+			GenOnlineInGamePanelStepZoom(1);
+			break;
+		case GameMessage::MSG_META_TOGGLE_ALL_INTERFACE:
+			GenOnlineInGamePanelToggleInterface();
 			break;
 #endif
 		case GameMessage::MSG_META_TOGGLE_CAMERA_TRACKING_DRAWABLE:
@@ -4041,41 +4113,6 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			break;
 		}
 
-#if defined(GENONLINE)
-        case GameMessage::MSG_RAW_KEY_UP:
-        {
-            int key = msg->getArgument(0)->integer;
-
-            if (key == KEY_F11)
-            {
-                if (TheDisplay)
-                    TheDisplay->takeScreenShot(SCREENSHOT_JPEG, TheGlobalData->m_jpegQuality);
-
-                disp = DESTROY_MESSAGE;
-            }
-            else if (key == KEY_F10)
-            {
-                GenOnlineServicesManager::ToggleNetworkOverlay((TheKeyboard != nullptr && TheKeyboard->isShift()) ? 2 : 1);
-
-                disp = DESTROY_MESSAGE;
-            }
-            else if (key == KEY_F5)
-            {
-                if (GameSpyIsOverlayOpen(GSOVERLAY_BUDDY))
-                {
-                    GameSpyCloseOverlay(GSOVERLAY_BUDDY);
-                }
-                else
-                {
-                    GameSpyOpenOverlay(GSOVERLAY_BUDDY);
-                }
-
-                disp = DESTROY_MESSAGE;
-            }
-
-            break;
-        }
-#endif
 #if defined(GENONLINE)
 
 #endif

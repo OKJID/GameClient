@@ -192,7 +192,7 @@ WINDOW
       WINDOW
         WINDOWTYPE = SCROLLLISTBOX;
         SCREENRECT = UPPERLEFT: 283 141,
-                     BOTTOMRIGHT: 597 553,
+                     BOTTOMRIGHT: 575 553,
                      CREATIONRESOLUTION: 800 600;
         NAME = "WOLWelcomeMenu.wnd:InfoListbox";
         STATUS = ENABLED;
@@ -354,7 +354,7 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = PUSHBUTTON;
-        SCREENRECT = UPPERLEFT: 603 141,
+        SCREENRECT = UPPERLEFT: 581 141,
                      BOTTOMRIGHT: 753 177,
                      CREATIONRESOLUTION: 800 600;
         NAME = "WOLWelcomeMenu.wnd:ButtonQuickMatch";
@@ -402,7 +402,7 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = PUSHBUTTON;
-        SCREENRECT = UPPERLEFT: 603 183,
+        SCREENRECT = UPPERLEFT: 581 183,
                      BOTTOMRIGHT: 753 219,
                      CREATIONRESOLUTION: 800 600;
         NAME = "WOLWelcomeMenu.wnd:ButtonCustomMatch";
@@ -450,7 +450,7 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = PUSHBUTTON;
-        SCREENRECT = UPPERLEFT: 603 267,
+        SCREENRECT = UPPERLEFT: 581 267,
                      BOTTOMRIGHT: 753 303,
                      CREATIONRESOLUTION: 800 600;
         NAME = "WOLWelcomeMenu.wnd:ButtonOptions";
@@ -498,7 +498,7 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = PUSHBUTTON;
-        SCREENRECT = UPPERLEFT: 603 225,
+        SCREENRECT = UPPERLEFT: 581 225,
                      BOTTOMRIGHT: 753 261,
                      CREATIONRESOLUTION: 800 600;
         NAME = "WOLWelcomeMenu.wnd:ButtonMyInfo";
@@ -594,7 +594,7 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = PUSHBUTTON;
-        SCREENRECT = UPPERLEFT: 603 517,
+        SCREENRECT = UPPERLEFT: 581 517,
                      BOTTOMRIGHT: 753 553,
                      CREATIONRESOLUTION: 800 600;
         NAME = "WOLWelcomeMenu.wnd:ButtonBack";

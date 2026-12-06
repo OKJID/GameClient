@@ -246,7 +246,12 @@ void ShowDiplomacy( Bool immediate )
 	}
 	else
 	{
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 28/11/2026 A 12 slot game shows the 12 row layout.
+		theLayout = TheWindowManager->winCreateLayout( GenOnlineLayoutForGame("Diplomacy.wnd", TheGameInfo) );
+#else
 		theLayout = TheWindowManager->winCreateLayout( "Diplomacy.wnd" );
+#endif
 		theWindow = theLayout->getFirstWindow();
 		theLayout->setUpdate(updateFunc);
 		theAnimateWindowManager = NEW AnimateWindowManager;
@@ -559,12 +564,11 @@ void PopulateInGameDiplomacyPopup()
 					buttonUnMute[rowNum]->winHide(TRUE);
 			}
 #if defined(GENONLINE)
-// GenOnline @feature arcticdolphin 28/11/2026 The Report button shows for a player the local player can report or take a staff action on.
+// GenOnline @feature arcticdolphin 28/11/2026 The Report button shows for a player the local player can report, and staff take no action inside a match.
 			if (buttonReport[rowNum])
 			{
-				const Bool hasStaffActions = StaffActionsForSlot(slotNum).Any();
-				GadgetButtonSetText(buttonReport[rowNum], hasStaffActions ? TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOStaffActions", L"Actions") : TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOReportPlayer", L"Report"));
-				buttonReport[rowNum]->winHide(!ShowsMatchReportForSlot(slotNum) && !hasStaffActions);
+				GadgetButtonSetText(buttonReport[rowNum], TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOReportPlayer", L"Report"));
+				buttonReport[rowNum]->winHide(!ShowsMatchReportForSlot(slotNum));
 			}
 			if (buttonBlock[rowNum])
 				buttonBlock[rowNum]->winHide(!ShowsMatchBlockForSlot(slotNum));

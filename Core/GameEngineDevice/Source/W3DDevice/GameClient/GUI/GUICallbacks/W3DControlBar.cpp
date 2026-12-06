@@ -40,6 +40,7 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/ControlBarScheme.h"
 #if defined(GENONLINE)
+#include "Common/GOUIColors.h"
 #include "GameClient/GadgetListBox.h"
 #endif
 #include "GameClient/MapUtil.h"
@@ -731,7 +732,8 @@ static Bool getMapPreviewKitBorder( GameWindow *window, Color *border )
 	if( alpha == 0 || (red == 0 && green == 0 && blue == 0) )
 		return FALSE;
 
-	*border = color;
+	// GenOnline @tweak arcticdolphin 02/12/2026 The frame takes the kit line of the theme, so a retail layout border in the blue of Zero Hour turns into the orange of the Generals theme.
+	*border = GOUIColor(GOUICOLOR_LINE, color);
 	return TRUE;
 }
 

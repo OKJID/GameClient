@@ -1,0 +1,21 @@
+# The in-game panel, which starts at the left edge, compiled by GenOnline/tools/wnd_yaml.py. GenOnlineInGamePanel.cpp sets every
+# callback, draws every text and sizes the panel to the rows of the open tab, so the layout only names its three windows.
+# TabStrip draws the title bar with the close button and the three text tabs, and Page draws the rows of the open tab.
+
+layout_block: {init: "[None]", update: "[None]", shutdown: "[None]"}
+
+tokens:
+  pad: 2
+  strip_h: 31
+  page_h: 160
+
+windows:
+  - component: frame
+    name: PanelParent
+    rect: [0, 148, 150, 345]
+    status: [ENABLED]
+    column:
+      pad: pad
+      items:
+        - {component: group, name: TabStrip, w: fill, h: strip_h}
+        - {component: group, name: Page, w: fill, h: page_h}

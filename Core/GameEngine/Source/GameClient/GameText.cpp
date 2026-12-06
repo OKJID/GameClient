@@ -1378,7 +1378,8 @@ UnicodeString GameTextManager::fetchOrSubstituteFormatVA( const Char *label, con
 	if (exists)
 	{
 		UnicodeString strFormat;
-		strFormat.format_va(strFormat.str(), args);
+		// GenOnline @bugfix arcticdolphin 04/12/2026 Format the fetched text, the empty result string gave blank labels.
+		strFormat.format_va(str.str(), args);
 		str = strFormat;
 	}
 	else

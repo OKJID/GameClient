@@ -54,6 +54,9 @@
 
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/ScriptEngine.h"
+#if defined(GENONLINE)
+#include "GameClient/GenOnlineInGamePanel.h"
+#endif
 
 //external declarations of the Gadgets the callbacks can use
 WindowLayout *popupCommunicatorLayout = nullptr;
@@ -391,6 +394,12 @@ WindowMsgHandledType ControlBarSystem( GameWindow *window, UnsignedInt msg,
 			Int controlID = control->winGetWindowId();
 			if( controlID == buttonCommunicator )
 			{
+#if defined(GENONLINE)
+				// GenOnline @feature arcticdolphin 01/12/2026 The button opens the Diplomacy tab of the in-game panel outside the campaign.
+				if (GenOnlineInGamePanelIsAvailable())
+					GenOnlineInGamePanelToggle(GENONLINE_PANEL_DIPLOMACY);
+				else
+#endif
 				ToggleDiplomacy(FALSE);
 			}
 			else if( controlID == beaconPlacementButtonID && TheGameLogic->isInMultiplayerGame() &&
