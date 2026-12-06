@@ -268,6 +268,34 @@ struct IconCellState
 };
 static IconCellState iconCellState[MAX_SLOTS];
 static const Image *iconCellShield = nullptr;
+
+// The draw and the hover test share this layout, so the hover lands on the drawn bars.
+struct IconCellLayout
+{
+	Int box;
+	Int boxTop;
+	Int shieldLeft;
+	Int shieldSize;
+	Int barsLeft;
+	Int barsTop;
+	Int barsSize;
+};
+
+static IconCellLayout iconCellLayout(const IconCellState &cell, Int x, Int y, Int height)
+{
+	IconCellLayout layout;
+	const Int pad = (std::max)(1, GameWindowManager::winScaleLayoutSize(1));
+	const Int gap = (std::max)(1, GameWindowManager::winScaleLayoutSize(2));
+	layout.box = height - 2 * pad;
+	layout.boxTop = y + pad;
+	layout.shieldLeft = x + layout.box + gap;
+	// The shield is lobby wide, so a lobby without one packs the bars against the box on every row.
+	layout.shieldSize = cell.shield ? (Int)(height * 0.7f) : 0;
+	layout.barsSize = (Int)(height * 0.6f);
+	layout.barsLeft = cell.shield ? layout.shieldLeft + layout.shieldSize + gap : layout.shieldLeft;
+	layout.barsTop = y + (height - layout.barsSize) / 2;
+	return layout;
+}
 static GameWindow *listboxInfo = nullptr;
 static const Int INFO_ROW_STATS = 0;
 // GenOnline @feature arcticdolphin 02/12/2026 The names the host waits for, shown as the tooltip of the disabled Play Game button.
@@ -480,7 +508,7 @@ static void showSlotCard(GameWindow *window, Int slotIdx)
 	if (!hasHealth && localPlayerID != slot->m_userID)
 	{
 		PlayerConnection* pConnection = GenOnlineServicesManager::GetNetworkMesh() != nullptr ? GenOnlineServicesManager::GetNetworkMesh()->GetConnectionForUser(slot->m_userID) : nullptr;
-		if (pConnection != nullptr && pConnection->GetState() == EConnectionState::CONNECTED_DIRECT)
+		if (pConnection != nullptr && pConnection->GetState() == EConnectionState::CONNECTED_DIRECT && pConnection->ComputeConnectionRating() >= 0)
 		{
 			const int connectionBars = pConnection->ComputeConnectionRating();
 			int connectionLatency = pConnection->GetSeedLatency();
@@ -554,9 +582,40 @@ static const GenOnlineRealtime::PlayerHealth* connectionHealthOfSlot(GenOnlineGa
 	return GenOnlineLinkHealth::TheBoard().Find(pLobbyInterface->GetCurrentLobby().lobbyID, slot->m_userID);
 }
 
-static Bool appendConnectionHealth(GenOnlinePlayerCardInfo& info, GenOnlineGame* game, Int slotIdx)
+// The service rates a link that is not reported yet as down, so a missing health stays connecting while the own mesh still settles.
+static Bool localMeshSettling(GenOnlineGame* game)
+{
+	NetworkMesh* pMesh = GenOnlineServicesManager::GetNetworkMesh();
+	if (game == nullptr || pMesh == nullptr)
+		return FALSE;
+	for (Int i = 0; i < GenOnlineSetupSlots(); ++i)
+	{
+		GenOnlineGameSlot* slot = game->getGameSpySlot(i);
+		if (slot == nullptr || !slot->isHuman() || i == game->getLocalSlotNum())
+			continue;
+		PlayerConnection* pConnection = pMesh->GetConnectionForUser(slot->m_userID);
+		if (pConnection == nullptr)
+			return TRUE;
+		const EConnectionState state = pConnection->GetState();
+		if (state == EConnectionState::CONNECTION_FAILED || state == EConnectionState::CONNECTION_DISCONNECTED)
+			continue;
+		if (state != EConnectionState::CONNECTED_DIRECT || pConnection->ComputeConnectionRating() < 0)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+static const GenOnlineRealtime::PlayerHealth* settledHealthOfSlot(GenOnlineGame* game, Int slotIdx)
 {
 	const GenOnlineRealtime::PlayerHealth* health = connectionHealthOfSlot(game, slotIdx);
+	if (health != nullptr && health->bars <= 0 && localMeshSettling(game))
+		return nullptr;
+	return health;
+}
+
+static Bool appendConnectionHealth(GenOnlinePlayerCardInfo& info, GenOnlineGame* game, Int slotIdx)
+{
+	const GenOnlineRealtime::PlayerHealth* health = settledHealthOfSlot(game, slotIdx);
 	if (health == nullptr)
 		return FALSE;
 
@@ -567,7 +626,7 @@ static Bool appendConnectionHealth(GenOnlinePlayerCardInfo& info, GenOnlineGame*
 	NetworkMesh* pMesh = GenOnlineServicesManager::GetNetworkMesh();
 	PlayerConnection* pConnection = pMesh != nullptr ? pMesh->GetConnectionForUser(health->user_id) : nullptr;
 	GenOnlineRealtime::LinkReport report;
-	if (pConnection != nullptr && pConnection->MakeLinkReport(report))
+	if (pConnection != nullptr && pConnection->ComputeConnectionRating() >= 0 && pConnection->MakeLinkReport(report))
 	{
 		own.known = true;
 		own.connected = report.connected;
@@ -616,18 +675,15 @@ void GenOnlinePingTooltip(GameWindow *window, WinInstanceData *instData, Unsigne
 		}
 	}
 
-	const Int barsLeft = winPosX + winWidth - (Int)(winHeight * 0.6f) - GameWindowManager::winScaleLayoutSize(3);
-	if ((x > barsLeft && x < (winPosX + winWidth)) && (y > winPosY && y < (winPosY + winHeight)))
+	// GenOnline @feature arcticdolphin 03/12/2026 The bars show the card of the player with every link of the player.
+	for (Int i = 0; i < GenOnlineSetupSlots(); ++i)
 	{
-		// GenOnline @feature arcticdolphin 03/12/2026 The bars show the card of the player with every link of the player.
-		for (Int i = 0; i < MAX_SLOTS; ++i)
-		{
-			if (genericPingWindow[i] == window)
-			{
-				showSlotCard(window, i);
-				return;
-			}
-		}
+		if (genericPingWindow[i] != window)
+			continue;
+		const IconCellLayout layout = iconCellLayout(iconCellState[i], winPosX, winPosY, winHeight);
+		if (x >= layout.barsLeft && x < layout.barsLeft + layout.barsSize && y > winPosY && y < winPosY + winHeight)
+			showSlotCard(window, i);
+		return;
 	}
 }
 
@@ -851,6 +907,13 @@ static void handleStartingCashSelection()
 	GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
 	if (pLobbyInterface != nullptr)
 	{
+		// A new lobby starts with the host's last choice, as the other settings do.
+		if (pLobbyInterface->CanChangeLobbySettings())
+		{
+			CustomMatchPreferences pref;
+			pref.setStartingCash(startingCash);
+			pref.write();
+		}
 		pLobbyInterface->UpdateCurrentLobby_StartingCash(startingCashValue);
 	}
 }
@@ -1769,7 +1832,10 @@ static void WOLRefreshConnectionIndicators(void)
         // GenOnline @feature arcticdolphin 02/12/2026 One indicator per human slot shows the worst link of the player once the lobby sent the health.
         if (const GenOnlineRealtime::PlayerHealth* health = connectionHealthOfSlot(game, i))
         {
-            connectionIndicatorState[i] = health->bars <= 0 ? CONNECTION_INDICATOR_WARNING : health->bars - 1;
+            if (health->bars > 0)
+                connectionIndicatorState[i] = health->bars - 1;
+            else
+                connectionIndicatorState[i] = localMeshSettling(game) ? CONNECTION_INDICATOR_CONNECTING : CONNECTION_INDICATOR_WARNING;
             continue;
         }
 
@@ -1833,10 +1899,10 @@ static void WOLConnectionIndicatorDraw(GameWindow *window, WinInstanceData *inst
     if (!cell.human)
         return;
 
-    const Int pad = (std::max)(1, GameWindowManager::winScaleLayoutSize(1));
-    const Int box = height - 2 * pad;
+    const IconCellLayout layout = iconCellLayout(cell, x, y, height);
+    const Int box = layout.box;
     const Int boxLeft = x;
-    const Int boxTop = y + pad;
+    const Int boxTop = layout.boxTop;
     // GenOnline @tweak arcticdolphin 02/12/2026 The accept box is a thin kit frame with the kit tick and crown art, tinted from the theme, and a faint success tint for a ready player.
     if (cell.ready && !cell.host)
     {
@@ -1855,18 +1921,15 @@ static void WOLConnectionIndicatorDraw(GameWindow *window, WinInstanceData *inst
         TheDisplay->drawImage(glyph, boxLeft + inset, boxTop + inset, boxLeft + box - inset, boxTop + box - inset, tint);
     }
 
-    // The box, the shield slot and the bars sit side by side, a row without a shield keeps its slot so every row lines up.
-    const Int gap = (std::max)(1, GameWindowManager::winScaleLayoutSize(2));
-    const Int shieldSize = (Int)(height * 0.7f);
-    const Int shieldLeft = boxLeft + box + gap;
     if (cell.shield)
     {
-        TheDisplay->drawImage(iconCellShield, shieldLeft, y + (height - shieldSize) / 2, shieldLeft + shieldSize, y + (height - shieldSize) / 2 + shieldSize, 0xFFFFFFFF);
+        const Int shieldTop = y + (height - layout.shieldSize) / 2;
+        TheDisplay->drawImage(iconCellShield, layout.shieldLeft, shieldTop, layout.shieldLeft + layout.shieldSize, shieldTop + layout.shieldSize, 0xFFFFFFFF);
     }
 
-    const Int size = (Int)(height * 0.6f);
-    const Int left = shieldLeft + shieldSize + gap;
-    const Int top = y + (height - size) / 2;
+    const Int size = layout.barsSize;
+    const Int left = layout.barsLeft;
+    const Int top = layout.barsTop;
     const Int state = connectionIndicatorState[slot];
 
     if (state == CONNECTION_INDICATOR_NONE)

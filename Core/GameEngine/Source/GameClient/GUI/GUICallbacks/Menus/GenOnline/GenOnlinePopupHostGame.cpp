@@ -589,6 +589,7 @@ void GenOnlineCreateGame()
 	limitArmies = pref.getFactionsLimited();
 	limitSuperweapons = pref.getSuperweaponRestricted();
 #endif
+	const UnsignedInt startingCash = useStats ? TheMultiplayerSettings->getDefaultStartingMoney().countMoney() : pref.getStartingCash().countMoney();
 
 	{
 		CustomMatchPreferences pref;
@@ -614,7 +615,7 @@ void GenOnlineCreateGame()
 
 	const Bool friendsOnly = GadgetCheckBoxIsChecked(checkBoxFriendsOnly);
 
-	pLobbyInterface->CreateLobby(gameName, md->m_displayName, md->m_fileName, md->m_isOfficial, md->m_numPlayers, limitArmies, useStats, TheGlobalData->m_defaultStartingCash.countMoney(), limitSuperweapons, !passwd.empty(), passwd, bAllowObservers, bRequireEac, friendsOnly);
+	pLobbyInterface->CreateLobby(gameName, md->m_displayName, md->m_fileName, md->m_isOfficial, md->m_numPlayers, limitArmies, useStats, startingCash, limitSuperweapons, !passwd.empty(), passwd, bAllowObservers, bRequireEac, friendsOnly);
 
 	// Leaving invalidates the create in flight, so a late answer leaves the lobby the service made.
 	GSMessageBoxCancel(UnicodeString(L"Creating Lobby"), UnicodeString(L"Lobby Creation is in progress..."), []()
