@@ -264,6 +264,15 @@ Bool GenOnlineSendConversationLine(int64_t peerID, UnicodeString text, UnicodeSt
 		GenOnlineAuthInterface* pAuth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
 		const GenOnlineRealtime::Group* group = pSocial != nullptr ? pSocial->FindGroup(GenOnlineRealtime::GroupIdOfKey(peerID)) : nullptr;
 		const bool bMatchInProgress = TheGenOnlineGame != nullptr && TheGenOnlineGame->isGameInProgress();
+		// An unknown group cannot be checked against the match, and the service refuses it there, so it is not sent.
+		if (group == nullptr && bMatchInProgress)
+		{
+			if (failure != nullptr)
+			{
+				*failure = UnicodeString(GenOnlineRealtime::MATCH_GROUP_MESSAGE_TEXT);
+			}
+			return FALSE;
+		}
 		if (group != nullptr && bMatchInProgress)
 		{
 			std::vector<int64_t> matchUsers;

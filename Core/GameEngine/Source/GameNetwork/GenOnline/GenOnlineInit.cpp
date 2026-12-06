@@ -2391,7 +2391,8 @@ void WebSocket::SendData_GroupMessage(UnicodeString& msg, int64_t group_id)
 			GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
 			if (pSocial != nullptr)
 			{
-				const std::wstring text = L"Not delivered: " + GenOnlineRealtimeBridge::FailureText(outcome);
+				const std::wstring reason = outcome.Code() == GenOnlineRealtime::REASON_CHAT_SAME_MATCH ? std::wstring(GenOnlineRealtime::MATCH_GROUP_MESSAGE_TEXT) : GenOnlineRealtimeBridge::FailureText(outcome);
+				const std::wstring text = L"Not delivered: " + reason;
 				pSocial->OnConversationNote(GenOnlineRealtime::GroupConversationKey(group_id), UnicodeString(text.c_str()));
 			}
 		});
