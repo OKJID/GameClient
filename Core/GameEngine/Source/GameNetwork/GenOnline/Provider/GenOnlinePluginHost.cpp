@@ -27,6 +27,7 @@
 
 #include <GenOnlinePluginApi.h>
 #include "GameNetwork/GenOnline/AntiCheat/GenOnlineAntiCheat.h"
+#include "GameNetwork/GenOnline/GenOnlineBotRunner.h"
 #include "GameNetwork/GenOnline/GenOnlineInclude.h"
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
 #include "GameNetwork/GenOnline/GenOnlinePluginRoles.h"
@@ -112,7 +113,7 @@ int64_t s_tokenCreationTime = -1;
 
 int64_t UtcNowMs()
 {
-	return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::utc_clock::now().time_since_epoch()).count();
+	return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 }
 
 const char* DescribeResult(int32_t result)
@@ -630,6 +631,14 @@ void GenOnlinePluginHost::LoadPlugin(const std::vector<GenOnlinePluginRoles::Plu
 	s_bTransportPluginLoadFailed = false;
 
 	FillHostApi();
+
+	// The service exempts bot accounts, so the bot runner loads no anticheat and no plugin.
+	if (GenOnlineBotRunner::IsActive())
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[Plugin] Bot runner mode, no anticheat and no plugin load");
+		return;
+	}
+
 	LoadBuiltInAnticheat();
 
 	const GenOnlinePluginRoles::Selection selection = GenOnlinePluginRoles::Select(plugins);

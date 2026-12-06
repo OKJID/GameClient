@@ -762,7 +762,7 @@ void GameClient::update()
 
 #endif
 #if defined(GENONLINE)
-	int64_t currTime = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::utc_clock::now().time_since_epoch()).count();
+	int64_t currTime = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 
 	// The accumulator counts milliseconds times the base frame rate, so one base frame is MSEC_PER_SECOND units.
 	if (!freezeTime)
