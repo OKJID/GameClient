@@ -8,6 +8,7 @@
 
 class DisplayString;
 class PSPlayerStats;
+class Image;
 
 // The mini profile of a player: the persona of the welcome screen, the name, the presence and the stats. The user
 // section shows it for the local player and the hover card shows it for a player under the mouse in the online menus.
@@ -16,6 +17,14 @@ struct GenOnlineProfileLine
 {
 	UnicodeString label;
 	UnicodeString value;
+	// Signal bars drawn right of the value for a connection line, 1 to 5, or 0 and less for none.
+	Int bars = 0;
+	// A bright label reads like a value, for a list of names.
+	Bool bright = FALSE;
+	// A section line starts a group under a rule, with its label as the group title and no value.
+	Bool section = FALSE;
+	// A warning line shows its label across the card in the error colour.
+	Bool warning = FALSE;
 };
 
 struct GenOnlinePlayerCardInfo
@@ -41,7 +50,12 @@ void GenOnlineDrawCountStat(DisplayString *value, DisplayString *label, Int coun
 // Shows the hover card of a player beside the screen rectangle under the mouse. The card waits a moment before it
 // shows and hides once the mouse leaves the rectangle.
 void GenOnlineShowPlayerCard(const GenOnlinePlayerCardInfo &info, Int left, Int top, Int right, Int bottom);
+// Shows the hover card at once, for a click on the name of a player.
+void GenOnlineShowPlayerCardNow(const GenOnlinePlayerCardInfo &info, Int left, Int top, Int right, Int bottom);
 void GenOnlineHidePlayerCard();
+// Shows the hover card of a lobby game in the same place and style as the card of a player: a title, a subtitle and lines.
+void GenOnlineShowGameCard(int64_t gameID, const UnicodeString &title, const UnicodeString &subtitle, const UnicodeString &detail, const Image *map,
+	const std::vector<GenOnlineProfileLine> &lines, Int left, Int top, Int right, Int bottom);
 
 // TRUE while the hover card is drawn, which starts once its show delay passed.
 Bool GenOnlinePlayerCardShown();
