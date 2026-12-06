@@ -2245,6 +2245,14 @@ void MultiPlayerLoadScreen::init( GameInfo *game )
 		if (!slot || !slot->isOccupied())
 			continue;
 
+		// GenOnline @bugfix arcticdolphin 28/11/2026 A player past the last row of the layout loads without a row.
+		if (m_progressBars[netSlot] == nullptr || m_playerNames[netSlot] == nullptr || m_playerSide[netSlot] == nullptr)
+		{
+			m_playerLookup[i] = netSlot;
+			netSlot++;
+			continue;
+		}
+
 		Color houseColor = TheMultiplayerSettings->getColor(slot->getApparentColor())->getColor();
 #if RTS_GENERALS
 		GadgetProgressBarSetEnabledBarColor(m_progressBars[netSlot],houseColor );
@@ -2293,10 +2301,14 @@ void MultiPlayerLoadScreen::init( GameInfo *game )
 
 	for(i = netSlot; i < MAX_SLOTS; ++i)
 	{
-		m_progressBars[i]->winHide(TRUE);
-		m_playerNames[i]->winHide(TRUE);
-		m_playerSide[i]->winHide(TRUE);
-		teamWin[i]->winHide(TRUE);
+		if (m_progressBars[i])
+			m_progressBars[i]->winHide(TRUE);
+		if (m_playerNames[i])
+			m_playerNames[i]->winHide(TRUE);
+		if (m_playerSide[i])
+			m_playerSide[i]->winHide(TRUE);
+		if (teamWin[i])
+			teamWin[i]->winHide(TRUE);
 	}
 
 	if(m_mapPreview)
@@ -2541,6 +2553,15 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
 		if (!slot || !slot->isOccupied())
 			continue;
 
+		// GenOnline @bugfix arcticdolphin 28/11/2026 A player past the last row of the layout loads without a row.
+		if (m_playerWin[netSlot] == nullptr || m_progressBars[netSlot] == nullptr || m_playerNames[netSlot] == nullptr ||
+			m_playerSide[netSlot] == nullptr || m_playerWinLosses[netSlot] == nullptr || m_playerTotalDisconnects[netSlot] == nullptr)
+		{
+			m_playerLookup[i] = netSlot;
+			netSlot++;
+			continue;
+		}
+
 		Color houseColor = TheMultiplayerSettings->getColor(slot->getApparentColor())->getColor();
 #if RTS_GENERALS
 		GadgetProgressBarSetEnabledBarColor(m_progressBars[netSlot],houseColor );
@@ -2603,8 +2624,10 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
 		if (!isPreorder)
 			preorderImg = nullptr;
 		const Image *rankImg = LookupSmallRankImage(favSide, rankPoints);
-		m_playerOfficerMedal[i]->winSetEnabledImage(0, preorderImg);
-		m_playerRank[i]->winSetEnabledImage(0, rankImg);
+		if (m_playerOfficerMedal[i])
+			m_playerOfficerMedal[i]->winSetEnabledImage(0, preorderImg);
+		if (m_playerRank[i])
+			m_playerRank[i]->winSetEnabledImage(0, rankImg);
 
 		UnicodeString formatString;
 
@@ -2713,7 +2736,8 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
 
 	for(i = netSlot; i < MAX_SLOTS; ++i)
 	{
-		m_playerWin[i]->winHide(TRUE);
+		if (m_playerWin[i])
+			m_playerWin[i]->winHide(TRUE);
 		//m_playerNames[i]->winHide(TRUE);
 		//m_playerSide[i]->winHide(TRUE);
 	}
@@ -2825,7 +2849,12 @@ MapTransferLoadScreen::~MapTransferLoadScreen()
 void MapTransferLoadScreen::init( GameInfo *game )
 {
 	// create the layout of the load screen
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 A 12 slot game shows the 12 row layout.
+	m_loadScreen = TheWindowManager->winCreateFromScript( GenOnlineLayoutForGame("Menus/MapTransferScreen.wnd", TheGameInfo) );
+#else
 	m_loadScreen = TheWindowManager->winCreateFromScript( "Menus/MapTransferScreen.wnd" );
+#endif
 	DEBUG_ASSERTCRASH(m_loadScreen, ("Can't initialize the map transfer loadscreen"));
 	if (!m_loadScreen)
 		return;
@@ -2872,6 +2901,13 @@ void MapTransferLoadScreen::init( GameInfo *game )
 		GameSlot *slot = game->getSlot(i);
 		if (!slot || !slot->isHuman())
 			continue;
+		// GenOnline @bugfix arcticdolphin 28/11/2026 A player past the last row of the layout loads without a row.
+		if (m_progressBars[netSlot] == nullptr || m_playerNames[netSlot] == nullptr || m_progressText[netSlot] == nullptr)
+		{
+			m_playerLookup[i] = netSlot;
+			netSlot++;
+			continue;
+		}
 		Color houseColor = TheMultiplayerSettings->getColor(slot->getApparentColor())->getColor();
 		GadgetProgressBarSetEnabledBarColor(m_progressBars[netSlot], houseColor );
 
@@ -2897,9 +2933,12 @@ void MapTransferLoadScreen::init( GameInfo *game )
 
 	for(i = netSlot; i < MAX_SLOTS; ++i)
 	{
-		m_progressBars[i]->winHide(TRUE);
-		m_playerNames[i]->winHide(TRUE);
-		m_progressText[i]->winHide(TRUE);
+		if (m_progressBars[i])
+			m_progressBars[i]->winHide(TRUE);
+		if (m_playerNames[i])
+			m_playerNames[i]->winHide(TRUE);
+		if (m_progressText[i])
+			m_progressText[i]->winHide(TRUE);
 	}
 }
 

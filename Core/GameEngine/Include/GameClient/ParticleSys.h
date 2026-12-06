@@ -591,6 +591,11 @@ public:
 	static void parseRandomRGBColor( INI* ini, void *instance, void *store, const void* /*userData*/ );
 	static void parseRandomRGBColorRate( INI* ini, void *instance, void *store, const void* /*userData*/ );
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 29/11/2026 The content probes hash the template fields of loaded particle systems.
+	void xferContentFields( Xfer *xfer ) { ParticleSystemInfo::xfer( xfer ); }
+#endif
+
 protected:
 	friend class ParticleSystemManager;					///< @todo remove this friendship
 	friend class ParticleSystem;								///< @todo remove this friendship
