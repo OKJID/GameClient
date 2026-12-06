@@ -13,7 +13,7 @@ tiled pieces do not sample their neighbours.
 A fourth atlas holds the radar van that drives on the GO bar art (LoadScreen.cpp drawGoLoadBarVan), from the logo
 session's layered art in GenOnline/tools/art/van-side: the body, the dish, four wheel frames and a dust puff.
 
-A fifth atlas holds the rank chevrons and the ammo pips over units, under their retail names and sizes.
+A fifth atlas holds the rank chevrons over units, under their retail names and sizes.
 
 Usage:
     python GenOnline/tools/genonline_ui_kit.py          write the INIs and the theme independent atlases into GenOnline/data/core and the theme
@@ -50,8 +50,8 @@ EXTRUDE = 1        # retail pixels of padding around each piece (SCALE texels)
 SUPERSAMPLE = 2    # samples per texel and axis
 # edge line width in layout pixels, three-piece bars carry it as Border, so the engine keeps it fixed at any bar height
 LINE_LAYOUT = 1.5
-# the weight of every tab line, the weight the 1 unit divider and frame lines come out at
-TAB_WEIGHT = 2.0
+# the weight of every tab line, the kit line of the list and panel frames, so a tab strip and the panel under it share one outline
+TAB_WEIGHT = LINE_LAYOUT
 # images whose INI entry gets a Border: the engine draws that many edge rows and columns at a fixed weight,
 # ceil(Border * H / 600) px, whatever size they are drawn at (three-piece bars, single images as a nine-slice).
 # The row art has no edge, its Border keeps the end caps at one width on every row height
@@ -320,12 +320,16 @@ def check_piece(w, h, state, checked):
 ARROW_FILLS = {"Enabled": FIELD_FILL, "Hilite": SOFT_FILL, "HiliteSelected": SOFT_FILL, "Pushed": SOFT_FILL, "Disabled": FILL_OFF}
 
 
+ARROW_GLYPH_SHARE = 0.55
+
+
 def arrow_piece(w, h, up, state):
     """The drop-down arrow: the right end of the field box with a stroke chevron and no line on its left,
-    so field and arrow read as one control."""
+    so field and arrow read as one control. The chevron takes ARROW_GLYPH_SHARE of the box, the size of the row menu chevron."""
     line, _, glyph = CONTROL[state]
     fill = ARROW_FILLS[state]
-    hit = chevron_glyph(w, h, up, (0.0, 0.0, w - LINE_LAYOUT, h))
+    side = min(w - LINE_LAYOUT, h) * ARROW_GLYPH_SHARE
+    hit = chevron_glyph(w, h, up, ((w - LINE_LAYOUT - side) / 2.0, (h - side) / 2.0, side, side))
 
     def sample(x, y):
         if edge(x, y, w, h, False, True) < LINE_LAYOUT:
@@ -735,6 +739,37 @@ def chevron_right_glyph(w, h):
     return stroke_glyph(w, h, [[(6.25, 4.5), (9.75, 8.0), (6.25, 11.5)]])
 
 
+def people_glyph(w, h):
+    """Two people side by side, head and shoulders each."""
+    return stroke_glyph(w, h, arcs=[(5.0, 5.5, 1.6, 0.0, 360.0), (11.0, 5.5, 1.6, 0.0, 360.0),
+                                    (5.0, 13.0, 3.0, 180.0, 180.0), (11.0, 13.0, 3.0, 180.0, 180.0)])
+
+
+def sliders_glyph(w, h):
+    """Three slider tracks with a square knob each, at different positions."""
+    def knob(cx, cy):
+        return [((cx - 1.0, cy - 1.75), (cx + 1.0, cy - 1.75), (cx + 1.0, cy + 1.75)),
+                ((cx - 1.0, cy - 1.75), (cx + 1.0, cy + 1.75), (cx - 1.0, cy + 1.75))]
+
+    return stroke_glyph(w, h, [[(2.5, 3.5), (13.5, 3.5)], [(2.5, 8.0), (13.5, 8.0)], [(2.5, 12.5), (13.5, 12.5)]],
+                        solids=knob(10.0, 3.5) + knob(5.5, 8.0) + knob(9.0, 12.5))
+
+
+def chat_mute_glyph(w, h):
+    """The chat bubble crossed by one slash from its bottom left to its top right, with no gap, so the bubble stays whole
+    at the size of a row icon."""
+    bubble = chat_glyph(w, h)
+    slash = stroke_glyph(w, h, [[(2.0, 14.0), (14.0, 2.0)]])
+    return lambda x, y: bubble(x, y) or slash(x, y)
+
+
+def flag_glyph(w, h):
+    """A report flag: a pole with a notched pennant at its top."""
+    return stroke_glyph(w, h, [[(4.0, 2.0), (4.0, 14.0)]],
+                        solids=[((4.5, 3.0), (12.5, 3.0), (10.0, 5.75)), ((4.5, 3.0), (10.0, 5.75), (4.5, 8.5)),
+                                ((10.0, 5.75), (12.5, 8.5), (4.5, 8.5))])
+
+
 # the communicator and dock icons, drawn without a cell in the glyph colours
 DOCK_ICON_SIZE = 16
 DOCK_ICONS = {
@@ -743,6 +778,11 @@ DOCK_ICONS = {
     "GODockChevronDown": lambda w, h: chevron_glyph(w, h, False),
     "GenOnlineDockChevronUp": lambda w, h: chevron_glyph(w, h, True),
     "GODockChevronRight": chevron_right_glyph,
+    "GODockDiplomacy": people_glyph,
+    "GODockQuickOptions": sliders_glyph,
+    "GODockChatMute": chat_mute_glyph,
+    "GODockBlock": keep_out_glyph,
+    "GODockReport": flag_glyph,
 }
 
 
@@ -757,7 +797,7 @@ def pieces2():
     mw, mh = SLIDER_MARKER_SIZE
     for state, color in SLIDER_MARKER.items():
         out.append((f"GOSliderThumb{state}", mw, mh, flat_piece(mw, mh, color)))
-    for name in (*genonline_map_icons.ICONS, *genonline_map_icons.GAME_ICONS):
+    for name in (*genonline_map_icons.ICONS, *genonline_map_icons.PIXEL_ICONS, *genonline_map_icons.GAME_ICONS):
         out.append((name, MAP_ICON_SIZE, MAP_ICON_SIZE, map_icon_art(name)))
     out.append(("GOMapFavouriteOn", STAR_SIZE, STAR_SIZE, map_star_piece(STAR_SIZE, STAR_ON[0], STAR_ON[1], 1.0)))
     # the inside band shows the inner half of a centred 2 unit stroke plus a little, so the outline star stays open
@@ -1368,10 +1408,9 @@ class VanBar:
 
 
 # =================================================================================================
-# Unit info: the rank chevrons and the ammo and contain pips the game draws over selected units (Drawable.cpp drawVeterancy,
-# drawAmmo, drawContained), under the retail names at the retail sizes. All are smooth shapes inside one thin dark outline, so
-# they stay clean at any size: the rank chevrons a light top edge over the retail yellow and orange, the ammo pips a lit gold
-# shell and the contain pips one lozenge for full and empty. Its own atlas.
+# Unit info: the rank chevrons the game draws over selected units (Drawable.cpp drawVeterancy), under the retail names at the
+# retail sizes. They are smooth shapes inside one thin dark outline, so they stay clean at any size, a light top edge over the
+# retail yellow and orange. The ammo and contain pips keep the retail art. Its own atlas.
 # =================================================================================================
 
 UNIT_INFO_TEXTURE_NAME = "GenOnline_UnitInfo.tga"
@@ -1379,7 +1418,7 @@ UNIT_INFO_TEXTURE_PATH = DATA / "Art" / "Textures" / UNIT_INFO_TEXTURE_NAME
 UNIT_INFO_INI_PATH = DATA / "Data" / "INI" / "MappedImages" / "TextureSize_512" / "ZZ_GenOnline_UnitInfo.INI"
 UNIT_INFO_ATLAS_WIDTH = 64
 UNIT_INFO_SCALE = 3  # texels per retail px, about the screen px the engine draws one at, which it shrinks without mipmaps, so no texel is skipped
-UNIT_INFO_TITLE = "the unit rank chevrons and ammo and contain pips"
+UNIT_INFO_TITLE = "the unit rank chevrons"
 
 # A rank chevron is a gold band bent up to a point inside a thin outline, drawn as a smooth shape so it stays clean at any size:
 # a light top edge, the retail yellow and the retail orange underside. Each is measured in retail px.
@@ -1453,93 +1492,10 @@ def unit_chevrons_piece(count, w=5):
     return unit_smooth_piece(w, unit_chevrons_height(count), sample)
 
 
-# A full contain pip is near white because the engine tints it green or blue: a white centre column, light grey sides, the
-# retail grey V across the upper body and a grey lower facet. An empty one is the retail warm grey, a little see
-# through so it sits on the ground.
-UNIT_PIP_WHITE = rgba("#FFFFFF")
-UNIT_PIP_SIDE = rgba("#CDCDCD")
-UNIT_PIP_SHADE = rgba("#818181")
-UNIT_PIP_WELL = rgba("#736356", 0.75)
-UNIT_PIP_OUTLINE = rgba("#0A0B08", 0.92)
-UNIT_PIP_OUTLINE_WIDTH = 0.55  # retail px, about one screen pixel at 1080p
-UNIT_PIP_TIP = 1.75            # retail px from a point of the lozenge to its straight sides
-UNIT_PIP_V = (3.75, 4.6, 0.45)  # retail px from the top to the centre of the V at the sides and at the middle, and its half thickness
-UNIT_PIP_INSET = (0.25, 0.4)   # retail px from the sides and from the ends of the image, so the outline stays inside it
-
-
-def unit_pip_piece(w, h, full):
-    """A contain pip, a narrow vertical hexagon with pointed ends, drawn smooth so its outline is even on every side."""
-    left, right, top, bottom, middle = UNIT_PIP_INSET[0], w - UNIT_PIP_INSET[0], UNIT_PIP_INSET[1], h - UNIT_PIP_INSET[1], w / 2.0
-    hexagon = [(middle, top), (right, top + UNIT_PIP_TIP), (right, bottom - UNIT_PIP_TIP),
-               (middle, bottom), (left, bottom - UNIT_PIP_TIP), (left, top + UNIT_PIP_TIP)]
-    lower = hexagon[2:5]
-
-    def sample(x, y):
-        d = unit_polygon_distance(x, y, hexagon)
-        if d >= 0.0:
-            return None
-        if d > -UNIT_PIP_OUTLINE_WIDTH:
-            return UNIT_PIP_OUTLINE
-        if not full:
-            return UNIT_PIP_WELL
-        v = UNIT_PIP_V[1] - (UNIT_PIP_V[1] - UNIT_PIP_V[0]) * abs(x - middle) / (middle - left)
-        if abs(y - v) < UNIT_PIP_V[2] or min(map_edge_distance(x, y, [a, b]) for a, b in zip(lower, lower[1:])) < 2 * UNIT_PIP_OUTLINE_WIDTH:
-            return UNIT_PIP_SHADE
-        return UNIT_PIP_WHITE if abs(x - middle) < 0.5 else UNIT_PIP_SIDE
-
-    return unit_smooth_piece(w, h, sample)
-
-
-# An ammo pip is a shell: a pointed tip over a straight case with a dark seam between them, inside the same thin outline as the
-# contain pips. A full shell is gold lit from the left with a near white highlight down its upper middle, an empty one the see
-# through warm grey of an empty contain pip.
-UNIT_AMMO_LIT = rgba("#FFD85A")
-UNIT_AMMO_GOLD = rgba("#FFF200")
-UNIT_AMMO_SHADE = rgba("#D06A00")
-UNIT_AMMO_TIP = rgba("#FF9A10")
-UNIT_AMMO_HIGHLIGHT = rgba("#FFFCC8")
-UNIT_AMMO_BASE = rgba("#FBAF5D")
-UNIT_AMMO_INSET = (0.25, 0.4)  # retail px from the sides and from the ends of the image, so the outline stays inside it
-UNIT_AMMO_SHOULDER = 2.1       # retail px from the top to where the tip reaches the full width
-UNIT_AMMO_SEAM = (3.0, 3.45)   # retail px from the top to the top and the bottom of the seam
-UNIT_AMMO_BASE_HEIGHT = 0.7    # retail px of the lighter base ring
-
-
-def unit_ammo_piece(w, h, full):
-    """An ammo pip, a shell with a pointed tip, drawn smooth so its outline is even on every side."""
-    left, right, top, bottom, middle = UNIT_AMMO_INSET[0], w - UNIT_AMMO_INSET[0], UNIT_AMMO_INSET[1], h - UNIT_AMMO_INSET[1], w / 2.0
-    shell = [(left, bottom), (left, top + UNIT_AMMO_SHOULDER), (middle - 0.48, top + 0.4), (middle, top), (middle + 0.48, top + 0.4),
-             (right, top + UNIT_AMMO_SHOULDER), (right, bottom)]
-
-    def sample(x, y):
-        d = unit_polygon_distance(x, y, shell)
-        if d >= 0.0:
-            return None
-        if d > -UNIT_PIP_OUTLINE_WIDTH or UNIT_AMMO_SEAM[0] <= y <= UNIT_AMMO_SEAM[1]:
-            return UNIT_PIP_OUTLINE
-        if not full:
-            return UNIT_PIP_WELL
-        share = (x - left) / (right - left)
-        if y < UNIT_AMMO_SEAM[0]:
-            return UNIT_AMMO_HIGHLIGHT if abs(x - middle) < 0.35 else UNIT_AMMO_TIP if share > 0.5 else UNIT_AMMO_LIT
-        if y > bottom - UNIT_PIP_OUTLINE_WIDTH - UNIT_AMMO_BASE_HEIGHT:
-            return UNIT_AMMO_BASE
-        if share < 0.3:
-            return UNIT_AMMO_LIT
-        if share > 0.68:
-            return UNIT_AMMO_SHADE
-        return UNIT_AMMO_HIGHLIGHT if y < UNIT_AMMO_SEAM[1] + 1.6 else UNIT_AMMO_GOLD
-
-    return unit_smooth_piece(w, h, sample)
-
-
 def unit_info_pieces():
     """The retail image names at the retail sizes in retail px."""
     chevrons = [(f"SCVeter{count}", 5, unit_chevrons_height(count), unit_chevrons_piece(count)) for count in (1, 2, 3)]
-    pips = [("SCPPipFull", 4, 10, unit_pip_piece(4, 10, True)), ("SCPPipEmpty", 4, 10, unit_pip_piece(4, 10, False))]
-    # As retail, an ammo pip is as wide as a contain pip and five sixths of its height.
-    ammo = [("SCPAmmoFull", 4, 8, unit_ammo_piece(4, 8, True)), ("SCPAmmoEmpty", 4, 8, unit_ammo_piece(4, 8, False))]
-    return chevrons + ammo + pips
+    return chevrons
 
 # ============================== end of the unit info section ==============================
 

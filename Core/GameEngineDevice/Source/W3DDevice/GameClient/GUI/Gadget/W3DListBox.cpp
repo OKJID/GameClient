@@ -762,16 +762,15 @@ void W3DGadgetListBoxDraw( GameWindow *window, WinInstanceData *instData )
 
 #if defined(GENONLINE)
 	if( kitBorder )
-	{
 		GadgetListBoxDrawKitLines( x, y, width, height, TRUE, TRUE, TRUE, TRUE );
-		// GenOnline @tweak arcticdolphin 01/12/2026 The scroll bar sits in its own column behind one frame line on its left.
-		if( list->slider && !list->slider->winIsHidden() )
-		{
-			Int sliderX, sliderY;
-			list->slider->winGetScreenPosition( &sliderX, &sliderY );
-			const Int line = GadgetListBoxGetKitScrollLineWidth();
-			GadgetListBoxDrawKitLines( sliderX - line, y, line, height, TRUE, FALSE, FALSE, FALSE );
-		}
+	// GenOnline @tweak arcticdolphin 01/12/2026 The scroll bar sits in its own column behind one frame line on its left.
+	// GenOnline @tweak arcticdolphin 03/12/2026 A list without a frame of its own also separates its scroll column.
+	if( comboFrame <= 0 && list->slider && !list->slider->winIsHidden() && GadgetListBoxHasKitScrollBar() )
+	{
+		Int sliderX, sliderY;
+		list->slider->winGetScreenPosition( &sliderX, &sliderY );
+		const Int line = GadgetListBoxGetKitScrollLineWidth();
+		GadgetListBoxDrawKitLines( sliderX - line, y, line, height, TRUE, FALSE, FALSE, FALSE );
 	}
 
 #endif

@@ -46,6 +46,11 @@ public:
 	Int						height;				///< pixel height of font
 	void*					fontData;  ///< font data to be filled out for device specific font
 	Bool					bold;				 ///< is this font bold
+#if defined(GENONLINE)
+	// GenOnline @tweak arcticdolphin 02/12/2026 Where the capitals sit in a text line, 0 height when the device does not know.
+	Int						capTop = 0;
+	Int						capHeight = 0;
+#endif
 };
 EMPTY_DTOR(GameFont)
 

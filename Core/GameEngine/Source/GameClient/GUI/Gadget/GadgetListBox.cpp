@@ -717,6 +717,13 @@ static Int addEntry( UnicodeString *string, Int color, Int row, Int column, Game
 			adjustDisplay( window, 0, TRUE );
 #endif
 		}
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 03/12/2026 A row overwritten with shorter text, such as a deleted chat message, shrinks again.
+		else if (rowHeight < oldRowHeight && !listboxLayoutDeferred( window ))
+		{
+			computeTotalHeight( window );
+		}
+#endif
 	}
 	else
 	{
@@ -2870,7 +2877,6 @@ void GadgetListBoxDrawHeaderCell( GameWindow *cell, WinInstanceData *instData, I
 	cell->winGetScreenPosition( &x, &y );
 	cell->winGetSize( &width, &height );
 
-	const Int lineWidth = min( 2, max( 1, GadgetListBoxGetKitScrollLineWidth() ) );
 	TheWindowManager->winFillRect( GOUIColor( GOUICOLOR_FIELD_FILL, GameMakeColor( 5, 7, 15, 255 ) ), 1.0f, x, y, x + width, y + height );
 	// The list frame below draws the line that separates the header, so the strip only adds the top and the outer sides.
 	GadgetListBoxDrawKitLines( x, y, width, height, left, TRUE, right, FALSE );
@@ -2901,14 +2907,17 @@ void GadgetListBoxDrawHeaderCell( GameWindow *cell, WinInstanceData *instData, I
 	clipRegion.hi.y = y + height;
 	text->setClipRegion( &clipRegion );
 	const Int textX = x + labelInset + GameWindowManager::winScaleLayoutSize( TEXT_X_OFFSET );
-	text->draw( textX, y + (height - textHeight) / 2, textColor, GameMakeColor( 0, 0, 0, 255 ) );
+	// GenOnline @bugfix arcticdolphin 02/12/2026 The capitals of the label and the chevron centre on the middle of the cell, the line height adds leading below them.
+	const Int middle = y + height / 2;
+	const Int textY = font->capHeight > 0 ? middle - font->capTop - font->capHeight / 2 : y + (height - textHeight) / 2;
+	text->draw( textX, textY, textColor, GameMakeColor( 0, 0, 0, 255 ) );
 	if( sort == 0 )
 		return;
 
 	// GenOnline @tweak arcticdolphin 01/12/2026 The sort direction is the kit chevron after the label, pointing down for a descending sort.
 	const Int size = textHeight;
 	GenOnlineDrawDockIcon( sort == 2 ? "GODockChevronDown" : "GenOnlineDockChevronUp", hovered,
-		textX + textWidth + GameWindowManager::winScaleLayoutSize( 2 ), y + (height - lineWidth - size) / 2, size );
+		textX + textWidth + GameWindowManager::winScaleLayoutSize( 2 ), middle - size / 2, size );
 }
 
 //=============================================================================

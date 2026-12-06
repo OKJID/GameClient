@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Generals Online anti-cheat shields: the icons the lobby list and the game setup screen draw for a lobby anti-cheat.
 
-One atlas of six heater shields of 32x32 image units at TEXELS texels per unit, drawn by supersampling (no third party packages): no anti-cheat (grey
-outline with a dash), the built in GenOnline anti-cheat (kit blue with a check mark), Easy Anti-Cheat (green with a check
-mark) and a dimmed copy of each for a lobby this client cannot join.
+One atlas of two heater shields of 32x32 image units at TEXELS texels per unit: Easy Anti-Cheat (the blue of its brand, with a check mark)
+and a dimmed copy for a lobby this client cannot join. Only an Easy Anti-Cheat lobby shows a shield. The shield is a solid
+with its mark cut out, lit by chisel of genonline_map_icons.py like the retail Cash and TecBuilding images, so it reads as
+one family with the lobby icons.
 
 Outputs (GenOnline/data/core):
     Art/Textures/GenOnline_Shields.tga                              the atlas, 32 bit RGBA, uncompressed
-    Data/INI/MappedImages/TextureSize_512/ZZ_GenOnline_Shields.INI  the six MappedImages
+    Data/INI/MappedImages/TextureSize_512/ZZ_GenOnline_Shields.INI  the two MappedImages
 
 Usage:
     python GenOnline/tools/genonline_shields.py           write the files
@@ -20,6 +21,10 @@ import struct
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import genonline_map_icons as map_icons  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "GenOnline" / "data" / "core"
 
@@ -30,25 +35,13 @@ IMAGE_INI = "Data/INI/MappedImages/TextureSize_512/ZZ_GenOnline_Shields.INI"
 CELL = 32
 # The texture holds this many texels per image unit, so a shield stays sharp when the lobby list draws it at the row height on a large screen.
 TEXELS = 2
-SAMPLES = 4  # per axis
-OUTLINE = 2.0
 DIM_ALPHA = 0.35
+MARK_WIDTH = 1.9  # half width of the cut out check mark in image units
 
-GREY = (150, 150, 150)
-BLUE = (98, 109, 250)  # the control edge of the kit
-GREEN = (56, 224, 122)
-WHITE = (255, 255, 255)
-
-# (image name, fill, outline, mark), the dim variants follow in the same order
+# (image name, hue of genonline_map_icons.py HUES), the dim variants follow in the same order
 KINDS = [
-    ("GOShieldNone", None, GREY, "dash"),
-    ("GOShieldBuiltIn", BLUE, None, "check"),
-    ("GOShieldEac", GREEN, None, "check"),
+    ("GOShieldEac", "eac"),
 ]
-
-
-def tint(color, amount):
-    return tuple(round(c + (255 - c) * amount) for c in color)
 
 
 def bezier(p0, p1, p2, p3, steps=24):
@@ -66,7 +59,6 @@ SHIELD = ([(5.0, 4.0), (27.0, 4.0), (27.0, 15.0)]
           + bezier((27.0, 15.0), (27.0, 22.0), (21.5, 26.5), (16.0, 29.0))
           + bezier((16.0, 29.0), (10.5, 26.5), (5.0, 22.0), (5.0, 15.0)))
 CHECK = [(10.5, 16.0), (14.5, 20.5), (22.0, 11.5)]
-DASH = [(11.0, 16.0), (21.0, 16.0)]
 
 
 def inside(poly, x, y):
@@ -93,57 +85,24 @@ def path_distance(path, x, y, closed=False):
     return min(segment_distance(x, y, pts[i], pts[i + 1]) for i in range(len(pts) - 1))
 
 
-def coverage():
-    """Per texel of one cell: (outline, fill, check, dash) coverage in 0..1, from SAMPLES x SAMPLES samples."""
+def cover():
+    """The shield with its check mark cut out, at map_icons.SUPER samples per image unit, as rows of 0 or 1."""
+    n = CELL * map_icons.SUPER
     rows = []
-    for py in range(CELL * TEXELS):
+    for py in range(n):
+        y = (py + 0.5) / map_icons.SUPER
         row = []
-        for px in range(CELL * TEXELS):
-            o = f = c = d = 0
-            for sy in range(SAMPLES):
-                for sx in range(SAMPLES):
-                    x = (px + (sx + 0.5) / SAMPLES) / TEXELS
-                    y = (py + (sy + 0.5) / SAMPLES) / TEXELS
-                    if inside(SHIELD, x, y):
-                        if path_distance(SHIELD, x, y, True) < OUTLINE:
-                            o += 1
-                        else:
-                            f += 1
-                    if path_distance(CHECK, x, y) < 1.6:
-                        c += 1
-                    if path_distance(DASH, x, y) < 1.0:
-                        d += 1
-            n = SAMPLES * SAMPLES
-            row.append((o / n, f / n, c / n, d / n))
+        for px in range(n):
+            x = (px + 0.5) / map_icons.SUPER
+            row.append(1.0 if inside(SHIELD, x, y) and path_distance(CHECK, x, y) >= MARK_WIDTH else 0.0)
         rows.append(row)
     return rows
 
 
-def over(dst, color, alpha):
-    """Composite color at alpha over a premultiplied (r, g, b, a) float pixel."""
-    r, g, b, a = dst
-    k = 1 - alpha
-    return (r * k + color[0] * alpha, g * k + color[1] * alpha, b * k + color[2] * alpha, a * k + alpha)
-
-
-def render(cov, fill, outline, mark, dim):
+def render(hue):
     """One cell as rows of (r, g, b, a) bytes."""
-    edge = outline or tint(fill, 0.55)
-    mark_color = GREY if mark == "dash" else WHITE
-    rows = []
-    for row in cov:
-        out = []
-        for o, f, c, d in row:
-            px = (0.0, 0.0, 0.0, 0.0)
-            if fill:
-                px = over(px, fill, f)
-            px = over(px, edge, o)
-            px = over(px, mark_color, c if mark == "check" else d)
-            a = px[3]
-            rgb = edge if a == 0 else tuple(px[i] / a for i in range(3))
-            out.append((*(round(v) for v in rgb), round(a * 255 * (DIM_ALPHA if dim else 1))))
-        rows.append(out)
-    return rows
+    lit = map_icons.chisel(cover(), hue, size=CELL * TEXELS, units=CELL)
+    return [[tuple(round(max(0.0, min(1.0, v)) * 255) for v in p) for p in row] for row in lit]
 
 
 def names():
@@ -151,8 +110,9 @@ def names():
 
 
 def build_tga():
-    cov = coverage()
-    cells = [render(cov, fill, outline, mark, dim) for dim in (False, True) for _, fill, outline, mark in KINDS]
+    lit = {hue: render(hue) for _, hue in KINDS}
+    dimmed = lambda rows: [[(r, g, b, round(a * DIM_ALPHA)) for r, g, b, a in row] for row in rows]
+    cells = [lit[hue] for _, hue in KINDS] + [dimmed(lit[hue]) for _, hue in KINDS]
     width = CELL * TEXELS * len(cells)
     header = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, width, CELL * TEXELS, 32, 0x08)
     body = bytearray()
