@@ -57,6 +57,9 @@
 #include "ddsfile.h"
 #include "bitmaphandler.h"
 #include "WWDebug/wwprofile.h"
+#if defined(GENONLINE)
+#include "GenOnlineD3D8To9.h"
+#endif
 
 bool TextureLoader::TextureLoadSuspended;
 int TextureLoader::TextureInactiveOverrideTime = 0;
@@ -1278,6 +1281,14 @@ void TextureLoadTaskClass::Apply_Missing_Texture()
 	WWASSERT(TextureLoader::Is_DX8_Thread());
 	WWASSERT(!D3DTexture);
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 02/12/2026 The release log names the textures that show the missing texture instead.
+	static unsigned failures = 0;
+	if (GenOnlineD3D8To9ShouldLogFailure(++failures))
+	{
+		DX8Wrapper::GenOnline_Log("[RENDER] texture %s shows the missing texture (failure %u)", Texture != nullptr ? Texture->Get_Full_Path().str() : "?", failures);
+	}
+#endif
 	D3DTexture = MissingTexture::_Get_Missing_Texture();
 	Apply(true);
 }

@@ -4,6 +4,10 @@
  */
 
 #include "d3d8to9.hpp"
+#include "include/GenOnlineD3D8To9.h"
+
+static GenOnlineD3D8To9FailureCount LodFailures;
+static GenOnlineD3D8To9FailureCount LockFailures;
 
 Direct3DTexture8::Direct3DTexture8(Direct3DDevice8 *Device, IDirect3DTexture9 *ProxyInterface) :
 	Device(Device), ProxyInterface(ProxyInterface)
@@ -119,14 +123,77 @@ D3DRESOURCETYPE STDMETHODCALLTYPE Direct3DTexture8::GetType()
 
 DWORD STDMETHODCALLTYPE Direct3DTexture8::SetLOD(DWORD LODNew)
 {
-	return ProxyInterface->SetLOD(LODNew);
+	if (Shadow == nullptr)
+		return ProxyInterface->SetLOD(LODNew);
+
+	// A default pool texture ignores SetLOD, so the device copy is created again without the skipped top levels and a lower texture quality saves video memory.
+	const DWORD Previous = Lod;
+	D3DSURFACE_DESC Top;
+	Shadow->GetLevelDesc(0, &Top);
+	UINT BlockDimension = 1;
+	GetFormatBlockBytes(Top.Format, BlockDimension);
+	const DWORD LevelCount = Shadow->GetLevelCount();
+	const DWORD Clamped = GenOnlineD3D8To9ClampLod(Top.Width, Top.Height, LevelCount, LODNew, BlockDimension);
+	if (Clamped == Lod)
+		return Previous;
+
+	D3DSURFACE_DESC DeviceTop;
+	ProxyInterface->GetLevelDesc(0, &DeviceTop);
+	D3DSURFACE_DESC NewTop;
+	Shadow->GetLevelDesc(Clamped, &NewTop);
+
+	IDirect3DDevice9 *const Device9 = Device->GetProxyInterface();
+	IDirect3DTexture9 *Reduced = nullptr;
+	const HRESULT hr = Device9->CreateTexture(NewTop.Width, NewTop.Height, LevelCount - Clamped, DeviceTop.Usage, Top.Format, D3DPOOL_DEFAULT, &Reduced, nullptr);
+	if (FAILED(hr))
+	{
+		GenOnlineD3D8To9LogFailure(LodFailures, "[RENDER] d3d9ex: SetLOD %lu could not create %ux%u levels=%lu format=%d hr=0x%08lX, the texture keeps LOD %lu",
+			static_cast<unsigned long>(Clamped), NewTop.Width, NewTop.Height, static_cast<unsigned long>(LevelCount - Clamped), static_cast<int>(Top.Format), static_cast<unsigned long>(hr), static_cast<unsigned long>(Lod));
+		return Previous;
+	}
+
+	// The engine binds textures through its own cache, so a stage that holds the old device copy gets the new one here.
+	for (DWORD Stage = 0; Stage < 8; ++Stage)
+	{
+		IDirect3DBaseTexture9 *Bound = nullptr;
+		if (SUCCEEDED(Device9->GetTexture(Stage, &Bound)) && Bound != nullptr)
+		{
+			if (Bound == ProxyInterface)
+				Device9->SetTexture(Stage, Reduced);
+			Bound->Release();
+		}
+	}
+
+	Device->ProxyAddressLookupTable->DeleteAddress(this);
+	ProxyInterface->Release();
+	ProxyInterface = Reduced;
+	Device->ProxyAddressLookupTable->SaveAddress(this, ProxyInterface);
+	Lod = Clamped;
+
+	for (DWORD Level = 0; Level < Levels.size(); ++Level)
+	{
+		IDirect3DSurface9 *Target = nullptr;
+		if (Level >= Clamped)
+			ProxyInterface->GetSurfaceLevel(Level - Clamped, &Target);
+		Levels[Level]->SetUploadTarget(Target);
+		Levels[Level]->NotifyWritten(nullptr);
+	}
+
+	return Previous;
 }
 DWORD STDMETHODCALLTYPE Direct3DTexture8::GetLOD()
 {
+	if (Shadow != nullptr)
+		return Lod;
+
 	return ProxyInterface->GetLOD();
 }
 DWORD STDMETHODCALLTYPE Direct3DTexture8::GetLevelCount()
 {
+	// The shadow keeps every level, as the D3D8 managed texture did whatever its LOD.
+	if (Shadow != nullptr)
+		return Shadow->GetLevelCount();
+
 	return ProxyInterface->GetLevelCount();
 }
 
@@ -137,7 +204,7 @@ HRESULT STDMETHODCALLTYPE Direct3DTexture8::GetLevelDesc(UINT Level, D3DSURFACE_
 
 	D3DSURFACE_DESC SurfaceDesc;
 
-	const HRESULT hr = ProxyInterface->GetLevelDesc(Level, &SurfaceDesc);
+	const HRESULT hr = (Shadow != nullptr ? Shadow : ProxyInterface)->GetLevelDesc(Level, &SurfaceDesc);
 	if (FAILED(hr))
 		return hr;
 
@@ -179,7 +246,16 @@ HRESULT STDMETHODCALLTYPE Direct3DTexture8::LockRect(UINT Level, D3DLOCKED_RECT 
 	if (Shadow != nullptr)
 		return Level < Levels.size() ? Levels[Level]->LockRect(pLockedRect, pRect, Flags) : D3DERR_INVALIDCALL;
 
-	return ProxyInterface->LockRect(Level, pLockedRect, pRect, Flags);
+	const HRESULT hr = ProxyInterface->LockRect(Level, pLockedRect, pRect, Flags);
+	if (FAILED(hr))
+	{
+		D3DSURFACE_DESC Desc = {};
+		ProxyInterface->GetLevelDesc(Level, &Desc);
+		GenOnlineD3D8To9LogFailure(LockFailures, "[RENDER] d3d9ex: texture LockRect failed hr=0x%08lX level=%u %ux%u format=%d pool=%d usage=0x%lX",
+			static_cast<unsigned long>(hr), Level, Desc.Width, Desc.Height, static_cast<int>(Desc.Format), static_cast<int>(Desc.Pool), static_cast<unsigned long>(Desc.Usage));
+		GenOnlineD3D8To9ScratchLockedRect(Desc, pLockedRect);
+	}
+	return hr;
 }
 HRESULT STDMETHODCALLTYPE Direct3DTexture8::UnlockRect(UINT Level)
 {

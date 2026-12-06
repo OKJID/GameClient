@@ -5,6 +5,9 @@
 
 #include "d3d8to9.hpp"
 
+static GenOnlineD3D8To9FailureCount UploadFailures;
+static GenOnlineD3D8To9FailureCount LockFailures;
+
 Direct3DSurface8::Direct3DSurface8(Direct3DDevice8 *Device, IDirect3DSurface9 *ProxyInterface) :
 	Device(Device), ProxyInterface(ProxyInterface)
 {
@@ -20,7 +23,15 @@ Direct3DSurface8::~Direct3DSurface8()
 		return;
 
 	ProxyInterface->Release();
-	UploadTarget->Release();
+	if (UploadTarget != nullptr)
+		UploadTarget->Release();
+}
+
+void Direct3DSurface8::SetUploadTarget(IDirect3DSurface9 *Target)
+{
+	if (UploadTarget != nullptr)
+		UploadTarget->Release();
+	UploadTarget = Target;
 }
 
 void Direct3DSurface8::NotifyWritten(const RECT *pRect)
@@ -47,7 +58,12 @@ void Direct3DSurface8::NotifyWritten(const RECT *pRect)
 	}
 
 	const POINT Point = { Rect.left, Rect.top };
-	Device->GetProxyInterface()->UpdateSurface(ProxyInterface, &Rect, UploadTarget, &Point);
+	const HRESULT hr = Device->GetProxyInterface()->UpdateSurface(ProxyInterface, &Rect, UploadTarget, &Point);
+	if (FAILED(hr))
+	{
+		GenOnlineD3D8To9LogFailure(UploadFailures, "[RENDER] d3d9ex: UpdateSurface failed hr=0x%08lX %ldx%ld of %ux%u format=%d",
+			static_cast<unsigned long>(hr), Rect.right - Rect.left, Rect.bottom - Rect.top, Desc.Width, Desc.Height, static_cast<int>(Desc.Format));
+	}
 }
 
 HRESULT STDMETHODCALLTYPE Direct3DSurface8::QueryInterface(REFIID riid, void **ppvObj)
@@ -139,12 +155,20 @@ HRESULT STDMETHODCALLTYPE Direct3DSurface8::GetDesc(D3DSURFACE_DESC8 *pDesc)
 }
 HRESULT STDMETHODCALLTYPE Direct3DSurface8::LockRect(D3DLOCKED_RECT *pLockedRect, const RECT *pRect, DWORD Flags)
 {
-	if (UploadTarget == nullptr)
-		return ProxyInterface->LockRect(pLockedRect, pRect, Flags);
-
 	// The system memory shadow takes no discard or no overwrite hints, and the D3D8 managed pool ignored them too.
-	const HRESULT hr = ProxyInterface->LockRect(pLockedRect, pRect, Flags & ~(D3DLOCK_DISCARD | D3DLOCK_NOOVERWRITE));
-	if (SUCCEEDED(hr))
+	const HRESULT hr = UploadTarget == nullptr
+		? ProxyInterface->LockRect(pLockedRect, pRect, Flags)
+		: ProxyInterface->LockRect(pLockedRect, pRect, Flags & ~(D3DLOCK_DISCARD | D3DLOCK_NOOVERWRITE));
+	if (FAILED(hr))
+	{
+		D3DSURFACE_DESC Desc = {};
+		ProxyInterface->GetDesc(&Desc);
+		GenOnlineD3D8To9LogFailure(LockFailures, "[RENDER] d3d9ex: LockRect failed hr=0x%08lX %ux%u format=%d pool=%d usage=0x%lX",
+			static_cast<unsigned long>(hr), Desc.Width, Desc.Height, static_cast<int>(Desc.Format), static_cast<int>(Desc.Pool), static_cast<unsigned long>(Desc.Usage));
+		GenOnlineD3D8To9ScratchLockedRect(Desc, pLockedRect);
+		return hr;
+	}
+	if (UploadTarget != nullptr)
 	{
 		LockWrites = (Flags & D3DLOCK_READONLY) == 0;
 		LockedWhole = pRect == nullptr;

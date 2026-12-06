@@ -44,3 +44,25 @@ by `fullscreen_mode`.
   falls back to its fixed function path.
 - `vs_1_1` vertex shaders get `dcl` instructions from their Direct3D 8 declaration, using the documented register mapping.
 - The layer does not use D3DX.
+- `SetLOD` on a managed texture creates its device copy again without the skipped top levels, so a lower texture quality
+  saves video memory as the Direct3D 8 managed pool did. The system memory copy keeps every level.
+- A lock that fails hands out scratch memory with the error, because the engine writes through the lock pointer without
+  checking the result.
+
+## Failures
+
+- When the D3D9Ex device cannot be created, or the Direct3D 9 runtime is missing, the game falls back to the system
+  `d3d8.dll` for that session and logs why. The fallback is not saved, so the next start tries D3D9Ex again.
+- A removed or hung device cannot be reset. The game stops rendering, shows a message and quits.
+
+## Release log
+
+Lines that start with `[RENDER]` in `%LOCALAPPDATA%\genonline\logs\genonline_zerohour.log` (or `genonline_generals.log`):
+
+- At device creation: the backend, whether it fell back, the adapter, driver and version, vendor and device id, the
+  texture memory the device reports, the swap effect, and for D3D9Ex the dedicated and shared memory from DXGI.
+- Every failed device creation or reset, texture or buffer creation, lock, surface upload and copy, with the HRESULT,
+  format, pool asked for and pool used, usage, size and levels.
+- Every texture that shows the missing texture instead, by name.
+
+Repeated failures of one kind are logged for the first 32 and then every 256th.
