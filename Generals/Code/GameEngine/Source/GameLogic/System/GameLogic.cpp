@@ -2095,15 +2095,12 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 	// GenOnline @feature arcticdolphin 21/11/2026 Internet games keep the load screen up for a minimum time and start the first frames together.
 	const UnsignedInt minLoadScreenDisplayTime = 2000;
 	UnsignedInt minLoadScreenEndTime = isInInternetGame() ? (timeGetTime() + minLoadScreenDisplayTime) : 0;
-	Bool loadScreenHolds = m_loadScreen != nullptr && m_loadScreen->holdsAfterLoad();
 
-	while (!isProgressComplete() || (minLoadScreenEndTime != 0 && timeGetTime() < minLoadScreenEndTime) || loadScreenHolds)
+	while (!isProgressComplete() || (minLoadScreenEndTime != 0 && timeGetTime() < minLoadScreenEndTime))
 	{
 		updateLoadProgress(101); // keep greater then 100
 		testTimeOut();
-		// short sleeps while the credit holds keep its bar and Esc check smooth
-		Sleep(loadScreenHolds ? 15 : 100);
-		loadScreenHolds = m_loadScreen != nullptr && m_loadScreen->holdsAfterLoad();
+		Sleep(100);
 	}
 
 	Bool syncedStart = FALSE;
