@@ -3,6 +3,7 @@
   "builtin-baseline": "b61d33065508ba0d5e393206abb3cb2366299699",
   "dependencies": [
     "zlib",
+    { "name": "icu", "platform": "!windows" },
     "stb",
     "genonline-plugin-sdk",
     "protobuf",
@@ -32,6 +33,10 @@
     "openal-audio": {
       "description": "Trimmed static FFmpeg and OpenAL Soft for the OpenAL audio backend",
       "dependencies": [ "ffmpeg", "openal-soft" ]
+    },
+    "tests": {
+      "description": "Link ICU into the unit tests to compare it with IcuLoader",
+      "dependencies": [ "icu" ]
     }
   }
 }
