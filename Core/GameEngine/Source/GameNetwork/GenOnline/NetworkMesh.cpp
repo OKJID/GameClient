@@ -2390,6 +2390,41 @@ void NetworkMesh::Disconnect()
 	m_gns.CloseListenSocket();
 }
 
+void NetworkMesh::TickLinkHealth(int64_t nowMs)
+{
+	if (nowMs < m_nextLinkHealthMs)
+	{
+		return;
+	}
+	m_nextLinkHealthMs = nowMs + 1000;
+
+	GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+	if (pLobbyInterface == nullptr || !pLobbyInterface->IsInLobby() || TheGenOnlineGame == nullptr || TheGenOnlineGame->isGameInProgress())
+	{
+		m_linkHealthReporter.Reset();
+		return;
+	}
+
+	std::vector<GenOnlineRealtime::LinkReport> links;
+	{
+		std::lock_guard<std::recursive_mutex> lock(m_mapConnectionsMutex);
+		for (auto& kvPair : m_mapConnections)
+		{
+			GenOnlineRealtime::LinkReport report;
+			if (kvPair.second.MakeLinkReport(report))
+			{
+				links.push_back(report);
+			}
+		}
+	}
+
+	std::shared_ptr<WebSocket> pWS = GenOnlineServicesManager::GetWebSocket();
+	if (pWS != nullptr && m_linkHealthReporter.Due(links, nowMs))
+	{
+		pWS->SendData_ReportLinkHealth(links);
+	}
+}
+
 void NetworkMesh::Tick()
 {
 	// state reported from anticheat plugin threads; UpdateState reaches UI callbacks, so apply it here
@@ -2452,6 +2487,7 @@ void NetworkMesh::Tick()
 
 	TickRaces(nowMs);
 	TickMatchSilence(nowMs);
+	TickLinkHealth(nowMs);
 
 	for (auto& kvPair : m_mapConnections)
 	{
@@ -2934,6 +2970,30 @@ std::string PlayerConnection::GetRouteLabel() const
 		return PeerRouteLabel(GetTransportLabel(), PeerRoute::Unknown, linkState);
 	}
 	return PeerRouteLabel(GetTransportLabel(), m_transport->GetRoute(true), linkState);
+}
+
+bool PlayerConnection::MakeLinkReport(GenOnlineRealtime::LinkReport& report)
+{
+	const bool bEnded = m_State == EConnectionState::CONNECTION_FAILED || m_State == EConnectionState::CONNECTION_DISCONNECTED;
+	if (m_State != EConnectionState::CONNECTED_DIRECT && !bEnded)
+	{
+		return false;
+	}
+
+	int rttMs = GetSeedLatency();
+	if (rttMs < 0)
+	{
+		rttMs = GetLatency();
+	}
+	if (rttMs < 0 && !bEnded)
+	{
+		return false;
+	}
+
+	const bool bRelayed = m_transport->GetRoute(true) == PeerRoute::Relayed;
+	report = GenOnlineLinkHealth::MakeReport(m_userID, rttMs, GetSustainedLossPercent(60000), GetJitter(),
+		GenOnlineLinkHealth::WireTransport(bRelayed, UsesPluginTransport()), !bEnded);
+	return true;
 }
 
 std::string PlayerConnection::GetPathLabel() const

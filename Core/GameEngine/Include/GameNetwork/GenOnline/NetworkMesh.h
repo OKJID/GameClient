@@ -19,6 +19,7 @@
 #include "GameNetwork/PeerTransport/PluginPeerTransport.h"
 #include "GameNetwork/PeerTransport/GnsPeerNetwork.h"
 #include "GameNetwork/PeerTransport/PeerRouteLabel.h"
+#include "GameNetwork/GenOnline/LinkHealth.h"
 
 class NetRoom_ChatMessagePacket;
 
@@ -96,6 +97,8 @@ public:
 	std::string GetTransportLabel() const { return m_transport->GetLabel(); }
 	/// The transport and route for the user interface, such as "GNS direct" or "EOS relay", see PeerRouteLabel.
 	std::string GetRouteLabel() const;
+	/// The link as the lobby health report tells it, false while the link has nothing to report yet.
+	bool MakeLinkReport(GenOnlineRealtime::LinkReport& report);
 	/// The route label with the IP version of a GNS connection for the dev view, see PeerPathLabel.
 	std::string GetPathLabel() const;
 
@@ -368,6 +371,9 @@ private:
 	void PromoteCandidate(int64_t remoteUserID);
 	void TickRaces(int64_t nowMs);
 	void TickMatchSilence(int64_t nowMs);
+	void TickLinkHealth(int64_t nowMs);
+	GenOnlineLinkHealth::Reporter m_linkHealthReporter;
+	int64_t m_nextLinkHealthMs = 0;
 	void MarkMatchStartDone(int64_t nowMs);
 	void EndMatchSilence();
 	void HoldUndeliveredAC(PlayerConnection& oldLink);

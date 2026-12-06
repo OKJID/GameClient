@@ -5087,7 +5087,8 @@ void ScriptEngine::clearFlag(const AsciiString &name)
 	Int j;
 	for (j=0; j<MAX_PLAYER_COUNT; j++) {
 		AsciiString modName;
-		modName.format("%s%d", name.str(), j);
+		// GenOnline @bugfix arcticdolphin 28/11/2026 Flags carry the hex start index qualifier of Player::initFromDict.
+		modName.format("%s%X", name.str(), j);
 		// Note - flags start at 1.  0 means not assigned.
 		Int i;
 		for (i=1; i<m_numFlags; i++) {

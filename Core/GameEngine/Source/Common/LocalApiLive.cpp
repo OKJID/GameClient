@@ -3349,7 +3349,7 @@ namespace
 			slots[i].team = src->getTeamNumber();
 		}
 
-		const Int numColors = TheMultiplayerSettings->getNumColors();
+		const Int numColors = GenOnlineColorCount(game);
 		if (numColors <= 0)
 		{
 			return FALSE;

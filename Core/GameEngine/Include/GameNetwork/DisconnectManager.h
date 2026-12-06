@@ -167,7 +167,7 @@ protected:
 #if defined(GENONLINE)
 #if RETAIL_COMPATIBLE_NETWORKING
 	UnsignedInt m_relayFrame[MAX_SLOTS];	///< The frame of the leave of the slot that is passed on.
-	UnsignedByte m_relayTo[MAX_SLOTS];	///< The players the leave of the slot still has to be passed on to.
+	SlotMaskType m_relayTo[MAX_SLOTS];	///< The players the leave of the slot still has to be passed on to.
 #endif
 #endif
 

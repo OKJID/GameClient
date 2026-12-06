@@ -366,7 +366,7 @@ static std::chrono::steady_clock::time_point GetScreenshotUploadTime()
 	return std::chrono::steady_clock::now() + std::chrono::milliseconds(slotIndex * slotOffsetMS + jitterMS);
 }
 
-void GenOnlineServicesManager::CaptureScreenshotForProbe(EScreenshotType screenshotType, std::string strURI)
+void GenOnlineServicesManager::CaptureScreenshotForProbe(EScreenshotType screenshotType, std::string strURI, UploadFormFields formFields)
 {
 	GenOnlineServicesManager* pOnlineServicesMgr = GenOnlineServicesManager::GetInstance();
 	if (pOnlineServicesMgr != nullptr)
@@ -388,7 +388,7 @@ void GenOnlineServicesManager::CaptureScreenshotForProbe(EScreenshotType screens
 			{
 				const uint64_t matchID = pLobbyInterface->GetCurrentMatchID();
 				const std::chrono::steady_clock::time_point uploadTime = GetScreenshotUploadTime();
-				GenOnlineServicesManager::GetInstance()->CaptureScreenshot(true, [strURI = std::move(strURI), screenshotType, matchID, uploadTime](std::vector<uint8_t> vecData)
+				GenOnlineServicesManager::GetInstance()->CaptureScreenshot(true, [strURI = std::move(strURI), formFields = std::move(formFields), screenshotType, matchID, uploadTime](std::vector<uint8_t> vecData)
 					{
 						CHECK_WORKER_THREAD;
 
@@ -432,6 +432,7 @@ void GenOnlineServicesManager::CaptureScreenshotForProbe(EScreenshotType screens
                             S3ScreenshotEntry newEntry;
                             newEntry.vecBytes = std::move(vecData);
                             newEntry.strSignedURI = strURI;
+                            newEntry.formFields = formFields;
                             newEntry.screenshotType = screenshotType;
                             newEntry.notBefore = uploadTime;
                             m_vecGuardedSSData.push_back(std::move(newEntry));
@@ -2374,6 +2375,28 @@ void WebSocket::SendData_FriendMessage(UnicodeString& msg, int64_t target_user_i
 		});
 }
 
+void WebSocket::SendData_GroupMessage(UnicodeString& msg, int64_t group_id)
+{
+	GenOnlineRealtime::SendMessageRequest request;
+	request.channel_id = GenOnlineRealtime::GroupMessageChannel(group_id);
+	request.type = "chat";
+	request.content = to_utf8(msg.str());
+	InvokeHub(request, [group_id](const GenOnlineRealtime::InvokeOutcome& outcome)
+		{
+			if (outcome.Succeeded())
+			{
+				return;
+			}
+			// The failure shows in the conversation of that group.
+			GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
+			if (pSocial != nullptr)
+			{
+				const std::wstring text = L"Not delivered: " + GenOnlineRealtimeBridge::FailureText(outcome);
+				pSocial->OnConversationNote(GenOnlineRealtime::GroupConversationKey(group_id), UnicodeString(text.c_str()));
+			}
+		});
+}
+
 void WebSocket::SendData_LobbyChatMessage(UnicodeString& msg, bool bIsAction, bool bIsAnnouncement, bool bShowAnnouncementToHost)
 {
 	GenOnlineLobbyInterface* pLobby = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
@@ -2432,6 +2455,13 @@ void WebSocket::SendData_ReportPeerTransport(int64_t targetUserID, const std::st
 	{
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "[SIGNAL] ReportPeerTransport for %lld dropped, the hub is not ready", targetUserID);
 	}
+}
+
+void WebSocket::SendData_ReportLinkHealth(const std::vector<GenOnlineRealtime::LinkReport>& links)
+{
+	GenOnlineRealtime::ReportLinkHealthRequest request;
+	request.links = links;
+	FireHub(request);
 }
 
 void WebSocket::SendData_Signalling(int64_t targetUserID, std::vector<uint8_t> vecPayload)

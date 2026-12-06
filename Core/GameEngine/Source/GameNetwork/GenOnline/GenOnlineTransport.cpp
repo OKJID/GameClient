@@ -315,12 +315,12 @@ Bool GenOnlineTransport::dispatchFrame(PlayerConnection& connection, const uint8
     if (!isGenerals)
     {
         // Check if it's a CRC failure or magic number failure to help diagnose corruption
-        if (incomingMessage.header.magic != GENERALS_MAGIC_NUMBER)
+        if (incomingMessage.header.magic != GameMagicNumber())
         {
             NetworkLog(ELogVerbosity::LOG_RELEASE,
                 "Game Packet Recv: BAD MAGIC NUMBER - Expected 0x%04X, got 0x%04X from user %lld. "
                 "Packet is corrupted or from wrong game version.",
-                GENERALS_MAGIC_NUMBER, incomingMessage.header.magic,
+                GameMagicNumber(), incomingMessage.header.magic,
                 userID);
         }
         else
@@ -629,7 +629,7 @@ Bool GenOnlineTransport::queueSend(UnsignedInt addr,
         m_outBuffer[i].addr = addr;
         m_outBuffer[i].port = port;
 
-        m_outBuffer[i].header.magic = GENERALS_MAGIC_NUMBER;
+        m_outBuffer[i].header.magic = GameMagicNumber();
 
         CRC crc;
         // CRC over header.magic through end of payload

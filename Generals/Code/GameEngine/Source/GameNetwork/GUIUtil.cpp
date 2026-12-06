@@ -95,7 +95,7 @@ void EnableAcceptControls(Bool Enabled, GameInfo *myGame, GameWindow *comboPlaye
 	Bool canChooseStartSpot = FALSE;
 	if (!isObserver)
 		canChooseStartSpot = TRUE;
-	for (Int i=0; i<MAX_SLOTS && !canChooseStartSpot && myGame->amIHost(); ++i)
+	for (Int i=0; i<myGame->getSlotCount() && !canChooseStartSpot && myGame->amIHost(); ++i)
 	{
 		if (myGame->getConstSlot(i) && myGame->getConstSlot(i)->isAI())
 			canChooseStartSpot = TRUE;
@@ -105,7 +105,7 @@ void EnableAcceptControls(Bool Enabled, GameInfo *myGame, GameWindow *comboPlaye
 	{
 		if (myGame->getConstSlot(myGame->getLocalSlotNum())->hasMap())
 		{
-			for (Int i=0; i<MAX_SLOTS; ++i)
+			for (Int i=0; i<myGame->getSlotCount(); ++i)
 			{
 				if (buttonMapStartPosition[i])
 				{
@@ -115,7 +115,7 @@ void EnableAcceptControls(Bool Enabled, GameInfo *myGame, GameWindow *comboPlaye
 		}
 		else
 		{
-			for (Int i=0; i<MAX_SLOTS; ++i)
+			for (Int i=0; i<myGame->getSlotCount(); ++i)
 			{
 				if (buttonMapStartPosition[i])
 					buttonMapStartPosition[i]->winEnable(FALSE);
@@ -181,7 +181,12 @@ void ShowUnderlyingGUIElements( Bool show, const char *layoutFilename, const cha
 
 void PopulateColorComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool isObserver)
 {
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 The colours past the retail eight belong to 12 slot games.
+	Int numColors = GenOnlineColorCount(myGame);
+#else
 	Int numColors = TheMultiplayerSettings->getNumColors();
+#endif
 	UnicodeString colorName;
 	std::vector<bool> availableColors;
 
@@ -189,7 +194,7 @@ void PopulateColorComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myG
 	for (; i < numColors; i++)
 		availableColors.push_back(true);
 
-	for (i = 0; i < MAX_SLOTS; i++)
+	for (i = 0; i < myGame->getSlotCount(); i++)
 	{
 		GameSlot *slot = myGame->getSlot(i);
 		if( slot && (i != comboBox) && (slot->getColor() >= 0 )&& (slot->getColor() < numColors))
@@ -298,6 +303,11 @@ UnsignedInt GetTeamUiColor(Int teamNumber)
 			return GameMakeColor(60, 120, 255, 255);
 		case 3:
 			return GameMakeColor(255, 220, 60, 255);
+		// GenOnline @feature arcticdolphin 28/11/2026 Teams 5 and 6 exist in 12 slot games.
+		case 4:
+			return GameMakeColor(60, 230, 230, 255);
+		case 5:
+			return GameMakeColor(230, 60, 230, 255);
 	}
 
 	return GameMakeColor(255, 255, 255, 255);
@@ -306,7 +316,7 @@ UnsignedInt GetTeamUiColor(Int teamNumber)
 #endif
 void PopulateTeamComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool isObserver)
 {
-	Int numTeams = MAX_SLOTS/2;
+	Int numTeams = myGame->getSlotCount()/2;
 	UnicodeString teamName;
 
 	GadgetComboBoxReset(comboArray[comboBox]);
@@ -325,7 +335,12 @@ void PopulateTeamComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGa
 	{
 		AsciiString teamStr;
 		teamStr.format("Team:%d", c + 1);
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 28/11/2026 Retail strings stop at Team:4, so teams 5 and 6 of 12 slot games take a plain name.
+		teamName = TheGameText->fetchOrSubstituteFormat(teamStr.str(), L"Team %d", c + 1);
+#else
 		teamName = TheGameText->fetch(teamStr.str());
+#endif
 #if defined(GENONLINE)
 		// GenOnline @feature arcticdolphin 21/11/2026 Colour each team entry.
 		newIndex = GadgetComboBoxAddEntry(comboArray[comboBox], teamName, GetTeamUiColor(c));
@@ -366,7 +381,7 @@ void UpdateSlotList( GameInfo *myGame, GameWindow *comboPlayer[],
 
 	if (myGame)
 	{
-		for( int i =0; i < MAX_SLOTS; i++ )
+		for( int i =0; i < myGame->getSlotCount(); i++ )
 		{
 			GameSlot * slot = myGame->getSlot(i);
 
@@ -499,3 +514,46 @@ void UpdateSlotList( GameInfo *myGame, GameWindow *comboPlayer[],
 }
 
 // -----------------------------------------------------------------------------
+
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 02/12/2026 Generals games offer a starting cash like Zero Hour games, from the choices of the GenOnline data.
+#include <algorithm>
+
+static UnicodeString formatMoneyForStartingCashComboBox( const Money & moneyAmount )
+{
+	UnicodeString rtn;
+	rtn.format( TheGameText->FETCH_OR_SUBSTITUTE( "GUI:StartingMoneyFormat", L"$%d" ).str(), moneyAmount.countMoney() );
+	return rtn;
+}
+
+void PopulateStartingCashComboBox(GameWindow *comboBox, GameInfo *myGame)
+{
+	if (comboBox == nullptr || myGame == nullptr)
+		return;
+
+	GadgetComboBoxReset(comboBox);
+
+	// The amounts follow the INI amounts, so the list sorts them and shows each once.
+	MultiplayerStartingMoneyList startingCashMap = TheMultiplayerSettings->getStartingMoneyList();
+	std::sort(startingCashMap.begin(), startingCashMap.end(), [](const Money &a, const Money &b) { return a.countMoney() < b.countMoney(); });
+	startingCashMap.erase(std::unique(startingCashMap.begin(), startingCashMap.end(), [](const Money &a, const Money &b) { return a.amountEqual(b); }), startingCashMap.end());
+
+	const Color textColor = comboBox->winGetEnabled() ? comboBox->winGetEnabledTextColor() : comboBox->winGetDisabledTextColor();
+	Int currentSelectionIndex = -1;
+	for (MultiplayerStartingMoneyList::const_iterator it = startingCashMap.begin(); it != startingCashMap.end(); ++it)
+	{
+		Int newIndex = GadgetComboBoxAddEntry(comboBox, formatMoneyForStartingCashComboBox( *it ), textColor);
+		GadgetComboBoxSetItemData(comboBox, newIndex, (void *)(uintptr_t)it->countMoney());
+		if (myGame->getStartingCash().amountEqual( *it ))
+			currentSelectionIndex = newIndex;
+	}
+
+	if (currentSelectionIndex == -1)
+	{
+		currentSelectionIndex = GadgetComboBoxAddEntry(comboBox, formatMoneyForStartingCashComboBox( myGame->getStartingCash() ), textColor);
+		GadgetComboBoxSetItemData(comboBox, currentSelectionIndex, (void *)(uintptr_t)myGame->getStartingCash().countMoney());
+	}
+
+	GadgetComboBoxSetSelectedPos(comboBox, currentSelectionIndex);
+}
+#endif

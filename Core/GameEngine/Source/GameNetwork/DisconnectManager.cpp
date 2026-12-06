@@ -549,7 +549,7 @@ void DisconnectManager::processDisconnectPlayer(NetCommandMsg *msg, ConnectionMa
 			if (DoesCommandRequireACommandID(noticeMsg->getNetCommandType())) {
 				noticeMsg->setID(GenerateNextCommandID());
 			}
-			conMgr->sendLocalCommandDirect(noticeMsg, (UnsignedByte)(0xff & ~(1 << conMgr->getLocalPlayerID()) & ~(1 << slot)));
+			conMgr->sendLocalCommandDirect(noticeMsg, (SlotMaskType)(AllSlotsMask() & ~(1 << conMgr->getLocalPlayerID()) & ~(1 << slot)));
 			noticeMsg->detach();
 		}
 		return;
@@ -584,7 +584,7 @@ void DisconnectManager::processDisconnectPlayer(NetCommandMsg *msg, ConnectionMa
 		m_relayTo[slot] = 0;
 		for (Int i = 0; i < MAX_SLOTS; ++i) {
 			if ((i != slot) && (i != (Int)conMgr->getLocalPlayerID()) && (conMgr->isPlayerConnected(i) == TRUE)) {
-				m_relayTo[slot] |= (UnsignedByte)(1 << i);
+				m_relayTo[slot] |= (SlotMaskType)(1 << i);
 			}
 		}
 	}
@@ -605,19 +605,19 @@ void DisconnectManager::sendPendingRelays(ConnectionManager *conMgr) {
 			m_relayTo[slot] = 0;
 			continue;
 		}
-		UnsignedByte sendTo = 0;
+		SlotMaskType sendTo = 0;
 		for (Int i = 0; i < MAX_SLOTS; ++i) {
-			const UnsignedByte bit = (UnsignedByte)(1 << i);
+			const SlotMaskType bit = (SlotMaskType)(1 << i);
 			if ((m_relayTo[slot] & bit) == 0) {
 				continue;
 			}
 			if (conMgr->isPlayerConnected(i) == FALSE) {
-				m_relayTo[slot] &= (UnsignedByte)~bit;
+				m_relayTo[slot] &= (SlotMaskType)~bit;
 			}
 			// A leave is applied on the frame its receiver is on, so it only goes to a player that reported being stalled on the frame of the leave.
 			else if ((m_disconnectFramesReceived[i] == TRUE) && (m_disconnectFrames[i] == m_relayFrame[slot])) {
 				sendTo |= bit;
-				m_relayTo[slot] &= (UnsignedByte)~bit;
+				m_relayTo[slot] &= (SlotMaskType)~bit;
 			}
 		}
 		if (sendTo == 0) {
@@ -836,7 +836,7 @@ void DisconnectManager::sendKeepAlive(ConnectionManager *conMgr) {
 		if (DoesCommandRequireACommandID(msg->getNetCommandType()) == TRUE) {
 			msg->setID(GenerateNextCommandID());
 		}
-		conMgr->sendLocalCommandDirect(msg, 0xff ^ (1 << msg->getPlayerID()));
+		conMgr->sendLocalCommandDirect(msg, AllSlotsMask() ^ (1 << msg->getPlayerID()));
 		msg->detach();
 
 		m_lastKeepAliveSendTime = curTime;
@@ -1025,7 +1025,7 @@ void DisconnectManager::sendVoteCommand(Int slot, ConnectionManager *conMgr) {
 		msg->setID(GenerateNextCommandID());
 	}
 
-	conMgr->sendLocalCommandDirect(msg, 0xff & ~(1 << conMgr->getLocalPlayerID()));
+	conMgr->sendLocalCommandDirect(msg, AllSlotsMask() & ~(1 << conMgr->getLocalPlayerID()));
 
 	msg->detach();
 }

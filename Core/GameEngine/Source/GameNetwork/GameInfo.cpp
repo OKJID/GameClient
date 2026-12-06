@@ -44,7 +44,7 @@
 #include "GameNetwork/LANAPI.h"						// for testing packet size
 #include "GameNetwork/LANAPICallbacks.h"	// for testing packet size
 #include "WWLib/strtok_r.h"
-#include "WWLib/utf8.h"
+#include "ICU/utf8.h"
 
 
 
@@ -334,7 +334,22 @@ void GameInfo::reset()
 	}
 
 	m_preorderMask = 0;
+#if defined(GENONLINE)
+	m_slotCount = GENONLINE_RETAIL_SLOTS;
+#endif
 }
+
+#if defined(GENONLINE)
+void GameInfo::setSlotCount( Int slots )
+{
+	m_slotCount = GenOnlineIsSlotCount(slots) ? slots : GENONLINE_RETAIL_SLOTS;
+	for (Int i = m_slotCount; i < MAX_SLOTS; ++i)
+	{
+		if (m_slot[i])
+			m_slot[i]->setState(SLOT_CLOSED);
+	}
+}
+#endif
 
 Bool GameInfo::isPlayerPreorder(Int index)
 {
@@ -1057,8 +1072,14 @@ static AsciiString buildGameInfoAsciiString(const GameInfo& game, const AsciiStr
 
 	AsciiString optionsString;
 #if RTS_GENERALS
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 02/12/2026 A Generals game carries its starting cash like a Zero Hour game, the parser of both games reads it.
+	optionsString.format("M=%2.2x%s;MC=%X;MS=%d;SD=%d;C=%d;SC=%u;", game.getMapContentsMask(), newMapName.str(),
+		game.getMapCRC(), game.getMapSize(), game.getSeed(), game.getCRCInterval(), game.getStartingCash().countMoney());
+#else
 	optionsString.format("M=%2.2x%s;MC=%X;MS=%d;SD=%d;C=%d;", game.getMapContentsMask(), newMapName.str(),
 		game.getMapCRC(), game.getMapSize(), game.getSeed(), game.getCRCInterval());
+#endif
 #else
 	optionsString.format("US=%d;M=%2.2x%s;MC=%X;MS=%d;SD=%d;C=%d;SR=%u;SC=%u;O=%c;", game.getUseStats(), game.getMapContentsMask(), newMapName.str(),
 		game.getMapCRC(), game.getMapSize(), game.getSeed(), game.getCRCInterval(), game.getSuperweaponRestriction(),
@@ -1068,7 +1089,7 @@ static AsciiString buildGameInfoAsciiString(const GameInfo& game, const AsciiStr
 	//add player info for each slot
 	optionsString.concat(slotListID);
 	optionsString.concat('=');
-	for (Int i=0; i<MAX_SLOTS; ++i)
+	for (Int i=0; i<game.getSlotCount(); ++i)
 	{
 		const GameSlot *slot = game.getConstSlot(i);
 
@@ -1203,6 +1224,9 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 	Bool sawSuperweaponRestriction = FALSE;
 	Bool sawStartingCash = FALSE;
 	Bool sawOldFactions = FALSE;
+#if defined(GENONLINE)
+	Int parsedSlots = 0;
+#endif
 
 	//DEBUG_LOG(("Saw options of %s", options.str()));
 	DEBUG_LOG(("ParseAsciiStringToGameInfo - parsing [%s]", options.str()));
@@ -1328,6 +1352,13 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 					if( rawSlotBuf )
 						freeMe = rawSlotBuf;
 					rawSlotBuf = nullptr;
+#if defined(GENONLINE)
+					// GenOnline @feature arcticdolphin 28/11/2026 The slot list holds 8 or 12 entries and its length gives the slot count of the game.
+					parsedSlots = i;
+					if (rawSlot.isEmpty() && GenOnlineIsSlotCount(i))
+						break;
+					parsedSlots = i + 1;
+#endif
 					switch (*rawSlot.str())
 					{
 						case 'H':
@@ -1654,6 +1685,22 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 
 	free(buf);
 
+#if defined(GENONLINE)
+	if (sawSlotlist && !GenOnlineIsSlotCount(parsedSlots))
+	{
+		optionsOk = false;
+		DEBUG_LOG(("ParseAsciiStringToGameInfo - slot list has %d entries, quitting", parsedSlots));
+	}
+	for (Int slotIndex = 0; optionsOk && slotIndex < parsedSlots; ++slotIndex)
+	{
+		if (newSlot[slotIndex].getStartPos() >= parsedSlots || newSlot[slotIndex].getTeamNumber() >= parsedSlots / 2)
+		{
+			optionsOk = false;
+			DEBUG_LOG(("ParseAsciiStringToGameInfo - slot %d is past the %d slots of the list, quitting", slotIndex, parsedSlots));
+		}
+	}
+#endif
+
 	// TheSuperHackers @tweak The following settings are no longer
 	// a strict requirement in the Zero Hour Replay file:
 	//  * UseStats
@@ -1673,6 +1720,9 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 
 		for(Int i = 0; i<MAX_SLOTS; i++)
 			game->setSlot(i,newSlot[i]);
+#if defined(GENONLINE)
+		game->setSlotCount(parsedSlots);
+#endif
 
 		game->setMap(mapName);
 		game->setMapCRC(mapCRC);
@@ -1730,11 +1780,24 @@ void SkirmishGameInfo::xfer( Xfer *xfer )
 	xfer->xferBool(&m_surrendered);
 	xfer->xferInt(&m_gameID);
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 A save holds the slots of its game, so an 8 slot game saves as before.
+	Int slot = getSlotCount();
+	xfer->xferInt(&slot);
+	const Int savedSlots = slot;
+	if (!GenOnlineIsSlotCount(savedSlots))
+		throw XFER_INVALID_PARAMETERS;
+	if (xfer->getXferMode() == XFER_LOAD)
+		setSlotCount(savedSlots);
+
+	for (slot = 0; slot < savedSlots; slot++)
+#else
 	Int slot = MAX_SLOTS;
 	xfer->xferInt(&slot);
 	DEBUG_ASSERTCRASH(slot==MAX_SLOTS, ("MAX_SLOTS changed, need to change version. jba."));
 
 	for (slot = 0; slot < MAX_SLOTS; slot++)
+#endif
 	{
 		Int state = m_slot[slot]->getState();
 		xfer->xferInt(&state);

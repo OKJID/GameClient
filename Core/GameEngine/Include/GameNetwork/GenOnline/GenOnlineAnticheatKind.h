@@ -14,6 +14,6 @@ enum class EAnticheatKind
 // Reads the lobby anticheat string: "none", "go_integrated" or "easy_anticheat". Anything else counts as none.
 EAnticheatKind ParseAnticheatKind(const std::string& wire);
 EAnticheatKind LocalAnticheatKind();
-// The mapped image of the kind, the dim one for a lobby this client cannot join. Null names never occur.
+// The shield image of an Easy Anti-Cheat lobby, the dim one for a lobby this client cannot join. Other kinds show no icon and get null.
 const char* AnticheatKindImageName(EAnticheatKind kind, bool dim);
 UnicodeString AnticheatKindText(EAnticheatKind kind);

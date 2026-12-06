@@ -165,6 +165,13 @@ public:
 	Int getNumPlayers() const;									///< How many players (human and AI) are in the game?
 	Int getNumNonObserverPlayers() const;				///< How many non-observer players (human and AI) are in the game?
 	Int getMaxPlayers() const;									///< How many players (human and AI) can be in the game?
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 A game uses 8 or 12 of the MAX_SLOTS slots, the slots past its count stay closed.
+	Int getSlotCount() const { return m_slotCount; }
+	void setSlotCount( Int slots );
+#else
+	Int getSlotCount() const { return MAX_SLOTS; }
+#endif
 
 	void enterGame();														///< Mark us as having entered the game
 	void leaveGame();														///< Mark us as having left the game
@@ -245,6 +252,9 @@ protected:
 	Bool m_surrendered;
 	Int m_gameID;
 	GameSlot *m_slot[MAX_SLOTS];
+#if defined(GENONLINE)
+	Int m_slotCount;
+#endif
 
 	UnsignedInt m_localIP;
 
@@ -281,6 +291,10 @@ Bool        GameInfo::oldFactionsOnly() const           { return m_oldFactionsOn
 void        GameInfo::setOldFactionsOnly( Bool oldFactionsOnly ) { m_oldFactionsOnly = oldFactionsOnly; }
 
 AsciiString GameInfoToAsciiString( const GameInfo *game );
+#if defined(GENONLINE)
+AsciiString GenOnlineLayoutForGame( const char *layout, const GameInfo *game ); ///< the 12 row variant of a layout for a 12 slot game
+Int GenOnlineColorCount( const GameInfo *game ); ///< the colours a game offers, the retail eight in an 8 slot game
+#endif
 Bool ParseAsciiStringToGameInfo( GameInfo *game, AsciiString options );
 
 

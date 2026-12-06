@@ -54,14 +54,27 @@ static constexpr const Int MIN_RUNAHEAD = 4;
 static constexpr const Int FRAME_DATA_LENGTH = (MAX_FRAMES_AHEAD + 1) * 2;
 static constexpr const Int FRAMES_TO_KEEP = (MAX_FRAMES_AHEAD / 2) + 1;
 
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineSlots.h"
+#endif
+
 // This is the connection numbering: 1-8 are for players
 enum ConnectionNumbers CPP_11(: Int)
 {
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 Every GenOnline build holds 12 slots and each game uses 8 or 12 of them.
+	MAX_PLAYER = GENONLINE_MAX_SLOTS - 1,
+#else
 	MAX_PLAYER = 7,			// The index of the highest possible player number.  This is 0 based, so the most players allowed in a game is MAX_PLAYER+1.
+#endif
 };
 
 #if defined(GENONLINE)
 static constexpr const Int MAX_SLOTS = MAX_PLAYER + 1;
+
+// GenOnline @feature arcticdolphin 28/11/2026 Slot masks hold one bit per slot and go on the wire with the width of the game.
+typedef GenOnlineSlotMask SlotMaskType;
+inline SlotMaskType AllSlotsMask() { return GenOnlineAllSlotsMaskFor(GenOnlineNetworkSlotCount()); }
 
 static constexpr const Int NETWORK_STATS_WINDOW_MS = 10000;
 
@@ -88,6 +101,8 @@ static constexpr const Int MAX_UDP_PAYLOAD = 1194;
 #else
 
 static constexpr const Int MAX_SLOTS = MAX_PLAYER+1;
+typedef UnsignedByte SlotMaskType;
+inline SlotMaskType AllSlotsMask() { return 0xff; }
 
 // TheSuperHackers @info As we are not detecting for network fragmentation and dynamically adjusting payload sizes, we set an 1100 bytes UDP payload as a safe upper limit for various networks
 // We chose 1100 bytes as when taking mobile networks into account, maximum transmission unit sizes can vary from 1340 - 1500 bytes
@@ -262,6 +277,8 @@ enum PlayerLeaveCode CPP_11(: Int) {
 #if defined(GENONLINE)
 // 0xF00E: packets carry the sequence envelope, so builds without it fail on the magic number
 static constexpr const UnsignedShort GENERALS_MAGIC_NUMBER = 0xF00E;
+// GenOnline @feature arcticdolphin 28/11/2026 Game packets carry the magic of the slot count so peers in a game of the other width drop them.
+inline UnsignedShort GameMagicNumber() { return GenOnlinePacketMagic(GenOnlineNetworkSlotCount()); }
 #else
 static constexpr const UnsignedShort GENERALS_MAGIC_NUMBER = 0xF00D;
 #endif

@@ -86,6 +86,7 @@
 #include "GameLogic/CrateSystem.h"
 #include "GameLogic/FPUControl.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/GenOnlineBotBridge.h"
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/Module/AIUpdate.h"
@@ -818,6 +819,14 @@ static void placeNetworkBuildingsForPlayer(Int slotNum, const GameSlot *pSlot, P
 // ------------------------------------------------------------------------------------------------
 LoadScreen *GameLogic::getLoadScreen( Bool loadingSaveGame )
 {
+#if defined(GENONLINE)
+	// The bot runner has no windows to show a load screen in.
+	if (TheGlobalData->m_botRunner)
+	{
+		return NULL;
+	}
+#endif
+
 	switch (m_gameMode)
 	{
 	case GAME_SHELL:
@@ -1010,9 +1019,22 @@ static void populateRandomSideAndColor( GameInfo *game )
 			DEBUG_ASSERTCRASH(colorIdx == -1, ("Non-random bad color %d in slot %d", colorIdx, i));
 			// GenOnline @bugfix arcticdolphin 24/11/2026 A color outside the palette is drawn at random like an unset color so a bad lobby value cannot crash the match start.
 			colorIdx = -1;
+#if defined(GENONLINE)
+			// GenOnline @feature arcticdolphin 28/11/2026 An 8 slot game draws from the retail colours, and a slot shares a colour when every colour is taken.
+			const Int randomColors = GenOnlineColorCount(game);
+			Bool hasFreeColor = FALSE;
+			for (Int freeIdx = 0; freeIdx < randomColors && !hasFreeColor; ++freeIdx)
+				hasFreeColor = !game->isColorTaken(freeIdx);
+			if (!hasFreeColor)
+				colorIdx = i % randomColors;
+#endif
 			while (colorIdx == -1)
 			{
+#if defined(GENONLINE)
+				colorIdx = GameLogicRandomValue(0, randomColors-1);
+#else
 				colorIdx = GameLogicRandomValue(0, TheMultiplayerSettings->getNumColors()-1);
+#endif
 				if (game->isColorTaken(colorIdx))
 					colorIdx = -1;
 			}
@@ -1380,9 +1402,22 @@ static void populateRandomStartPosition( GameInfo *game )
 		if (colorIdx < 0 || colorIdx >= TheMultiplayerSettings->getNumColors())
 		{
 			DEBUG_ASSERTCRASH(colorIdx == -1, ("Non-random bad color %d in slot %d", colorIdx, i));
+#if defined(GENONLINE)
+			// GenOnline @feature arcticdolphin 28/11/2026 An 8 slot game draws from the retail colours, and a slot shares a colour when every colour is taken.
+			const Int randomColors = GenOnlineColorCount(game);
+			Bool hasFreeColor = FALSE;
+			for (Int freeIdx = 0; freeIdx < randomColors && !hasFreeColor; ++freeIdx)
+				hasFreeColor = !game->isColorTaken(freeIdx);
+			if (!hasFreeColor)
+				colorIdx = i % randomColors;
+#endif
 			while (colorIdx == -1)
 			{
+#if defined(GENONLINE)
+				colorIdx = GameLogicRandomValue(0, randomColors-1);
+#else
 				colorIdx = GameLogicRandomValue(0, TheMultiplayerSettings->getNumColors()-1);
+#endif
 				if (game->isColorTaken(colorIdx))
 					colorIdx = -1;
 			}
@@ -3219,7 +3254,12 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 
 			DEBUG_LOG(("Start of a replay game %ls, %d", localPlayer->getPlayerDisplayName().str(), localPlayer->getPlayerIndex()));
 		}
+#if defined(GENONLINE)
+		// The bot runner has no control bar windows.
+		else if (!TheGlobalData->m_botRunner)
+#else
 		else
+#endif
 		{
 			TheControlBar->setControlBarSchemeByPlayer(localPlayer);
 			TheControlBar->initSpecialPowershortcutBar(localPlayer);
@@ -5116,6 +5156,10 @@ void GameLogic::update()
 #else
 
 
+#endif
+
+#if defined(GENONLINE)
+	GenOnlineBotBridge::update();
 #endif
 
 	// increment world time

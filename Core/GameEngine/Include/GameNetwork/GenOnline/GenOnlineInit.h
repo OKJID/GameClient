@@ -157,6 +157,7 @@ public:
 	void SendData_ChangeName(UnicodeString& strNewName, std::function<void(std::wstring)> onFailure = nullptr);
 	void SendData_RoomChatMessage(UnicodeString& msg, bool bIsAction);
 	void SendData_FriendMessage(UnicodeString& msg, int64_t target_user_id);
+	void SendData_GroupMessage(UnicodeString& msg, int64_t group_id);
 	void SendData_LobbyChatMessage(UnicodeString& msg, bool bIsAction, bool bIsAnnouncement, bool bShowAnnouncementToHost);
 	void SendData_JoinNetworkRoom(int roomID);
 	void SendData_LeaveNetworkRoom();
@@ -166,6 +167,7 @@ public:
 	// Reports the attempt of the pair as failed, which moves the pair to the next step of its connection order.
 	void SendData_RequestSignalling(int64_t targetUserID, int failedAttempt);
 	void SendData_ReportPeerTransport(int64_t targetUserID, const std::string& transport);
+	void SendData_ReportLinkHealth(const std::vector<GenOnlineRealtime::LinkReport>& links);
 	void SendData_Signalling(int64_t targetUserID, std::vector<uint8_t> vecPayload);
 	void SendData_StartGame();
 
@@ -653,7 +655,7 @@ public:
 	HTTPManager* GetHTTPManager() const { return m_pHTTPManager; }
 
 	static void CaptureScreenshot(bool bResizeForTransmit, std::function<void(std::vector<unsigned char>)> cbOnDataAvailable);
-	static void CaptureScreenshotForProbe(EScreenshotType screenshotType, std::string strURI);
+	static void CaptureScreenshotForProbe(EScreenshotType screenshotType, std::string strURI, UploadFormFields formFields = UploadFormFields());
 	/// Takes the pending score screen capture when the screen allows it. TRUE when the capture is taken or given up, so the caller clears it.
 	static bool UpdateScoreScreenCapture(bool pending, bool drawn, bool settled, bool closing);
 
@@ -735,6 +737,10 @@ public:
 	void CacheScreenshotBytes_StartMatch(uint64_t matchID, std::vector<uint8_t> vecData)
 	{
 		std::scoped_lock<std::mutex> ssLock(m_ScreenshotMutex);
+		// A copy waits for the load screen URL of the match result, which the service sends when the first upload never arrived.
+		m_cachedLoadScreenUpload = {};
+		m_cachedLoadScreenUpload.dataMatchID = matchID;
+		m_cachedLoadScreenUpload.bytes = vecData;
         m_vecCachedScreenshotBytes_MatchStart = std::move(vecData);
 		m_loadScreenMatchID = matchID;
 	}

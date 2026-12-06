@@ -79,7 +79,7 @@ public:
 	time_t getFrameGrouping() const { return m_frameGrouping; }	///< The send interval in use, shorter than the configured one while redundancy is on.
 #endif
 
-	void sendNetCommandMsg(NetCommandMsg *msg, UnsignedByte relay);
+	void sendNetCommandMsg(NetCommandMsg *msg, SlotMaskType relay);
 
 	// These two processAck calls do the same thing, just take different types of ACK commands.
 	NetCommandRef * processAck(NetAckBothCommandMsg *msg);

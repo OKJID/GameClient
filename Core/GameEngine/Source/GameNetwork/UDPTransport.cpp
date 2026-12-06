@@ -401,7 +401,11 @@ Bool UDPTransport::queueSend(UnsignedInt addr, UnsignedShort port, const Unsigne
 			m_outBuffer[i].port = port;
 //			m_outBuffer[i].header.flags = flags;
 //			m_outBuffer[i].header.id = id;
+#if defined(GENONLINE)
+			m_outBuffer[i].header.magic = GameMagicNumber();
+#else
 			m_outBuffer[i].header.magic = GENERALS_MAGIC_NUMBER;
+#endif
 
 			CRC crc;
 			crc.computeCRC( (unsigned char *)(&(m_outBuffer[i].header.magic)), m_outBuffer[i].length + sizeof(TransportMessageHeader) - sizeof(UnsignedInt) );

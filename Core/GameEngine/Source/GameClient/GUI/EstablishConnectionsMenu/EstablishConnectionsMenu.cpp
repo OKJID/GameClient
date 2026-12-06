@@ -36,37 +36,17 @@
 
 EstablishConnectionsMenu *TheEstablishConnectionsMenu = nullptr;
 
-const char *const EstablishConnectionsMenu::m_playerReadyControlNames[] = {
-	"EstablishConnectionsScreen.wnd:ButtonAccept1",
-	"EstablishConnectionsScreen.wnd:ButtonAccept2",
-	"EstablishConnectionsScreen.wnd:ButtonAccept3",
-	"EstablishConnectionsScreen.wnd:ButtonAccept4",
-	"EstablishConnectionsScreen.wnd:ButtonAccept5",
-	"EstablishConnectionsScreen.wnd:ButtonAccept6",
-	"EstablishConnectionsScreen.wnd:ButtonAccept7",
-	nullptr};
+const char *const EstablishConnectionsMenu::m_playerReadyControlFormat = "EstablishConnectionsScreen.wnd:ButtonAccept%d";
+const char *const EstablishConnectionsMenu::m_playerNameControlFormat = "EstablishConnectionsScreen.wnd:StaticPlayer%dName";
+const char *const EstablishConnectionsMenu::m_playerStatusControlFormat = "EstablishConnectionsScreen.wnd:StaticPlayer%dStatus";
 
-const char *const EstablishConnectionsMenu::m_playerNameControlNames[] = {
-	"EstablishConnectionsScreen.wnd:StaticPlayer1Name",
-	"EstablishConnectionsScreen.wnd:StaticPlayer2Name",
-	"EstablishConnectionsScreen.wnd:StaticPlayer3Name",
-	"EstablishConnectionsScreen.wnd:StaticPlayer4Name",
-	"EstablishConnectionsScreen.wnd:StaticPlayer5Name",
-	"EstablishConnectionsScreen.wnd:StaticPlayer6Name",
-	"EstablishConnectionsScreen.wnd:StaticPlayer7Name",
-	nullptr
-};
-
-const char *const EstablishConnectionsMenu::m_playerStatusControlNames[] = {
-	"EstablishConnectionsScreen.wnd:StaticPlayer1Status",
-	"EstablishConnectionsScreen.wnd:StaticPlayer2Status",
-	"EstablishConnectionsScreen.wnd:StaticPlayer3Status",
-	"EstablishConnectionsScreen.wnd:StaticPlayer4Status",
-	"EstablishConnectionsScreen.wnd:StaticPlayer5Status",
-	"EstablishConnectionsScreen.wnd:StaticPlayer6Status",
-	"EstablishConnectionsScreen.wnd:StaticPlayer7Status",
-	nullptr
-};
+// GenOnline @bugfix arcticdolphin 28/11/2026 Row windows are numbered from 1, and a missing row looks up as no window.
+static NameKeyType playerControlKey(const char *format, Int slot)
+{
+	AsciiString name;
+	name.format(format, slot + 1);
+	return TheNameKeyGenerator->nameToKey(name);
+}
 
 /**
  Constructor
@@ -106,7 +86,7 @@ void EstablishConnectionsMenu::abortGame() {
 
 // the slot number passed in is the index we are to use for the menu.
 void EstablishConnectionsMenu::setPlayerName(Int slot, UnicodeString name) {
-	NameKeyType controlID = TheNameKeyGenerator->nameToKey(m_playerNameControlNames[slot]);
+	NameKeyType controlID = playerControlKey(m_playerNameControlFormat, slot);
 	GameWindow *control = TheWindowManager->winGetWindowFromId(nullptr, controlID);
 
 	if (control == nullptr) {
@@ -117,7 +97,7 @@ void EstablishConnectionsMenu::setPlayerName(Int slot, UnicodeString name) {
 }
 
 void EstablishConnectionsMenu::setPlayerStatus(Int slot, NATConnectionState state) {
-	NameKeyType controlID = TheNameKeyGenerator->nameToKey(m_playerStatusControlNames[slot]);
+	NameKeyType controlID = playerControlKey(m_playerStatusControlFormat, slot);
 	GameWindow *control = TheWindowManager->winGetWindowFromId(nullptr, controlID);
 
 	if (control == nullptr) {
