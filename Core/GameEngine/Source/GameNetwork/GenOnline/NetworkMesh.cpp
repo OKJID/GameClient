@@ -2411,7 +2411,7 @@ void NetworkMesh::TickLinkHealth(int64_t nowMs)
 		for (auto& kvPair : m_mapConnections)
 		{
 			GenOnlineRealtime::LinkReport report;
-			if (kvPair.second.MakeLinkReport(report))
+			if (!IsRacing(kvPair.first) && kvPair.second.MakeLinkReport(report))
 			{
 				links.push_back(report);
 			}

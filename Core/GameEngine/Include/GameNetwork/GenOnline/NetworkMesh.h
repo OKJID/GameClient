@@ -334,6 +334,12 @@ public:
 	bool HandleLinkEndedDuringRace(PlayerConnection& link, bool bClosedOnPurpose);
 	void OnSelectFrame(int64_t userID, const uint8_t* data, size_t len);
 
+	/// While the links of a pair race, the pair sends over whichever link came up first, so its measurements say nothing about the settled link.
+	bool IsRacing(int64_t user_id) const
+	{
+		return m_pairRaces.contains(user_id);
+	}
+
 	PlayerConnection* GetConnectionForUser(int64_t user_id)
 	{
 		if (m_mapConnections.contains(user_id))

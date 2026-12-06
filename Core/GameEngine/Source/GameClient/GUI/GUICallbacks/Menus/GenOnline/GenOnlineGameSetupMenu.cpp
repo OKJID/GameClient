@@ -721,7 +721,7 @@ static Bool appendConnectionHealth(GenOnlinePlayerCardInfo& info, GenOnlineGame*
 	NetworkMesh* pMesh = GenOnlineServicesManager::GetNetworkMesh();
 	PlayerConnection* pConnection = pMesh != nullptr ? pMesh->GetConnectionForUser(health->user_id) : nullptr;
 	GenOnlineRealtime::LinkReport report;
-	if (pConnection != nullptr && pConnection->ComputeConnectionRating() >= 0 && pConnection->MakeLinkReport(report))
+	if (pConnection != nullptr && !pMesh->IsRacing(health->user_id) && pConnection->ComputeConnectionRating() >= 0 && pConnection->MakeLinkReport(report))
 	{
 		own.known = true;
 		own.connected = report.connected;
