@@ -787,14 +787,9 @@ static void gameTooltip(GameWindow *window,
 		section(value);
 		for (const LobbyMemberEntry &member : lobbyEntry.members)
 		{
-			if (member.IsHuman() && member.user_id == lobbyEntry.owner)
+			if (member.IsHuman())
 			{
-				value.format(L"%d ms", member.latency);
-				add(from_utf8(member.display_name).c_str(), value, LatencyBars(member.latency), TRUE);
-			}
-			else if (member.IsHuman())
-			{
-				// The list measures the connection to the host only.
+				// The connection line above carries the only estimate the list has, so the players show no latency of their own.
 				add(from_utf8(member.display_name).c_str(), UnicodeString::TheEmptyString, 0, TRUE);
 			}
 			else if (member.m_SlotState == SLOT_EASY_AI || member.m_SlotState == SLOT_MED_AI || member.m_SlotState == SLOT_BRUTAL_AI)
