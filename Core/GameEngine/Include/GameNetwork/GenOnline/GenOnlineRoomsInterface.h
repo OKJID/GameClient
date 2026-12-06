@@ -136,6 +136,8 @@ public:
 
 	// The tag and colour of the first badges of the member, set from the badge definitions of the service.
 	std::string m_roleTag;
+	// The clan tag of the member without brackets, empty without a clan.
+	std::string m_clanTag;
 	bool m_bHasBadgeColor = false;
 	int m_badgeColor = 0;
 };
@@ -174,20 +176,33 @@ public:
 	{
 		m_OnChatCallback = nullptr;
 		m_OnChatMessageCallback = nullptr;
-		m_OnChatMessageRemovedCallback = nullptr;
+		m_OnChatMessageReplacedCallback = nullptr;
+		m_OnChatOlderCallback = nullptr;
 	}
 
-	// A channel chat message line carries a key, so a staff delete can remove that line later.
-	void RegisterForChatMessageCallbacks(std::function<void(UnicodeString strMessage, Color color, uint32_t key)> cbAdd, std::function<void(uint32_t key)> cbRemove)
+	// A channel chat message line carries a key, so a staff delete can replace the text of that line later with a placeholder.
+	// The older callback takes a line of an older page and the row above the shown lines it belongs at.
+	void RegisterForChatMessageCallbacks(std::function<void(UnicodeString strMessage, Color color, uint32_t key)> cbAdd, std::function<void(UnicodeString strMessage, Color color, uint32_t key)> cbReplace,
+		std::function<void(UnicodeString strMessage, Color color, uint32_t key, int row)> cbOlder = nullptr)
 	{
 		m_OnChatMessageCallback = std::move(cbAdd);
-		m_OnChatMessageRemovedCallback = std::move(cbRemove);
+		m_OnChatMessageReplacedCallback = std::move(cbReplace);
+		m_OnChatOlderCallback = std::move(cbOlder);
 	}
+
+	// True when the service holds older messages than the chat shows, so its list can ask for them at its top.
+	bool CanLoadOlderChat() const { return m_OnChatOlderCallback != nullptr && m_ChannelChat.CanLoadOlder(); }
+	// Asks for the next older page. Its lines reach the older callback.
+	void LoadOlderChat();
 
 	// The message id and author of a shown channel chat line, for its context menu.
 	bool FindChatMessage(uint32_t key, std::string& messageID, int64_t& authorID) const
 	{
 		return m_ChannelChat.MessageOf(key, messageID, authorID);
+	}
+	const GenOnlineRealtime::Member* FindChatAuthor(uint32_t key) const
+	{
+		return m_ChannelChat.AuthorOf(key);
 	}
 
 	std::function<void()> m_RosterNeedsRefreshCallback = nullptr;
@@ -276,9 +291,9 @@ public:
 private:
 	void RefreshRoster();
 	void ShowRoomChatLine(const GenOnlineRealtime::ChannelChatLine& line);
-	void RemoveRoomChatLine(uint32_t key);
 	std::function<void(UnicodeString, Color, uint32_t)> m_OnChatMessageCallback = nullptr;
-	std::function<void(uint32_t)> m_OnChatMessageRemovedCallback = nullptr;
+	std::function<void(UnicodeString, Color, uint32_t)> m_OnChatMessageReplacedCallback = nullptr;
+	std::function<void(UnicodeString, Color, uint32_t, int)> m_OnChatOlderCallback = nullptr;
 	GenOnlineRealtime::ChannelChatLog m_ChannelChat;
 	std::chrono::steady_clock::time_point m_ChannelHistoryDeadline;
 	std::vector<NetworkRoom> m_vecRealtimeRooms;

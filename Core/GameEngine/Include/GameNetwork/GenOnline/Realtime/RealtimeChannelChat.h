@@ -38,13 +38,26 @@ struct ChannelChatLine
 	uint32_t key = 0;
 	// A live message came as MessageCreate, otherwise it came with the history.
 	bool live = false;
+	// The row of a line of an older page, counted from the top of the lines the chat shows. -1 for a line that appends.
+	int olderRow = -1;
 	ChatMessage message;
 };
+
+// The request for the page of messages before the one with the given id.
+inline GetHistoryRequest OlderHistoryRequest(const std::string& channelID, const std::string& beforeID, int limit)
+{
+	GetHistoryRequest request;
+	request.channel_id = channelID;
+	request.before = beforeID;
+	request.limit = limit;
+	return request;
+}
 
 struct ChannelChatUpdate
 {
 	std::vector<ChannelChatLine> shown;
-	std::vector<uint32_t> removed;
+	// Shown lines whose message is now deleted. They keep their place and show a placeholder.
+	std::vector<ChannelChatLine> deleted;
 };
 
 // Every start waits for the ChannelHistory that follows ChannelMembers. Live messages
@@ -52,8 +65,10 @@ struct ChannelChatUpdate
 class ChannelChatLog
 {
 public:
-	// The number of message ids remembered, more than the history of a join.
-	static constexpr size_t MAX_SHOWN = 200;
+	// The number of message ids remembered, which is also as many messages as older pages can add.
+	static constexpr size_t MAX_SHOWN = 1000;
+	// The messages one request for older history asks for.
+	static constexpr int OLDER_PAGE = 50;
 
 	// Starts the chat of a channel. A different channel forgets the shown messages.
 	void Start(const std::string& channelID)
@@ -62,9 +77,13 @@ public:
 		{
 			m_shown.clear();
 			m_channelID = channelID;
+			m_oldestID.clear();
+			m_hasMore = false;
 		}
 		m_waiting.clear();
 		m_awaitingHistory = true;
+		m_olderPending = false;
+		m_olderFailed = false;
 	}
 
 	// Forgets the channel. Nothing shows until the next start.
@@ -74,6 +93,10 @@ public:
 		m_shown.clear();
 		m_waiting.clear();
 		m_awaitingHistory = false;
+		m_oldestID.clear();
+		m_hasMore = false;
+		m_olderPending = false;
+		m_olderFailed = false;
 	}
 
 	const std::string& ChannelID() const { return m_channelID; }
@@ -105,14 +128,20 @@ public:
 		{
 			return update;
 		}
+		// The first history fixes where older pages start, a later one repeats the newest messages.
+		if (m_oldestID.empty() && !history.messages.empty())
+		{
+			m_oldestID = history.messages.front().id;
+			m_hasMore = history.has_more;
+		}
+		m_olderFailed = false;
 		for (const ChatMessage& message : history.messages)
 		{
 			if (message.IsDeleted())
 			{
-				const uint32_t key = Forget(message.id);
-				if (key != 0)
+				if (std::optional<ChannelChatLine> line = Forget(message.id))
 				{
-					update.removed.push_back(key);
+					update.deleted.push_back(*line);
 				}
 				continue;
 			}
@@ -123,6 +152,58 @@ public:
 		}
 		std::vector<ChannelChatLine> waiting = ReleaseWaiting();
 		update.shown.insert(update.shown.end(), waiting.begin(), waiting.end());
+		return update;
+	}
+
+	// True when the service holds messages older than the shown ones and no request for them is open or has failed.
+	bool CanLoadOlder() const
+	{
+		return m_hasMore && !m_olderPending && !m_olderFailed && !m_awaitingHistory && !m_oldestID.empty()
+			&& m_shown.size() + OLDER_PAGE <= MAX_SHOWN;
+	}
+
+	// The request for the next older page, empty when CanLoadOlder is false. One request is open at a time.
+	std::optional<GetHistoryRequest> BeginOlder()
+	{
+		if (!CanLoadOlder())
+		{
+			return std::nullopt;
+		}
+		m_olderPending = true;
+		return OlderHistoryRequest(m_channelID, m_oldestID, OLDER_PAGE);
+	}
+
+	// A failed request stays failed until the next start or history, so a broken link is not asked again at once.
+	void OlderFailed()
+	{
+		m_olderPending = false;
+		m_olderFailed = true;
+	}
+
+	// The lines an older page adds, oldest first. Each carries the row it takes above the shown lines.
+	ChannelChatUpdate AddOlder(const ChannelHistoryEvent& history)
+	{
+		ChannelChatUpdate update;
+		if (m_channelID.empty() || history.channel_id != m_channelID)
+		{
+			return update;
+		}
+		m_olderPending = false;
+		m_hasMore = history.has_more && !history.messages.empty();
+		if (!history.messages.empty())
+		{
+			m_oldestID = history.messages.front().id;
+		}
+		int row = 0;
+		for (const ChatMessage& message : history.messages)
+		{
+			if (!message.IsDeleted() && !IsKnown(message.id))
+			{
+				ChannelChatLine line = Show(message, false, true);
+				line.olderRow = row++;
+				update.shown.push_back(line);
+			}
+		}
 		return update;
 	}
 
@@ -142,20 +223,22 @@ public:
 		return lines;
 	}
 
-	// The key of the shown line a MessageDelete removes, or 0 for an unknown id or another channel.
-	uint32_t Remove(const std::string& channelID, const std::string& messageID)
+	// The shown line a MessageDelete turns into a placeholder, empty for an unknown id or another channel.
+	std::optional<ChannelChatLine> Remove(const std::string& channelID, const std::string& messageID)
 	{
 		if (m_channelID.empty() || channelID != m_channelID)
 		{
-			return 0;
+			return std::nullopt;
 		}
 		for (std::vector<ChatMessage>::iterator it = m_waiting.begin(); it != m_waiting.end(); ++it)
 		{
 			if (it->id == messageID)
 			{
+				ChatMessage forgotten;
+				forgotten.id = messageID;
 				m_waiting.erase(it);
-				Remember(messageID, 0, 0);
-				return 0;
+				Remember(forgotten, 0);
+				return std::nullopt;
 			}
 		}
 		return Forget(messageID);
@@ -181,13 +264,28 @@ public:
 		return false;
 	}
 
+	// The author of a shown line, which stays known after the author leaves the channel.
+	const Member* AuthorOf(uint32_t key) const
+	{
+		for (const ShownID& shown : m_shown)
+		{
+			if (key != 0 && shown.key == key)
+			{
+				return &shown.message.author;
+			}
+		}
+		return nullptr;
+	}
+
 private:
 	struct ShownID
 	{
 		std::string id;
-		// 0 once the line is removed. The id stays known so a late copy does not show again.
+		// 0 once the message is deleted. The id stays known so a late copy does not show again.
 		uint32_t key;
 		int64_t authorID;
+		// The author and time of the line, which its placeholder keeps.
+		ChatMessage message;
 	};
 
 	bool IsKnown(const std::string& messageID) const
@@ -202,37 +300,54 @@ private:
 		return false;
 	}
 
-	void Remember(const std::string& messageID, uint32_t key, int64_t authorID)
+	void Remember(const ChatMessage& message, uint32_t key, bool older = false)
 	{
+		if (older)
+		{
+			if (m_shown.size() < MAX_SHOWN)
+			{
+				ChatMessage kept = message;
+				kept.content.clear();
+				kept.mentions.reset();
+				m_shown.push_front(ShownID{ message.id, key, message.author.id, kept });
+			}
+			return;
+		}
 		if (m_shown.size() >= MAX_SHOWN)
 		{
 			m_shown.pop_front();
 		}
-		m_shown.push_back(ShownID{ messageID, key, authorID });
+		ChatMessage kept = message;
+		kept.content.clear();
+		kept.mentions.reset();
+		m_shown.push_back(ShownID{ message.id, key, message.author.id, kept });
 	}
 
-	// Marks a message as removed and returns the key of its shown line, or 0.
-	uint32_t Forget(const std::string& messageID)
+	// Marks a message as deleted and returns its shown line as a placeholder, empty when no line shows it.
+	std::optional<ChannelChatLine> Forget(const std::string& messageID)
 	{
 		for (ShownID& shown : m_shown)
 		{
-			if (shown.id == messageID)
+			if (shown.id == messageID && shown.key != 0)
 			{
-				const uint32_t key = shown.key;
+				ChannelChatLine line;
+				line.key = shown.key;
+				line.message = shown.message;
+				line.message.deleted = true;
 				shown.key = 0;
-				return key;
+				return line;
 			}
 		}
-		return 0;
+		return std::nullopt;
 	}
 
-	ChannelChatLine Show(const ChatMessage& message, bool live)
+	ChannelChatLine Show(const ChatMessage& message, bool live, bool older = false)
 	{
 		ChannelChatLine line;
 		line.key = NextKey();
 		line.live = live;
 		line.message = message;
-		Remember(message.id, line.key, message.author.id);
+		Remember(message, line.key, older);
 		return line;
 	}
 
@@ -251,6 +366,11 @@ private:
 	std::vector<ChatMessage> m_waiting;
 	bool m_awaitingHistory = false;
 	uint32_t m_lastKey = 0;
+	// The id of the oldest message held, where the next older page starts.
+	std::string m_oldestID;
+	bool m_hasMore = false;
+	bool m_olderPending = false;
+	bool m_olderFailed = false;
 };
 
 // The messages a client fetches for a channel the service sends no ChannelHistory for.
