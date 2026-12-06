@@ -293,7 +293,7 @@ HIDDEN_WINDOWS = {
     # the lobby list follows the service in real time, so the lobby has no refresh button
     # the game list hover cards show the game details, so the details panel never shows
     # the search field takes the whole width above the list, so the filter drop-down never shows
-    # the lock, observer, ranked and anti-cheat columns have no width, so their header cell never shows
+    # the players header cell reaches over the lock, observer, ranked and anti-cheat columns, so the lock header cell never shows
     "Window/Menus/WOLCustomLobby.wnd": ("WOLCustomLobby.wnd:ButtonRefresh", "WOLCustomLobby.wnd:ParentGameDetails",
                                         "WOLCustomLobby.wnd:ComboBoxLobbyFilter", "WOLCustomLobby.wnd:StaticTextHeaderLock"),
 }
