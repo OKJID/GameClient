@@ -144,6 +144,8 @@ public:
 #if defined(GENONLINE)
 	// Export game stats as JSON alongside replay file.
 	Bool m_exportStats;
+	Bool m_botRunner;	///< headless client that queues for quick match and plays the playlist given by -botRunner.
+	Int m_botRunnerPlaylistId;
 
 	// URL to POST compressed stats JSON after export.
 	AsciiString m_statsUrl;

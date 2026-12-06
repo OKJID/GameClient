@@ -146,6 +146,8 @@ public:
 #if defined(GENONLINE)
 	// GenOnline @feature arcticdolphin 21/11/2026 Export game stats as JSON alongside the replay file, and the URL that receives them.
 	Bool m_exportStats;
+	Bool m_botRunner;	///< headless client that queues for quick match and plays the playlist given by -botRunner.
+	Int m_botRunnerPlaylistId;
 	AsciiString m_statsUrl;
 #endif
 
