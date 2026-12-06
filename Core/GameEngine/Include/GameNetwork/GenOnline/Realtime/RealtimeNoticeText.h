@@ -139,6 +139,43 @@ inline std::string RuleFailureText(const std::string& code, const nlohmann::json
 	{
 		return "You are not a member of that group.";
 	}
+	if (code == "group.not_officer")
+	{
+		return "Only officers and the owner of the clan can do that.";
+	}
+	if (code == "group.invite_limit")
+	{
+		return "The clan has too many open invites. Wait for answers or revoke one first.";
+	}
+	if (code == "group.invite_missing")
+	{
+		return "That invite no longer exists.";
+	}
+	if (code == "clan.already_member")
+	{
+		return "Already in a clan. A player can be in one clan at a time.";
+	}
+	if (code == "clan.account_too_new")
+	{
+		auto it = params.find("days");
+		if (it != params.end() && it->is_number_integer() && it->get<int64_t>() > 0)
+		{
+			return "Your account must be " + std::to_string(it->get<int64_t>()) + " days old before you can create a clan.";
+		}
+		return "Your account is too new to create a clan.";
+	}
+	if (code == "clan.invite_not_friends")
+	{
+		return "You can only invite friends to your clan.";
+	}
+	if (code == "clan.tag_invalid")
+	{
+		return "A clan tag has 2 to 5 letters or digits.";
+	}
+	if (code == "clan.tag_taken")
+	{
+		return "That clan tag is already taken.";
+	}
 	return std::string();
 }
 

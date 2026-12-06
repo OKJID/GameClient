@@ -18,6 +18,7 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GenOnlineMenus.h"
 #include "GameClient/HeaderTemplate.h"
+#include "GameClient/GadgetPushButton.h"
 #include "GameClient/Image.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/MessageBox.h"
@@ -36,46 +37,49 @@
 #include <chrono>
 #include <deque>
 #include <vector>
+#include "GameNetwork/GenOnline/Realtime/RealtimeDockWidth.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeStaffActions.h"
 
 namespace
 {
 
-// 800x600 layout units, right aligned to the content frame and sitting on the bottom ruler strip.
+// 800x600 layout units, right aligned to the content frame and sitting on the top ruler strip. The right edge is the guide
+// line the menu frames sit on, the right edge of RULER_BOXES in GenOnline/tools/genonline_wnd_layouts.py.
+#if RTS_GENERALS
 constexpr Int SECTION_RIGHT = 759;
-constexpr Int SECTION_BOTTOM = 592;
+#else
+constexpr Int SECTION_RIGHT = 770;
+#endif
+constexpr Int SECTION_BOTTOM = 36;
 constexpr Int SECTION_MAX_WIDTH = 190;
 constexpr Int SECTION_HEIGHT = 28;
-constexpr Int CHAT_RESERVE_WIDTH = 300;
-constexpr Int SECTION_PADDING = 8;
-constexpr Int SECTION_GAP = 6;
+// The padding at both ends of the user button. The gap between portrait, name and chevron is 3.5 units of display height, about 6 pixels at 1080p.
+constexpr Int SECTION_PADDING = 5;
+constexpr Int SECTION_GAP_HALF_UNITS = 7;
 constexpr Int MARKER_PADDING = 3;
 constexpr Int COMMUNICATOR_GAP = 4;
 constexpr Int PEERS_REFRESH_MS = 500;
 
-constexpr Int PANEL_MIN_WIDTH = 120;
+// The panel is as wide as the button column of the welcome screen, WELCOME_BUTTONS of GenOnline/tools/wnd_fixes.py
+// after the layout generator aligned it.
+#if RTS_GENERALS
+constexpr Int PANEL_WIDTH = 150;
+#else
+constexpr Int PANEL_WIDTH = 155;
+#endif
 constexpr Int PANEL_PADDING = 8;
 constexpr Int PANEL_ROW = 16;
 constexpr Int PANEL_BUTTON_HEIGHT = 20;
 constexpr Int PANEL_PERSONA = 36;
 constexpr Int PANEL_STATS = 26;
 constexpr Int PANEL_EDIT_ICON = 14;
-constexpr Int PANEL_BUTTONS = 3;
+constexpr Int PANEL_BUTTON_ROWS = 2;
 constexpr Int NAME_MIN_LENGTH = 3;
 constexpr Int NAME_MAX_LENGTH = 16;
 
-constexpr Int TAB_WIDTH = 100;
-constexpr Int OVERFLOW_WIDTH = 40;
-constexpr Int OVERFLOW_LIST_WIDTH = 150;
-constexpr Int OVERFLOW_ROW = 18;
-constexpr Int OVERFLOW_MAX_ROWS = 8;
-constexpr int64_t OVERFLOW_TAB = -1;
-constexpr Int CHAT_WIDTH = 300;
-constexpr Int CHAT_HEIGHT = 330;
-constexpr Int CHAT_TITLE = 22;
-constexpr Int CHAT_ENTRY = 24;
+constexpr Int CHAT_ENTRY = 18;
 constexpr Int CHAT_PAD = 4;
-constexpr Int CHAT_LINES = 500;
+constexpr Int CHAT_LINES = 1000;
 
 enum PanelAction
 {
@@ -116,12 +120,10 @@ GameWindow *s_panel = nullptr;
 GameWindow *s_nameEntry = nullptr;
 GameWindow *s_statusPopup = nullptr;
 GameWindow *s_statusCatcher = nullptr;
-GameWindow *s_tabs = nullptr;
 GameWindow *s_chat = nullptr;
 GameWindow *s_chatLog = nullptr;
 GameWindow *s_chatEntry = nullptr;
-GameWindow *s_overflow = nullptr;
-GameWindow *s_overflowCatcher = nullptr;
+GameWindow *s_chatSend = nullptr;
 int64_t s_chatPeer = -1;
 DisplayString *s_name = nullptr;
 DisplayString *s_marker = nullptr;
@@ -134,6 +136,7 @@ Bool s_communicatorHovered = FALSE;
 Int s_notifications = -1;
 Int s_unreadConversations = 0;
 Int s_pendingRequests = 0;
+Int s_friendRequests = 0;
 Int s_sectionLeft = 0;
 Int s_sectionRight = 0;
 Int s_sectionBottom = 0;
@@ -144,9 +147,8 @@ std::string s_localStatus;
 UnicodeString s_nameError;
 std::vector<PanelHit> s_hits;
 std::vector<PanelHit> s_popupHits;
-PanelHit s_pillBadgeHit = {};
 Int s_popupLeft = 0;
-Int s_popupBottom = 0;
+Int s_popupTop = 0;
 
 struct ConversationLine
 {
@@ -157,7 +159,7 @@ struct ConversationLine
 	int64_t inviteLobbyID = 0;
 };
 
-// One private conversation of the dock. The lines mirror the cache of the social interface, the tab count is the lines that came in while the window was closed.
+// One conversation the pane showed. The lines mirror the cache of the social interface.
 struct Conversation
 {
 	int64_t peer = -1;
@@ -165,32 +167,21 @@ struct Conversation
 	UnicodeString status;
 	std::string presence = "offline";
 	std::deque<ConversationLine> lines;
-	Int unread = 0;
-};
-
-struct TabRect
-{
-	int64_t peer;
-	Int left, top, right, bottom;
 };
 
 std::vector<Conversation> s_conversations;
-std::vector<TabRect> s_tabRects;
-std::vector<TabRect> s_overflowHits;
-PanelHit s_closeHit = {};
-PanelHit s_endHit = {};
-PanelHit s_profileHit = {};
-Int s_visibleTabs = 0;
+Int s_paneWidth = 0;
+Int s_paneHeight = 0;
+GameWindow *s_paneParent = nullptr;
 std::chrono::steady_clock::time_point s_lastRefresh;
 
 void resetConversations();
 void refreshConversationPeers();
 void closeChat();
-void closeOverflow();
 void onDockMessage(int64_t peer, uint32_t key, UnicodeString text);
 void onDockReloaded(int64_t peer);
-void addUnreadConversationTabs();
-void onDockLineRemoved(int64_t peer, uint32_t key);
+void onDockLineReplaced(int64_t peer, uint32_t key, UnicodeString text);
+void onDockOlder(int64_t peer, int added);
 
 Int scaleX(Int units)
 {
@@ -230,7 +221,8 @@ void refresh()
 	const std::wstring name = (auth != nullptr && auth->HasDisplayName()) ? auth->GetDisplayNameW() : std::wstring();
 	// The badge counts what still waits for the player, so it clears once the requests are answered and the conversations read.
 	s_unreadConversations = (social != nullptr) ? social->GetNumUnreadConversations() : 0;
-	s_pendingRequests = (social != nullptr) ? (Int)social->GetCachedRequestsList().size() : 0;
+	s_friendRequests = (social != nullptr) ? (Int)social->GetCachedRequestsList().size() : 0;
+	s_pendingRequests = s_friendRequests + ((social != nullptr) ? (Int)social->GetGroupInvites().size() : 0);
 	const Int notifications = s_unreadConversations + s_pendingRequests;
 
 	const auto now = std::chrono::steady_clock::now();
@@ -239,6 +231,10 @@ void refresh()
 		refreshConversationPeers();
 		s_lastRefresh = now;
 	}
+	if (social != nullptr && s_chatPeer >= 0 && social->CanLoadOlderConversation(s_chatPeer) && GenOnlineChatListWantsOlder(s_chatLog))
+	{
+		social->LoadOlderConversation(s_chatPeer);
+	}
 
 	const std::string &localStatus = GenOnlineServicesManager::Settings.Social_PresenceStatus();
 	if (name == s_displayName && notifications == s_notifications && localStatus == s_localStatus)
@@ -246,17 +242,12 @@ void refresh()
 		return;
 	}
 
-	// Signing out ends every conversation tab.
+	// Signing out drops every cached conversation.
 	if (name.empty() && !s_displayName.empty())
 	{
 		resetConversations();
 	}
-	const Bool signedIn = s_displayName.empty() && !name.empty();
 	s_displayName = name;
-	if (signedIn)
-	{
-		addUnreadConversationTabs();
-	}
 	s_notifications = notifications;
 	s_localStatus = localStatus;
 	s_name->setText(UnicodeString(name.c_str()));
@@ -570,7 +561,7 @@ void drawStatusPopup(GameWindow *window, WinInstanceData *)
 	const Int width = 2 * padding + dot + scaleX(6) + widest;
 	const Int height = STATUS_COUNT * row + 2 * scaleY(3);
 	const Int left = (std::max<Int>)(0, (std::min<Int>)(s_popupLeft, (Int)TheDisplay->getWidth() - width));
-	const Int top = (std::max<Int>)(0, s_popupBottom - height);
+	const Int top = (std::max<Int>)(0, (std::min<Int>)(s_popupTop, (Int)TheDisplay->getHeight() - height));
 	window->winSetPosition(left, top);
 	window->winSetSize(width, height);
 
@@ -672,9 +663,9 @@ void openStatusPopup(const PanelHit &badge)
 	}
 	GameWindow *parent = s_window->winGetParent();
 	s_popupLeft = badge.left;
-	s_popupBottom = badge.top - scaleY(2);
+	s_popupTop = badge.bottom + scaleY(2);
 	s_statusCatcher = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS, 0, 0, TheDisplay->getWidth(), TheDisplay->getHeight(), nullptr, nullptr);
-	s_statusPopup = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED, 0, 0, scaleX(PANEL_MIN_WIDTH), scaleY(PANEL_ROW), nullptr, nullptr);
+	s_statusPopup = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED, 0, 0, scaleX(PANEL_WIDTH), scaleY(PANEL_ROW), nullptr, nullptr);
 	if (s_statusCatcher != nullptr)
 	{
 		s_statusCatcher->winSetInputFunc(inputStatusCatcher);
@@ -690,7 +681,7 @@ void openStatusPopup(const PanelHit &badge)
 void badgeTooltip(GameWindow *, WinInstanceData *, UnsignedInt)
 {
 	const MouseIO *mouse = TheMouse->getMouseStatus();
-	Bool onBadge = inside(s_pillBadgeHit, mouse->pos.x, mouse->pos.y);
+	Bool onBadge = FALSE;
 	for (const PanelHit &hit : s_hits)
 	{
 		onBadge = onBadge || (hit.action == ACTION_STATUS_MENU && inside(hit, mouse->pos.x, mouse->pos.y));
@@ -714,8 +705,8 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 	const Color line = GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 55, 168, 255));
 	const Int padding = scaleX(PANEL_PADDING);
 	const Int gap = scaleY(4);
-	// The panel spans the dock under it, from the communicator button to the right edge of the name.
-	const Int width = (std::max)(scaleX(PANEL_MIN_WIDTH), s_pillRight - s_communicatorLeft);
+	// The right edge lines up with the dock under the panel.
+	const Int width = scaleX(PANEL_WIDTH);
 	const Int left = (std::max<Int>)(0, s_pillRight - width);
 	const Int textLeft = left + padding;
 	const Int textRight = left + width - padding;
@@ -734,9 +725,9 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 	}
 
 	// The window grows with the error, so its height comes first.
-	const Int height = padding + persona + errorHeight + gap + scaleY(PANEL_STATS) + gap + PANEL_BUTTONS * buttonHeight + (PANEL_BUTTONS - 1) * gap + padding;
-	// The panel opens upwards from the pill and stays on screen.
-	const Int top = (std::max<Int>)(0, s_sectionBottom - scaleY(SECTION_HEIGHT) - scaleY(2) - height);
+	const Int height = padding + persona + errorHeight + gap + buttonHeight + gap + scaleY(PANEL_STATS) + gap + PANEL_BUTTON_ROWS * buttonHeight + (PANEL_BUTTON_ROWS - 1) * gap + padding;
+	// The panel opens downwards from the pill.
+	const Int top = s_sectionBottom + scaleY(2);
 	window->winSetPosition(left, top);
 	window->winSetSize(width, height);
 
@@ -752,7 +743,6 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 	// The header shows the persona of the welcome screen, the name with its edit icon and the rank.
 	Int y = top + padding;
 	GenOnlineDrawPersona(hasStats ? &stats : nullptr, textLeft, y, persona);
-	s_hits.push_back(drawStatusBadge(s_localStatus, textLeft + persona, y + persona, scaleY(9)));
 	const Int nameLeft = textLeft + persona + scaleX(8);
 	const Int half = persona / 2;
 	const Int iconSize = scaleY(PANEL_EDIT_ICON);
@@ -816,6 +806,33 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 		y += errorHeight - gap;
 	}
 	y += gap;
+	// The status is a dropdown: the current status and a chevron, which opens the list of the statuses below the row. This is the only place that changes it.
+	{
+		PanelHit hit;
+		hit.left = textLeft;
+		hit.right = textRight;
+		hit.top = y;
+		hit.bottom = y + buttonHeight;
+		hit.action = ACTION_STATUS_MENU;
+		hit.userID = 0;
+		s_hits.push_back(hit);
+		const Bool hot = inside(hit, mouse->pos.x, mouse->pos.y) || s_statusPopup != nullptr;
+		GenOnlineDrawKitButton(hit.left, hit.top, hit.right - hit.left, hit.bottom - hit.top, hot);
+		UnicodeString statusLabel = TheGameText->FETCH_OR_SUBSTITUTE(STATUSES[0].key, STATUSES[0].text);
+		for (const StatusSpec &spec : STATUSES)
+		{
+			if (s_localStatus == spec.value)
+			{
+				statusLabel = TheGameText->FETCH_OR_SUBSTITUTE(spec.key, spec.text);
+			}
+		}
+		const Int dot = scaleY(7);
+		const Int arrow = scaleY(10);
+		drawStatusDot(s_localStatus, hit.left + padding, hit.top + (buttonHeight - dot) / 2, dot);
+		drawText(s_textSmall, statusLabel, hit.left + padding + dot + scaleX(6), hit.top + (buttonHeight - smallHeight) / 2, hit.right - padding - arrow, GenOnlineKitTextColor(hot));
+		GenOnlineDrawDockIcon("GODockChevronDown", hot, hit.right - padding - arrow, hit.top + (buttonHeight - arrow) / 2, arrow);
+		y += buttonHeight + gap;
+	}
 	y = GenOnlineDrawProfileStats(hasStats ? &stats : nullptr, s_textRegular, s_textTiny, left, y, left + width);
 	y += gap;
 
@@ -825,18 +842,19 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 		const char *key;
 		const WideChar *text;
 	};
-	const ButtonSpec specs[PANEL_BUTTONS] = {
+	const ButtonSpec specs[] = {
 		{ ACTION_PROFILE, "GUI:GOUserMyPersona", L"My persona" },
 		{ ACTION_OPTIONS, "GUI:Options", L"Options" },
 		{ ACTION_SIGN_OUT, "GUI:GOUserSignOut", L"Sign out" },
 	};
-	// The buttons stack at full width, so the panel stays about as wide as the dock under it.
-	for (Int i = 0; i < PANEL_BUTTONS; ++i)
+	// My persona and Options share a row, Sign out takes the last row alone.
+	const Int buttonHalf = (textRight - textLeft - gap) / 2;
+	for (Int i = 0; i < 3; ++i)
 	{
 		PanelHit hit;
-		hit.left = textLeft;
-		hit.right = textRight;
-		hit.top = y + i * (buttonHeight + gap);
+		hit.left = i == 1 ? textRight - buttonHalf : textLeft;
+		hit.right = i == 0 ? textLeft + buttonHalf : textRight;
+		hit.top = i == 2 ? y + buttonHeight + gap : y;
 		hit.bottom = hit.top + buttonHeight;
 		hit.action = specs[i].action;
 		hit.userID = 0;
@@ -903,12 +921,10 @@ void openDropdown()
 		return;
 	}
 
-	closeChat();
-	closeOverflow();
 	GameSpyCloseOverlay(GSOVERLAY_BUDDY);
 	GameWindow *parent = s_window->winGetParent();
 	s_catcher = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS, 0, 0, TheDisplay->getWidth(), TheDisplay->getHeight(), nullptr, nullptr);
-	s_panel = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS, 0, 0, scaleX(PANEL_MIN_WIDTH), scaleY(PANEL_ROW), systemPanel, nullptr);
+	s_panel = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS, 0, 0, scaleX(PANEL_WIDTH), scaleY(PANEL_ROW), systemPanel, nullptr);
 	if (s_catcher != nullptr)
 	{
 		s_catcher->winSetInputFunc(inputCatcher);
@@ -934,23 +950,6 @@ Int chevronSize(Int height)
 	return (height * 9 + 8) / 16;
 }
 
-Int arrowWidth(Int height)
-{
-	return chevronSize(height) + height / 4;
-}
-
-// The dropdown opens upwards, so the chevron points up and has no box of its own.
-void drawArrow(Int left, Int top, Int height, Bool lit)
-{
-	const Int size = chevronSize(height);
-	GenOnlineDrawDockIcon("GenOnlineDockChevronUp", lit, left + (arrowWidth(height) - size) / 2, top + (height - size) / 2, size);
-}
-
-Bool chatDockReady()
-{
-	return s_window != nullptr && !s_displayName.empty();
-}
-
 Conversation *findConversation(int64_t peer)
 {
 	for (Conversation &conversation : s_conversations)
@@ -963,21 +962,6 @@ Conversation *findConversation(int64_t peer)
 	return nullptr;
 }
 
-void closeOverflow()
-{
-	if (s_overflow != nullptr)
-	{
-		TheWindowManager->winDestroy(s_overflow);
-		s_overflow = nullptr;
-	}
-	if (s_overflowCatcher != nullptr)
-	{
-		TheWindowManager->winDestroy(s_overflowCatcher);
-		s_overflowCatcher = nullptr;
-	}
-	s_overflowHits.clear();
-}
-
 void closeChat()
 {
 	if (s_chat != nullptr)
@@ -987,12 +971,14 @@ void closeChat()
 	s_chat = nullptr;
 	s_chatLog = nullptr;
 	s_chatEntry = nullptr;
+	s_chatSend = nullptr;
 	s_chatPeer = -1;
+	s_paneParent = nullptr;
 }
 
 void addLogLine(const ConversationLine &line)
 {
-	const Int row = GadgetListBoxAddEntryText(s_chatLog, GenOnlineBreakLongWords(s_chatLog, line.text), line.color, -1, -1);
+	const Int row = GadgetListBoxAddEntryText(s_chatLog, GenOnlineChatListText(s_chatLog, line.text), line.color, -1, -1);
 	if (row >= 0 && line.key != 0)
 	{
 		GadgetListBoxSetItemData(s_chatLog, reinterpret_cast<void *>(static_cast<uintptr_t>(line.key)), row, 0);
@@ -1038,22 +1024,15 @@ void refreshPeer(Conversation &conversation)
 
 void refreshConversationPeers()
 {
-	GenOnlineSocialInterface *social = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
 	for (Conversation &conversation : s_conversations)
 	{
 		refreshPeer(conversation);
-		// The communicator and the service also mark a conversation read, so the tab count follows them.
-		if (social == nullptr || social->GetNumberUnreadChatMessagesForUser(conversation.peer) == 0)
-		{
-			conversation.unread = 0;
-		}
 	}
 }
 
 void resetConversations()
 {
 	closeChat();
-	closeOverflow();
 	s_conversations.clear();
 }
 
@@ -1076,7 +1055,7 @@ void loadLines(Conversation &conversation)
 		if (line.inviteLobbyID != 0)
 		{
 			entry.text = UnicodeString(line.note.c_str());
-			entry.color = GenOnlineKitTextColor(TRUE);
+			entry.color = GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255));
 		}
 		conversation.lines.push_back(entry);
 		if (static_cast<Int>(conversation.lines.size()) > CHAT_LINES)
@@ -1117,7 +1096,7 @@ Conversation &ensureConversation(int64_t peer, Bool &created)
 	return s_conversations.back();
 }
 
-void addConversationLine(Conversation &conversation, const UnicodeString &text, Color color, uint32_t key, Bool incoming)
+void addConversationLine(Conversation &conversation, const UnicodeString &text, Color color, uint32_t key)
 {
 	ConversationLine line;
 	line.text = text;
@@ -1132,13 +1111,9 @@ void addConversationLine(Conversation &conversation, const UnicodeString &text, 
 	{
 		addLogLine(line);
 	}
-	else if (incoming)
-	{
-		++conversation.unread;
-	}
 }
 
-// Runs for every line of every conversation, also while no dock is on screen, so nothing here may hold a window.
+// Runs for every line of every conversation, also while no communicator is on screen, so nothing here may hold a window.
 void onDockMessage(int64_t peer, uint32_t key, UnicodeString text)
 {
 	if (peer < 0 || s_displayName.empty())
@@ -1146,26 +1121,24 @@ void onDockMessage(int64_t peer, uint32_t key, UnicodeString text)
 		return;
 	}
 	GenOnlineSocialInterface *social = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
-	Bool created;
-	Conversation &conversation = ensureConversation(peer, created);
-	const Bool incoming = key != 0 && !isOwnLine(peer, key);
-	if (created)
+	Conversation *conversation = findConversation(peer);
+	if (conversation == nullptr)
 	{
-		// The new conversation was loaded from the cache that already holds this line.
-		conversation.unread = incoming ? 1 : 0;
+		return;
 	}
-	else if (key == 0)
+	const Bool incoming = key != 0 && !isOwnLine(peer, key);
+	if (key == 0)
 	{
 		// A local line such as a lobby invite carries its lobby only in the cache.
-		loadLines(conversation);
+		loadLines(*conversation);
 		if (peer == s_chatPeer)
 		{
-			fillLog(conversation);
+			fillLog(*conversation);
 		}
 	}
 	else
 	{
-		addConversationLine(conversation, text, lineColor(peer, key), key, incoming);
+		addConversationLine(*conversation, text, lineColor(peer, key), key);
 	}
 	if (incoming && peer == s_chatPeer && social != nullptr)
 	{
@@ -1173,33 +1146,8 @@ void onDockMessage(int64_t peer, uint32_t key, UnicodeString text)
 	}
 }
 
-// The snapshot lists conversations that got messages while the player was offline, and only an open tab marks them read.
-void addUnreadConversationTabs()
-{
-	GenOnlineSocialInterface *social = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
-	if (social == nullptr || s_displayName.empty())
-	{
-		return;
-	}
-	std::vector<int64_t> tabPeers;
-	for (const Conversation &conversation : s_conversations)
-	{
-		tabPeers.push_back(conversation.peer);
-	}
-	for (int64_t peer : GenOnlineRealtime::UnreadPeersWithoutTab(social->GetUnreadConversations(), tabPeers))
-	{
-		Bool created;
-		Conversation &conversation = ensureConversation(peer, created);
-		conversation.unread = social->GetNumberUnreadChatMessagesForUser(peer);
-	}
-}
-
 void onDockReloaded(int64_t peer)
 {
-	if (peer == -1)
-	{
-		addUnreadConversationTabs();
-	}
 	for (Conversation &conversation : s_conversations)
 	{
 		if (peer == -1 || conversation.peer == peer)
@@ -1213,31 +1161,40 @@ void onDockReloaded(int64_t peer)
 	}
 }
 
-void onDockLineRemoved(int64_t peer, uint32_t key)
+// An older page adds lines above the first one, so the log fills again and its top moves down by the new lines.
+void onDockOlder(int64_t peer, int added)
 {
 	Conversation *conversation = findConversation(peer);
 	if (conversation == nullptr)
 	{
 		return;
 	}
-	for (auto it = conversation->lines.begin(); it != conversation->lines.end(); ++it)
+	const Bool shown = peer == s_chatPeer && s_chatLog != nullptr;
+	const Int top = shown ? GadgetListBoxGetTopVisibleEntry(s_chatLog) : 0;
+	loadLines(*conversation);
+	if (shown)
 	{
-		if (it->key == key)
-		{
-			conversation->lines.erase(it);
-			break;
-		}
+		fillLog(*conversation);
+		GadgetListBoxSetTopVisibleEntry(s_chatLog, top + added);
 	}
-	if (peer != s_chatPeer || s_chatLog == nullptr)
+}
+
+void onDockLineReplaced(int64_t peer, uint32_t key, UnicodeString text)
+{
+	Conversation *conversation = findConversation(peer);
+	if (conversation == nullptr)
 	{
 		return;
 	}
-	const Int numEntries = GadgetListBoxGetNumEntries(s_chatLog);
-	for (Int row = 0; row < numEntries; ++row)
+	for (ConversationLine &line : conversation->lines)
 	{
-		if (reinterpret_cast<uintptr_t>(GadgetListBoxGetItemData(s_chatLog, row, 0)) == key)
+		if (line.key == key)
 		{
-			TheWindowManager->winSendSystemMsg(s_chatLog, GLM_DEL_ENTRY, static_cast<WindowMsgData>(row), 0);
+			line.text = text;
+			if (peer == s_chatPeer && s_chatLog != nullptr)
+			{
+				GenOnlineReplaceChatRow(s_chatLog, key, text, line.color);
+			}
 			return;
 		}
 	}
@@ -1262,16 +1219,32 @@ void drawChatEntry(GameWindow *window, WinInstanceData *instData)
 	drawText(s_textSmall, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GODockChatHint", L"Press Enter to chat, / for commands"), x + GameWindowManager::winScaleLayoutSize(7), y + (height - textHeight(s_textSmall)) / 2, x + width, GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255)));
 }
 
+// A line at the kit weight sets the messages apart from the entry line, like the line under the conversation header.
+void drawChatPane(GameWindow *window, WinInstanceData *)
+{
+	if (s_chatLog == nullptr)
+	{
+		return;
+	}
+	Int x, y, width, height, logX, logY, logWidth, logHeight;
+	window->winGetScreenPosition(&x, &y);
+	window->winGetSize(&width, &height);
+	s_chatLog->winGetScreenPosition(&logX, &logY);
+	s_chatLog->winGetSize(&logWidth, &logHeight);
+	const Int line = (std::max)(1, GadgetListBoxGetKitScrollLineWidth());
+	const Int top = logY + logHeight + (scaleY(CHAT_PAD) - line) / 2;
+	TheWindowManager->winFillRect(GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 55, 168, 255)), 1.0f, x, top, x + width, top + line);
+}
+
 // The chat list and the entry line are gadgets with the kit art, the window behind them draws the frame.
 void createChatGadgets(const Conversation &conversation, Int width, Int height)
 {
-	GameFont *font = TheHeaderTemplateManager->getFontFromTemplate("GOLabelRegular");
+	GameFont *font = TheHeaderTemplateManager->getFontFromTemplate("GOLabelSmall");
 	const Color white = GameMakeColor(255, 255, 255, 255);
 	const Color black = GameMakeColor(0, 0, 0, 255);
 	const Int pad = scaleX(CHAT_PAD);
-	const Int title = scaleY(CHAT_TITLE);
 	const Int entryHeight = scaleY(CHAT_ENTRY);
-	const Int logHeight = height - title - entryHeight - 2 * pad;
+	const Int logHeight = height - entryHeight - 3 * pad;
 
 	WinInstanceData logInstance;
 	logInstance.init();
@@ -1283,7 +1256,8 @@ void createChatGadgets(const Conversation &conversation, Int width, Int height)
 	logData.autoPurge = TRUE;
 	logData.scrollIfAtEnd = TRUE;
 	logData.scrollBar = TRUE;
-	s_chatLog = TheWindowManager->gogoGadgetListBox(s_chat, WIN_STATUS_ENABLED, 0, title, width, logHeight, &logInstance, &logData, font, FALSE);
+	// The log has no frame of its own and reaches the right edge of the pane, so its scroll bar sits on the edge of the window.
+	s_chatLog = TheWindowManager->gogoGadgetListBox(s_chat, WIN_STATUS_ENABLED, pad, pad, width - pad, logHeight, &logInstance, &logData, font, FALSE);
 	if (s_chatLog != nullptr)
 	{
 		if (font != nullptr)
@@ -1308,7 +1282,9 @@ void createChatGadgets(const Conversation &conversation, Int width, Int height)
 	EntryData entryData;
 	memset(&entryData, 0, sizeof(entryData));
 	entryData.maxTextLen = 100;
-	s_chatEntry = TheWindowManager->gogoGadgetTextEntry(s_chat, WIN_STATUS_ENABLED | WIN_STATUS_IMAGE, pad, height - entryHeight - pad, width - 2 * pad, entryHeight, &entryInstance, &entryData, font, FALSE);
+	// The send button keeps the shape of the return art, as beside every other chat line.
+	const Int sendWidth = entryHeight * 32 / 22;
+	s_chatEntry = TheWindowManager->gogoGadgetTextEntry(s_chat, WIN_STATUS_ENABLED | WIN_STATUS_IMAGE, pad, height - entryHeight - pad, width - 3 * pad - sendWidth, entryHeight, &entryInstance, &entryData, font, FALSE);
 	if (s_chatEntry != nullptr)
 	{
 		if (font != nullptr)
@@ -1321,6 +1297,17 @@ void createChatGadgets(const Conversation &conversation, Int width, Int height)
 		s_chatEntry->winSetEnabledTextColors(white, black);
 		s_chatEntry->winSetHiliteTextColors(white, black);
 		s_chatEntry->winSetDisabledTextColors(white, black);
+	}
+
+	WinInstanceData sendInstance;
+	sendInstance.init();
+	sendInstance.m_style = GWS_PUSH_BUTTON | GWS_MOUSE_TRACK;
+	s_chatSend = TheWindowManager->gogoGadgetPushButton(s_chat, WIN_STATUS_ENABLED | WIN_STATUS_IMAGE, width - pad - sendWidth, height - entryHeight - pad, sendWidth, entryHeight, &sendInstance, nullptr, FALSE);
+	if (s_chatSend != nullptr)
+	{
+		GadgetButtonSetEnabledImage(s_chatSend, TheMappedImageCollection->findImageByName("ReturnButton"));
+		GadgetButtonSetHiliteImage(s_chatSend, TheMappedImageCollection->findImageByName("ReturnButtonHilite"));
+		GadgetButtonSetHiliteSelectedImage(s_chatSend, TheMappedImageCollection->findImageByName("ReturnButtonHilitePushed"));
 	}
 }
 
@@ -1348,12 +1335,12 @@ WindowMsgHandledType systemChat(GameWindow *window, UnsignedInt msg, WindowMsgDa
 			const int64_t peer = s_chatPeer;
 			GadgetListBoxSetSelected(s_chatLog, -1);
 			UnicodeString failure;
-			if (!GenOnlineJoinInvitedLobby(lobbyID, &failure) && !failure.isEmpty())
+			if (!GenOnlineJoinInvite(peer, lobbyID, &failure) && !failure.isEmpty())
 			{
 				Conversation *conversation = findConversation(peer);
 				if (conversation != nullptr)
 				{
-					addConversationLine(*conversation, failure, GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255)), 0, FALSE);
+					addConversationLine(*conversation, failure, GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255)), 0);
 				}
 			}
 		}
@@ -1371,15 +1358,20 @@ WindowMsgHandledType systemChat(GameWindow *window, UnsignedInt msg, WindowMsgDa
 		}
 		return MSG_HANDLED;
 	}
-	if (msg != GEM_EDIT_DONE)
+	const Bool sendClicked = msg == GBM_SELECTED && s_chatSend != nullptr && reinterpret_cast<GameWindow *>(mData1) == s_chatSend;
+	if (msg != GEM_EDIT_DONE && !sendClicked)
 	{
 		return MSG_IGNORED;
 	}
 	GameWindow *entry = s_chatEntry;
 	const int64_t peer = s_chatPeer;
-	if (entry == nullptr || peer < 0 || reinterpret_cast<GameWindow *>(mData1) != entry)
+	if (entry == nullptr || peer < 0 || (!sendClicked && reinterpret_cast<GameWindow *>(mData1) != entry))
 	{
 		return MSG_HANDLED;
+	}
+	if (sendClicked)
+	{
+		TheWindowManager->winSetFocus(entry);
 	}
 	UnicodeString text = GadgetTextEntryGetText(entry);
 	text.trim();
@@ -1399,109 +1391,13 @@ WindowMsgHandledType systemChat(GameWindow *window, UnsignedInt msg, WindowMsgDa
 		Conversation *conversation = findConversation(peer);
 		if (conversation != nullptr)
 		{
-			addConversationLine(*conversation, failure, GOUIColor(GOUICOLOR_ERROR, GameMakeColor(255, 0, 0, 255)), 0, FALSE);
+			addConversationLine(*conversation, failure, GOUIColor(GOUICOLOR_ERROR, GameMakeColor(255, 0, 0, 255)), 0);
 		}
 	}
 	return MSG_HANDLED;
 }
 
-void drawChat(GameWindow *window, WinInstanceData *)
-{
-	Conversation *conversation = findConversation(s_chatPeer);
-	if (conversation == nullptr || s_textRegular == nullptr || s_textSmall == nullptr)
-	{
-		return;
-	}
-
-	const Int width = scaleX(CHAT_WIDTH);
-	const Int height = scaleY(CHAT_HEIGHT);
-	Int right = s_communicatorLeft - scaleX(COMMUNICATOR_GAP);
-	for (const TabRect &tab : s_tabRects)
-	{
-		if (tab.peer == s_chatPeer)
-		{
-			right = tab.right;
-		}
-	}
-	const Int dockTop = s_sectionBottom - scaleY(SECTION_HEIGHT);
-	const Int left = (std::max<Int>)(0, right - width);
-	const Int top = (std::max<Int>)(0, dockTop - height);
-	window->winSetPosition(left, top);
-	window->winSetSize(width, height);
-
-	const MouseIO *mouse = TheMouse->getMouseStatus();
-	const Color white = GameMakeColor(255, 255, 255, 255);
-	const Color muted = GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255));
-	const Color line = GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 55, 168, 255));
-	const Int pad = scaleX(CHAT_PAD);
-	const Int titleHeight = scaleY(CHAT_TITLE);
-	const Int regularHeight = textHeight(s_textRegular);
-	const Int smallHeight = textHeight(s_textSmall);
-	const Int dot = scaleY(7);
-
-	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 242), 1.0f, left, top, left + width, top + height);
-	GadgetListBoxDrawKitFrame(line, left, top, width, height);
-	TheWindowManager->winDrawLine(line, 1.0f, left, top + titleHeight, left + width, top + titleHeight);
-
-	// The buttons of the title row sit right aligned: Profile, End and the cross that sinks the window.
-	s_closeHit.left = left + width - titleHeight;
-	s_closeHit.right = left + width;
-	s_closeHit.top = top;
-	s_closeHit.bottom = top + titleHeight;
-	const Int crossSize = titleHeight * 3 / 4;
-	const Int frame = (std::max)(1, GadgetListBoxGetKitScrollLineWidth());
-	const Bool closeHot = inside(s_closeHit, mouse->pos.x, mouse->pos.y);
-	if (closeHot)
-	{
-		GenOnlineDrawKitButton(s_closeHit.left, top + frame, titleHeight - frame, titleHeight - frame, TRUE);
-	}
-	GenOnlineDrawDockIcon("GODockClose", closeHot, s_closeHit.left + (titleHeight - crossSize) / 2, top + (titleHeight - crossSize) / 2, crossSize);
-	const UnicodeString endLabel = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GODockChatEnd", L"End");
-	const UnicodeString profileLabel = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GODockChatProfile", L"Profile");
-	PanelHit *buttons[2] = { &s_endHit, &s_profileHit };
-	const UnicodeString *labels[2] = { &endLabel, &profileLabel };
-	Int buttonRight = s_closeHit.left;
-	for (Int i = 0; i < 2; ++i)
-	{
-		buttons[i]->right = buttonRight;
-		buttons[i]->left = buttonRight - textWidth(s_textSmall, *labels[i]) - 4 * pad;
-		buttons[i]->top = top;
-		buttons[i]->bottom = top + titleHeight;
-		const Bool hot = inside(*buttons[i], mouse->pos.x, mouse->pos.y);
-		if (hot)
-		{
-			GenOnlineDrawKitButton(buttons[i]->left, top + frame, buttons[i]->right - buttons[i]->left, titleHeight - frame, TRUE);
-		}
-		drawText(s_textSmall, *labels[i], buttons[i]->left + 2 * pad, top + (titleHeight - smallHeight) / 2, buttons[i]->right, GenOnlineKitTextColor(hot));
-		buttonRight = buttons[i]->left;
-	}
-
-	Int x = left + pad * 2;
-	drawStatusDot(conversation->presence, x, top + (titleHeight - dot) / 2, dot);
-	x += dot + scaleX(5);
-	UnicodeString title = GenOnlineRolePrefix(conversation->peer);
-	title.concat(conversation->name);
-	Color titleColor = white;
-	GenOnlineRoleColor(conversation->peer, &titleColor);
-	drawText(s_textRegular, title, x, top + (titleHeight - regularHeight) / 2, buttonRight - pad, titleColor);
-	const UnicodeString tag = GenOnlineTagText(conversation->peer);
-	x += textWidth(s_textRegular, title);
-	if (!tag.isEmpty())
-	{
-		drawText(s_textRegular, tag, x, top + (titleHeight - regularHeight) / 2, buttonRight - pad, muted);
-		x += textWidth(s_textRegular, tag);
-	}
-	const Int statusLeft = x + scaleX(8);
-	if (statusLeft < buttonRight - pad)
-	{
-		drawText(s_textSmall, conversation->status, statusLeft, top + (titleHeight - smallHeight) / 2, buttonRight - pad, muted);
-	}
-
-}
-
-void openChat(int64_t peer);
-
-// Ends the conversation: the window sinks and the tab goes. The lines stay in the cache of the social interface.
+// Drops the conversation from the cache, and closes the pane when it shows that conversation. The lines stay in the cache of the social interface.
 void endConversation(int64_t peer)
 {
 	if (s_chatPeer == peer)
@@ -1511,22 +1407,8 @@ void endConversation(int64_t peer)
 	s_conversations.erase(std::remove_if(s_conversations.begin(), s_conversations.end(), [peer](const Conversation &conversation) { return conversation.peer == peer; }), s_conversations.end());
 }
 
-void openProfile(int64_t peer)
-{
-	const Conversation *conversation = findConversation(peer);
-	if (conversation == nullptr)
-	{
-		return;
-	}
-	const UnicodeString name = conversation->name;
-	closeChat();
-	GenOnlineSetLookAtPlayer(peer, name);
-	GameSpyOpenOverlay(GSOVERLAY_PLAYERINFO);
-}
-
 WindowMsgHandledType inputChat(GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2)
 {
-	const MouseIO *mouse = TheMouse->getMouseStatus();
 	switch (msg)
 	{
 	case GWM_CHAR:
@@ -1534,379 +1416,15 @@ WindowMsgHandledType inputChat(GameWindow *window, UnsignedInt msg, WindowMsgDat
 		{
 			if (BitIsSet(mData2, KEY_STATE_UP))
 			{
-				closeChat();
+				GameSpyCloseOverlay(GSOVERLAY_BUDDY);
 			}
 			return MSG_HANDLED;
 		}
 		return MSG_IGNORED;
 	case GWM_LEFT_DOWN:
-		if (inside(s_closeHit, mouse->pos.x, mouse->pos.y) || inside(s_endHit, mouse->pos.x, mouse->pos.y) || inside(s_profileHit, mouse->pos.x, mouse->pos.y))
-		{
-			GenOnlinePlayKitClick();
-		}
-		return MSG_HANDLED;
 	case GWM_RIGHT_DOWN:
-		return MSG_HANDLED;
 	case GWM_LEFT_UP:
-		if (inside(s_closeHit, mouse->pos.x, mouse->pos.y))
-		{
-			closeChat();
-		}
-		else if (inside(s_endHit, mouse->pos.x, mouse->pos.y))
-		{
-			endConversation(s_chatPeer);
-		}
-		else if (inside(s_profileHit, mouse->pos.x, mouse->pos.y))
-		{
-			openProfile(s_chatPeer);
-		}
 		return MSG_HANDLED;
-	}
-	return MSG_IGNORED;
-}
-
-void openChat(int64_t peer)
-{
-	closeChat();
-	closeOverflow();
-	closeDropdown();
-	GameSpyCloseOverlay(GSOVERLAY_BUDDY);
-	Conversation *conversation = findConversation(peer);
-	if (!chatDockReady() || conversation == nullptr)
-	{
-		return;
-	}
-
-	GameWindow *parent = s_window->winGetParent();
-	const Int width = scaleX(CHAT_WIDTH);
-	const Int height = scaleY(CHAT_HEIGHT);
-	s_chat = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS, 0, 0, width, height, systemChat, nullptr);
-	if (s_chat == nullptr)
-	{
-		return;
-	}
-	s_chatPeer = peer;
-	conversation->unread = 0;
-	s_chat->winSetInputFunc(inputChat);
-	s_chat->winSetDrawFunc(drawChat);
-	createChatGadgets(*conversation, width, height);
-	if (s_chatEntry != nullptr)
-	{
-		TheWindowManager->winSetFocus(s_chatEntry);
-	}
-	// Viewing loads the history once and marks the conversation read, as the communicator does.
-	GenOnlineSocialInterface *social = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
-	if (social != nullptr)
-	{
-		social->ViewConversation(peer);
-	}
-}
-
-// Tabs that do not fit collapse into one "+N" tab, and the open conversation is always moved into a visible slot.
-void layoutTabs()
-{
-	s_tabRects.clear();
-	s_visibleTabs = 0;
-	if (s_tabs == nullptr)
-	{
-		return;
-	}
-	const Int count = static_cast<Int>(s_conversations.size());
-	if (count == 0 || s_displayName.empty())
-	{
-		s_tabs->winHide(TRUE);
-		closeOverflow();
-		return;
-	}
-
-	Int left, top, right, bottom;
-	GenOnlineDockGetChatArea(&left, &top, &right, &bottom);
-	const Int gap = scaleX(COMMUNICATOR_GAP);
-	const Int tabWidth = scaleX(TAB_WIDTH);
-	const Int overflowWidth = scaleX(OVERFLOW_WIDTH);
-	Int visible = count;
-	Int total = count * tabWidth + (count - 1) * gap;
-	if (total > right - left)
-	{
-		visible = (std::max<Int>)(0, (right - left - overflowWidth) / (tabWidth + gap));
-		total = visible * (tabWidth + gap) + overflowWidth;
-	}
-	s_visibleTabs = visible;
-	if (visible > 0 && visible < count)
-	{
-		for (Int i = visible; i < count; ++i)
-		{
-			if (s_conversations[i].peer == s_chatPeer)
-			{
-				std::swap(s_conversations[i], s_conversations[visible - 1]);
-			}
-		}
-	}
-
-	Int x = right - total;
-	for (Int i = 0; i < visible; ++i)
-	{
-		TabRect tab = { s_conversations[i].peer, x, top, x + tabWidth, bottom };
-		s_tabRects.push_back(tab);
-		x += tabWidth + gap;
-	}
-	if (visible < count)
-	{
-		TabRect tab = { OVERFLOW_TAB, x, top, x + overflowWidth, bottom };
-		s_tabRects.push_back(tab);
-	}
-	s_tabs->winHide(FALSE);
-	s_tabs->winSetPosition(s_tabRects.front().left, top);
-	s_tabs->winSetSize(right - s_tabRects.front().left, bottom - top);
-}
-
-void drawBadge(Int right, Int tabTop, Int tabHeight, Int unread)
-{
-	UnicodeString count;
-	count.format(unread > 99 ? L"99+" : L"%d", unread);
-	const Int badgeHeight = textHeight(s_textSmall) + scaleY(2);
-	const Int badgeWidth = (std::max)(badgeHeight, textWidth(s_textSmall, count) + 2 * scaleX(MARKER_PADDING));
-	const Int badgeLeft = right - badgeWidth;
-	const Int badgeTop = tabTop + (tabHeight - badgeHeight) / 2;
-	const Color red = GameMakeColor(255, 74, 74, 255);
-	TheWindowManager->winFillRect(red, 1.0f, badgeLeft + 1, badgeTop, badgeLeft + badgeWidth - 1, badgeTop + badgeHeight);
-	TheWindowManager->winFillRect(red, 1.0f, badgeLeft, badgeTop + 1, badgeLeft + badgeWidth, badgeTop + badgeHeight - 1);
-	drawText(s_textSmall, count, badgeLeft + (badgeWidth - textWidth(s_textSmall, count)) / 2, badgeTop + (badgeHeight - textHeight(s_textSmall)) / 2, badgeLeft + badgeWidth, GameMakeColor(255, 255, 255, 255));
-}
-
-void drawTabs(GameWindow *window, WinInstanceData *)
-{
-	if (s_textSmall == nullptr)
-	{
-		return;
-	}
-	const MouseIO *mouse = TheMouse->getMouseStatus();
-	const Int padding = scaleX(SECTION_PADDING);
-	const Int badgeWidth = textHeight(s_textSmall) + scaleY(2) + scaleX(SECTION_GAP);
-	const Int dot = scaleY(7);
-	for (const TabRect &tab : s_tabRects)
-	{
-		const PanelHit rect = { tab.left, tab.top, tab.right, tab.bottom, ACTION_PROFILE, 0 };
-		const Bool overflow = tab.peer == OVERFLOW_TAB;
-		const Conversation *conversation = overflow ? nullptr : findConversation(tab.peer);
-		const Bool open = (!overflow && tab.peer == s_chatPeer) || (overflow && s_overflow != nullptr);
-		const Bool lit = !open && inside(rect, mouse->pos.x, mouse->pos.y);
-		const Int width = tab.right - tab.left;
-		const Int height = tab.bottom - tab.top;
-		// The tabs are boxed like the chat button and the user section beside them, the accent line marks the open one.
-		GenOnlineDrawKitButton(tab.left, tab.top, width, height, lit);
-		if (open)
-		{
-			GenOnlineDrawKitTab(tab.left, tab.top, width, height, TRUE, FALSE);
-		}
-
-		if (overflow)
-		{
-			Int hiddenUnread = 0;
-			for (Int i = s_visibleTabs; i < static_cast<Int>(s_conversations.size()); ++i)
-			{
-				hiddenUnread += s_conversations[i].unread > 0 ? 1 : 0;
-			}
-			UnicodeString label;
-			label.format(L"+%d", static_cast<Int>(s_conversations.size()) - s_visibleTabs);
-			Int textRight = tab.right - padding;
-			if (hiddenUnread > 0)
-			{
-				drawBadge(tab.right - padding / 2, tab.top, height, hiddenUnread);
-				textRight -= badgeWidth;
-			}
-			drawText(s_textSmall, label, tab.left + padding, tab.top + (height - textHeight(s_textSmall)) / 2, textRight, GenOnlineKitTextColor(lit));
-			continue;
-		}
-		if (conversation == nullptr)
-		{
-			continue;
-		}
-
-		drawStatusDot(conversation->presence, tab.left + padding, tab.top + (height - dot) / 2, dot);
-		Int textRight = tab.right - padding;
-		if (conversation->unread > 0)
-		{
-			drawBadge(tab.right - padding, tab.top, height, conversation->unread);
-			textRight -= badgeWidth;
-		}
-		drawText(s_textSmall, conversation->name, tab.left + padding + dot + scaleX(SECTION_GAP), tab.top + (height - textHeight(s_textSmall)) / 2, textRight, GenOnlineKitTextColor(lit));
-	}
-}
-
-void drawOverflow(GameWindow *window, WinInstanceData *)
-{
-	if (s_textSmall == nullptr)
-	{
-		return;
-	}
-	s_overflowHits.clear();
-	Int tabRight = 0;
-	for (const TabRect &tab : s_tabRects)
-	{
-		if (tab.peer == OVERFLOW_TAB)
-		{
-			tabRight = tab.right;
-		}
-	}
-	const Int rows = (std::min<Int>)(OVERFLOW_MAX_ROWS, static_cast<Int>(s_conversations.size()) - s_visibleTabs);
-	if (rows <= 0 || tabRight == 0)
-	{
-		return;
-	}
-	const MouseIO *mouse = TheMouse->getMouseStatus();
-	const Int pad = scaleX(CHAT_PAD);
-	const Int row = scaleY(OVERFLOW_ROW);
-	const Int dot = scaleY(7);
-	const Int width = scaleX(OVERFLOW_LIST_WIDTH);
-	const Int height = rows * row + 2 * pad;
-	const Int left = (std::max<Int>)(0, tabRight - width);
-	const Int top = (std::max<Int>)(0, s_sectionBottom - scaleY(SECTION_HEIGHT) - scaleY(2) - height);
-	window->winSetPosition(left, top);
-	window->winSetSize(width, height);
-	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 242), 1.0f, left, top, left + width, top + height);
-	GadgetListBoxDrawKitFrame(GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 55, 168, 255)), left, top, width, height);
-	for (Int i = 0; i < rows; ++i)
-	{
-		const Conversation &conversation = s_conversations[s_visibleTabs + i];
-		TabRect hit = { conversation.peer, left + (std::max)(1, GadgetListBoxGetKitScrollLineWidth()), top + pad + i * row, left + width - (std::max)(1, GadgetListBoxGetKitScrollLineWidth()), top + pad + (i + 1) * row };
-		s_overflowHits.push_back(hit);
-		const PanelHit rect = { hit.left, hit.top, hit.right, hit.bottom, ACTION_PROFILE, 0 };
-		const Bool hot = inside(rect, mouse->pos.x, mouse->pos.y);
-		if (hot)
-		{
-			GenOnlineDrawKitRow(hit.left, hit.top, hit.right, hit.bottom, TRUE);
-		}
-		drawStatusDot(conversation.presence, hit.left + pad * 2, hit.top + (row - dot) / 2, dot);
-		Int textRight = hit.right - pad;
-		if (conversation.unread > 0)
-		{
-			drawBadge(hit.right - pad, hit.top, row, conversation.unread);
-			textRight -= textHeight(s_textSmall) + scaleY(2) + pad;
-		}
-		drawText(s_textSmall, conversation.name, hit.left + pad * 2 + dot + scaleX(5), hit.top + (row - textHeight(s_textSmall)) / 2, textRight, GenOnlineKitTextColor(hot));
-	}
-}
-
-WindowMsgHandledType inputOverflow(GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2)
-{
-	switch (msg)
-	{
-	case GWM_LEFT_DOWN:
-	{
-		const MouseIO *mouse = TheMouse->getMouseStatus();
-		for (const TabRect &hit : s_overflowHits)
-		{
-			if (mouse->pos.x >= hit.left && mouse->pos.x < hit.right && mouse->pos.y >= hit.top && mouse->pos.y < hit.bottom)
-			{
-				GenOnlinePlayKitClick();
-				break;
-			}
-		}
-		return MSG_HANDLED;
-	}
-	case GWM_LEFT_UP:
-	{
-		const MouseIO *mouse = TheMouse->getMouseStatus();
-		for (const TabRect &hit : s_overflowHits)
-		{
-			const PanelHit rect = { hit.left, hit.top, hit.right, hit.bottom, ACTION_PROFILE, 0 };
-			if (inside(rect, mouse->pos.x, mouse->pos.y))
-			{
-				// The picked conversation takes a visible slot when its window opens, see layoutTabs.
-				openChat(hit.peer);
-				break;
-			}
-		}
-		return MSG_HANDLED;
-	}
-	}
-	return MSG_IGNORED;
-}
-
-WindowMsgHandledType inputOverflowCatcher(GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2)
-{
-	switch (msg)
-	{
-	case GWM_LEFT_DOWN:
-	case GWM_RIGHT_DOWN:
-		return MSG_HANDLED;
-	case GWM_LEFT_UP:
-	case GWM_RIGHT_UP:
-		closeOverflow();
-		return MSG_HANDLED;
-	}
-	return MSG_IGNORED;
-}
-
-void openOverflow()
-{
-	if (s_window == nullptr || s_overflow != nullptr)
-	{
-		return;
-	}
-	closeChat();
-	closeDropdown();
-	GameSpyCloseOverlay(GSOVERLAY_BUDDY);
-	GameWindow *parent = s_window->winGetParent();
-	s_overflowCatcher = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS, 0, 0, TheDisplay->getWidth(), TheDisplay->getHeight(), nullptr, nullptr);
-	s_overflow = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS, 0, 0, scaleX(OVERFLOW_LIST_WIDTH), scaleY(OVERFLOW_ROW), nullptr, nullptr);
-	if (s_overflowCatcher != nullptr)
-	{
-		s_overflowCatcher->winSetInputFunc(inputOverflowCatcher);
-	}
-	if (s_overflow != nullptr)
-	{
-		s_overflow->winSetInputFunc(inputOverflow);
-		s_overflow->winSetDrawFunc(drawOverflow);
-	}
-}
-
-WindowMsgHandledType inputTabs(GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2)
-{
-	switch (msg)
-	{
-	case GWM_LEFT_DOWN:
-	{
-		const MouseIO *mouse = TheMouse->getMouseStatus();
-		for (const TabRect &tab : s_tabRects)
-		{
-			const PanelHit rect = { tab.left, tab.top, tab.right, tab.bottom, ACTION_PROFILE, 0 };
-			if (inside(rect, mouse->pos.x, mouse->pos.y))
-			{
-				GenOnlinePlayKitClick();
-				break;
-			}
-		}
-		return MSG_HANDLED;
-	}
-	case GWM_LEFT_UP:
-	{
-		const MouseIO *mouse = TheMouse->getMouseStatus();
-		for (const TabRect &tab : s_tabRects)
-		{
-			const PanelHit rect = { tab.left, tab.top, tab.right, tab.bottom, ACTION_PROFILE, 0 };
-			if (inside(rect, mouse->pos.x, mouse->pos.y))
-			{
-				const int64_t peer = tab.peer;
-				closeDropdown();
-				if (peer == OVERFLOW_TAB)
-				{
-					openOverflow();
-				}
-				else if (peer == s_chatPeer)
-				{
-					closeChat();
-				}
-				else
-				{
-					openChat(peer);
-				}
-				break;
-			}
-		}
-		return MSG_HANDLED;
-	}
 	}
 	return MSG_IGNORED;
 }
@@ -1925,23 +1443,34 @@ void drawUserSection(GameWindow *window, WinInstanceData *instData)
 	}
 
 	const Int padding = scaleX(SECTION_PADDING);
-	const Int gap = scaleX(SECTION_GAP);
+	const Int gap = GameWindowManager::winScaleRounded(SECTION_GAP_HALF_UNITS, TheDisplay->getHeight(), 2 * 600);
 	const Int height = scaleY(SECTION_HEIGHT);
-	const Int arrow = arrowWidth(height);
+	const Int chevron = chevronSize(height);
 	Int nameWidth, nameHeight;
+	s_name->setText(UnicodeString(s_displayName.c_str()));
 	s_name->getSize(&nameWidth, &nameHeight);
 	const Int dot = scaleY(8);
-	PSPlayerStats stats;
-	const Image *rankImage = TheMappedImageCollection->findImageByName("NewPlayer");
-	if (localStats(stats))
-	{
-		const Image *generalImage;
-		UnicodeString rankName;
-		GenOnlineGetPersona(stats, &rankImage, &generalImage, &rankName);
-	}
+	GenOnlineAuthInterface *self = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
+	const Image *rankImage = GenOnlinePortraitImage(self != nullptr ? self->GetUserID() : -1);
 	const Int rank = height - scaleY(8);
-	const Int fixed = padding + rank + 2 * gap + arrow;
-	const Int width = (std::min)(scaleX(SECTION_MAX_WIDTH), fixed + nameWidth);
+	const Int maxWidth = scaleX(SECTION_MAX_WIDTH);
+	// A name that does not fit loses its end for an ellipsis, so the button never outgrows its cap.
+	const Int nameRoom = GenOnlineRealtime::DockNameRoom(padding, rank, gap, chevron, maxWidth);
+	if (nameWidth > nameRoom)
+	{
+		std::wstring shortened = s_displayName;
+		while (shortened.size() > 1)
+		{
+			shortened.pop_back();
+			s_name->setText(UnicodeString((shortened + L"...").c_str()));
+			s_name->getSize(&nameWidth, &nameHeight);
+			if (nameWidth <= nameRoom)
+			{
+				break;
+			}
+		}
+	}
+	const Int width = GenOnlineRealtime::DockButtonWidth(padding, rank, gap, nameWidth, chevron, maxWidth);
 
 	s_pillRight = s_sectionRight;
 	window->winSetSize(width, height);
@@ -1952,7 +1481,6 @@ void drawUserSection(GameWindow *window, WinInstanceData *instData)
 	{
 		s_communicator->winSetPosition(s_communicatorLeft, s_sectionBottom - height);
 	}
-	layoutTabs();
 
 	Int x, y;
 	window->winGetScreenPosition(&x, &y);
@@ -1960,15 +1488,16 @@ void drawUserSection(GameWindow *window, WinInstanceData *instData)
 	GenOnlineDrawKitButton(x, y, width, height, lit);
 
 	const Color shadow = GameMakeColor(0, 0, 0, 255);
-	drawArrow(x + width - arrow, y, height, lit);
-	Int right = x + width - arrow - gap;
+	const Int chevronLeft = x + width - padding - chevron;
+	GenOnlineDrawDockIcon("GODockChevronDown", lit, chevronLeft, y + (height - chevron) / 2, chevron);
+	Int right = chevronLeft - gap;
 
 	Int nameX = x + padding;
 	if (rankImage != nullptr)
 	{
 		TheWindowManager->winDrawImage(rankImage, nameX, y + (height - rank) / 2, nameX + rank, y + (height + rank) / 2);
 	}
-	s_pillBadgeHit = drawStatusBadge(s_localStatus, nameX + rank, y + (height + rank) / 2, dot);
+	drawStatusBadge(s_localStatus, nameX + rank, y + (height + rank) / 2, dot);
 	nameX += rank + gap;
 	IRegion2D clip;
 	clip.lo.x = nameX;
@@ -2025,7 +1554,7 @@ void communicatorTooltip(GameWindow *, WinInstanceData *, UnsignedInt)
 	TheMouse->setCursorTooltip(UnicodeString(text.c_str()));
 }
 
-// Waiting requests open their tab, else the friends list opens with the unread conversations on its rows.
+// Waiting requests open the Friends tab and a waiting clan invite the Clan tab when no conversation is unread, else the Messages tab opens.
 void openCommunicator()
 {
 	if (GameSpyIsOverlayOpen(GSOVERLAY_BUDDY))
@@ -2033,14 +1562,12 @@ void openCommunicator()
 		GameSpyCloseOverlay(GSOVERLAY_BUDDY);
 		return;
 	}
-	if (s_pendingRequests > 0)
+	Int tab = GENONLINE_COMMUNICATOR_MESSAGES;
+	if (s_unreadConversations == 0 && s_pendingRequests > 0)
 	{
-		GenOnlineOpenCommunicator(GENONLINE_COMMUNICATOR_REQUESTS, -1);
+		tab = s_friendRequests > 0 ? GENONLINE_COMMUNICATOR_FRIENDS : GENONLINE_COMMUNICATOR_CLAN;
 	}
-	else
-	{
-		GenOnlineOpenCommunicator(GENONLINE_COMMUNICATOR_FRIENDS, -1);
-	}
+	GenOnlineOpenCommunicator(tab, -1);
 }
 
 WindowMsgHandledType inputCommunicatorButton(GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2)
@@ -2063,8 +1590,6 @@ WindowMsgHandledType inputCommunicatorButton(GameWindow *window, UnsignedInt msg
 		if (!s_displayName.empty())
 		{
 			closeDropdown();
-			closeChat();
-			closeOverflow();
 			openCommunicator();
 		}
 		return MSG_HANDLED;
@@ -2091,17 +1616,7 @@ WindowMsgHandledType inputUserSection(GameWindow *window, UnsignedInt msg, Windo
 	case GWM_LEFT_UP:
 		if (!s_displayName.empty())
 		{
-			const MouseIO *mouse = TheMouse->getMouseStatus();
-			if (inside(s_pillBadgeHit, mouse->pos.x, mouse->pos.y))
-			{
-				closeChat();
-				closeOverflow();
-				openStatusPopup(s_pillBadgeHit);
-			}
-			else
-			{
-				openDropdown();
-			}
+			openDropdown();
 		}
 		return MSG_HANDLED;
 	}
@@ -2109,6 +1624,20 @@ WindowMsgHandledType inputUserSection(GameWindow *window, UnsignedInt msg, Windo
 }
 
 } // namespace
+
+const Image *GenOnlinePortraitImage(int64_t userID)
+{
+	const Image *rankImage = TheMappedImageCollection->findImageByName("NewPlayer");
+	GenOnlineStatsInterface *pStats = GenOnlineServicesManager::GetInterface<GenOnlineStatsInterface>();
+	PSPlayerStats stats;
+	if (pStats != nullptr && userID > 0 && pStats->getPlayerStatsFromCache(userID, &stats) && stats.id != 0)
+	{
+		const Image *generalImage;
+		UnicodeString rankName;
+		GenOnlineGetPersona(stats, &rankImage, &generalImage, &rankName);
+	}
+	return rankImage;
+}
 
 void GenOnlineDrawPresenceDot(const char *status, Int x, Int y, Int size)
 {
@@ -2159,14 +1688,6 @@ void GenOnlineDrawDockIcon(const char *name, Bool lit, Int left, Int top, Int si
 	}
 }
 
-void GenOnlineDockGetChatArea(Int *left, Int *top, Int *right, Int *bottom)
-{
-	*right = s_communicatorLeft - scaleX(COMMUNICATOR_GAP);
-	*left = *right - scaleX(CHAT_RESERVE_WIDTH);
-	*bottom = s_sectionBottom;
-	*top = s_sectionBottom - scaleY(SECTION_HEIGHT);
-}
-
 bool GenOnlineDockGetCommunicatorAnchor(Int *right, Int *top)
 {
 	if (s_communicator == nullptr || s_displayName.empty() || s_sectionLeft == 0)
@@ -2174,15 +1695,13 @@ bool GenOnlineDockGetCommunicatorAnchor(Int *right, Int *top)
 		return false;
 	}
 	*right = s_communicatorLeft + scaleY(SECTION_HEIGHT);
-	*top = s_sectionBottom - scaleY(SECTION_HEIGHT);
+	*top = s_sectionBottom;
 	return true;
 }
 
 void GenOnlineDockCloseWindows()
 {
 	closeDropdown();
-	closeChat();
-	closeOverflow();
 }
 
 void GenOnlineUserSectionShow(GameWindow *parent)
@@ -2201,17 +1720,7 @@ void GenOnlineUserSectionShow(GameWindow *parent)
 	s_statusPopup = nullptr;
 	s_statusCatcher = nullptr;
 	s_popupHits.clear();
-	s_pillBadgeHit = {};
-	s_tabs = nullptr;
-	s_chat = nullptr;
-	s_chatLog = nullptr;
-	s_chatEntry = nullptr;
-	s_chatPeer = -1;
-	s_overflow = nullptr;
-	s_overflowCatcher = nullptr;
 	s_hits.clear();
-	s_overflowHits.clear();
-	s_tabRects.clear();
 	freeString(s_name);
 	freeString(s_marker);
 	freeString(s_textRegular);
@@ -2255,18 +1764,11 @@ void GenOnlineUserSectionShow(GameWindow *parent)
 		s_communicator->winSetTooltipFunc(communicatorTooltip);
 	}
 
-	s_tabs = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS | WIN_STATUS_HIDDEN, 0, 0, height, height, nullptr, nullptr);
-	if (s_tabs != nullptr)
-	{
-		s_tabs->winSetInputFunc(inputTabs);
-		s_tabs->winSetDrawFunc(drawTabs);
-	}
-
 	// The callbacks only touch the conversation state, so they stay valid when the screen and its windows go.
 	GenOnlineSocialInterface *social = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
 	if (social != nullptr)
 	{
-		social->RegisterForDockCallbacks(onDockMessage, onDockReloaded, onDockLineRemoved);
+		social->RegisterForDockCallbacks(onDockMessage, onDockReloaded, onDockLineReplaced, onDockOlder);
 	}
 }
 
@@ -2274,12 +1776,6 @@ void GenOnlineUserSectionHide()
 {
 	closeDropdown();
 	closeChat();
-	closeOverflow();
-	if (s_tabs != nullptr)
-	{
-		TheWindowManager->winDestroy(s_tabs);
-		s_tabs = nullptr;
-	}
 	if (s_window != nullptr)
 	{
 		TheWindowManager->winDestroy(s_window);
@@ -2300,18 +1796,57 @@ void GenOnlineUserSectionHide()
 	GenOnlineHidePlayerCard();
 }
 
-void GenOnlineDockOpenConversation(int64_t peerUserID, bool showWindow)
+void GenOnlineConversationPaneShow(GameWindow *parent, int64_t key, Int left, Int top, Int width, Int height)
 {
-	if (peerUserID < 0 || s_displayName.empty())
+	if (parent == nullptr || key < 0 || s_displayName.empty())
 	{
 		return;
 	}
-	Bool created;
-	ensureConversation(peerUserID, created);
-	if (showWindow)
+	if (s_chat != nullptr && s_chatPeer == key && s_paneParent == parent && s_paneWidth == width && s_paneHeight == height)
 	{
-		openChat(peerUserID);
+		s_chat->winSetPosition(left, top);
+		return;
 	}
+	closeChat();
+	Bool created;
+	Conversation &conversation = ensureConversation(key, created);
+	s_chat = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS, left, top, width, height, systemChat, nullptr);
+	if (s_chat == nullptr)
+	{
+		return;
+	}
+	s_chatPeer = key;
+	s_paneParent = parent;
+	s_paneWidth = width;
+	s_paneHeight = height;
+	s_chat->winSetInputFunc(inputChat);
+	s_chat->winSetDrawFunc(drawChatPane);
+	createChatGadgets(conversation, width, height);
+	if (s_chatEntry != nullptr)
+	{
+		TheWindowManager->winSetFocus(s_chatEntry);
+	}
+	// Viewing loads the history once and marks the conversation read.
+	GenOnlineSocialInterface *social = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
+	if (social != nullptr)
+	{
+		social->ViewConversation(key);
+	}
+}
+
+void GenOnlineConversationPaneHide()
+{
+	closeChat();
+}
+
+int64_t GenOnlineConversationPaneKey()
+{
+	return s_chatPeer;
+}
+
+void GenOnlineDockCloseConversation(int64_t conversationKey)
+{
+	endConversation(conversationKey);
 }
 
 bool GenOnlineDockConversationOpen()

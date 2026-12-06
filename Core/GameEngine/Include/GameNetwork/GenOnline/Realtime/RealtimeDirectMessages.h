@@ -21,6 +21,7 @@
 #pragma once
 
 #include "GameNetwork/GenOnline/Realtime/RealtimeChannelChat.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeLobbyInviteCard.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeMessages.h"
 
 #include <algorithm>
@@ -67,10 +68,61 @@ inline std::string DirectMessageChannel(int64_t peer)
 	return "dm:" + std::to_string(peer);
 }
 
+// A group conversation shares the int64 keys of the direct conversations. Its key is the group id with this bit set,
+// which no user id reaches, so a key below it is a user and the -1 of "no conversation" stays free.
+inline constexpr int64_t GROUP_CONVERSATION_FLAG = static_cast<int64_t>(1) << 62;
+
+inline bool IsGroupConversationKey(int64_t key)
+{
+	return key >= GROUP_CONVERSATION_FLAG;
+}
+
+inline int64_t GroupConversationKey(int64_t groupID)
+{
+	return GROUP_CONVERSATION_FLAG | groupID;
+}
+
+inline int64_t GroupIdOfKey(int64_t key)
+{
+	return IsGroupConversationKey(key) ? key & ~GROUP_CONVERSATION_FLAG : -1;
+}
+
+inline std::string GroupMessageChannel(int64_t groupID)
+{
+	return "group:" + std::to_string(groupID);
+}
+
+// The conversation key of a "dm:<user id>" or "group:<id>" channel, or -1 for any other channel.
+inline int64_t ConversationKey(const std::string& channelID)
+{
+	const size_t prefix = 6;
+	if (channelID.size() > prefix && channelID.compare(0, prefix, "group:") == 0)
+	{
+		int64_t id = 0;
+		for (size_t i = prefix; i < channelID.size(); ++i)
+		{
+			const char c = channelID[i];
+			if (c < '0' || c > '9' || id > GROUP_CONVERSATION_FLAG / 10 - 1)
+			{
+				return -1;
+			}
+			id = id * 10 + (c - '0');
+		}
+		return id > 0 ? GroupConversationKey(id) : -1;
+	}
+	return DirectMessagePeer(channelID);
+}
+
+// The channel of a conversation key, the inverse of ConversationKey.
+inline std::string ConversationChannel(int64_t key)
+{
+	return IsGroupConversationKey(key) ? GroupMessageChannel(GroupIdOfKey(key)) : DirectMessageChannel(key);
+}
+
 class DirectMessageUnread
 {
 public:
-	// Replaces the state with a Conversations snapshot. Group chats are left out.
+	// Replaces the state with a Conversations snapshot. Group conversations are keyed by GroupConversationKey.
 	// Returns the number of conversations that were read before and are unread now.
 	int ApplySnapshot(const ConversationsEvent& event)
 	{
@@ -78,7 +130,7 @@ public:
 		int becameUnread = 0;
 		for (const Conversation& conversation : event.conversations)
 		{
-			const int64_t peer = DirectMessagePeer(conversation.channel_id);
+			const int64_t peer = ConversationKey(conversation.channel_id);
 			if (peer < 0)
 			{
 				continue;
@@ -130,6 +182,11 @@ public:
 		m_states[peer];
 	}
 
+	void Forget(int64_t peer)
+	{
+		m_states.erase(peer);
+	}
+
 	std::vector<int64_t> Peers() const
 	{
 		std::vector<int64_t> peers;
@@ -140,10 +197,10 @@ public:
 		return peers;
 	}
 
-	// A ReadMarker clears the unread count of its conversation. Returns false for a channel that is no direct conversation.
+	// A ReadMarker clears the unread count of its conversation. Returns false for a channel that is no direct or group conversation.
 	bool ApplyReadMarker(const ReadMarkerEvent& event)
 	{
-		const int64_t peer = DirectMessagePeer(event.channel_id);
+		const int64_t peer = ConversationKey(event.channel_id);
 		if (peer < 0)
 		{
 			return false;
@@ -161,20 +218,6 @@ private:
 	std::map<int64_t, State> m_states;
 };
 
-// The conversations with unread lines that have no dock tab, so each gets a tab whose opening marks it read.
-inline std::vector<int64_t> UnreadPeersWithoutTab(const DirectMessageUnread& unread, const std::vector<int64_t>& tabPeers)
-{
-	std::vector<int64_t> peers;
-	for (int64_t peer : unread.Peers())
-	{
-		if (unread.Unread(peer) > 0 && std::find(tabPeers.begin(), tabPeers.end(), peer) == tabPeers.end())
-		{
-			peers.push_back(peer);
-		}
-	}
-	return peers;
-}
-
 // A line of a direct conversation. A note is a local line without a message, and its key is 0.
 struct DirectChatLine
 {
@@ -183,6 +226,8 @@ struct DirectChatLine
 	std::wstring note;
 	// A lobby invite note holds the lobby id of the invite, every other line holds 0.
 	int64_t inviteLobbyID = 0;
+	// What the invite of such a note tells, for the card the conversation shows.
+	LobbyInviteCard invite;
 
 	bool IsNote() const { return key == 0; }
 };
@@ -240,12 +285,28 @@ public:
 		return bAdded;
 	}
 
-	void AddNote(const std::wstring& note, int64_t inviteLobbyID = 0)
+	void AddNote(const std::wstring& note, int64_t inviteLobbyID = 0, const LobbyInviteCard& invite = LobbyInviteCard())
 	{
 		DirectChatLine line;
 		line.note = note;
 		line.inviteLobbyID = inviteLobbyID;
+		line.invite = invite;
 		m_lines.push_back(line);
+	}
+
+	// Marks every note of the lobby invite as joined or dismissed. False when the conversation has no such note.
+	bool MarkInviteActed(int64_t lobbyID)
+	{
+		bool bMarked = false;
+		for (DirectChatLine& line : m_lines)
+		{
+			if (line.inviteLobbyID == lobbyID && lobbyID != 0)
+			{
+				line.invite.acted = true;
+				bMarked = true;
+			}
+		}
+		return bMarked;
 	}
 
 	// Adds a GetHistory result, oldest first. Tombstones remove their shown messages.
@@ -258,9 +319,9 @@ public:
 		history.messages = result.messages;
 		history.has_more = result.has_more;
 		const ChannelChatUpdate update = m_log.AddHistory(history);
-		for (uint32_t key : update.removed)
+		for (const ChannelChatLine& line : update.deleted)
 		{
-			EraseKey(key);
+			Replace(line);
 		}
 
 		// New messages go before the first shown message the history shares, or after every line.
@@ -299,15 +360,41 @@ public:
 		}
 	}
 
-	// The key of the line a MessageDelete removes, or 0 for an unknown id.
-	uint32_t Remove(const std::string& messageID)
+	// True when the service holds messages older than the first line and no request for them is open.
+	bool CanLoadOlder() const { return m_historyLoaded && m_log.CanLoadOlder(); }
+	std::optional<GetHistoryRequest> BeginOlder() { return m_historyLoaded ? m_log.BeginOlder() : std::nullopt; }
+	void OlderFailed() { m_log.OlderFailed(); }
+
+	// Adds an older GetHistory result above the first line and returns how many lines it added.
+	size_t AddOlder(const GetHistoryResult& result)
 	{
-		const uint32_t key = m_log.Remove(m_channelID, messageID);
-		if (key != 0)
+		if (!m_historyLoaded)
 		{
-			EraseKey(key);
+			return 0;
 		}
-		return key;
+		ChannelHistoryEvent history;
+		history.channel_id = m_channelID;
+		history.messages = result.messages;
+		history.has_more = result.has_more;
+		const ChannelChatUpdate update = m_log.AddOlder(history);
+		std::vector<DirectChatLine> older;
+		for (const ChannelChatLine& line : update.shown)
+		{
+			older.push_back(ToLine(line));
+		}
+		m_lines.insert(m_lines.begin(), older.begin(), older.end());
+		return older.size();
+	}
+
+	// The line a MessageDelete turns into a placeholder, empty for an unknown id.
+	std::optional<ChannelChatLine> Remove(const std::string& messageID)
+	{
+		std::optional<ChannelChatLine> line = m_log.Remove(m_channelID, messageID);
+		if (line.has_value())
+		{
+			Replace(*line);
+		}
+		return line;
 	}
 
 	const ChatMessage* NewestMessage() const
@@ -343,13 +430,13 @@ private:
 		return -1;
 	}
 
-	void EraseKey(uint32_t key)
+	void Replace(const ChannelChatLine& shown)
 	{
-		for (std::vector<DirectChatLine>::iterator it = m_lines.begin(); it != m_lines.end(); ++it)
+		for (DirectChatLine& line : m_lines)
 		{
-			if (it->key == key)
+			if (line.key == shown.key)
 			{
-				m_lines.erase(it);
+				line.message = shown.message;
 				return;
 			}
 		}
@@ -361,5 +448,15 @@ private:
 	bool m_historyLoaded = false;
 	bool m_historyPending = false;
 };
+
+// The reason the service gives for a private message between two members of one running match.
+inline constexpr const char* REASON_CHAT_SAME_MATCH = "chat.same_match";
+inline constexpr const wchar_t* MATCH_PRIVATE_MESSAGE_TEXT = L"Private messages to players in this match are disabled.";
+
+// Players and observers of one running match cannot write to each other in private, so nobody can coordinate in secret.
+inline bool BlocksPrivateMessageInMatch(bool bMatchInProgress, const std::vector<int64_t>& matchUsers, int64_t peer)
+{
+	return bMatchInProgress && peer > 0 && std::find(matchUsers.begin(), matchUsers.end(), peer) != matchUsers.end();
+}
 
 } // namespace GenOnlineRealtime

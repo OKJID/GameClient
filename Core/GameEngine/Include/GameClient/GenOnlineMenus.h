@@ -22,8 +22,12 @@
 
 #include "GameClient/GameWindow.h"
 
+#include "GameNetwork/GenOnline/Realtime/RealtimeConversationList.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeFriendRoster.h"
+
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace GenOnlineRealtime { struct StaffMenu; }
 
@@ -43,6 +47,8 @@ extern WindowMsgHandledType GenOnlinePopupHostGameInput( GameWindow *window, Uns
 extern WindowMsgHandledType GenOnlinePopupHostGameSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 /// Opens the host game popup filled with the current lobby, for the host to change what can change after creation.
 extern void GenOnlineOpenEditLobbyPopup();
+// Rebuilds the room player list of the open lobby, nothing while no lobby shows.
+extern void GenOnlineRefreshPlayerList( Bool forceRefresh );
 
 enum LobbyPasswordResult
 {
@@ -92,8 +98,8 @@ extern void GenOnlineOpenMessageMenu( GameWindow *listbox, Int row, Int mouseX, 
 extern void GenOnlineCloseRightClickMenus();
 /// Opens the report category menu for the player in slot at x, y. Nothing opens when the player cannot be reported.
 extern void GenOnlineOpenMatchReportMenu( Int slot, const UnicodeString &playerName, Int x, Int y );
-/// Opens the report menu for a user the caller checked, with the staff rows of staff. notify shows the result.
-extern void GenOnlineOpenPlayerReportMenu( int64_t userID, Bool report, const GenOnlineRealtime::StaffMenu &staff, const UnicodeString &playerName, Int x, Int y,
+/// Opens the report menu for a user the caller checked when report is set. notify shows the result.
+extern void GenOnlineOpenPlayerReportMenu( int64_t userID, Bool report, const UnicodeString &playerName, Int x, Int y,
 	std::function<void(const std::wstring &)> notify );
 extern void GenOnlineCloseMatchReportMenu();
 /// Updates the Report controls of the diplomacy menu while it shows.
@@ -146,15 +152,28 @@ extern void GenOnlinePopulatePlayerInfoWindows( AsciiString parentWindowName );
 extern Int GenOnlineCalculateRank( const PSPlayerStats& stats );
 extern Int GenOnlineGetFavoriteSide( const PSPlayerStats& stats );
 // The persona of the welcome screen: the rank image by army and rank, the general image over it or NULL, and the rank name.
+// TRUE while the player menu or the clan menu of the communicator is open.
+extern Bool GenOnlineCommunicatorMenuOpen();
 extern void GenOnlineGetPersona( const PSPlayerStats& stats, const Image **rankImage, const Image **generalImage, UnicodeString *rankName );
+// The portrait of a player as the dock draws it: the rank icon of the cached stats, the new player icon until the stats are known.
+extern const Image *GenOnlinePortraitImage( int64_t userID );
+// The presence dot and the status wording of a friend, the same text the conversation header and the player lists show.
+extern std::string GenOnlineFriendDot( const FriendsEntry &entry );
+extern std::wstring GenOnlineFriendStatusText( const FriendsEntry &entry );
 extern void GenOnlineHandleBuddyResponses();
 extern void GenOnlineUpdateBuddyInfo( bool bIsAutoRefresh = false, bool bUseCache = false );
 extern void GenOnlineRefreshIgnoreList();
-// The tabs of the communicator. A peer opens the dock conversation with that player instead, -1 opens the communicator on the tab.
-enum GenOnlineCommunicatorTab { GENONLINE_COMMUNICATOR_FRIENDS, GENONLINE_COMMUNICATOR_REQUESTS, GENONLINE_COMMUNICATOR_RECENT, GENONLINE_COMMUNICATOR_BLOCKED, GENONLINE_COMMUNICATOR_TABS };
-extern void GenOnlineOpenCommunicator( Int tab, int64_t peerUserID );
+// The tabs of the communicator. A conversation key (a DM peer or a group key) opens the Messages tab on that conversation, -1 opens the communicator on the tab.
+enum GenOnlineCommunicatorTab { GENONLINE_COMMUNICATOR_MESSAGES, GENONLINE_COMMUNICATOR_FRIENDS, GENONLINE_COMMUNICATOR_CLAN, GENONLINE_COMMUNICATOR_TABS };
+extern void GenOnlineOpenCommunicator( Int tab, int64_t conversationKey );
 extern void GenOnlineGetConversationPeer( int64_t userID, UnicodeString &name, std::string &dot, UnicodeString &status );
 extern Bool GenOnlineSendConversationLine( int64_t peerID, UnicodeString text, UnicodeString *failure );
+// TRUE when the user plays or observes the running match of the local player, where private messages are disabled.
+extern Bool GenOnlineIsPrivateMessageBlockedInMatch( int64_t peerID );
+// Every conversation of the local player as one list, newest activity first, with the ones the service refuses in the running match flagged.
+extern std::vector<GenOnlineRealtime::ConversationEntry> GenOnlineGetConversationList();
+// Opens the conversation of a DM peer or of a group key (GroupConversationKey), shared by the communicator, the toasts and the panels.
+extern void GenOnlineConversationOpen( int64_t key );
 // Draws the presence dot of the user section: online, idle, do_not_disturb, invisible or offline.
 extern void GenOnlineDrawPresenceDot( const char *status, Int x, Int y, Int size );
 // Draws that dot inside a dark ring on the bottom right corner of an image whose corner is at imageRight, imageBottom.
@@ -178,6 +197,8 @@ extern void GenOnlineRaiseNotificationBox();
 extern void GenOnlineDeleteNotificationBox();
 // Joins the lobby of an invite from the welcome screen or the game list. FALSE sets the reason to show.
 extern Bool GenOnlineJoinInvitedLobby( int64_t lobbyID, UnicodeString *failure );
+// Joins the lobby of an invite note and marks the invite of that conversation acted on success only, so its card greys out.
+extern Bool GenOnlineJoinInvite( int64_t peer, int64_t lobbyID, UnicodeString *failure );
 // Opens the player menu of a friend, a request or any other player at the mouse.
 extern void GenOnlineOpenPlayerMenu( int64_t userID, const UnicodeString& name, Int mouseX, Int mouseY );
 extern void GenOnlineRequestBuddyAdd( Int profileID, AsciiString nick );

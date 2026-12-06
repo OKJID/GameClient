@@ -32,11 +32,14 @@
 
 #include "GameClient/GenOnlineContextMenu.h"
 #include "GameClient/GenOnlineDockChat.h"
+#include "GameClient/GenOnlineInGamePanel.h"
 #include "GameClient/GenOnlineMenus.h"
 #include "GameClient/GenOnlineSanctionDialog.h"
+#include "GameClient/GenOnlineUserSection.h"
 #include "GameClient/InGameUI.h"
 
 #include "Common/AudioEventRTS.h"
+#include "Common/GlobalData.h"
 #include "Common/GOUIColors.h"
 #include "Common/PlayerList.h"
 #include "Common/Player.h"
@@ -54,8 +57,10 @@
 #include "GameClient/GadgetRadioButton.h"
 #include "GameClient/Display.h"
 #include "GameClient/DisplayStringManager.h"
+#include "GameClient/HeaderTemplate.h"
 #include "GameClient/Image.h"
 #include "GameNetwork/GameSpyOverlay.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeToastRect.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameNetwork/GameSpy/BuddyDefs.h"
 #include "GameNetwork/GameSpy/BuddyThread.h"
@@ -84,8 +89,12 @@ static NameKeyType buttonNotificationID = NAMEKEY_INVALID;
 static GameWindow *rcMenu = nullptr;
 static WindowLayout *noticeLayout = nullptr;
 static UnsignedInt noticeExpires = 0;
+static UnsignedInt noticeStart = 0;
+static Int noticeWidth = 0;
+static Int noticeHeight = 0;
+static Int noticePadding = 0;
 
-	enum { NOTIFICATION_EXPIRES = 5000 };
+	enum { NOTIFICATION_EXPIRES = 5000, NOTIFICATION_SLIDE = 280 };
 
 void GenOnlineSetPlayerMenuText( WindowLayout *layout, AsciiString nick, GPProfile id);
 static void closeRightClickMenu(GameWindow *win);
@@ -121,6 +130,16 @@ static std::wstring FriendStatusText(const FriendsEntry& entry)
 		return entry.presence.empty() ? std::wstring(L"Do not disturb") : L"Do not disturb \u00B7 " + from_utf8(entry.presence);
 	}
 	return entry.presence.empty() ? std::wstring(L"Online") : from_utf8(entry.presence);
+}
+
+std::string GenOnlineFriendDot(const FriendsEntry& entry)
+{
+	return FriendDot(entry);
+}
+
+std::wstring GenOnlineFriendStatusText(const FriendsEntry& entry)
+{
+	return FriendStatusText(entry);
 }
 
 // The name of any user the communicator knows: friends, requests, conversations, search results and recent players.
@@ -164,6 +183,16 @@ void GenOnlineGetConversationPeer(int64_t userID, UnicodeString& name, std::stri
 	{
 		return;
 	}
+	if (GenOnlineRealtime::IsGroupConversationKey(userID))
+	{
+		const int64_t groupID = GenOnlineRealtime::GroupIdOfKey(userID);
+		const GenOnlineRealtime::Group* pGroup = pSocial->FindGroup(groupID);
+		name = UnicodeString(from_utf8(pSocial->GetGroupTitle(groupID)).c_str());
+		dot = "online";
+		const std::wstring kind = pGroup == nullptr ? L"Group chat" : pGroup->IsClan() ? L"Clan chat" : pGroup->IsStaff() ? L"Staff chat" : L"Group chat";
+		status = UnicodeString((kind + (pGroup != nullptr ? L" \u00B7 " + std::to_wstring(pGroup->members.size()) + L" members" : L"")).c_str());
+		return;
+	}
 	name = UnicodeString(CommunicatorPeerName(pSocial, userID).c_str());
 	const std::unordered_map<int64_t, FriendsEntry> friends = pSocial->GetCachedFriendsList();
 	auto it = friends.find(userID);
@@ -178,24 +207,97 @@ void GenOnlineGetConversationPeer(int64_t userID, UnicodeString& name, std::stri
 	}
 }
 
+static std::vector<int64_t> RunningMatchUsers(Bool bInProgress)
+{
+	std::vector<int64_t> matchUsers;
+	for (Int i = 0; bInProgress && i < MAX_SLOTS; ++i)
+	{
+		GenOnlineGameSlot* slot = TheGenOnlineGame->getGameSpySlot(i);
+		if (slot != nullptr && slot->isHuman())
+		{
+			matchUsers.push_back(slot->m_userID);
+		}
+	}
+	return matchUsers;
+}
+
+Bool GenOnlineIsPrivateMessageBlockedInMatch(int64_t peerID)
+{
+	const Bool bInProgress = TheGenOnlineGame != nullptr && TheGenOnlineGame->isGameInProgress();
+	return GenOnlineRealtime::BlocksPrivateMessageInMatch(bInProgress, RunningMatchUsers(bInProgress), peerID);
+}
+
+std::vector<GenOnlineRealtime::ConversationEntry> GenOnlineGetConversationList()
+{
+	GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
+	if (pSocial == nullptr)
+	{
+		return std::vector<GenOnlineRealtime::ConversationEntry>();
+	}
+	const Bool bInProgress = TheGenOnlineGame != nullptr && TheGenOnlineGame->isGameInProgress();
+	return pSocial->GetConversationList(bInProgress, RunningMatchUsers(bInProgress));
+}
+
+void GenOnlineConversationOpen(int64_t key)
+{
+	// In a match the in-game panel shows the conversation, as the communicator never opens there.
+	if (GenOnlineInGamePanelIsAvailable())
+	{
+		GenOnlineInGamePanelOpenConversation(key);
+		return;
+	}
+	GenOnlineOpenCommunicator(GENONLINE_COMMUNICATOR_MESSAGES, key);
+}
+
 // Sends one line to the other player of a conversation, shared by the communicator and the dock. FALSE keeps the line in the entry, the failure text is set when there is a reason to show.
 Bool GenOnlineSendConversationLine(int64_t peerID, UnicodeString text, UnicodeString* failure)
 {
-	// Block chatting with a buddy who is currently in the same game as us
-	if (TheGenOnlineGame && TheGenOnlineGame->isGameInProgress())
+	if (GenOnlineRealtime::IsGroupConversationKey(peerID))
 	{
-		for (Int i = 0; i < MAX_SLOTS; ++i)
+		std::shared_ptr<WebSocket> pGroupWS = GenOnlineServicesManager::GetWebSocket();
+		text.trim();
+		if (pGroupWS == nullptr)
 		{
-			GenOnlineGameSlot* slot = TheGenOnlineGame->getGameSpySlot(i);
-			if (slot && slot->isHuman() && slot->m_userID == (int64_t)peerID)
+			return FALSE;
+		}
+		GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
+		GenOnlineAuthInterface* pAuth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
+		const GenOnlineRealtime::Group* group = pSocial != nullptr ? pSocial->FindGroup(GenOnlineRealtime::GroupIdOfKey(peerID)) : nullptr;
+		const bool bMatchInProgress = TheGenOnlineGame != nullptr && TheGenOnlineGame->isGameInProgress();
+		if (group != nullptr && bMatchInProgress)
+		{
+			std::vector<int64_t> matchUsers;
+			for (Int i = 0; i < MAX_SLOTS; ++i)
+			{
+				GenOnlineGameSlot* slot = TheGenOnlineGame->getGameSpySlot(i);
+				if (slot && slot->isHuman())
+				{
+					matchUsers.push_back(slot->m_userID);
+				}
+			}
+			if (GenOnlineRealtime::BlocksGroupMessageInMatch(bMatchInProgress, matchUsers, *group, pAuth != nullptr ? pAuth->GetUserID() : -1))
 			{
 				if (failure != nullptr)
 				{
-					*failure = UnicodeString(L"You cannot send messages to a friend who is currently in your game.");
+					*failure = UnicodeString(GenOnlineRealtime::MATCH_GROUP_MESSAGE_TEXT);
 				}
 				return FALSE;
 			}
 		}
+		if (!text.isEmpty())
+		{
+			pGroupWS->SendData_GroupMessage(text, GenOnlineRealtime::GroupIdOfKey(peerID));
+		}
+		return TRUE;
+	}
+	// Block chatting with a buddy who is currently in the same game as us
+	if (GenOnlineIsPrivateMessageBlockedInMatch(peerID))
+	{
+		if (failure != nullptr)
+		{
+			*failure = UnicodeString(GenOnlineRealtime::MATCH_PRIVATE_MESSAGE_TEXT);
+		}
+		return FALSE;
 	}
 
 	std::shared_ptr<WebSocket> pWS = GenOnlineServicesManager::GetWebSocket();
@@ -217,12 +319,92 @@ void GenOnlineShowCommunicatorNotice(long long peerUserID, UnicodeString message
 	s_noticePeer = peerUserID;
 }
 
+// The toast fades in and out with its slide.
+static Int noticeAlpha(Int alpha)
+{
+	const Int elapsed = static_cast<Int>(timeGetTime() - noticeStart);
+	return static_cast<Int>(alpha * GenOnlineRealtime::ToastShown(elapsed, NOTIFICATION_EXPIRES, NOTIFICATION_SLIDE) + 0.5f);
+}
+
+static Color withAlpha(Color color, Int alpha)
+{
+	return (color & 0x00FFFFFF) | (static_cast<UnsignedInt>(alpha) << 24);
+}
+
+// The toast text in the kit label font, which keeps the case of the message where the button font is all capitals.
+static DisplayString *s_noticeText = nullptr;
+
+static DisplayString *noticeText()
+{
+	if (s_noticeText == nullptr)
+	{
+		s_noticeText = TheDisplayStringManager->newDisplayString();
+		GameFont *font = TheHeaderTemplateManager->getFontFromTemplate("GOLabelRegular");
+		if (font != nullptr)
+		{
+			s_noticeText->setFont(font);
+		}
+	}
+	return s_noticeText;
+}
+
+// The toast draws the panel fill, the lit kit edge, an accent bar at its start and the message, its button only takes the click.
+static void DrawNoticePanel(GameWindow *window, WinInstanceData *)
+{
+	Int x, y, width, height;
+	window->winGetScreenPosition(&x, &y);
+	window->winGetSize(&width, &height);
+	const Color hilite = GOUIColor(GOUICOLOR_LINE_HILITE, GameMakeColor(98, 109, 250, 255));
+	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, noticeAlpha(240)), 1.0f, x, y, x + width, y + height);
+	GadgetListBoxDrawKitFrame(withAlpha(GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 55, 168, 255)), noticeAlpha(255)), x, y, width, height);
+	const Int bar = GameWindowManager::winScaleRounded(3, TheDisplay->getWidth(), 800);
+	TheWindowManager->winFillRect(withAlpha(hilite, noticeAlpha(255)), 1.0f, x + 1, y + 1, x + 1 + bar, y + height - 1);
+	if (s_noticeText != nullptr)
+	{
+		Int textWidth = 0, textHeight = 0;
+		s_noticeText->getSize(&textWidth, &textHeight);
+		const Color text = GOUIColor(GOUICOLOR_TEXT, GameMakeColor(255, 255, 255, 255));
+		s_noticeText->draw(x + noticePadding, y + (height - textHeight) / 2, withAlpha(text, noticeAlpha(255)), GameMakeColor(0, 0, 0, noticeAlpha(255)));
+	}
+}
+
+// The toast sits centred at the top of the screen and slides in and out by the clock, so the animation does not depend on the frame rate.
+static void PlaceNotice(GameWindow *button)
+{
+	GameWindow *parent = button->winGetParent();
+	if (parent == nullptr)
+	{
+		return;
+	}
+	const Int displayWidth = TheDisplay->getWidth();
+	const Int elapsed = static_cast<Int>(timeGetTime() - noticeStart);
+	const GenOnlineRealtime::ToastRect rect = GenOnlineRealtime::PlaceToast(displayWidth, noticeWidth, noticeHeight, GameWindowManager::winScaleRounded(6, displayWidth, 800), elapsed, NOTIFICATION_EXPIRES, NOTIFICATION_SLIDE);
+	parent->winSetPosition(rect.left, rect.top);
+	parent->winSetSize(noticeWidth, noticeHeight);
+	// the button wraps its text at its own width, so it is inset to keep the padding on wrapped lines
+	button->winSetPosition(noticePadding, 0);
+	button->winSetSize(noticeWidth - 2 * noticePadding, noticeHeight);
+	const Color clear = GameMakeColor(0, 0, 0, 0);
+	button->winSetEnabledTextColors(clear, clear);
+	button->winSetHiliteTextColors(clear, clear);
+}
+
 void GenOnlineHandleBuddyResponses()
 {
 
-	if(noticeLayout && timeGetTime() > noticeExpires)
+	if (noticeLayout == nullptr)
+	{
+		return;
+	}
+	if (timeGetTime() > noticeExpires)
 	{
 		GenOnlineDeleteNotificationBox();
+		return;
+	}
+	GameWindow *button = TheWindowManager->winGetWindowFromId(nullptr, buttonNotificationID);
+	if (button != nullptr)
+	{
+		PlaceNotice(button);
 	}
 }
 
@@ -230,6 +412,9 @@ void GenOnlineShowNotificationBox(AsciiString nick, UnicodeString message, bool 
 {
 //	if(!GameSpyIsOverlayOpen(GSOVERLAY_BUDDY))
 //		return;
+	// Headless runs have no windows to show it in.
+	if (TheGlobalData->m_headless)
+		return;
 	s_noticePeer = -1;
 	if( !noticeLayout )
 		noticeLayout = TheWindowManager->winCreateLayout( "Menus/GenOnlinePopupBuddyListNotification.wnd" );
@@ -245,6 +430,22 @@ void GenOnlineShowNotificationBox(AsciiString nick, UnicodeString message, bool 
 		return;
 	}
 
+	if (win->winGetParent() != nullptr && win->winGetParent()->winGetDrawFunc() != DrawNoticePanel)
+	{
+		win->winGetParent()->winSetDrawFunc(DrawNoticePanel);
+		// The layout marks the parent see through, which skips its draw function, so the panel would never show.
+		win->winGetParent()->winClearStatus(WIN_STATUS_SEE_THRU);
+		for (Int i = 0; i < 9; ++i)
+		{
+			win->winSetEnabledImage(i, nullptr);
+			win->winSetHiliteImage(i, nullptr);
+			win->winSetEnabledColor(i, GameMakeColor(0, 0, 0, 0));
+			win->winSetEnabledBorderColor(i, GameMakeColor(0, 0, 0, 0));
+			win->winSetHiliteColor(i, GameMakeColor(0, 0, 0, 0));
+			win->winSetHiliteBorderColor(i, GameMakeColor(0, 0, 0, 0));
+		}
+	}
+
 	if (lastNotificationWasStatus && numOnlineInNotification > 1)
 	{
 		message = TheGameText->FETCH_OR_SUBSTITUTE("Buddy:GOMultipleOnlineNotification", L"You have friends online");
@@ -257,7 +458,23 @@ void GenOnlineShowNotificationBox(AsciiString nick, UnicodeString message, bool 
 	}
 	GadgetButtonSetText(win, message);
 	//GadgetStaticTextSetText(win, message);
-	noticeExpires = timeGetTime() + NOTIFICATION_EXPIRES;
+
+	const Int displayWidth = TheDisplay->getWidth();
+	const Int displayHeight = TheDisplay->getHeight();
+	Int textWidth = 0, textHeight = 0;
+	DisplayString *measure = noticeText();
+	measure->setWordWrap(0);
+	measure->setText(message);
+	measure->getSize(&textWidth, &textHeight);
+	// the size follows the measured text, because the font size depends on the resolution and on the Language.ini of mods
+	noticePadding = GameWindowManager::winScaleRounded(18, displayWidth, 800);
+	noticeWidth = (std::min)(textWidth + 2 * noticePadding, GameWindowManager::winScaleRounded(480, displayWidth, 800));
+	measure->setWordWrap(noticeWidth - 2 * noticePadding);
+	measure->getSize(&textWidth, &textHeight);
+	noticeHeight = textHeight + 2 * GameWindowManager::winScaleRounded(7, displayHeight, 600);
+	noticeStart = timeGetTime();
+	noticeExpires = noticeStart + NOTIFICATION_EXPIRES + 2 * NOTIFICATION_SLIDE;
+	PlaceNotice(win);
 	noticeLayout->bringForward();
 
 	AudioEventRTS buttonClick("GUICommunicatorIncoming");
@@ -281,6 +498,11 @@ void GenOnlineRaiseNotificationBox()
 
 void GenOnlineDeleteNotificationBox()
 {
+	if (s_noticeText != nullptr)
+	{
+		TheDisplayStringManager->freeDisplayString(s_noticeText);
+		s_noticeText = nullptr;
+	}
 	lastNotificationWasStatus = FALSE;
 	numOnlineInNotification = 0;
 	if(noticeLayout)
@@ -313,7 +535,10 @@ WindowMsgHandledType GenOnlinePopupBuddyNotificationSystem( GameWindow *window, 
 
 				if (controlID == buttonNotificationID)
 				{
-					GenOnlineOpenCommunicator(GENONLINE_COMMUNICATOR_FRIENDS, s_noticePeer);
+					// Friends are listed as conversations, so only waiting requests lead to the Players tab.
+					GenOnlineSocialInterface *social = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
+					const Bool requests = s_noticePeer < 0 && social != nullptr && !social->GetCachedRequestsList().empty();
+					GenOnlineOpenCommunicator(requests ? GENONLINE_COMMUNICATOR_FRIENDS : GENONLINE_COMMUNICATOR_MESSAGES, s_noticePeer);
 				}
 				break;
 			}
@@ -503,6 +728,10 @@ void GenOnlineOpenMessageMenu( GameWindow *listbox, Int row, Int mouseX, Int mou
 		GadgetButtonSetText(buttonBlock, UnicodeString(pSocial->IsUserIgnored(authorID) ? L"Unblock" : L"Block"));
 	if (buttonReport != nullptr)
 		GadgetButtonSetText(buttonReport, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOReportMessage", L"Report"));
+	// The retail GUI:Delete string reads Remove.
+	GameWindow *buttonDelete = TheWindowManager->winGetWindowFromId(menuWindow, buttonDeleteMessageID);
+	if (buttonDelete != nullptr)
+		GadgetButtonSetText(buttonDelete, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GODeleteMessage", L"Delete"));
 	GenOnlineShowStaffMenuButtons(menuWindow, "RCMessageMenu.wnd", authorEntries ? authorID : 0);
 
 	// The shown entries stack from the first row in layout order, and the menu shrinks by the rows left over.
@@ -902,12 +1131,6 @@ static int64_t reportMenuUser = 0;
 static UnicodeString reportMenuName;
 static std::function<void(const std::wstring &)> reportMenuNotify;
 
-static const struct { const char *window; GenOnlineRealtime::SanctionType type; } s_staffButtons[] = {
-	{ "RCReportMenu.wnd:ButtonKick", GenOnlineRealtime::SanctionType::Kick },
-	{ "RCReportMenu.wnd:ButtonMute", GenOnlineRealtime::SanctionType::Mute },
-	{ "RCReportMenu.wnd:ButtonBan", GenOnlineRealtime::SanctionType::Ban },
-};
-
 static WindowMsgHandledType GenOnlineMatchReportMenuSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 {
 	switch (msg)
@@ -927,19 +1150,8 @@ static WindowMsgHandledType GenOnlineMatchReportMenuSystem( GameWindow *window, 
 		{
 			const Int controlID = ((GameWindow *)mData1)->winGetWindowId();
 			const int64_t userID = reportMenuUser;
-			const UnicodeString playerName = reportMenuName;
 			const std::function<void(const std::wstring &)> notify = reportMenuNotify;
 			GenOnlineCloseMatchReportMenu();
-			for (const auto &staffButton : s_staffButtons)
-			{
-				if (controlID == (Int)NAMEKEY(staffButton.window))
-				{
-					GenOnlineLobbyInterface *pLobby = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
-					const int64_t matchID = pLobby != nullptr ? (int64_t)pLobby->GetCurrentMatchID() : 0;
-					GenOnlineOpenSanctionDialog(staffButton.type, userID, playerName, GenOnlineRealtime::MatchSanctionContext(matchID), notify);
-					return MSG_HANDLED;
-				}
-			}
 			for (Int i = 0; i < GenOnlineRealtime::MATCH_REPORT_CATEGORY_COUNT; ++i)
 			{
 				AsciiString name;
@@ -961,7 +1173,7 @@ static WindowMsgHandledType GenOnlineMatchReportMenuSystem( GameWindow *window, 
 
 void GenOnlineOpenMatchReportMenu( Int slot, const UnicodeString &playerName, Int x, Int y )
 {
-	GenOnlineOpenPlayerReportMenu(UserOfMatchSlot(slot), ShowsMatchReportForSlot(slot), StaffActionsForSlot(slot), playerName, x, y, [](const std::wstring &text)
+	GenOnlineOpenPlayerReportMenu(UserOfMatchSlot(slot), ShowsMatchReportForSlot(slot), playerName, x, y, [](const std::wstring &text)
 		{
 			if (TheInGameUI != nullptr)
 			{
@@ -970,11 +1182,11 @@ void GenOnlineOpenMatchReportMenu( Int slot, const UnicodeString &playerName, In
 		});
 }
 
-void GenOnlineOpenPlayerReportMenu( int64_t userID, Bool report, const GenOnlineRealtime::StaffMenu &staff, const UnicodeString &playerName, Int x, Int y,
+void GenOnlineOpenPlayerReportMenu( int64_t userID, Bool report, const UnicodeString &playerName, Int x, Int y,
 	std::function<void(const std::wstring &)> notify )
 {
 	GenOnlineCloseMatchReportMenu();
-	if (userID <= 0 || (!report && !staff.Any()))
+	if (userID <= 0 || !report)
 	{
 		return;
 	}
@@ -999,31 +1211,9 @@ void GenOnlineOpenPlayerReportMenu( int64_t userID, Bool report, const GenOnline
 		if (button != nullptr)
 		{
 			GadgetButtonSetText(button, UnicodeString(from_utf8(GenOnlineRealtime::MatchReportCategoryAt(i).label).c_str()));
-			button->winHide(!report);
 		}
 	}
-	// The staff rows sit under the report categories and show for the permission each needs.
-	const Bool staffShown[] = { staff.kick, staff.mute, staff.ban };
-	const UnicodeString staffLabels[] = { TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOKick", L"Kick"), TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOMute", L"Mute"), TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOBan", L"Ban") };
-	for (Int i = 0; i < 3; ++i)
-	{
-		GameWindow *button = TheWindowManager->winGetWindowFromId(menuWindow, NAMEKEY(s_staffButtons[i].window));
-		if (button != nullptr)
-		{
-			GadgetButtonSetText(button, staffLabels[i]);
-			button->winHide(!staffShown[i]);
-		}
-	}
-	UnicodeString title;
-	if (report)
-	{
-		title = TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GUI:GOReportPlayerTitle", L"Report %ls", playerName.str());
-	}
-	else
-	{
-		title = playerName;
-	}
-	GenOnlineStyleContextMenu(menuWindow, title);
+	GenOnlineStyleContextMenu(menuWindow, TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GUI:GOReportPlayerTitle", L"Report %ls", playerName.str()));
 
 	Int width, height;
 	menuWindow->winGetSize(&width, &height);
@@ -1036,6 +1226,14 @@ void GenOnlineOpenPlayerReportMenu( int64_t userID, Bool report, const GenOnline
 	reportMenuName = playerName;
 	reportMenuNotify = std::move(notify);
 	TheWindowManager->winSetLoneWindow(menuWindow);
+}
+
+Bool GenOnlineAnyPlayerMenuOpen()
+{
+	// the player menu of the lobby is held by the lobby screen alone and shares the system callback
+	GameWindow *lone = TheWindowManager->winGetLoneWindow();
+	const Bool loneMenu = lone != nullptr && lone->winGetSystemFunc() == GenOnlineBuddyOverlayRCMenuSystem;
+	return rcMenu != nullptr || messageMenu != nullptr || reportMenu != nullptr || loneMenu || GenOnlineCommunicatorMenuOpen();
 }
 
 void GenOnlineCloseMatchReportMenu()
