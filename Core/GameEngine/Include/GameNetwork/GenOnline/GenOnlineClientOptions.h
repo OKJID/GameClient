@@ -26,6 +26,9 @@ namespace GenOnlineClientOptions
 
 	constexpr bool LegacyMediaDefault = false;
 
+	// Fullscreen and borderless waited for the vertical blank before the setting existed, so the default keeps that.
+	constexpr bool VSyncDefault = true;
+
 	inline float CameraFactorToReal(int factor)
 	{
 		return factor / 100.0f;

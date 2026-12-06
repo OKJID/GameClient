@@ -38,12 +38,15 @@
 #define SETTINGS_KEY_RENDER_LIMIT_FRAMERATE "limit_framerate"
 #define SETTINGS_KEY_RENDER_FRAMERATE_LIMIT_FPS_VAL "fps_limit"
 #define SETTINGS_KEY_RENDER_ADAPTIVE_QUALITY "adaptive_quality"
+#define SETTINGS_KEY_RENDER_VSYNC "vsync"
 #define SETTINGS_KEY_RENDER_BACKEND "backend"
 #define SETTINGS_KEY_RENDER_FULLSCREEN_MODE "fullscreen_mode"
 
 #define SETTINGS_KEY_CHAT "chat"
 #define SETTINGS_KEY_CHAT_LIFE_SECONDS "duration_seconds_until_fade_out"
 #define SETTINGS_KEY_CHAT_FILTER_LEVEL GENONLINE_CHAT_FILTER_LEVEL_KEY
+#define SETTINGS_KEY_CHAT_SHOW_STAFF_BADGES "show_staff_badges"
+#define SETTINGS_KEY_CHAT_SHOW_CLAN_TAGS "show_clan_tags"
 
 #define SETTINGS_KEY_SOCIAL "social"
 #define SETTINGS_KEY_SOCIAL_NOTIFICATIONS_FRIEND_COMES_ONLINE_MENUS "notification_friend_comes_online_menus"
@@ -55,6 +58,8 @@
 #define SETTINGS_KEY_SOCIAL_NOTIFICATIONS_PLAYER_SENDS_REQUEST_MENUS "notification_player_sends_request_menus"
 #define SETTINGS_KEY_SOCIAL_NOTIFICATIONS_PLAYER_SENDS_REQUEST_GAMEPLAY "notification_player_sends_request_gameplay"
 #define SETTINGS_KEY_SOCIAL_PRESENCE_STATUS "presence_status"
+#define SETTINGS_KEY_SOCIAL_COMMUNICATOR_X "communicator_x"
+#define SETTINGS_KEY_SOCIAL_COMMUNICATOR_Y "communicator_y"
 
 #define SETTINGS_KEY_DEBUG "debug"
 #define SETTINGS_KEY_STATS "stats"
@@ -154,11 +159,14 @@ static const std::vector<GenOnlineClientFile::KnownKey>& ClientFileKeys()
 		{ SETTINGS_KEY_RENDER "." SETTINGS_KEY_RENDER_LIMIT_FRAMERATE, ValueType::Boolean },
 		{ SETTINGS_KEY_RENDER "." SETTINGS_KEY_RENDER_FRAMERATE_LIMIT_FPS_VAL, ValueType::Number },
 		{ SETTINGS_KEY_RENDER "." SETTINGS_KEY_RENDER_ADAPTIVE_QUALITY, ValueType::Boolean },
+		{ SETTINGS_KEY_RENDER "." SETTINGS_KEY_RENDER_VSYNC, ValueType::Boolean },
 		{ SETTINGS_KEY_RENDER "." SETTINGS_KEY_RENDER_BACKEND, ValueType::String },
 		{ SETTINGS_KEY_RENDER "." SETTINGS_KEY_RENDER_FULLSCREEN_MODE, ValueType::String },
 		{ SETTINGS_KEY_CHAT, ValueType::Object },
 		{ SETTINGS_KEY_CHAT "." SETTINGS_KEY_CHAT_LIFE_SECONDS, ValueType::Number },
 		{ SETTINGS_KEY_CHAT "." SETTINGS_KEY_CHAT_FILTER_LEVEL, ValueType::String },
+		{ SETTINGS_KEY_CHAT "." SETTINGS_KEY_CHAT_SHOW_STAFF_BADGES, ValueType::Boolean },
+		{ SETTINGS_KEY_CHAT "." SETTINGS_KEY_CHAT_SHOW_CLAN_TAGS, ValueType::Boolean },
 		{ SETTINGS_KEY_SOCIAL, ValueType::Object },
 		{ SETTINGS_KEY_SOCIAL "." SETTINGS_KEY_SOCIAL_NOTIFICATIONS_FRIEND_COMES_ONLINE_MENUS, ValueType::Boolean },
 		{ SETTINGS_KEY_SOCIAL "." SETTINGS_KEY_SOCIAL_NOTIFICATIONS_FRIEND_COMES_ONLINE_GAMEPLAY, ValueType::Boolean },
@@ -169,6 +177,8 @@ static const std::vector<GenOnlineClientFile::KnownKey>& ClientFileKeys()
 		{ SETTINGS_KEY_SOCIAL "." SETTINGS_KEY_SOCIAL_NOTIFICATIONS_PLAYER_SENDS_REQUEST_MENUS, ValueType::Boolean },
 		{ SETTINGS_KEY_SOCIAL "." SETTINGS_KEY_SOCIAL_NOTIFICATIONS_PLAYER_SENDS_REQUEST_GAMEPLAY, ValueType::Boolean },
 		{ SETTINGS_KEY_SOCIAL "." SETTINGS_KEY_SOCIAL_PRESENCE_STATUS, ValueType::String },
+		{ SETTINGS_KEY_SOCIAL "." SETTINGS_KEY_SOCIAL_COMMUNICATOR_X, ValueType::Number },
+		{ SETTINGS_KEY_SOCIAL "." SETTINGS_KEY_SOCIAL_COMMUNICATOR_Y, ValueType::Number },
 		{ SETTINGS_KEY_LOCAL_API, ValueType::Object },
 		{ SETTINGS_KEY_LOCAL_API "." SETTINGS_KEY_LOCAL_API_ENABLED, ValueType::Boolean },
 		{ SETTINGS_KEY_DEBUG, ValueType::Object },
@@ -369,6 +379,11 @@ void GenOnlineSettings::Load(void)
 					m_Render_AdaptiveQuality = renderSettings[SETTINGS_KEY_RENDER_ADAPTIVE_QUALITY];
 				}
 
+				if (renderSettings.contains(SETTINGS_KEY_RENDER_VSYNC) && renderSettings[SETTINGS_KEY_RENDER_VSYNC].is_boolean())
+				{
+					m_Render_VSync = renderSettings[SETTINGS_KEY_RENDER_VSYNC].get<bool>();
+				}
+
 				// an unknown backend or fullscreen mode falls back to the default, the save then writes it
 				if (renderSettings.contains(SETTINGS_KEY_RENDER_BACKEND) && renderSettings[SETTINGS_KEY_RENDER_BACKEND].is_string())
 				{
@@ -522,6 +537,14 @@ void GenOnlineSettings::Load(void)
 				{
 					m_Chat_LifeSeconds = chatSettings[SETTINGS_KEY_CHAT_LIFE_SECONDS];
 				}
+				if (chatSettings.contains(SETTINGS_KEY_CHAT_SHOW_STAFF_BADGES))
+				{
+					m_Chat_ShowStaffBadges = chatSettings[SETTINGS_KEY_CHAT_SHOW_STAFF_BADGES];
+				}
+				if (chatSettings.contains(SETTINGS_KEY_CHAT_SHOW_CLAN_TAGS))
+				{
+					m_Chat_ShowClanTags = chatSettings[SETTINGS_KEY_CHAT_SHOW_CLAN_TAGS];
+				}
 			}
 			m_Chat_FilterLevel = GenOnlineChatFilter::LevelFromSettings(jsonSettings);
 
@@ -575,6 +598,11 @@ void GenOnlineSettings::Load(void)
 					{
 						m_Social_PresenceStatus = status;
 					}
+				}
+				if (socialSettings.contains(SETTINGS_KEY_SOCIAL_COMMUNICATOR_X) && socialSettings.contains(SETTINGS_KEY_SOCIAL_COMMUNICATOR_Y))
+				{
+					m_Social_CommunicatorX = socialSettings[SETTINGS_KEY_SOCIAL_COMMUNICATOR_X];
+					m_Social_CommunicatorY = socialSettings[SETTINGS_KEY_SOCIAL_COMMUNICATOR_Y];
 				}
             }
 
@@ -644,6 +672,7 @@ void GenOnlineSettings::Load(void)
 		m_Render_LimitFramerate = true;
 		m_Render_FramerateLimit_FPSVal = 60;
 		m_Render_AdaptiveQuality = true;
+		m_Render_VSync = GenOnlineClientOptions::VSyncDefault;
 		m_Render_Backend = "d3d9ex";
 		m_Render_FullscreenMode = "borderless";
 		m_Chat_LifeSeconds = 30;
@@ -653,6 +682,8 @@ void GenOnlineSettings::Load(void)
         m_Social_Notification_FriendGoesOffline_Menus = true;
         m_Social_Notification_FriendGoesOffline_Gameplay = true;
         m_Social_PresenceStatus = "online";
+        m_Social_CommunicatorX = -1;
+        m_Social_CommunicatorY = -1;
 
 		m_Camera_RotateFactor = GenOnlineClientOptions::CameraFactorDefault;
 		m_Camera_PitchFactor = GenOnlineClientOptions::CameraFactorDefault;
@@ -695,6 +726,17 @@ void GenOnlineSettings::Social_SetPresenceStatus(const std::string& status)
 		return;
 	}
 	m_Social_PresenceStatus = status;
+	Save();
+}
+
+void GenOnlineSettings::Social_SetCommunicatorPosition(int x, int y)
+{
+	if (x == m_Social_CommunicatorX && y == m_Social_CommunicatorY)
+	{
+		return;
+	}
+	m_Social_CommunicatorX = x;
+	m_Social_CommunicatorY = y;
 	Save();
 }
 
@@ -826,6 +868,7 @@ bool GenOnlineSettings::Save()
 					{SETTINGS_KEY_RENDER_LIMIT_FRAMERATE, m_Render_LimitFramerate},
 					{SETTINGS_KEY_RENDER_FRAMERATE_LIMIT_FPS_VAL, m_Render_FramerateLimit_FPSVal},
 					{SETTINGS_KEY_RENDER_ADAPTIVE_QUALITY, m_Render_AdaptiveQuality},
+					{SETTINGS_KEY_RENDER_VSYNC, m_Render_VSync},
 					{SETTINGS_KEY_RENDER_BACKEND, m_Render_Backend},
 					{SETTINGS_KEY_RENDER_FULLSCREEN_MODE, m_Render_FullscreenMode},
 				}
@@ -848,7 +891,9 @@ bool GenOnlineSettings::Save()
 			SETTINGS_KEY_CHAT,
 				{
 					{SETTINGS_KEY_CHAT_LIFE_SECONDS, m_Chat_LifeSeconds},
-					{SETTINGS_KEY_CHAT_FILTER_LEVEL, GenOnlineChatFilterList::LevelName(m_Chat_FilterLevel)}
+					{SETTINGS_KEY_CHAT_FILTER_LEVEL, GenOnlineChatFilterList::LevelName(m_Chat_FilterLevel)},
+					{SETTINGS_KEY_CHAT_SHOW_STAFF_BADGES, m_Chat_ShowStaffBadges},
+					{SETTINGS_KEY_CHAT_SHOW_CLAN_TAGS, m_Chat_ShowClanTags}
 				}
 		},
 
@@ -885,6 +930,8 @@ bool GenOnlineSettings::Save()
                     {SETTINGS_KEY_SOCIAL_NOTIFICATIONS_PLAYER_SENDS_REQUEST_MENUS, m_Social_Notification_PlayerSendsRequest_Menus},
                     {SETTINGS_KEY_SOCIAL_NOTIFICATIONS_PLAYER_SENDS_REQUEST_GAMEPLAY, m_Social_Notification_PlayerSendsRequest_Gameplay},
                     {SETTINGS_KEY_SOCIAL_PRESENCE_STATUS, m_Social_PresenceStatus},
+                    {SETTINGS_KEY_SOCIAL_COMMUNICATOR_X, m_Social_CommunicatorX},
+                    {SETTINGS_KEY_SOCIAL_COMMUNICATOR_Y, m_Social_CommunicatorY},
                 }
         },
 
