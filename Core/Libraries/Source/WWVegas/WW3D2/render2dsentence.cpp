@@ -546,15 +546,17 @@ Render2DSentenceClass::Draw_Sentence (uint32 color)
 		// A span takes its red, green and blue from the marker and its alpha from the draw colour, so fading still applies.
 		const uint32 quad_color = (useSpanColors && data.SpanColor != 0) ? ((color & 0xFF000000) | (data.SpanColor & 0x00FFFFFF)) : color;
 		// Boxed chunks of one line join into one outline, which is left out when it does not fit the clip rect.
-		const bool box_fits = !IsClippedEnabled || (screen_rect.Left >= ClipRect.Left && screen_rect.Right <= ClipRect.Right
-			&& screen_rect.Top >= ClipRect.Top && screen_rect.Bottom <= ClipRect.Bottom);
+		RectClass box_rect = data.BoxRect;
+		box_rect += Location;
+		const bool box_fits = !IsClippedEnabled || (box_rect.Left >= ClipRect.Left && box_rect.Right <= ClipRect.Right
+			&& box_rect.Top >= ClipRect.Top && box_rect.Bottom <= ClipRect.Bottom);
 		if (useSpanColors && (data.SpanStyle & SENTENCE_STYLE_BOX) != 0 && box_fits) {
 			const int last = Boxes.Count () - 1;
-			if (last >= 0 && Boxes[last].Rect.Top == screen_rect.Top && screen_rect.Left <= Boxes[last].Rect.Right + 1) {
-				Boxes[last].Rect += screen_rect;
+			if (last >= 0 && Boxes[last].Rect.Top == box_rect.Top && box_rect.Left <= Boxes[last].Rect.Right + 1) {
+				Boxes[last].Rect += box_rect;
 			} else {
 				BoxStruct box;
-				box.Rect = screen_rect;
+				box.Rect = box_rect;
 				box.Color = quad_color;
 				Boxes.Add (box);
 			}
@@ -675,13 +677,28 @@ Render2DSentenceClass::Record_Sentence_Chunk ()
 #if defined(GENONLINE)
 		sentence_data.SpanColor				= CurrentSpanColor;
 		sentence_data.SpanStyle				= CurrentSpanStyle;
-		// A chunk of a span font sits on the baseline of the sentence font.
+		// A chunk of a span font sits on the baseline of the sentence font, and a boxed chunk centres its capitals on the capitals of the line.
 		FontCharsClass *span_font = Span_Font ();
 		if (span_font != Font) {
 			const float span_height = span_font->Get_Char_Height ();
-			sentence_data.ScreenRect.Top		+= Font->Get_Char_Ascent () - span_font->Get_Char_Ascent ();
+			if ((CurrentSpanStyle & SENTENCE_STYLE_BOX) != 0) {
+				const float line_caps_middle = (Font->Get_Char_Internal_Leading () + Font->Get_Char_Ascent ()) * 0.5F;
+				const float span_caps_middle = (span_font->Get_Char_Internal_Leading () + span_font->Get_Char_Ascent ()) * 0.5F;
+				sentence_data.ScreenRect.Top	+= floorf (line_caps_middle - span_caps_middle + 0.5F);
+			} else {
+				sentence_data.ScreenRect.Top	+= Font->Get_Char_Ascent () - span_font->Get_Char_Ascent ();
+			}
 			sentence_data.ScreenRect.Bottom	= sentence_data.ScreenRect.Top + span_height;
 			sentence_data.UVRect.Bottom		= TextureOffset.J + span_height;
+		}
+		// The outline keeps the height of the cell and splits the room outside the capitals evenly above and below them.
+		sentence_data.BoxRect = sentence_data.ScreenRect;
+		if ((CurrentSpanStyle & SENTENCE_STYLE_BOX) != 0) {
+			const int caps_top = span_font->Get_Char_Internal_Leading ();
+			const int caps_height = span_font->Get_Char_Ascent () - caps_top;
+			const int pad = max (1, (span_font->Get_Char_Height () - caps_height) / 2);
+			sentence_data.BoxRect.Top		= sentence_data.ScreenRect.Top + caps_top - pad;
+			sentence_data.BoxRect.Bottom	= sentence_data.ScreenRect.Top + caps_top + caps_height + pad;
 		}
 #endif
 
@@ -1392,7 +1409,8 @@ FontCharsClass::FontCharsClass () :
 	LastUnicodeChar( 0 ),
 #if defined(GENONLINE)
 	IsBold (false),
-	IsUIFont (false)
+	IsUIFont (false),
+	CharInternalLeading (0)
 #else
 	IsBold (false)
 #endif
@@ -1974,6 +1992,9 @@ FontCharsClass::Create_GDI_Font (const char *font_name)
 	::GetTextMetrics (MemDC, &text_metric);
 	CharHeight = text_metric.tmHeight;
 	CharAscent = text_metric.tmAscent;
+#if defined(GENONLINE)
+	CharInternalLeading = text_metric.tmInternalLeading;
+#endif
 	CharOverhang = text_metric.tmOverhang;
 	if (doingGenerals) {
 		CharOverhang = 0;
