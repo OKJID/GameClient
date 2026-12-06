@@ -143,6 +143,8 @@ ZERO_HOUR_DATA = DATA / "zerohour"
 CORE_LAYOUTS = {
     "GenOnlineRCMessageMenu.wnd", "GenOnlineRCReportMenu.wnd", "GenOnlineSanctionDialog.wnd", "MainMenuVersion.wnd", "ProxyLogin.wnd",
     "GenOnlineMapSelectMenu.wnd",
+    "SkirmishMapSelectMenu.wnd",
+    "LanMapSelectMenu.wnd",
     "GenOnlineCustomLobby.wnd",
     "GenOnlineLoginProfile.wnd",
     "GenOnlineLoginQuick.wnd",
@@ -166,8 +168,6 @@ GENERALS_LAYOUTS = {
     "GenOnlineWelcomeMenu.wnd",
     "GOSignInDialog.wnd",
     "OptionsMenu.wnd",
-    "SkirmishMapSelectMenu.wnd",
-    "LanMapSelectMenu.wnd",
     "MapSelectMenu.wnd",
     "ScoreScreen.wnd",
     "Diplomacy.wnd",

@@ -275,8 +275,7 @@
                 "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
                 "VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/triplets",
                 "VCPKG_TARGET_TRIPLET": "arm64-osx-static",
-                "RTS_BUILD_OPTION_FFMPEG": "ON",
-                "GENONLINE_ENVIRONMENT": "test"
+                "RTS_BUILD_OPTION_FFMPEG": "ON"
             },
             "condition": {
                 "type": "equals",
