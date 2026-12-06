@@ -614,7 +614,7 @@ void GenOnlineSocialInterface::OnRealtimeFriends(const GenOnlineRealtime::Friend
 		}
 		else
 		{
-			strText = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlineCommunicatorKeyHint", L"Press Tab or Home to bring up the communicator.");
+			strText = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlineCommunicatorKeyHint", L"Press Tab or ` to bring up the communicator.");
 		}
 		if (numPending > 0)
 		{
