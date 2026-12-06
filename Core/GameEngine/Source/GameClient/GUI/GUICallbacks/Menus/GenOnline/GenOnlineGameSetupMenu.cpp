@@ -281,23 +281,45 @@ struct IconCellLayout
 	Int barsSize;
 };
 
-static IconCellLayout iconCellLayout(const IconCellState &cell, Int x, Int y, Int width, Int height)
+static IconCellLayout iconCellLayout(const IconCellState &cell, Int x, Int y, Int height)
 {
 	IconCellLayout layout;
 	const Int pad = (std::max)(1, GameWindowManager::winScaleLayoutSize(1));
-	const Int minGap = (std::max)(1, GameWindowManager::winScaleLayoutSize(2));
+	const Int gap = (std::max)(1, GameWindowManager::winScaleLayoutSize(3));
 	layout.box = height - 2 * pad;
 	layout.boxTop = y + pad;
 	// The shield is lobby wide, so a lobby without one packs the bars against the box on every row.
 	layout.shieldSize = cell.shield ? (Int)(height * 0.7f) : 0;
 	layout.barsSize = (Int)(height * 0.6f);
-	// The icons are square and the cell stretches with the screen width, so the free width spreads evenly between the icons.
-	const Int gaps = cell.shield ? 2 : 1;
-	const Int gap = (std::max)(minGap, (width - layout.box - layout.shieldSize - layout.barsSize) / gaps);
 	layout.shieldLeft = x + layout.box + gap;
 	layout.barsLeft = cell.shield ? layout.shieldLeft + layout.shieldSize + gap : layout.shieldLeft;
 	layout.barsTop = y + (height - layout.barsSize) / 2;
 	return layout;
+}
+
+// The icons are square and the cell stretches with the screen width, so the cell shrinks to its icons and the player column takes the rest.
+static void packIconCell(GameWindow *cell, GameWindow *playerCombo, GameWindow *playerText)
+{
+	Int width, height;
+	cell->winGetSize(&width, &height);
+	IconCellState withShield = {};
+	withShield.shield = TRUE;
+	const IconCellLayout layout = iconCellLayout(withShield, 0, 0, height);
+	const Int freed = width - (layout.barsLeft + layout.barsSize);
+	if (freed <= 0)
+		return;
+	cell->winSetSize(width - freed, height);
+	GameWindow *players[] = { playerCombo, playerText };
+	for (GameWindow *player : players)
+	{
+		if (player == nullptr)
+			continue;
+		Int x, y, playerWidth, playerHeight;
+		player->winGetPosition(&x, &y);
+		player->winGetSize(&playerWidth, &playerHeight);
+		player->winSetPosition(x - freed, y);
+		player->winSetSize(playerWidth + freed, playerHeight);
+	}
 }
 static GameWindow *listboxInfo = nullptr;
 static const Int INFO_ROW_STATS = 0;
@@ -432,6 +454,49 @@ void GenOnlinePositionStartSpots()
 		positionStartSpots( map, buttonMapStartPosition, win);
 	}
 }
+// A pick becomes the preferred choice once the service shows it, so a refused pick is never saved.
+struct PendingChoice
+{
+	Bool pending;
+	Int value;
+};
+static PendingChoice s_pendingColor = {};
+static PendingChoice s_pendingFaction = {};
+static AsciiString s_pendingMap;
+
+void GenOnlineRememberMapOnConfirm(const AsciiString &map)
+{
+	s_pendingMap = map;
+}
+
+static void savePendingChoices(GenOnlineGame *game, GenOnlineLobbyInterface *lobby)
+{
+	const Int slotNum = game->getLocalSlotNum();
+	const GameSlot *slot = slotNum >= 0 ? game->getConstSlot(slotNum) : nullptr;
+	const Bool colorConfirmed = slot != nullptr && s_pendingColor.pending && slot->getColor() == s_pendingColor.value;
+	const Bool factionConfirmed = slot != nullptr && s_pendingFaction.pending && slot->getPlayerTemplate() == s_pendingFaction.value;
+	const Bool mapConfirmed = !s_pendingMap.isEmpty() && s_pendingMap.compareNoCase(lobby->GetCurrentLobby().map_path.c_str()) == 0;
+	if (!colorConfirmed && !factionConfirmed && !mapConfirmed)
+		return;
+	CustomMatchPreferences pref;
+	if (colorConfirmed)
+	{
+		pref.setPreferredColor(s_pendingColor.value);
+		s_pendingColor.pending = FALSE;
+	}
+	if (factionConfirmed)
+	{
+		pref.setPreferredFaction(s_pendingFaction.value);
+		s_pendingFaction.pending = FALSE;
+	}
+	if (mapConfirmed)
+	{
+		pref.setPreferredMap(s_pendingMap);
+		s_pendingMap.clear();
+	}
+	pref.write();
+}
+
 static void savePlayerInfo()
 {
 	if (TheGenOnlineGame)
@@ -710,7 +775,7 @@ void GenOnlinePingTooltip(GameWindow *window, WinInstanceData *instData, Unsigne
 	{
 		if (genericPingWindow[i] != window)
 			continue;
-		const IconCellLayout layout = iconCellLayout(iconCellState[i], winPosX, winPosY, winWidth, winHeight);
+		const IconCellLayout layout = iconCellLayout(iconCellState[i], winPosX, winPosY, winHeight);
 		if (x >= layout.barsLeft && x < layout.barsLeft + layout.barsSize && y > winPosY && y < winPosY + winHeight)
 			showSlotCard(window, i);
 		return;
@@ -775,6 +840,8 @@ static void handleColorSelection(int index)
 			{
 				pLobbyInterface->UpdateCurrentLobby_MyColor(color);
 			}
+			s_pendingColor.pending = TRUE;
+			s_pendingColor.value = color;
 		}
 		else if (slot->getState() == SLOT_EASY_AI || slot->getState() == SLOT_MED_AI || slot->getState() == SLOT_BRUTAL_AI)
 		{
@@ -830,6 +897,9 @@ static void handlePlayerTemplateSelection(int index, bool bInitialSetup = false)
 			if (index == myGame->getLocalSlotNum())
 			{
 				pLobbyInterface->UpdateCurrentLobby_MySide(playerTemplate, updatedStartPos);
+				// An observer seat is a choice for one lobby, so the preferred army stays.
+				s_pendingFaction.pending = playerTemplate != PLAYERTEMPLATE_OBSERVER;
+				s_pendingFaction.value = playerTemplate;
 			}
 			else if (slot->getState() == SLOT_EASY_AI || slot->getState() == SLOT_MED_AI || slot->getState() == SLOT_BRUTAL_AI)
 			{
@@ -1225,9 +1295,7 @@ static void OnLobbyEvent(const LobbyEvent& lobbyEvent)
 	}
 	else if (lobbyEvent.event == "camera_height")
 	{
-		UnicodeString text;
-		text.format(TheGameText->fetchOrSubstitute("GO:CameraHeightChanged", L"Camera height: The host set the limit to %d."), (Int)lobbyEvent.value);
-		GadgetListBoxAddEntryText(GenOnlineListboxGameSetupChat, text, DetermineSystemNoticeColor(false, false), -1, -1);
+		// The settings sync reads every change of the host in the chat, the camera height included.
 	}
 	else if (lobbyEvent.event == "lobby_access")
 	{
@@ -1506,6 +1574,17 @@ static GameWindow *buttonEditLobby = nullptr;
 static GameWindow *staticTextGameName = nullptr;
 // The observer setting the army lists were last filled for, or -1 before the first fill.
 static Int s_armyListsObservers = -1;
+// The lobby settings the last update showed, so a player who is not the host reads each change the host makes in the chat.
+struct LobbySettingsSeen
+{
+	Bool valid;
+	UnsignedInt startingCash;
+	Bool limitSuperweapons;
+	Bool limitArmies;
+	Bool allowObservers;
+	Int cameraHeight;
+};
+static LobbySettingsSeen s_settingsSeen = {};
 static GameWindow *cameraHeightLabel = nullptr;
 static GameWindow *textEntryCameraHeight = nullptr;
 // Whether the camera height entry had the focus at the last update, so a typed height applies when the focus leaves.
@@ -1635,6 +1714,59 @@ static void syncCameraHeight()
 		return;
 	}
 	showCameraHeight(currentCameraHeight());
+}
+
+static void addSettingNotice(const UnicodeString &text)
+{
+	GadgetListBoxAddEntryText(GenOnlineListboxGameSetupChat, text, DetermineSystemNoticeColor(false, false), -1, -1);
+}
+
+
+static void noticeSettingChanges(GenOnlineGame *theGame, GenOnlineLobbyInterface *lobby)
+{
+	LobbySettingsSeen now = {};
+	now.valid = TRUE;
+	now.startingCash = theGame->getStartingCash().countMoney();
+	now.limitSuperweapons = theGame->getSuperweaponRestriction() != 0;
+	now.limitArmies = theGame->oldFactionsOnly();
+	now.allowObservers = theGame->getAllowObservers();
+	now.cameraHeight = currentCameraHeight();
+	const LobbySettingsSeen before = s_settingsSeen;
+	s_settingsSeen = now;
+	if (!before.valid || lobby->IsHost() || GenOnlineListboxGameSetupChat == nullptr)
+	{
+		return;
+	}
+	if (now.startingCash != before.startingCash)
+	{
+		UnicodeString text;
+		text.format(TheGameText->fetchOrSubstitute("GO:StartingCashChanged", L"Starting cash: The host set it to $%u."), now.startingCash);
+		addSettingNotice(text);
+	}
+	if (now.limitSuperweapons != before.limitSuperweapons)
+	{
+		addSettingNotice(now.limitSuperweapons
+			? TheGameText->fetchOrSubstitute("GO:LimitSuperweaponsOn", L"Limit Superweapons: The host turned it on.")
+			: TheGameText->fetchOrSubstitute("GO:LimitSuperweaponsOff", L"Limit Superweapons: The host turned it off."));
+	}
+	if (now.limitArmies != before.limitArmies)
+	{
+		addSettingNotice(now.limitArmies
+			? TheGameText->fetchOrSubstitute("GO:LimitArmiesOn", L"Limit Armies: The host turned it on.")
+			: TheGameText->fetchOrSubstitute("GO:LimitArmiesOff", L"Limit Armies: The host turned it off."));
+	}
+	if (now.allowObservers != before.allowObservers)
+	{
+		addSettingNotice(now.allowObservers
+			? TheGameText->fetchOrSubstitute("GO:AllowObserversOn", L"Allow Observers: The host turned it on.")
+			: TheGameText->fetchOrSubstitute("GO:AllowObserversOff", L"Allow Observers: The host turned it off."));
+	}
+	if (now.cameraHeight != before.cameraHeight)
+	{
+		UnicodeString text;
+		text.format(TheGameText->fetchOrSubstitute("GO:CameraHeightChanged", L"Camera height: The host set the limit to %d."), now.cameraHeight);
+		addSettingNotice(text);
+	}
 }
 
 static void updateCameraHeightEnables(Bool canEdit)
@@ -1793,6 +1925,13 @@ void GenOnlineDisplayGameOptions()
   Bool oldFactionsOnly = theGame->oldFactionsOnly();
   const Bool factionsChanged = GadgetCheckBoxIsChecked(checkBoxLimitArmies) != oldFactionsOnly;
   const Bool observersChanged = s_armyListsObservers != (theGame->getAllowObservers() ? 1 : 0);
+  // The army lists can already match a lobby that allows observers when the screen opens, so the check box follows the lobby on its own.
+  if (checkBoxAllowObservers != nullptr && GadgetCheckBoxIsChecked(checkBoxAllowObservers) != theGame->getAllowObservers())
+  {
+    syncingOptions = TRUE;
+    GadgetCheckBoxSetChecked(checkBoxAllowObservers, theGame->getAllowObservers());
+    syncingOptions = FALSE;
+  }
   if (factionsChanged || observersChanged)
   {
     syncingOptions = TRUE;
@@ -1838,6 +1977,7 @@ void GenOnlineDisplayGameOptions()
   DEBUG_ASSERTCRASH( index < itemCount, ("Could not find new starting cash amount %d in list", theGame->getStartingCash().countMoney() ) );
 
   syncCameraHeight();
+  noticeSettingChanges(theGame, pLobbyInterface);
 }
 
 
@@ -1929,7 +2069,7 @@ static void WOLConnectionIndicatorDraw(GameWindow *window, WinInstanceData *inst
     if (!cell.human)
         return;
 
-    const IconCellLayout layout = iconCellLayout(cell, x, y, width, height);
+    const IconCellLayout layout = iconCellLayout(cell, x, y, height);
     const Int box = layout.box;
     const Int boxLeft = x;
     const Int boxTop = layout.boxTop;
@@ -2246,6 +2386,7 @@ void GenOnlineDisplaySlotList(void)
 
     UpdateSlotList(game, comboBoxPlayer, comboBoxColor,
         comboBoxPlayerTemplate, comboBoxTeam, buttonAccept, buttonStart, buttonMapStartPosition);
+    savePendingChoices(game, pLobbyInterface);
 
     // GenOnline @feature arcticdolphin 22/11/2026 The frame of the icon cell shows who is ready, so the accept markers stay hidden.
     for (Int i = 0; i < GenOnlineSetupSlots(); ++i)
@@ -2559,6 +2700,7 @@ void GenOnlineInitGameGadgets()
 		DEBUG_ASSERTCRASH(genericPingWindow[i], ("Could not find the genericPingWindow[%d]",i ));
 		genericPingWindow[i]->winSetTooltipFunc(GenOnlinePingTooltip);
 		genericPingWindow[i]->winSetDrawFunc(WOLConnectionIndicatorDraw);
+		packIconCell(genericPingWindow[i], comboBoxPlayer[i], staticTextPlayer[i]);
 
 		tmpString.format("GameSpyGameOptionsMenu.wnd:ButtonKick%d", i);
 		kickButtonID[i] = TheNameKeyGenerator->nameToKey( tmpString );
@@ -2621,6 +2763,10 @@ void GenOnlineDeinitGameGadgets()
 	buttonEditLobby = nullptr;
 	staticTextGameName = nullptr;
 	s_armyListsObservers = -1;
+	s_settingsSeen.valid = FALSE;
+	s_pendingColor.pending = FALSE;
+	s_pendingFaction.pending = FALSE;
+	s_pendingMap.clear();
 	cameraHeightLabel = nullptr;
 	textEntryCameraHeight = nullptr;
 	checkBoxAllowObservers = nullptr;

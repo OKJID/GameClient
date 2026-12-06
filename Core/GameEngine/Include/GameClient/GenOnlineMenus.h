@@ -64,6 +64,7 @@ extern Bool GenOnlineApplyLobbyDetails( const UnicodeString *newName, const Bool
 /// A null password removes it.
 extern LobbyPasswordResult GenOnlineChangeLobbyPassword( const UnicodeString *newPassword );
 
+extern void GenOnlineRememberMapOnConfirm( const AsciiString &map );
 extern void GenOnlineMapSelectMenuInit( WindowLayout *layout, void *userData );
 extern void GenOnlineMapSelectMenuShutdown( WindowLayout *layout, void *userData );
 extern void GenOnlineMapSelectMenuUpdate( WindowLayout *layout, void *userData );

@@ -312,6 +312,7 @@ static void applySelectedMap( AsciiString asciiMap )
 	GenOnlineDisplayGameOptions();
 
 	pLobbyInterface->UpdateCurrentLobby_Map(strMapName, TheGenOnlineGame->getMap(), bOfficialMap, newMaxPlayers);
+	GenOnlineRememberMapOnConfirm(TheGenOnlineGame->getMap());
 }
 
 // The same without the selector window, for the stats readers.
