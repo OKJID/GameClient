@@ -107,6 +107,9 @@ public:
 #if defined(GENONLINE)
 	// Copies the camera factors and the observer overlay settings of settings.client.json into the global data.
 	void applyGenOnlineClientSettings();
+#if defined(__APPLE__)
+	void refreshExeCRC() { m_exeCRC = generateExeCRC(); }
+#endif
 #endif
 
 	//-----------------------------------------------------------------------------------------------

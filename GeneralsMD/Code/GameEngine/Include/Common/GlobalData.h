@@ -107,6 +107,9 @@ public:
 	void parseCustomDefinition();
 #if defined(GENONLINE)
 	void applyGenOnlineClientSettings();
+#if defined(__APPLE__)
+	void refreshExeCRC() { m_exeCRC = generateExeCRC(); }
+#endif
 #endif
 
 	//-----------------------------------------------------------------------------------------------

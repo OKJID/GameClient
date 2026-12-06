@@ -35,20 +35,25 @@ struct SettingsJsonHelper {
 
     static func isAntiCheatPluginEnabled(in json: [String: Any]) -> Bool {
         let plugins = json["plugins"] as? [[String: Any]] ?? []
-        return plugins.contains { _isAntiCheatPlugin($0) && $0["anticheat"] as? Bool == true }
+        guard let plugin = plugins.first(where: { _isAntiCheatPlugin($0) }) else {
+            return SettingsDefaults.easyAntiCheat
+        }
+        return plugin["anticheat"] as? Bool == true
+    }
+
+    static func hasAntiCheatPluginEntry(in json: [String: Any]) -> Bool {
+        let plugins = json["plugins"] as? [[String: Any]] ?? []
+        return plugins.contains { _isAntiCheatPlugin($0) }
     }
 
     private static func _isAntiCheatPlugin(_ plugin: [String: Any]) -> Bool {
         plugin["name"] as? String == antiCheatPluginName
     }
 
+    // A missing plugin follows the default. An entry with anticheat false keeps a player who turned it off.
     private static func _plugins(_ current: Any?, withAntiCheat isEnabled: Bool) -> [[String: Any]] {
         let otherPlugins = (current as? [[String: Any]] ?? []).filter { !_isAntiCheatPlugin($0) }
-        guard isEnabled else {
-            return otherPlugins
-        }
-
-        return [["name": antiCheatPluginName, "anticheat": true]] + otherPlugins
+        return [["name": antiCheatPluginName, "anticheat": isEnabled]] + otherPlugins
     }
 
     static func writeSettings(

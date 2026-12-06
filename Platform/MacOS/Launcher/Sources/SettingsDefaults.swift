@@ -38,6 +38,6 @@ struct SettingsDefaults {
     
     static let statsOverlay = false
     static let useAlternativeEndpoint = false
-    static let easyAntiCheat = false
+    static let easyAntiCheat = true
     static let verboseLogging = false
 }

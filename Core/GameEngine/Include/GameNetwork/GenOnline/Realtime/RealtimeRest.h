@@ -879,6 +879,31 @@ inline CompatibilityVerdict CompatibilityVerdictOf(const RestOutcome& outcome, C
 	return CompatibilityVerdict::NeedsUpdate;
 }
 
+// GET is anonymous and answers 404 while the service has no release build of the client.
+inline std::string RestReleaseBuildPath(const std::string& clientID)
+{
+	return "/api/v1/release_build?client=" + clientID;
+}
+
+// GET /api/v1/release_build
+struct ReleaseBuildResponse : WireObject
+{
+	std::string client;
+	std::string file_name;
+	int64_t size = 0;
+	uint32_t crc = 0;
+	std::string sha256;
+
+	template <class V> void Fields(V& v)
+	{
+		v("client", client);
+		v("file_name", file_name);
+		v("size", size);
+		v("crc", crc);
+		v("sha256", sha256);
+	}
+};
+
 // GET needs a session.
 inline std::string RestConfigPath()
 {

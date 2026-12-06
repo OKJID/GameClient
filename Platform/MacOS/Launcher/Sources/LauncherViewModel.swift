@@ -406,16 +406,13 @@ class LauncherViewModel: ObservableObject {
     private func loadOnlineSettings() {
         if let json = SettingsJsonHelper.readSettings() {
             _applyOnlineSettings(json)
-            _dropAntiCheatWithoutBootstrapper()
-            return
+        } else if let legacyJson = SettingsJsonHelper.readLegacySettings() {
+            _applyOnlineSettings(legacyJson)
+            _writeOnlineSettings()
         }
 
-        guard let legacyJson = SettingsJsonHelper.readLegacySettings() else {
-            return
-        }
-
-        _applyOnlineSettings(legacyJson)
-        _writeOnlineSettings()
+        _dropAntiCheatWithoutBootstrapper()
+        _persistAntiCheatDefaultIfNeeded()
     }
 
     private func _applyOnlineSettings(_ json: [String: Any]) {
@@ -444,6 +441,20 @@ class LauncherViewModel: ObservableObject {
         }
 
         easyAntiCheat = false
+        _writeOnlineSettings()
+    }
+
+    private func _persistAntiCheatDefaultIfNeeded() {
+        guard GameProfile.current.supports(.easyAntiCheat) else {
+            return
+        }
+
+        let json = SettingsJsonHelper.readSettings() ?? [:]
+        guard !SettingsJsonHelper.hasAntiCheatPluginEntry(in: json) else {
+            return
+        }
+
+        easyAntiCheat = SettingsDefaults.easyAntiCheat
         _writeOnlineSettings()
     }
 

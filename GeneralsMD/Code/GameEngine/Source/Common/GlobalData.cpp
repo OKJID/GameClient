@@ -65,6 +65,7 @@
 #include "GameNetwork/FirewallHelper.h"
 #if defined(GENONLINE)
 #include "GameNetwork/GenOnline/GenOnlineInit.h"
+#include "GameNetwork/GenOnline/GenOnlineReleaseBuild.h"
 #endif
 
 #ifdef __APPLE__
@@ -1493,6 +1494,13 @@ UnsignedInt GlobalData::generateExeCRC()
 		}
 	}
 #endif
+#endif
+#if defined(__APPLE__) && defined(GENONLINE)
+	uint32_t releaseExecutableCRC = 0;
+	if (GenOnlineReleaseBuild::GetExecutableCRC(releaseExecutableCRC))
+	{
+		exeCRC.set(releaseExecutableCRC);
+	}
 #endif
 
 	UnsignedInt version = 0;
