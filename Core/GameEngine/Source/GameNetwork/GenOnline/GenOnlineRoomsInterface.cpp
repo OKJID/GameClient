@@ -806,7 +806,8 @@ void WebSocket::PollConnectionSetup()
 	}
 	if (!m_proxyResolution->ready.load(std::memory_order_acquire))
 		return;
-	m_proxyPolicy = std::move(m_proxyResolution->result);
+	m_proxyPolicy = ServiceConnection::WithDirectFallback(std::move(m_proxyResolution->result),
+		GenOnlineServicesManager::Settings.Network_GetConnectionSettings().proxyMode);
 	m_proxyResolution.reset();
 	if (!m_proxyPolicy.error.empty() || m_proxyPolicy.routes.empty())
 	{
@@ -868,7 +869,7 @@ void WebSocket::StartResolvedConnection()
 	option(CURLOPT_CONNECT_ONLY, 2L);
 	option(CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_1_1);
 	const long remaining = static_cast<long>(std::max<int64_t>(1, m_reconnectAttemptTimeout - (NowMs() - m_proxySetupStarted)));
-	option(CURLOPT_CONNECTTIMEOUT_MS, remaining);
+	option(CURLOPT_CONNECTTIMEOUT_MS, ServiceConnection::RouteConnectTimeoutMs(remaining, m_proxyRoute + 1 >= m_proxyPolicy.routes.size()));
 	option(CURLOPT_TIMEOUT_MS, remaining);
 	option(CURLOPT_HTTPHEADER, m_pHeaders);
 	if (result != CURLE_OK || curl_multi_add_handle(m_pMulti, m_pCurlWS) != CURLM_OK)
@@ -1248,7 +1249,7 @@ void WebSocket::Tick()
                     if (m->data.result != CURLE_OK)
                     {
 						const CURLcode failure = m->data.result;
-						if (httpResponseCode != 407 && (failure == CURLE_COULDNT_CONNECT || failure == CURLE_COULDNT_RESOLVE_PROXY || failure == CURLE_COULDNT_RESOLVE_HOST)
+						if (httpResponseCode != 407 && ServiceConnection::IsPreConnectionFailure(failure)
 							&& m_proxyRoute + 1 < m_proxyPolicy.routes.size() && NowMs() - m_proxySetupStarted < m_reconnectAttemptTimeout)
 						{
 							++m_proxyRoute;

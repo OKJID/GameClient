@@ -633,6 +633,35 @@ ResolvedProxyPolicy ResolveProxyPolicy(const ServiceConnectionSettings& settings
 	return result;
 }
 
+ResolvedProxyPolicy WithDirectFallback(ResolvedProxyPolicy result, const std::string& proxyMode)
+{
+	if (proxyMode != "automatic")
+		return result;
+	if (!result.error.empty() || result.routes.empty())
+	{
+		result.fallbackReason = "The system proxy policy failed (" + (result.error.empty() ? std::string("no routes") : result.error) + "); using direct access.";
+		result.routes.assign(1, ProxyRoute());
+		result.error.clear();
+		result.failurePhase.clear();
+		result.source = "Direct";
+		return result;
+	}
+	if (std::none_of(result.routes.begin(), result.routes.end(), [](const ProxyRoute& route) { return route.direct; }))
+		result.routes.push_back(ProxyRoute());
+	return result;
+}
+
+long RouteConnectTimeoutMs(long remainingMs, bool lastRoute)
+{
+	return lastRoute ? remainingMs : std::min(remainingMs, 5000L);
+}
+
+bool IsPreConnectionFailure(CURLcode code)
+{
+	return code == CURLE_COULDNT_CONNECT || code == CURLE_COULDNT_RESOLVE_PROXY || code == CURLE_COULDNT_RESOLVE_HOST
+		|| code == CURLE_OPERATION_TIMEDOUT;
+}
+
 namespace
 {
 using ProxyClock = std::chrono::steady_clock;

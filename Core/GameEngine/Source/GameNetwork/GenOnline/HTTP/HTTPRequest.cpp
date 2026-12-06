@@ -94,7 +94,8 @@ void HTTPRequest::PollConnectionSetup()
 	}
 	if (!m_proxyResolution->ready.load(std::memory_order_acquire))
 		return;
-	m_proxyPolicy = std::move(m_proxyResolution->result);
+	m_proxyPolicy = ServiceConnection::WithDirectFallback(std::move(m_proxyResolution->result),
+		GenOnlineServicesManager::Settings.Network_GetConnectionSettings().proxyMode);
 	m_proxyResolution.reset();
 	if (!m_proxyPolicy.error.empty() || m_proxyPolicy.routes.empty())
 	{
@@ -194,7 +195,7 @@ void HTTPRequest::Threaded_SetComplete(CURLcode result)
 	// CONNECT authentication failures do not populate the origin response code.
 	if (proxyStatus == 407)
 		m_responseCode = 407;
-	if (proxyStatus != 407 && m_responseCode != 407 && (result == CURLE_COULDNT_CONNECT || result == CURLE_COULDNT_RESOLVE_PROXY || result == CURLE_COULDNT_RESOLVE_HOST)
+	if (proxyStatus != 407 && m_responseCode != 407 && ServiceConnection::IsPreConnectionFailure(result)
 		&& m_proxyRoute + 1 < m_proxyPolicy.routes.size()
 		&& std::chrono::steady_clock::now() - m_setupStarted < std::chrono::milliseconds(m_timeoutMS))
 	{
@@ -371,7 +372,7 @@ void HTTPRequest::PlatformStartRequest()
 	// proxy lookup and earlier routes share the request deadline
 	const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - m_setupStarted).count();
 	const long remaining = static_cast<long>(std::max<int64_t>(1, m_timeoutMS - elapsed));
-	option(CURLOPT_CONNECTTIMEOUT_MS, remaining);
+	option(CURLOPT_CONNECTTIMEOUT_MS, ServiceConnection::RouteConnectTimeoutMs(remaining, m_proxyRoute + 1 >= m_proxyPolicy.routes.size()));
 	option(CURLOPT_TIMEOUT_MS, remaining);
 	option(CURLOPT_IPRESOLVE, static_cast<long>(m_protover == EIPProtocolVersion::FORCE_IPV4 ? CURL_IPRESOLVE_V4 :
 		m_protover == EIPProtocolVersion::FORCE_IPV6 ? CURL_IPRESOLVE_V6 : CURL_IPRESOLVE_WHATEVER));
