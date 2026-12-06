@@ -121,6 +121,18 @@ std::vector<std::string> BootstrapRoutes(const std::string& environment, const S
 	return {"https://api.generals.online", "https://api.go.oldanal.com", "https://api.go.killtoll.dad", "https://api.go.youbantoo.club"};
 }
 
+std::string SignInIssuer(const std::string& origin)
+{
+	// Live issues its tokens from its sign-in host, every other service issues them from its own origin.
+	ServiceConnectionSettings automatic;
+	for (const std::string& route : BootstrapRoutes("live", automatic))
+	{
+		if (route == origin)
+			return "https://login.generals.online";
+	}
+	return origin;
+}
+
 std::string RouteHost(const std::string& route)
 {
 	const auto schemeEnd = route.find("://");

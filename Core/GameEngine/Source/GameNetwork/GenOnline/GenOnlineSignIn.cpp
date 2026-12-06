@@ -41,6 +41,7 @@ extern char** environ;
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
 #include "GameNetwork/GenOnline/HTTP/HTTPManager.h"
 #include "GameNetwork/GenOnline/HTTP/HTTPRequest.h"
+#include "GameNetwork/GenOnline/ServiceEndpointPolicy.h"
 
 #if defined(_WIN32)
 #pragma comment(lib, "ws2_32.lib")
@@ -432,7 +433,7 @@ void GenOnlineSignIn::WithDiscovery(const std::string& origin, int attempt, std:
 				return;
 			}
 			OpenIdConfiguration configuration;
-			if (!ParseOpenIdConfiguration(strBody, origin, configuration, result.error))
+			if (!ParseOpenIdConfiguration(strBody, origin, ServiceConnection::SignInIssuer(origin), configuration, result.error))
 			{
 				Finish(attempt, result);
 				return;
