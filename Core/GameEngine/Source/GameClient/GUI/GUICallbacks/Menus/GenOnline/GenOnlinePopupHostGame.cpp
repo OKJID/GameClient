@@ -589,7 +589,7 @@ void GenOnlineCreateGame()
 	limitArmies = pref.getFactionsLimited();
 	limitSuperweapons = pref.getSuperweaponRestricted();
 #endif
-	const UnsignedInt startingCash = useStats ? TheMultiplayerSettings->getDefaultStartingMoney().countMoney() : pref.getStartingCash().countMoney();
+	const UnsignedInt startingCash = pref.getStartingCash().countMoney();
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[GenOnline] New lobby starts with %u starting cash, stats %d", startingCash, (int)useStats);
 
 	{
