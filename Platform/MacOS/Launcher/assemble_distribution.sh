@@ -59,6 +59,11 @@ PLUGIN_SIGNING_KEY="$HOME/.minisign/genonline_plugins_macos.key"
 PLUGIN_SIGNING_KEY_SECRET="GENONLINE_PLUGIN_SIGNING_KEY_MACOS"
 EAC_BOOTSTRAPPER_ENTITLEMENTS="EacBootstrapper.entitlements"
 EAC_GAME_ENTITLEMENTS="EacGame.entitlements"
+EAC_PRIVATE_KEY="$HOME/.eac/genonline/base_private.key"
+EAC_CERTIFICATE="$HOME/.eac/genonline/base_public.cer"
+EAC_CATALOG_CONFIG="anticheat_integritytool.cfg"
+EAC_TOOLS_ARCHIVE="../../../Dependencies/eac_plugin/EOS/Tools/EOS_AntiCheatTools-mac-2.2.0.zip"
+EAC_TOOLS_DIR="build/eac_tools"
 INSTRUCTIONS_BUILDER="../../../Dependencies/general_online_zh/build.sh"
 API_SNAPSHOTS_DIR="../../../Dependencies/general_online_zh/public/api"
 DONATION_ICONS_INLINER="../../../Dependencies/general_online_zh/scripts/put_svg_string.sh"
@@ -417,7 +422,70 @@ seal_plugin_manifests() {
     done
 }
 
-if ! sign_nested_code || ! sign_eac_bootstrapper || ! seal_plugin_manifests || ! sign "$FINAL_APP_DIR"; then
+eac_product_id() {
+    plutil -extract productid raw -o - "$CONTENTS_DIR/EasyAntiCheat/$(eac_settings_name "$(basename "$GAME_BINARY")")"
+}
+
+run_integrity_tool() {
+    (cd "$EAC_TOOLS_DIR/devtools" && ./anticheat_integritytool "$@")
+}
+
+unpack_integrity_tool() {
+    if [ ! -f "$EAC_TOOLS_ARCHIVE" ]; then
+        echo "❌ No Easy Anti-Cheat tools at $EAC_TOOLS_ARCHIVE"
+        return 1
+    fi
+
+    rm -rf "$EAC_TOOLS_DIR"
+    unzip -q "$EAC_TOOLS_ARCHIVE" "devtools/anticheat_integritytool" -d "$EAC_TOOLS_DIR" &&
+        chmod +x "$EAC_TOOLS_DIR/devtools/anticheat_integritytool"
+}
+
+# Sealing the bundle afterwards signs only the launcher binary again, and the catalog config leaves that binary out.
+write_eac_catalog() {
+    if [ ! -d "$EAC_BOOTSTRAPPER" ]; then
+        return 0
+    fi
+
+    if [ ! -f "$EAC_PRIVATE_KEY" ] || [ ! -f "$EAC_CERTIFICATE" ]; then
+        echo "❌ No Easy Anti-Cheat keys for the integrity catalog: $EAC_PRIVATE_KEY, $EAC_CERTIFICATE"
+        return 1
+    fi
+
+    if ! unpack_integrity_tool; then
+        return 1
+    fi
+
+    contents_absolute=$(cd "$CONTENTS_DIR" && pwd)
+    catalog="$contents_absolute/EasyAntiCheat/Certificates/base.bin"
+    run_integrity_tool -productid "$(eac_product_id)" -inkey "$EAC_PRIVATE_KEY" -incert "$EAC_CERTIFICATE" \
+        -target_game_dir "$contents_absolute" "$(pwd)/$EAC_CATALOG_CONFIG"
+    if [ ! -f "$catalog" ]; then
+        echo "❌ Writing the Easy Anti-Cheat integrity catalog failed!"
+        return 1
+    fi
+
+    run_integrity_tool list "$catalog"
+}
+
+verify_eac_catalog() {
+    if [ ! -d "$EAC_BOOTSTRAPPER" ]; then
+        return 0
+    fi
+
+    run_integrity_tool -productid "$(eac_product_id)" verify "$(cd "$CONTENTS_DIR" && pwd)"
+}
+
+if ! sign_nested_code || ! sign_eac_bootstrapper || ! seal_plugin_manifests; then
+    echo "❌ Signing with $SIGNING_IDENTITY failed!"
+    exit 1
+fi
+
+if ! write_eac_catalog; then
+    exit 1
+fi
+
+if ! sign "$FINAL_APP_DIR"; then
     echo "❌ Signing with $SIGNING_IDENTITY failed!"
     exit 1
 fi
@@ -435,6 +503,11 @@ rm -f "$NOTARIZATION_ARCHIVE"
 
 if ! spctl --assess --type execute -v "$FINAL_APP_DIR"; then
     echo "❌ Gatekeeper rejects the notarized bundle!"
+    exit 1
+fi
+
+if ! verify_eac_catalog; then
+    echo "❌ The Easy Anti-Cheat integrity catalog does not match the notarized bundle!"
     exit 1
 fi
 
