@@ -101,6 +101,11 @@ AsciiString getMapFavouriteKey( const AsciiString &mapPath ); ///< lowercased po
 Bool isMapFavourite( const AsciiString &mapPath );
 void setMapFavourite( const AsciiString &mapPath, Bool favourite );
 
+/// A map list without the search field is the retail layout a mod keeps, with its system and user map radio buttons.
+Bool isRetailMapSelectLayout( const char *layoutName );
+/// The retail map select is clear, so the player rows of the setup screen behind it hide as in retail.
+void showSetupRowsBehindRetailMapSelect( Bool show, const char *mapSelectLayout, const char *setupLayout, const char *setupParent );
+
 /// Fills a map select list box from TheMapCache through the search, filter and source windows of the popup.
 /// List columns: star, [medal,] name, players, size. Column 0 item data is the map path of the row.
 class MapSelectList
@@ -137,6 +142,9 @@ private:
 	};
 	typedef std::vector<Row> RowList;
 
+	void initRetail( const AsciiString &mapToSelect );
+	void populateRetail( Bool systemMaps );
+	MapSelectMsgResult handleRetailMessage( UnsignedInt msg, GameWindow *control );
 	void alignHeaders();
 	Int nameColumn() const { return m_showMedals ? 2 : 1; }
 	/// The sort in use, where a saved size sort sorts by the player count since a list without the size column cannot show a size order.
@@ -159,6 +167,10 @@ private:
 	GameWindow *m_headers[MAP_SORT_COUNT];
 	GameWindow *m_count;
 	GameWindow *m_legend;
+	GameWindow *m_systemMapsButton;
+	GameWindow *m_userMapsButton;
+	Bool m_retailLayout;
+	AsciiString m_retailMapToSelect;
 	AsciiString m_layoutName;
 	MapSelectFilter *m_filter;
 	Bool m_includeSoloUserMaps;

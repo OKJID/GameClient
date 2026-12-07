@@ -118,6 +118,10 @@ static const char *perPlayerGadgetsToHide[] =
 static void showLANGameOptionsUnderlyingGUIElements( Bool show )
 {
 	ShowUnderlyingGUIElements( show, layoutFilename, parentName, gadgetsToHide, perPlayerGadgetsToHide );
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 07/12/2026 A mod keeps its own clear map select layout, so the rows behind it hide as in retail.
+	showSetupRowsBehindRetailMapSelect( show, "LanMapSelectMenu.wnd", layoutFilename, parentName );
+#endif
 	GameWindow *win	= TheWindowManager->winGetWindowFromId( nullptr, TheNameKeyGenerator->nameToKey("LanGameOptionsMenu.wnd:ButtonBack") );
 	if(win)
 		win->winEnable( show );

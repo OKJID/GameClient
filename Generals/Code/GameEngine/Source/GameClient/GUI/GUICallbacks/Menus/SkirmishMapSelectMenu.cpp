@@ -163,6 +163,8 @@ void showSkirmishGameOptionsUnderlyingGUIElements( Bool show )
 #if defined(GENONLINE)
 	if (win)
 		win->winHide( !show );
+	// GenOnline @bugfix arcticdolphin 07/12/2026 A mod keeps its own clear map select layout, so the rows behind it hide as in retail.
+	showSetupRowsBehindRetailMapSelect( show, "SkirmishMapSelectMenu.wnd", "SkirmishGameOptionsMenu.wnd", "SkirmishGameOptionsMenuParent" );
 #else
 	win->winHide( !show );
 

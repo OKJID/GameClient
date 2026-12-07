@@ -27,6 +27,7 @@
 #include "Common/GlobalData.h"
 #include "Common/NameKeyGenerator.h"
 #include "Common/SkirmishBattleHonors.h"
+#include "Common/UserPreferences.h"
 #include "GameClient/Display.h"
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
@@ -34,6 +35,7 @@
 #include "GameClient/GadgetComboBox.h"
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GadgetListBox.h"
+#include "GameClient/GadgetRadioButton.h"
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/Mouse.h"
@@ -45,6 +47,7 @@
 #include "GameClient/MapSelectList.h"
 #include "GameClient/MapUtil.h"
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
+#include "GameNetwork/GUIUtil.h"
 
 #include <wctype.h>
 
@@ -150,6 +153,34 @@ Bool isMapFavourite( const AsciiString &mapPath )
 void setMapFavourite( const AsciiString &mapPath, Bool favourite )
 {
 	GenOnlineServicesManager::Settings.Maps_SetFavourite(std::string(getMapFavouriteKey(mapPath).str()), favourite != FALSE);
+}
+
+static GameWindow *findLayoutWindow( const char *layoutName, const char *windowName )
+{
+	AsciiString fullName;
+	fullName.format("%s:%s", layoutName, windowName);
+	return TheWindowManager->winGetWindowFromId(nullptr, TheNameKeyGenerator->nameToKey(fullName));
+}
+
+Bool isRetailMapSelectLayout( const char *layoutName )
+{
+	return findLayoutWindow(layoutName, "ListboxMap") != nullptr && findLayoutWindow(layoutName, "TextEntryMapSearch") == nullptr;
+}
+
+// The LAN menu shows the rows again after the map select windows are gone, so the hiding is remembered.
+static Bool s_setupRowsHidden = FALSE;
+
+void showSetupRowsBehindRetailMapSelect( Bool show, const char *mapSelectLayout, const char *setupLayout, const char *setupParent )
+{
+	const Bool rowsChange = show ? s_setupRowsHidden : isRetailMapSelectLayout(mapSelectLayout);
+	s_setupRowsHidden = !show && rowsChange;
+	if (!rowsChange)
+		return;
+
+	static const char *rowGadgets[] =
+		{ "StaticTextTeam", "StaticTextFaction", "StaticTextColor", "TextEntryMapDisplay", "ButtonSelectMap", "ButtonStart", nullptr };
+	static const char *perPlayerRowGadgets[] = { "ComboBoxTeam", "ComboBoxColor", "ComboBoxPlayerTemplate", nullptr };
+	ShowUnderlyingGUIElements(show, setupLayout, setupParent, rowGadgets, perPlayerRowGadgets);
 }
 
 static UnicodeString lowered( const UnicodeString &text )
@@ -488,6 +519,9 @@ MapSelectList::MapSelectList()
 	, m_players(nullptr)
 	, m_count(nullptr)
 	, m_legend(nullptr)
+	, m_systemMapsButton(nullptr)
+	, m_userMapsButton(nullptr)
+	, m_retailLayout(FALSE)
 	, m_filter(nullptr)
 	, m_includeSoloUserMaps(FALSE)
 	, m_showMedals(FALSE)
@@ -533,6 +567,12 @@ void MapSelectList::init( GameWindow *parent, const char *layoutName, const MapS
 	m_rows.clear();
 
 	m_listbox = findChild("ListboxMap");
+	if (isRetailMapSelectLayout(layoutName))
+	{
+		initRetail(mapToSelect);
+		return;
+	}
+
 	m_search = findChild("TextEntryMapSearch");
 	GenOnlineMakeKitSearchField(m_search, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOSearchMapsHint", L"Search maps..."));
 	m_players = findChild("ComboBoxMapPlayers");
@@ -657,6 +697,10 @@ void MapSelectList::shutdown()
 	m_players = nullptr;
 	m_count = nullptr;
 	m_legend = nullptr;
+	m_systemMapsButton = nullptr;
+	m_userMapsButton = nullptr;
+	m_retailLayout = FALSE;
+	m_retailMapToSelect.clear();
 	clearLegendItems();
 	clearCountString();
 	clearEmptyString();
@@ -1113,6 +1157,9 @@ MapSelectMsgResult MapSelectList::handleSystemMessage( UnsignedInt msg, WindowMs
 	if (control == nullptr)
 		return MAP_SELECT_MSG_IGNORED;
 
+	if (m_retailLayout)
+		return handleRetailMessage(msg, control);
+
 	switch (msg)
 	{
 		case GEM_UPDATE_TEXT:
@@ -1187,6 +1234,59 @@ MapSelectMsgResult MapSelectList::handleSystemMessage( UnsignedInt msg, WindowMs
 	}
 
 	return MAP_SELECT_MSG_IGNORED;
+}
+
+void MapSelectList::initRetail( const AsciiString &mapToSelect )
+{
+	m_retailLayout = TRUE;
+	m_retailMapToSelect = mapToSelect;
+	m_systemMapsButton = findChild("RadioButtonSystemMaps");
+	m_userMapsButton = findChild("RadioButtonUserMaps");
+
+	LANPreferences pref;
+	Bool systemMaps = pref.usesSystemMapDir();
+	const MapMetaData *mapData = TheMapCache ? TheMapCache->findMap(mapToSelect) : nullptr;
+	if (mapData)
+		systemMaps = mapData->m_isOfficial;
+
+	GameWindow *selectedButton = systemMaps ? m_systemMapsButton : m_userMapsButton;
+	if (selectedButton)
+		GadgetRadioSetSelection(selectedButton, FALSE);
+
+	populateRetail(systemMaps);
+}
+
+void MapSelectList::populateRetail( Bool systemMaps )
+{
+	if (systemMaps)
+	{
+		populateMapListbox(m_listbox, TRUE, TRUE, m_retailMapToSelect);
+		return;
+	}
+
+	if (!m_includeSoloUserMaps)
+	{
+		populateMapListbox(m_listbox, FALSE, TRUE, m_retailMapToSelect);
+		return;
+	}
+
+	populateMapListbox(m_listbox, FALSE, FALSE, m_retailMapToSelect);
+	populateMapListboxNoReset(m_listbox, FALSE, TRUE, m_retailMapToSelect);
+}
+
+MapSelectMsgResult MapSelectList::handleRetailMessage( UnsignedInt msg, GameWindow *control )
+{
+	if (msg != GBM_SELECTED)
+		return MAP_SELECT_MSG_IGNORED;
+
+	const Bool systemMaps = control == m_systemMapsButton;
+	if (!systemMaps && control != m_userMapsButton)
+		return MAP_SELECT_MSG_IGNORED;
+
+	if (TheMapCache)
+		TheMapCache->updateCache();
+	populateRetail(systemMaps);
+	return MAP_SELECT_MSG_HANDLED;
 }
 
 void MapSelectList::toggleFavouriteAtRow( Int row )
