@@ -1516,6 +1516,8 @@ static void JoinListedLobby(const LobbyEntry& Lobby, Bool bInvited)
 	// CRC Check
 	if (Lobby.exe_crc != TheGlobalData->m_exeCRC || Lobby.ini_crc != TheGlobalData->m_iniCRC)
 	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[GenOnline] Join refused for lobby %lld: lobby exe %u ini %u, local exe %u ini %u", (long long)Lobby.lobbyID,
+			(unsigned)Lobby.exe_crc, (unsigned)Lobby.ini_crc, (unsigned)TheGlobalData->m_exeCRC, (unsigned)TheGlobalData->m_iniCRC);
 		// Only Zero Hour knows the CRC of its unmodified INI files, so Generals shows the plain mismatch.
 #if defined(VANILLA_INI_CRC)
 		if (TheGlobalData->m_iniCRC != VANILLA_INI_CRC)
