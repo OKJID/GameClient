@@ -36,7 +36,7 @@
 #include <filesystem>
 
 #endif
-#ifdef _UNIX
+#if defined(_UNIX) && !defined(__APPLE__)
 #include "registryini.h"
 
 #include <ctype.h>

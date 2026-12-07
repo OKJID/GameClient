@@ -162,7 +162,7 @@ void LookAtTranslator::resetCameraToHome()
 {
 	TheTacticalView->userResetPivotToGround();
 #if defined(GENONLINE)
-	if (GenOnlineCameraMenuApplyDefaultView())
+	if (GenOnlineInGamePanelApplyDefaultView())
 		return;
 #endif
 	TheTacticalView->userSetAngleToDefault();

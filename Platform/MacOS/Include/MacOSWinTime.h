@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <Utility/time_compat.h>
+#include <Utility/wchar_compat.h>
 
 #include <cerrno>
 #include <ctime>
@@ -115,4 +116,37 @@ inline int localtime_s(struct tm* local, const time_t* seconds) {
 
 inline int gmtime_s(struct tm* utc, const time_t* seconds) {
     return gmtime_r(seconds, utc) != nullptr ? 0 : errno;
+}
+
+#define LOCALE_USER_DEFAULT 0x0400
+#define DATE_SHORTDATE 0x00000001
+#define TIME_NOSECONDS 0x00000002
+#define TIME_NOTIMEMARKER 0x00000004
+#define TIME_FORCE24HOURFORMAT 0x00000008
+
+inline int FormatSystemTimeW(const SYSTEMTIME* time, const char* format, wchar_t* buffer, int capacity) {
+    if (time == nullptr || buffer == nullptr || capacity <= 0) return 0;
+
+    struct tm moment = {};
+    moment.tm_year = time->wYear - 1900;
+    moment.tm_mon = time->wMonth - 1;
+    moment.tm_mday = time->wDay;
+    moment.tm_wday = time->wDayOfWeek;
+    moment.tm_hour = time->wHour;
+    moment.tm_min = time->wMinute;
+    moment.tm_sec = time->wSecond;
+    moment.tm_isdst = -1;
+
+    char utf8[128];
+    if (strftime(utf8, sizeof(utf8), format, &moment) == 0) return 0;
+
+    return MultiByteToWideChar(CP_UTF8, 0, utf8, -1, buffer, capacity);
+}
+
+inline int GetDateFormatW(DWORD, DWORD, const SYSTEMTIME* time, LPCWSTR, wchar_t* buffer, int capacity) {
+    return FormatSystemTimeW(time, "%x", buffer, capacity);
+}
+
+inline int GetTimeFormatW(DWORD, DWORD flags, const SYSTEMTIME* time, LPCWSTR, wchar_t* buffer, int capacity) {
+    return FormatSystemTimeW(time, (flags & TIME_NOSECONDS) ? "%H:%M" : "%H:%M:%S", buffer, capacity);
 }

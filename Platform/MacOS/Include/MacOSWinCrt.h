@@ -43,6 +43,7 @@ inline void SecureZeroMemory(void* memory, size_t size) {
 }
 
 inline BOOL DeleteFileA(LPCSTR fileName) { return DeleteFile(fileName); }
+inline BOOL CreateDirectoryA(LPCSTR path, void* security) { return CreateDirectory(path, security); }
 
 inline void* _aligned_malloc(size_t size, size_t alignment) {
     void* memory = nullptr;

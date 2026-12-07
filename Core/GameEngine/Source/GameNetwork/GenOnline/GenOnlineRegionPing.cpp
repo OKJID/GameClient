@@ -1,6 +1,6 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
-#if defined(_WIN32)
+#if defined(_WIN32) || defined(__APPLE__)
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #else
