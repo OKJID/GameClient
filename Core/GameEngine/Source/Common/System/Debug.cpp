@@ -489,10 +489,14 @@ void MacDebugLogWrite(const char* tag, const char* fmt, ...)
 		fflush(stdout);
 	}
 
+	if (s_macLogDir.empty())
+	{
+		return;
+	}
+
 	if (s_macLogPath.empty())
 	{
-		const std::string fileName = std::string(gAppPrefix) + "MacDebug.txt";
-		s_macLogPath = s_macLogDir.empty() ? fileName : s_macLogDir + fileName;
+		s_macLogPath = s_macLogDir + std::string(gAppPrefix) + "MacDebug.txt";
 	}
 
 	FILE* fp = NativeFileSystem::fopen(s_macLogPath, s_macLogTruncated ? "ab" : "wb");
