@@ -8,7 +8,7 @@
 #include "GameNetwork/GenOnline/GenOnlineClientFile.h"
 
 #include <windows.h>
-#if !defined(_WIN32)
+#if !defined(_WIN32) && !defined(__APPLE__)
 #include <filesystem>
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
@@ -40,7 +40,7 @@ namespace
 		{
 			return false;
 		}
-#if !defined(_WIN32)
+#if !defined(_WIN32) && !defined(__APPLE__)
 		// POSIX file functions take UTF-8, which holds every folder name.
 		ansi = std::filesystem::path(wide).string();
 		return true;
@@ -62,7 +62,7 @@ namespace
 		{
 			return false;
 		}
-#if !defined(_WIN32)
+#if !defined(_WIN32) && !defined(__APPLE__)
 		std::error_code error;
 		return std::filesystem::is_regular_file(std::filesystem::path(folder) / MarkerOf(game), error);
 #else
@@ -112,7 +112,7 @@ namespace
 
 	std::wstring ExecutableFolder()
 	{
-#if !defined(_WIN32)
+#if !defined(_WIN32) && !defined(__APPLE__)
 		std::error_code error;
 #if defined(__APPLE__)
 		char buffer[4096];
@@ -159,7 +159,7 @@ namespace
 	// Only the default Steam library is checked, a game in another library is found through the launcher or the registry.
 	std::wstring SteamFolder(const char* game)
 	{
-#if !defined(_WIN32)
+#if !defined(_WIN32) && !defined(__APPLE__)
 		// Steam ships the game for Windows only, so there is no native Steam folder to check.
 		(void)game;
 		return std::wstring();

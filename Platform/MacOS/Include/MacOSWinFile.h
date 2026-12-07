@@ -76,6 +76,32 @@ inline DWORD GetModuleFileNameW(HMODULE module, wchar_t* path, DWORD capacity) {
     return length > 0 ? (DWORD)(length - 1) : 0;
 }
 
+inline DWORD GetCurrentDirectoryW(DWORD capacity, wchar_t* path) {
+    char utf8[MAX_PATH];
+    if (GetCurrentDirectoryA(MAX_PATH, utf8) == 0) return 0;
+
+    const int length = MultiByteToWideChar(CP_UTF8, 0, utf8, -1, path, (int)capacity);
+    return length > 0 ? (DWORD)(length - 1) : 0;
+}
+
+inline DWORD GetFullPathNameW(LPCWSTR path, DWORD capacity, wchar_t* buffer, wchar_t** filePart) {
+    if (filePart) *filePart = nullptr;
+    if (path == nullptr || path[0] == L'\0') return 0;
+
+    std::wstring full = path;
+    if (full[0] != L'\\' && full[0] != L'/') {
+        wchar_t cwd[MAX_PATH];
+        const DWORD length = GetCurrentDirectoryW(MAX_PATH, cwd);
+        if (length == 0) return 0;
+        full = std::wstring(cwd, length) + L'\\' + full;
+    }
+    if (full.size() >= capacity) return (DWORD)full.size() + 1;
+
+    full.copy(buffer, full.size());
+    buffer[full.size()] = L'\0';
+    return (DWORD)full.size();
+}
+
 inline int OpenFlags(DWORD access, DWORD disposition) {
     const bool canRead = (access & GENERIC_READ) != 0;
     const bool canWrite = (access & GENERIC_WRITE) != 0;
