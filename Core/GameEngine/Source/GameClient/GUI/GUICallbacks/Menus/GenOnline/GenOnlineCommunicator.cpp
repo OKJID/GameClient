@@ -1016,7 +1016,7 @@ std::wstring conversationActivity(const GenOnlineRealtime::ConversationEntry &en
 	}
 	if (entry.blockedInMatch)
 	{
-		text += L" · in match";
+		text += L" \u00B7 in match";
 	}
 	return text;
 }
@@ -1028,7 +1028,7 @@ void addFriendButtons(Item &item, const FriendsEntry &entry)
 	if (lobby != nullptr)
 	{
 		wchar_t count[24];
-		swprintf(count, 24, L" · %d/%d", lobby->current_players, lobby->max_players);
+		swprintf(count, 24, L" \u00B7 %d/%d", lobby->current_players, lobby->max_players);
 		item.activity = L"In lobby " + from_utf8(lobby->name) + count;
 	}
 	if (lobby != nullptr && canJoin(*lobby))
@@ -2543,10 +2543,10 @@ Int drawInviteCard(const Rect &conv, Int top, Int mouseX, Int mouseY)
 		}
 	}
 	const WideChar *stateText = state == LobbyInviteState::Expired ? L"Expired" : state == LobbyInviteState::Acted ? L"Answered" : L"";
-	std::wstring details = from_utf8(s_card.card.mapName.empty() ? std::string("Unknown map") : s_card.card.mapName) + L" · " + std::to_wstring(s_card.card.players) + L"/" + std::to_wstring(s_card.card.maxPlayers) + L" players";
+	std::wstring details = from_utf8(s_card.card.mapName.empty() ? std::string("Unknown map") : s_card.card.mapName) + L" \u00B7 " + std::to_wstring(s_card.card.players) + L"/" + std::to_wstring(s_card.card.maxPlayers) + L" players";
 	if (!pending)
 	{
-		details += L" · " + std::wstring(stateText);
+		details += L" \u00B7 " + std::wstring(stateText);
 	}
 	const UnicodeString title = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOLobbyInviteTitle", L"Game invite");
 	s_textName->setText(UnicodeString(L"A"));
