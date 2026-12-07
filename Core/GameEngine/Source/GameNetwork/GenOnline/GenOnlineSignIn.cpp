@@ -20,19 +20,33 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#if defined(_WIN32) || defined(__APPLE__)
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <bcrypt.h>
 #include <shellapi.h>
+#else
+#include <winsock.h>
+#include <openssl/sha.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#if !defined(__APPLE__)
+#include <sys/random.h>
+#endif
+extern char** environ;
+#endif
 
 #include "GameNetwork/GenOnline/GenOnlineSignIn.h"
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
 #include "GameNetwork/GenOnline/HTTP/HTTPManager.h"
 #include "GameNetwork/GenOnline/HTTP/HTTPRequest.h"
+#include "GameNetwork/GenOnline/ServiceEndpointPolicy.h"
 
+#if defined(_WIN32)
 #pragma comment(lib, "ws2_32.lib")
 #pragma comment(lib, "bcrypt.lib")
+#endif
 
 using namespace GenOnlineRealtime;
 
@@ -44,6 +58,9 @@ namespace
 // Brings the game window back in front of the browser. Windows refuses this while another program has the focus, the taskbar button then flashes instead.
 void BringGameWindowToFront()
 {
+#if !defined(_WIN32) && !defined(__APPLE__)
+	// Raise the SDL window after the browser sign-in.
+#else
 	if (ApplicationHWnd == nullptr)
 	{
 		return;
@@ -65,6 +82,7 @@ void BringGameWindowToFront()
 	flash.dwFlags = FLASHW_ALL | FLASHW_TIMERNOFG;
 	FlashWindowEx(&flash);
 #endif
+#endif
 }
 
 constexpr int64_t BROWSER_TIMEOUT_MS = 10 * 60 * 1000;
@@ -79,20 +97,35 @@ int64_t SignInNowMs()
 std::vector<uint8_t> RandomBytes(size_t count)
 {
 	std::vector<uint8_t> bytes(count);
+#if !defined(_WIN32) && !defined(__APPLE__)
+#if defined(__APPLE__)
+	arc4random_buf(bytes.data(), bytes.size());
+#else
+	if (getrandom(bytes.data(), bytes.size(), 0) != (ssize_t)bytes.size())
+	{
+		bytes.clear();
+	}
+#endif
+#else
 	if (!BCRYPT_SUCCESS(BCryptGenRandom(nullptr, bytes.data(), static_cast<ULONG>(bytes.size()), BCRYPT_USE_SYSTEM_PREFERRED_RNG)))
 	{
 		bytes.clear();
 	}
+#endif
 	return bytes;
 }
 
 std::vector<uint8_t> Sha256(const std::string& data)
 {
 	std::vector<uint8_t> digest(32);
+#if !defined(_WIN32) && !defined(__APPLE__)
+	SHA256(reinterpret_cast<const unsigned char*>(data.data()), data.size(), digest.data());
+#else
 	if (!BCRYPT_SUCCESS(BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0, (PUCHAR)data.data(), static_cast<ULONG>(data.size()), digest.data(), static_cast<ULONG>(digest.size()))))
 	{
 		digest.clear();
 	}
+#endif
 	return digest;
 }
 
@@ -127,10 +160,10 @@ public:
 		address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 		address.sin_port = 0;
 		u_long nonBlocking = 1;
-#ifdef __APPLE__
-		socklen_t length = sizeof(address);
-#else
+#if defined(_WIN32)
 		int length = sizeof(address);
+#else
+		socklen_t length = sizeof(address);
 #endif
 		if (bind(m_listen, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0 ||
 			listen(m_listen, 4) != 0 ||
@@ -393,7 +426,7 @@ void GenOnlineSignIn::WithDiscovery(const std::string& origin, int attempt, std:
 		return;
 	}
 
-	const std::string url = origin + "/.well-known/openid-configuration";
+	const std::string url = ServiceConnection::SignInDiscoveryURL(origin);
 	std::map<std::string, std::string> headers;
 	GenOnlineServicesManager::GetInstance()->GetHTTPManager()->SendGETRequest(url.c_str(), EIPProtocolVersion::DONT_CARE, headers,
 		[this, attempt, origin, next](bool bSuccess, int statusCode, std::string strBody, HTTPRequest*)
@@ -410,7 +443,8 @@ void GenOnlineSignIn::WithDiscovery(const std::string& origin, int attempt, std:
 				return;
 			}
 			OpenIdConfiguration configuration;
-			if (!ParseOpenIdConfiguration(strBody, origin, configuration, result.error))
+			const std::string issuer = ServiceConnection::SignInIssuer(origin);
+			if (!ParseOpenIdConfiguration(strBody, issuer, issuer, configuration, result.error))
 			{
 				Finish(attempt, result);
 				return;
@@ -461,7 +495,24 @@ void GenOnlineSignIn::OpenBrowser(int attempt)
 
 	const std::string url = BuildAuthorizeUrl(m_discovery.authorization_endpoint, GENONLINE_CLIENT_ID, m_redirectUri, m_state, challenge, m_promptLogin);
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[SignIn] Opening the browser sign-in, listening on port %d", m_listener->Port());
+#if !defined(_WIN32) && !defined(__APPLE__)
+	// The desktop opens the sign-in page in the default browser.
+#if defined(__APPLE__)
+	const char* opener = "open";
+#else
+	const char* opener = "xdg-open";
+#endif
+	// GenOnline @fix bobtista 05/12/2026 Start the opener in the background through the shell, which exits at once, so an opener that waits for the browser cannot block the game.
+	char* const arguments[] = { const_cast<char*>("/bin/sh"), const_cast<char*>("-c"), const_cast<char*>("\"$0\" \"$1\" >/dev/null 2>&1 &"), const_cast<char*>(opener), const_cast<char*>(url.c_str()), nullptr };
+	pid_t child = 0;
+	if (posix_spawn(&child, "/bin/sh", nullptr, nullptr, arguments, environ) == 0)
+	{
+		int status = 0;
+		waitpid(child, &status, 0);
+	}
+#else
 	ShellExecuteA(NULL, "open", url.c_str(), NULL, NULL, SW_SHOWNORMAL);
+#endif
 }
 
 void GenOnlineSignIn::ExchangeCode(const std::string& code, int attempt)

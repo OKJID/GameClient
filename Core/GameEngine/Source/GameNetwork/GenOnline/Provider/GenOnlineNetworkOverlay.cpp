@@ -113,6 +113,31 @@ namespace
 		return GameMakeColor(165, 165, 165, 255);
 	}
 
+	// Fills the numbers of one peer that the player view and the Diplomacy tab show, from the same sources.
+	void overlayReadSlot(Int slot, PlayerConnection& conn, GenOnlineSlotConnection& out, NetworkOverlayInfo& info)
+	{
+		out.used = TRUE;
+		out.bars = conn.ComputeConnectionRating();
+		out.slowPc = conn.m_rating.slowPc;
+		out.pingMs = conn.GetLatency();
+
+		const ConnectionStats* pCmdStats = TheNetwork->getConnectionStats(slot);
+		const Bool hasCmd = (pCmdStats != nullptr && pCmdStats->getSampleCount() > 0);
+		out.lossPercent = hasCmd ? pCmdStats->getLossPercent() : conn.m_probeStats.getLossPercent();
+		out.latePercent = hasCmd ? pCmdStats->getLatePercent() : 0.0f;
+		TheNetwork->getOverlayInfo(slot, info);
+		out.stalls = info.stallsWindow;
+		out.lossSeverity = overlayPercentSeverity(out.lossPercent);
+		out.lateSeverity = overlayPercentSeverity(out.latePercent);
+		out.stallSeverity = (info.stallsWindow >= 3 && !out.slowPc) ? ConnectionRating::SEVERITY_BAD : ((info.stallsWindow > 0) ? ConnectionRating::SEVERITY_WARN : ConnectionRating::SEVERITY_OK);
+	}
+
+	Int overlayTrend(const NetworkOverlayInfo& header)
+	{
+		const Bool moving = (header.changeAgoMs >= 0 && header.changeAgoMs < k_changeShownMs);
+		return moving ? (header.changeDir > 0 ? 1 : (header.changeDir < 0 ? -1 : 0)) : 0;
+	}
+
 	// the overlay owns one DisplayString per text slot, so a slot whose text is unchanged keeps its built sentence and
 	// quads. a shared string would rebuild a sentence surface and texture on every draw, which is very slow on some drivers
 	const Int k_overlayRefreshMs = 250;
@@ -326,20 +351,21 @@ void GenOnlineDrawNetworkOverlay(Int mode, DisplayString *fontSource, Color game
 
 			const Int slot = member.m_SlotIndex;
 			OverlayRow& row = rows[slot];
+			GenOnlineSlotConnection shared;
+			overlayReadSlot(slot, conn, shared, row.info);
 			row.used = TRUE;
 			row.name.set(from_utf8(member.display_name).c_str());
-			row.bars = conn.ComputeConnectionRating();
-			row.slowPc = conn.m_rating.slowPc;
+			row.bars = shared.bars;
+			row.slowPc = shared.slowPc;
 			row.routeLabel.set(from_utf8(conn.GetRouteLabel()).c_str());
-			row.pingMs = conn.GetLatency();
+			row.pingMs = shared.pingMs;
+			row.lossPercent = shared.lossPercent;
+			row.latePercent = shared.latePercent;
 			++rowCount;
 
 			const ConnectionStats* pCmdStats = TheNetwork->getConnectionStats(slot);
 			const ConnectionStats& probeStats = conn.m_probeStats;
 			const Bool hasCmd = (pCmdStats != nullptr && pCmdStats->getSampleCount() > 0);
-			row.lossPercent = hasCmd ? pCmdStats->getLossPercent() : probeStats.getLossPercent();
-			row.latePercent = hasCmd ? pCmdStats->getLatePercent() : 0.0f;
-			TheNetwork->getOverlayInfo(slot, row.info);
 
 			if (row.info.waitingOnSlot)
 			{
@@ -468,13 +494,13 @@ void GenOnlineDrawNetworkOverlay(Int mode, DisplayString *fontSource, Color game
 		text.format(L"Input delay %d ms, logic rate %u Hz", delayMs, cache.logicRate);
 		x += overlayDrawText(k_strHeaderBase + 0, x, y, text, header.stalledNow ? overlayColor(ConnectionRating::SEVERITY_BAD) : neutral, dropColor) + segmentGap;
 
-		const Bool moving = (header.changeAgoMs >= 0 && header.changeAgoMs < k_changeShownMs);
-		if (moving && header.changeDir > 0)
+		const Int trend = overlayTrend(header);
+		if (trend > 0)
 		{
 			text = L"rising";
 			x += overlayDrawText(k_strHeaderBase + 1, x, y, text, overlayColor(ConnectionRating::SEVERITY_WARN), dropColor) + segmentGap / 2;
 		}
-		else if (moving && header.changeDir < 0)
+		else if (trend < 0)
 		{
 			text = L"lowering";
 			x += overlayDrawText(k_strHeaderBase + 1, x, y, text, GameMakeColor(120, 220, 120, 255), dropColor) + segmentGap / 2;
@@ -761,5 +787,54 @@ void GenOnlineReleaseNetworkOverlay()
 {
 #if defined(GENONLINE)
 	overlayReleaseCache();
+#endif
+}
+
+Bool GenOnlineReadMatchConnection(GenOnlineMatchConnection& out)
+{
+	out = GenOnlineMatchConnection();
+#if defined(GENONLINE)
+	if (TheGenOnlineGame == nullptr || TheNetwork == nullptr)
+	{
+		return FALSE;
+	}
+
+	NetworkMesh* pMesh = GenOnlineServicesManager::GetNetworkMesh();
+	GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+	if (pMesh == nullptr || pLobbyInterface == nullptr)
+	{
+		return FALSE;
+	}
+
+	NetworkOverlayInfo header;
+	TheNetwork->getOverlayInfo(-1, header);
+	out.delayMs = header.runAhead * 1000 / LOGICFRAMES_PER_SECOND;
+	out.trend = overlayTrend(header);
+	out.stalled = header.stalledNow;
+
+	AdaptiveQualityOverlay aq;
+	out.qualityValid = AdaptiveQuality::get().getOverlay(aq);
+	out.qualityLevel = out.qualityValid ? aq.level : 0;
+
+	for (auto& connection : pMesh->GetAllConnections())
+	{
+		PlayerConnection& conn = connection.second;
+		if (!conn.IsValid())
+		{
+			continue;
+		}
+
+		LobbyMemberEntry member = pLobbyInterface->GetRoomMemberFromID(connection.first);
+		if (member.display_name.empty() || member.m_SlotIndex < 0 || member.m_SlotIndex >= MAX_SLOTS)
+		{
+			continue;
+		}
+
+		NetworkOverlayInfo info;
+		overlayReadSlot(member.m_SlotIndex, conn, out.slots[member.m_SlotIndex], info);
+	}
+	return TRUE;
+#else
+	return FALSE;
 #endif
 }

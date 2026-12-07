@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GenOnlineInclude.h"
+#include "GameNetwork/GenOnline/GenOnlineMapSuggestionLimit.h"
 #include "GenOnlineRoomsInterface.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeLobbyStart.h"
 #include "GameNetwork/GameInfo.h"
@@ -50,9 +51,6 @@ struct LobbyMemberEntry : public NetworkMemberBase
 	int team = -1;
 	int startpos = -1;
 	bool has_map = false;
-	// The map this player votes for in the form of the map cache path, empty without a vote.
-	std::string map_vote_name;
-	std::string map_vote_path;
 
 	// marks a member the service sent without a usable slot
 	static constexpr uint16_t NO_SLOT_INDEX = UINT16_MAX;
@@ -92,6 +90,7 @@ struct LobbyEntry
 	bool map_official = false;
 	int current_players = 0;
 	int max_players = 0;
+	int slot_count = GENONLINE_RETAIL_SLOTS; // the service sends 12 slots for a 12 slot lobby only
 	bool vanilla_teams = false;
 	uint32_t starting_cash = 0;
 	bool limit_superweapons = false;
@@ -154,6 +153,9 @@ struct LobbyEvent
 	std::string display_name;
 	std::vector<std::pair<int64_t, int64_t>> missingLinks;
 };
+
+// The path the map cache knows for the map path a lobby carries, or empty when the lobby carries none.
+std::string GenOnlineLobbyMapPath(const std::string &mapPath, bool official);
 
 class GenOnlineLobbyInterface
 {
@@ -290,7 +292,10 @@ public:
 	void UpdateCurrentLobby_StartingCash(UnsignedInt startingCashValue);
 
 	void UpdateCurrentLobby_HasMap();
-	void VoteForMap(UnicodeString strMap, AsciiString strMapPath, bool bIsOfficial);
+	// Asks the service to post the map as a suggestion to the lobby chat, the host still picks the map.
+	void SuggestMap(const UnicodeString& strMap);
+	// How long the next suggestion waits, 0 when one may be sent now.
+	int64_t MapSuggestionWaitMs() const;
 
 	void UpdateCurrentLobby_MySide(int side, int updatedStartPos);
 	void UpdateCurrentLobby_MyColor(int side);
@@ -311,6 +316,7 @@ public:
 
 	void UpdateCurrentLobby_KickUser(int64_t userID, UnicodeString name);
 	void UpdateCurrentLobby_BanUser(int64_t userID, UnicodeString name);
+	void UpdateCurrentLobby_TransferHost(int64_t userID);
 	void UpdateCurrentLobby_SetSlotState(uint16_t slotIndex, uint16_t slotState);
 
 	void SetLobbyListDirty()
@@ -331,7 +337,7 @@ public:
 	UnicodeString m_PendingCreation_LobbyName;
 	UnicodeString m_PendingCreation_InitialMapDisplayName;
 	AsciiString m_PendingCreation_InitialMapPath;
-	void CreateLobby(UnicodeString strLobbyName, UnicodeString strInitialMapName, AsciiString strInitialMapPath, bool bIsOfficial, int initialMaxSize, bool bVanillaTeamsOnly, bool bTrackStats, uint32_t startingCash, bool bPassworded, std::string strPassword, bool bAllowObservers, bool bRequireEac, bool bFriendsOnly = false);
+	void CreateLobby(UnicodeString strLobbyName, UnicodeString strInitialMapName, AsciiString strInitialMapPath, bool bIsOfficial, int initialMaxSize, bool bVanillaTeamsOnly, bool bTrackStats, uint32_t startingCash, bool bLimitSuperweapons, bool bPassworded, std::string strPassword, bool bAllowObservers, bool bRequireEac, bool bFriendsOnly = false);
 
 	void OnJoinedOrCreatedLobby(bool bAlreadyUpdatedDetails, std::function<void(bool)> fnCallback);
 
@@ -463,8 +469,13 @@ public:
 
 	// Only the host of a custom game changes the map, the starting cash and the superweapon limit. Quick match settings are fixed.
 	bool CanChangeLobbySettings();
-	// A player of a custom lobby other than the host browses the maps and votes for one.
-	bool CanVoteForMap();
+	// A player of a custom lobby other than the host browses the maps and suggests one in the chat.
+	bool CanSuggestMap();
+
+private:
+	GenOnlineMapSuggestionLimit m_mapSuggestions;
+
+public:
 
 	// Shows the lobby the service last sent again on the next tick, so a refused local change does not stay on screen.
 	void RequestRestoreFromCurrentLobby();
@@ -554,15 +565,24 @@ public:
 	{
 		m_OnChatCallback = nullptr;
 		m_OnChatMessageCallback = nullptr;
-		m_OnChatMessageRemovedCallback = nullptr;
+		m_OnChatMessageReplacedCallback = nullptr;
+		m_OnChatOlderCallback = nullptr;
 	}
 
-	// A lobby chat message line carries a key, so a MessageDelete can remove that line later.
-	void RegisterForChatMessageCallbacks(std::function<void(UnicodeString strMessage, Color color, uint32_t key)> cbAdd, std::function<void(uint32_t key)> cbRemove)
+	// A lobby chat message line carries a key, so a MessageDelete can replace the text of that line later with a placeholder.
+	// The older callback takes a line of an older page and the row above the shown lines it belongs at.
+	void RegisterForChatMessageCallbacks(std::function<void(UnicodeString strMessage, Color color, uint32_t key)> cbAdd, std::function<void(UnicodeString strMessage, Color color, uint32_t key)> cbReplace,
+		std::function<void(UnicodeString strMessage, Color color, uint32_t key, int row)> cbOlder = nullptr)
 	{
 		m_OnChatMessageCallback = std::move(cbAdd);
-		m_OnChatMessageRemovedCallback = std::move(cbRemove);
+		m_OnChatMessageReplacedCallback = std::move(cbReplace);
+		m_OnChatOlderCallback = std::move(cbOlder);
 	}
+
+	// True when the service holds older messages than the lobby chat shows, so its list can ask for them at its top.
+	bool CanLoadOlderChat() const { return m_OnChatOlderCallback != nullptr && IsInLobby() && m_LobbyChat.CanLoadOlder(); }
+	// Asks for the next older page. Its lines reach the older callback.
+	void LoadOlderChat();
 
 	// The message id and author of a shown lobby chat line, for its context menu.
 	bool FindChatMessage(uint32_t key, std::string& messageID, int64_t& authorID) const
@@ -604,6 +624,7 @@ public:
 	void ResetHostMigrationFlags()
 	{
 		m_bHostMigrated = false;
+		m_bHostTransferred = false;
 		m_bPendingHostHasLeft = false;
 	}
 
@@ -612,6 +633,8 @@ public:
 	std::vector<LobbyEntry> m_vecLobbies;
 
 	bool m_bHostMigrated = false;
+	// The previous host is still a member, so the host handed the lobby over and did not leave.
+	bool m_bHostTransferred = false;
 	bool m_bPendingHostHasLeft = false;
 
 	void SetLobbyTryingToJoin(LobbyEntry lobby)
@@ -719,7 +742,8 @@ private:
 
 	// The lobby chat, deduplicated by message id across the live messages and the history of a rejoin.
 	std::function<void(UnicodeString, Color, uint32_t)> m_OnChatMessageCallback = nullptr;
-	std::function<void(uint32_t)> m_OnChatMessageRemovedCallback = nullptr;
+	std::function<void(UnicodeString, Color, uint32_t)> m_OnChatMessageReplacedCallback = nullptr;
+	std::function<void(UnicodeString, Color, uint32_t, int)> m_OnChatOlderCallback = nullptr;
 	GenOnlineRealtime::ChannelChatLog m_LobbyChat;
 	std::chrono::steady_clock::time_point m_LobbyChatHistoryDeadline;
 	// The lobby history of a join, which arrives before the JoinLobby Result.

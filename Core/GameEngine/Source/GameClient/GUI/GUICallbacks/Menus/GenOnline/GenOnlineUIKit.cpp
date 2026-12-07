@@ -8,6 +8,7 @@
 #include "GameClient/Display.h"
 #include "GameClient/DisplayString.h"
 #include "GameClient/Gadget.h"
+#include "GameClient/GadgetListBox.h"
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/GameWindow.h"
@@ -16,6 +17,8 @@
 #include "GameClient/Mouse.h"
 
 #include <algorithm>
+#include <iterator>
+#include <vector>
 
 namespace
 {
@@ -50,28 +53,12 @@ Bool searchClearHit(GameWindow *entry, Int mouseX, Int mouseY)
 	return GadgetTextEntryGetText(entry).getLength() > 0 && mouseX >= left && mouseX < left + size && mouseY >= top && mouseY < top + size;
 }
 
-void drawSearchField(GameWindow *window, WinInstanceData *instData)
+// An empty field shows its window text as a muted hint where the typed text starts.
+void drawEntryHint(GameWindow *window, WinInstanceData *instData)
 {
-	const GameWinDrawFunc entryDraw = BitIsSet(window->winGetStatus(), WIN_STATUS_IMAGE) ? TheWindowManager->getTextEntryImageDrawFunc() : TheWindowManager->getTextEntryDrawFunc();
-	if (entryDraw != nullptr)
-	{
-		entryDraw(window, instData);
-	}
 	Int x, y, width, height;
 	window->winGetScreenPosition(&x, &y);
 	window->winGetSize(&width, &height);
-	if (GadgetTextEntryGetText(window).getLength() > 0)
-	{
-		Int left, top, size;
-		searchClearRect(window, left, top, size);
-		const MouseIO *mouse = TheMouse->getMouseStatus();
-		const Color color = GenOnlineKitTextColor(searchClearHit(window, mouse->pos.x, mouse->pos.y));
-		const Int pad = size / 4;
-		const Real thickness = (Real)(std::max)(1, GameWindowManager::winScaleLayoutSize(1));
-		TheDisplay->drawLine(left + pad, top + pad, left + size - pad, top + size - pad, thickness, color);
-		TheDisplay->drawLine(left + pad, top + size - pad, left + size - pad, top + pad, thickness, color);
-		return;
-	}
 	DisplayString *hint = instData->getTextDisplayString();
 	if (hint == nullptr || hint->getTextLength() == 0)
 	{
@@ -90,6 +77,103 @@ void drawSearchField(GameWindow *window, WinInstanceData *instData)
 	hint->setClipRegion(&clip);
 	const Int textY = y + (height - TheWindowManager->winFontHeight(window->winGetFont())) / 2;
 	hint->draw(x + GameWindowManager::winScaleLayoutSize(7), textY, GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255)), GameMakeColor(0, 0, 0, 255));
+}
+
+void drawEntry(GameWindow *window, WinInstanceData *instData)
+{
+	const GameWinDrawFunc entryDraw = BitIsSet(window->winGetStatus(), WIN_STATUS_IMAGE) ? TheWindowManager->getTextEntryImageDrawFunc() : TheWindowManager->getTextEntryDrawFunc();
+	if (entryDraw != nullptr)
+	{
+		entryDraw(window, instData);
+	}
+}
+
+void drawHintField(GameWindow *window, WinInstanceData *instData)
+{
+	drawEntry(window, instData);
+	if (GadgetTextEntryGetText(window).getLength() == 0)
+	{
+		drawEntryHint(window, instData);
+	}
+}
+
+void drawSearchField(GameWindow *window, WinInstanceData *instData)
+{
+	drawEntry(window, instData);
+	if (GadgetTextEntryGetText(window).getLength() > 0)
+	{
+		Int left, top, size;
+		searchClearRect(window, left, top, size);
+		const MouseIO *mouse = TheMouse->getMouseStatus();
+		const Color color = GenOnlineKitTextColor(searchClearHit(window, mouse->pos.x, mouse->pos.y));
+		const Int pad = size / 4;
+		const Real thickness = (Real)(std::max)(1, GameWindowManager::winScaleLayoutSize(1));
+		TheDisplay->drawLine(left + pad, top + pad, left + size - pad, top + size - pad, thickness, color);
+		TheDisplay->drawLine(left + pad, top + size - pad, left + size - pad, top + pad, thickness, color);
+		return;
+	}
+	drawEntryHint(window, instData);
+}
+
+std::vector<std::vector<GameWindow *> > s_tabStrips;
+
+Bool isOpenTab(GameWindow *tab)
+{
+	return tab != nullptr && BitIsSet(tab->winGetInstanceData()->getState(), WIN_STATE_SELECTED);
+}
+
+void drawStripTab(GameWindow *window, WinInstanceData *instData)
+{
+	const std::vector<GameWindow *> *strip = nullptr;
+	size_t index = 0;
+	for (const std::vector<GameWindow *> &candidate : s_tabStrips)
+	{
+		const std::vector<GameWindow *>::const_iterator it = std::find(candidate.begin(), candidate.end(), window);
+		if (it != candidate.end())
+		{
+			strip = &candidate;
+			index = (size_t)(it - candidate.begin());
+			break;
+		}
+	}
+	if (strip == nullptr)
+	{
+		return;
+	}
+	Int x, y, width, height;
+	window->winGetScreenPosition(&x, &y);
+	window->winGetSize(&width, &height);
+	const Bool open = isOpenTab(window);
+	const Bool enabled = BitIsSet(window->winGetStatus(), WIN_STATUS_ENABLED);
+	const Bool lit = enabled && !open && BitIsSet(instData->getState(), WIN_STATE_HILITED);
+	const Bool nextOpen = index + 1 < strip->size() && isOpenTab((*strip)[index + 1]);
+	GenOnlineDrawKitStripTab(x, y, width, height, index == 0, open, nextOpen, lit);
+
+	DisplayString *text = instData->getTextDisplayString();
+	if (text == nullptr || text->getTextLength() == 0)
+	{
+		return;
+	}
+	if (text->getFont() != window->winGetFont())
+	{
+		text->setFont(window->winGetFont());
+	}
+	text->setWordWrap(0);
+	Color textColor = window->winGetEnabledTextColor();
+	Color dropColor = window->winGetEnabledTextBorderColor();
+	if (!enabled)
+	{
+		textColor = window->winGetDisabledTextColor();
+		dropColor = window->winGetDisabledTextBorderColor();
+	}
+	else if (lit)
+	{
+		textColor = window->winGetHiliteTextColor();
+		dropColor = window->winGetHiliteTextBorderColor();
+	}
+	Int textWidth, textHeight;
+	text->getSize(&textWidth, &textHeight);
+	text->draw(x + (width - textWidth) / 2, y + (height - textHeight) / 2, textColor, dropColor);
 }
 
 WindowMsgHandledType inputSearchField(GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2)
@@ -115,6 +199,11 @@ WindowMsgHandledType inputSearchField(GameWindow *window, UnsignedInt msg, Windo
 void GenOnlineDrawKitButton(Int left, Int top, Int width, Int height, Bool lit)
 {
 	drawBar(lit ? "Buttons-HiLite-" : "Buttons-", "Left", "Middle", "Right", left, top, width, height);
+}
+
+void GenOnlineDrawKitButtonSegment(Int left, Int top, Int width, Int height, Bool lit, Bool plainLeft, Bool plainRight, Bool disabled)
+{
+	drawBar(disabled ? "Buttons-Disabled-" : lit ? "Buttons-HiLite-" : "Buttons-", plainLeft ? "Middle" : "Left", "Middle", plainRight ? "Middle" : "Right", left, top, width, height);
 }
 
 void GenOnlineDrawKitTab(Int left, Int top, Int width, Int height, Bool open, Bool lit, Bool plainLeft, Bool plainRight)
@@ -156,6 +245,60 @@ void GenOnlineSetKitTabEnds(GameWindow *tab, Bool plainLeft, Bool plainRight)
 	}
 }
 
+void GenOnlineDrawKitStripTab(Int x, Int y, Int width, Int height, Bool first, Bool open, Bool nextOpen, Bool lit)
+{
+	const Int line = (std::max)(1, GadgetListBoxGetKitScrollLineWidth());
+	const Color frame = GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 55, 168, 255));
+	const Color edge = GOUIColor(GOUICOLOR_LINE_HILITE, GameMakeColor(98, 109, 250, 255));
+	if (lit)
+	{
+		TheWindowManager->winFillRect(GameMakeColor(43, 52, 184, 96), 1.0f, x, y, x + width, y + height);
+	}
+	TheWindowManager->winFillRect(open ? edge : frame, 1.0f, x, y, x + width, y + line);
+	if (!open)
+	{
+		TheWindowManager->winFillRect(frame, 1.0f, x, y + height - line, x + width, y + height);
+	}
+	if (first)
+	{
+		TheWindowManager->winFillRect(open ? edge : frame, 1.0f, x, y, x + line, y + height);
+	}
+	TheWindowManager->winFillRect(open || nextOpen ? edge : frame, 1.0f, x + width - line, y, x + width, y + height);
+}
+
+void GenOnlineJoinKitTabs(GameWindow *const *tabs, Int count, Int left, Int right, Int bottom)
+{
+	for (Int i = 0; i < count; ++i)
+	{
+		GameWindow *tab = tabs[i];
+		if (tab == nullptr)
+		{
+			continue;
+		}
+		Int width, height;
+		tab->winGetSize(&width, &height);
+		const Int x = left + (right - left) * i / count;
+		const Int nextX = left + (right - left) * (i + 1) / count;
+		Int parentX = 0;
+		Int parentY = 0;
+		if (GameWindow *parent = tab->winGetParent())
+		{
+			parent->winGetScreenPosition(&parentX, &parentY);
+		}
+		tab->winSetPosition(x - parentX, bottom - height - parentY);
+		tab->winSetSize(nextX - x, height);
+		tab->winSetDrawFunc(drawStripTab);
+	}
+	std::vector<GameWindow *> strip;
+	std::copy_if(tabs, tabs + count, std::back_inserter(strip), [](GameWindow *tab) { return tab != nullptr; });
+	// A menu builds its tabs again each time it opens, so a strip that shares a window with the new one is stale.
+	s_tabStrips.erase(std::remove_if(s_tabStrips.begin(), s_tabStrips.end(), [&strip](const std::vector<GameWindow *> &old)
+		{
+			return std::find_first_of(old.begin(), old.end(), strip.begin(), strip.end()) != old.end();
+		}), s_tabStrips.end());
+	s_tabStrips.push_back(strip);
+}
+
 void GenOnlineDrawKitRow(Int left, Int top, Int right, Int bottom, Bool underMouse)
 {
 	drawBar(underMouse ? "ListBoxHiliteSelectedItem" : "ListBoxHiliteItem", "LeftEnd", "RepeatingCenter", "RightEnd", left, top, right - left, bottom - top);
@@ -184,6 +327,16 @@ void GenOnlineMakeKitSearchField(GameWindow *entry, const UnicodeString &hint)
 	entry->winSetText(hint);
 	entry->winSetDrawFunc(drawSearchField);
 	entry->winSetInputFunc(inputSearchField);
+}
+
+void GenOnlineSetKitFieldHint(GameWindow *entry, const UnicodeString &hint)
+{
+	if (entry == nullptr)
+	{
+		return;
+	}
+	entry->winSetText(hint);
+	entry->winSetDrawFunc(drawHintField);
 }
 
 void GenOnlineSetKitTextEntryArt(GameWindow *entry)

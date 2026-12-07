@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "GameClient/GenOnlineChatWrap.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeGroups.h"
 #include "WW3D2/render2dsentence.h"
 
 namespace
@@ -122,6 +123,58 @@ TEST(GenOnlineChatLine, DimsTheClanToHalfTheNameColour)
 	EXPECT_EQ(spans[0].text, L"GO");
 	EXPECT_EQ(spans[0].color, 0x7F6107);
 	EXPECT_EQ(spans[0].style, 0);
+}
+
+TEST(GenOnlineChatLine, NameForPlayerListsMatchesTheChatLineWithoutTimeOrMessage)
+{
+	GenOnlineChatLineParts parts = StaffLine();
+	parts.clan = UnicodeString(L"GO");
+	const std::vector<Span> name = ReadSpans(GenOnlineChatName(parts));
+	EXPECT_EQ(PlainText(name), L" STAFF  GO ArcticDolphin");
+	const std::vector<Span> line = ReadSpans(GenOnlineChatLine(parts));
+	ASSERT_EQ(name.size(), 5u);
+	for (size_t i = 0; i < name.size(); ++i)
+	{
+		EXPECT_EQ(name[i].text, line[i + 2].text);
+		EXPECT_EQ(name[i].color, line[i + 2].color);
+		EXPECT_EQ(name[i].style, line[i + 2].style);
+	}
+}
+
+TEST(GenOnlineChatLine, NameForPlayerListsShowsTheTagAfterTheNameInTheDimColour)
+{
+	GenOnlineChatLineParts parts = StaffLine();
+	parts.role = UnicodeString::TheEmptyString;
+	parts.tag = UnicodeString(L"#1234");
+	const std::vector<Span> name = ReadSpans(GenOnlineChatName(parts));
+	EXPECT_EQ(PlainText(name), L"ArcticDolphin#1234");
+	ASSERT_EQ(name.size(), 2u);
+	EXPECT_EQ(name[1].text, L"#1234");
+	EXPECT_EQ(name[1].color, 0x6A6D96);
+	EXPECT_EQ(name[1].style, 0);
+	EXPECT_EQ(PlainText(ReadSpans(GenOnlineChatLine(parts))), L"13:35 ArcticDolphin#1234: welcome back");
+}
+
+static std::wstring AsWide(const std::string &ascii)
+{
+	return std::wstring(ascii.begin(), ascii.end());
+}
+
+TEST(GenOnlineChatLine, ShowsTheClanTagOfAMemberBeforeTheName)
+{
+	GenOnlineRealtime::Member member;
+	member.name = "Echo";
+	member.clan = GenOnlineRealtime::ClanRef();
+	member.clan->tag = "ABC";
+	GenOnlineChatLineParts parts = StaffLine();
+	parts.time = UnicodeString::TheEmptyString;
+	parts.role = UnicodeString::TheEmptyString;
+	parts.clan = UnicodeString(AsWide(GenOnlineRealtime::ClanTagText(member)).c_str());
+	EXPECT_EQ(PlainText(ReadSpans(GenOnlineChatLine(parts))), L"ABC ArcticDolphin: welcome back");
+
+	member.clan.reset();
+	parts.clan = UnicodeString(AsWide(GenOnlineRealtime::ClanTagText(member)).c_str());
+	EXPECT_EQ(PlainText(ReadSpans(GenOnlineChatLine(parts))), L"ArcticDolphin: welcome back");
 }
 
 TEST(GenOnlineChatLine, TagsTheInGameScopeBeforeTheName)

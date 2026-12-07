@@ -24,6 +24,7 @@
 #include "GameNetwork/GenOnline/Realtime/RealtimeMatchmaking.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeBadges.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeNoticeText.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeGroups.h"
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
 #include "GameNetwork/GenOnline/GenOnlineModeration.h"
 #include "GameNetwork/GenOnline/GenOnlineRegionPing.h"
@@ -81,9 +82,45 @@ std::string BadgeTag(const std::vector<std::string>& badges)
 	return FirstBadgeTag(s_badges, badges);
 }
 
+// Reads the minute of an ISO 8601 UTC time as local time.
+bool UtcTextToLocalTime(const std::string& strTime, SYSTEMTIME& localTime)
+{
+	int year = 0;
+	int month = 0;
+	int day = 0;
+	int hour = 0;
+	int minute = 0;
+#ifdef __APPLE__
+	if (sscanf(strTime.c_str(), "%d-%d-%dT%d:%d", &year, &month, &day, &hour, &minute) != 5)
+#else
+	if (sscanf_s(strTime.c_str(), "%d-%d-%dT%d:%d", &year, &month, &day, &hour, &minute) != 5)
+#endif
+	{
+		return false;
+	}
+	SYSTEMTIME utcTime = {};
+	utcTime.wYear = static_cast<WORD>(year);
+	utcTime.wMonth = static_cast<WORD>(month);
+	utcTime.wDay = static_cast<WORD>(day);
+	utcTime.wHour = static_cast<WORD>(hour);
+	utcTime.wMinute = static_cast<WORD>(minute);
+	return SystemTimeToTzSpecificLocalTime(nullptr, &utcTime, &localTime) != FALSE;
+}
+
+void FillChatTime(GenOnlineChatLineParts& parts, const GenOnlineRealtime::ChannelChatLine& line)
+{
+	SYSTEMTIME systemTime;
+	if (line.live || !UtcTextToLocalTime(line.message.created_at, systemTime))
+	{
+		GetLocalTime(&systemTime);
+	}
+	parts.time.format(L"%2.2d:%2.2d", systemTime.wHour, systemTime.wMinute);
+}
+
 void FillChatAuthor(GenOnlineChatLineParts& parts, const GenOnlineRealtime::Member& author, bool bOwn)
 {
 	parts.name = UnicodeString(from_utf8(author.name).c_str());
+	parts.clan = UnicodeString(from_utf8(ClanTagText(author)).c_str());
 	parts.dimColor = GOUIColor(GOUICOLOR_CHAT_TIME, GameMakeColor(106, 109, 150, 255));
 	parts.nameColor = bOwn ? GOUIColor(GOUICOLOR_CHAT_NAME_SELF, GameMakeColor(125, 134, 255, 255)) : GOUIColor(GOUICOLOR_CHAT_NAME, GameMakeColor(178, 183, 255, 255));
 	const std::string role = RoleTagText(BadgeTag(author.badges));
@@ -113,6 +150,7 @@ namespace
 	std::map<int64_t, std::string> s_tags;
 	std::map<int64_t, std::vector<std::string>> s_memberBadges;
 	std::map<int64_t, std::string> s_names;
+	std::map<int64_t, std::string> s_clanTags;
 }
 
 void RememberMember(const GenOnlineRealtime::Member& member)
@@ -127,10 +165,27 @@ void RememberMember(const GenOnlineRealtime::Member& member)
 		s_tags[member.id] = *member.tag;
 	}
 	s_memberBadges[member.id] = member.badges;
+	// A member without a clan field has no clan, an older service never sends the field.
+	const std::string clanTag = ClanTagText(member);
+	if (clanTag.empty())
+	{
+		s_clanTags.erase(member.id);
+	}
+	else
+	{
+		s_clanTags[member.id] = clanTag;
+	}
 	if (!member.name.empty())
 	{
 		s_names[member.id] = member.name;
 	}
+}
+
+std::string ClanTagOf(int64_t userID)
+{
+	std::scoped_lock<std::mutex> lock(s_tagsMutex);
+	auto it = s_clanTags.find(userID);
+	return it != s_clanTags.end() ? it->second : std::string();
 }
 
 std::string NameOf(int64_t userID)
@@ -145,6 +200,17 @@ std::vector<std::string> BadgesOf(int64_t userID)
 	std::scoped_lock<std::mutex> lock(s_tagsMutex);
 	auto it = s_memberBadges.find(userID);
 	return it != s_memberBadges.end() ? it->second : std::vector<std::string>();
+}
+
+std::optional<int64_t> StaffRankOf(int64_t userID)
+{
+	std::scoped_lock<std::mutex> lock(s_tagsMutex);
+	auto it = s_memberBadges.find(userID);
+	if (it == s_memberBadges.end())
+	{
+		return std::nullopt;
+	}
+	return GenOnlineRealtime::StaffRankOf(s_badges, it->second);
 }
 
 std::string TagOf(int64_t userID)
@@ -254,28 +320,31 @@ std::wstring ChatBlockedText(const nlohmann::json& params)
 	return L"Your message was not sent because it breaks the chat rules.";
 }
 
-std::wstring NameReservedText(const nlohmann::json& params)
+// The noun is "name" or "tag", so a refused clan tag reads like a refused name.
+std::wstring NameReservedText(const nlohmann::json& params, const std::wstring& noun = L"name")
 {
+	const std::wstring that = L"That " + noun;
+	const std::wstring another = L" Please choose another " + noun + L".";
 	const std::string message = ParamText(params, "message");
 	if (!message.empty())
 	{
-		return L"That name is not allowed. " + Wide(message);
+		return that + L" is not allowed. " + Wide(message);
 	}
 	const std::string category = ParamText(params, "category");
 	if (category == "reserved")
 	{
-		return L"That name is reserved. Please choose another name.";
+		return that + L" is reserved." + another;
 	}
 	if (category == "impersonation")
 	{
-		return L"That name is not allowed because it could be mistaken for staff or another known player. Please choose another name.";
+		return that + L" is not allowed because it could be mistaken for staff or another known player." + another;
 	}
 	const std::wstring phrase = RuleCategoryPhrase(category);
 	if (phrase.empty())
 	{
-		return L"That name is not allowed. Please choose another name.";
+		return that + L" is not allowed." + another;
 	}
-	return L"That name is not allowed because it contains " + phrase + L". Please choose another name.";
+	return that + L" is not allowed because it contains " + phrase + L"." + another;
 }
 
 std::wstring NotFoundText(const nlohmann::json& params)
@@ -338,6 +407,7 @@ const std::map<std::string, const wchar_t*>& FixedFailureTexts()
 		{ "lobby.mesh_incomplete", L"Not all players could connect to each other. Please try again." },
 		{ "chat.not_friends", L"You can only send messages to your friends." },
 		{ "chat.recipient_offline", L"That player is offline." },
+		{ GenOnlineRealtime::REASON_CHAT_SAME_MATCH, GenOnlineRealtime::MATCH_PRIVATE_MESSAGE_TEXT },
 		{ "agreements.owed", L"Please accept the current Generals Online agreements first. Sign in again to see them." },
 		{ "match.result_closed", L"The time to report the result of this match is over." },
 		{ "name.invalid_characters", L"Your new name contains characters that are not allowed." },
@@ -383,6 +453,10 @@ std::wstring FailureText(const std::string& code, const nlohmann::json& params)
 	if (code == "name.reserved")
 	{
 		return NameReservedText(params);
+	}
+	if (code == "clan.tag_reserved")
+	{
+		return NameReservedText(params, L"tag");
 	}
 	if (code == "chat.rate_limited")
 	{
@@ -683,7 +757,7 @@ void RegisterHandlers(HubSession& session)
 					pLobby->OnRealtimeLobbyMessageCreate(event);
 				}
 			}
-			else if (event.channel_id.compare(0, 3, "dm:") == 0)
+			else if (event.channel_id.compare(0, 3, "dm:") == 0 || event.channel_id.compare(0, 6, "group:") == 0)
 			{
 				GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
 				if (pSocial != nullptr)
@@ -729,7 +803,7 @@ void RegisterHandlers(HubSession& session)
 					pLobby->OnRealtimeLobbyMessageDelete(event);
 				}
 			}
-			else if (event.channel_id.compare(0, 3, "dm:") == 0)
+			else if (event.channel_id.compare(0, 3, "dm:") == 0 || event.channel_id.compare(0, 6, "group:") == 0)
 			{
 				GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
 				if (pSocial != nullptr)
@@ -752,6 +826,46 @@ void RegisterHandlers(HubSession& session)
 			if (pSocial != nullptr)
 			{
 				pSocial->OnRealtimeConversations(event);
+			}
+		});
+	session.On<GroupCreateEvent>([](const GroupCreateEvent& event)
+		{
+			GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
+			if (pSocial != nullptr)
+			{
+				pSocial->OnRealtimeGroupUpsert(event.group);
+			}
+		});
+	session.On<GroupUpdateEvent>([](const GroupUpdateEvent& event)
+		{
+			GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
+			if (pSocial != nullptr)
+			{
+				pSocial->OnRealtimeGroupUpsert(event.group);
+			}
+		});
+	session.On<GroupRemovedEvent>([](const GroupRemovedEvent& event)
+		{
+			GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
+			if (pSocial != nullptr)
+			{
+				pSocial->OnRealtimeGroupRemoved(event);
+			}
+		});
+	session.On<GroupInviteCreateEvent>([](const GroupInviteCreateEvent& event)
+		{
+			GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
+			if (pSocial != nullptr)
+			{
+				pSocial->OnRealtimeGroupInviteCreate(event.invite);
+			}
+		});
+	session.On<GroupInviteRemoveEvent>([](const GroupInviteRemoveEvent& event)
+		{
+			GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
+			if (pSocial != nullptr)
+			{
+				pSocial->OnRealtimeGroupInviteRemove(event);
 			}
 		});
 	session.On<ReadMarkerEvent>([](const ReadMarkerEvent& event)
@@ -816,6 +930,10 @@ void RegisterHandlers(HubSession& session)
 	session.On<LobbyMemberMuteEvent>([](const LobbyMemberMuteEvent& event)
 		{
 			SetMemberChatMute(event.user_id, event.muted_until);
+		});
+	session.On<LobbyHealthEvent>([](const LobbyHealthEvent& event)
+		{
+			GenOnlineLinkHealth::TheBoard().Apply(event);
 		});
 	session.On<FriendsEvent>([](const FriendsEvent& event)
 		{

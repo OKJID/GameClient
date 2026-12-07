@@ -64,6 +64,16 @@ static NameKeyType radioButtonSystemMapsID = NAMEKEY_INVALID;
 static NameKeyType radioButtonUserMapsID = NAMEKEY_INVALID;
 #endif
 
+// GenOnline @feature arcticdolphin 28/11/2026 The rows of the screen are the slots of the game, its layout has no rows past them.
+static Int skirmishSlots()
+{
+#if defined(GENONLINE)
+	return TheSkirmishGameInfo ? TheSkirmishGameInfo->getSlotCount() : GENONLINE_RETAIL_SLOTS;
+#else
+	return MAX_SLOTS;
+#endif
+}
+
 static GameWindow *buttonMapStartPosition[MAX_SLOTS] = {0};
 static NameKeyType buttonMapStartPositionID[MAX_SLOTS] = { NAMEKEY_INVALID,NAMEKEY_INVALID,
 																									NAMEKEY_INVALID,NAMEKEY_INVALID,
@@ -85,7 +95,7 @@ static void NullifyControls()
 		winMapPreview->winSetUserData(nullptr);
 		winMapPreview = nullptr;
 	}
-	for (Int i=0; i<MAX_SLOTS; ++i)
+	for (Int i=0; i<skirmishSlots(); ++i)
 	{
 		buttonMapStartPosition[i] = nullptr;
 	}
@@ -326,7 +336,7 @@ void SkirmishMapSelectMenuInit( WindowLayout *layout, void *userData )
 
 #endif
 	AsciiString tmpString;
-	for (Int i = 0; i < MAX_SLOTS; i++)
+	for (Int i = 0; i < skirmishSlots(); i++)
 	{
 		tmpString.format("SkirmishMapSelectMenu.wnd:ButtonMapStartPosition%d", i);
 		buttonMapStartPositionID[i] = TheNameKeyGenerator->nameToKey( tmpString );
@@ -461,7 +471,7 @@ static void applySelectedMap( const AsciiString& asciiMap )
 	}
 
 	// reset the start positions
-	for(Int i = 0; i < MAX_SLOTS; ++i)
+	for(Int i = 0; i < skirmishSlots(); ++i)
 		TheSkirmishGameInfo->getSlot(i)->setStartPos(-1);
 }
 
@@ -673,7 +683,7 @@ WindowMsgHandledType SkirmishMapSelectMenuSystem( GameWindow *window, UnsignedIn
 					}
 
 					// reset the start positions
-					for(Int i = 0; i < MAX_SLOTS; ++i)
+					for(Int i = 0; i < skirmishSlots(); ++i)
 						TheSkirmishGameInfo->getSlot(i)->setStartPos(-1);
 #endif
 					GameWindow *win;

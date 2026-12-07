@@ -472,7 +472,7 @@ static void chatFilterInit()
 
 // The Options menu pages. A control is looked up by its window name and every lookup tolerates a missing window, because the layouts of the two games differ.
 
-static const char *const optionTabs[] = { "Gameplay", "Display", "Graphics", "Audio", "Interface", "Network" };
+static const char *const optionTabs[] = { "Gameplay", "Controls", "Display", "Graphics", "Audio", "Interface", "Alerts", "Network" };
 static const Int optionTabCount = static_cast<Int>(sizeof(optionTabs) / sizeof(optionTabs[0]));
 
 static GameWindow *optionControl(const std::string &name)
@@ -506,6 +506,25 @@ static void optionShowTab(Int shown)
 	}
 }
 
+static void optionJoinTabs()
+{
+	GameWindow *tabs[optionTabCount];
+	for (Int i = 0; i < optionTabCount; ++i)
+	{
+		tabs[i] = optionControl(std::string("ButtonTab") + optionTabs[i]);
+	}
+	if (tabs[0] == nullptr || tabs[optionTabCount - 1] == nullptr)
+	{
+		return;
+	}
+	Int left, top, width, height, lastX, lastY, lastWidth, lastHeight;
+	tabs[0]->winGetScreenPosition(&left, &top);
+	tabs[0]->winGetSize(&width, &height);
+	tabs[optionTabCount - 1]->winGetScreenPosition(&lastX, &lastY);
+	tabs[optionTabCount - 1]->winGetSize(&lastWidth, &lastHeight);
+	GenOnlineJoinKitTabs(tabs, optionTabCount, left, lastX + lastWidth, top + height);
+}
+
 static Int optionTabOf(GameWindow *control)
 {
 	for (Int i = 0; i < optionTabCount; ++i)
@@ -530,10 +549,12 @@ struct OptionText
 static const OptionText optionTexts[] =
 {
 	{ "ButtonTabGameplay", L"GAMEPLAY", nullptr, nullptr },
+	{ "ButtonTabControls", L"CONTROLS", nullptr, nullptr },
 	{ "ButtonTabDisplay", L"DISPLAY", nullptr, nullptr },
 	{ "ButtonTabGraphics", L"GRAPHICS", nullptr, nullptr },
 	{ "ButtonTabAudio", L"AUDIO", nullptr, nullptr },
 	{ "ButtonTabInterface", L"INTERFACE", nullptr, nullptr },
+	{ "ButtonTabAlerts", L"ALERTS", nullptr, nullptr },
 	{ "ButtonTabNetwork", L"NETWORK", nullptr, nullptr },
 
 	{ "SectionGameplay1", L"Commands", nullptr, nullptr },
@@ -545,10 +566,10 @@ static const OptionText optionTexts[] =
 	{ "SectionDisplay2", L"Screenshots", nullptr, nullptr },
 	{ "SectionDisplay3", L"Keep cursor in window", nullptr, nullptr },
 	{ "SectionGraphics1", L"Quality", nullptr, nullptr },
-	{ "SectionGraphics2", L"Lighting", nullptr, nullptr },
-	{ "SectionGraphics3", L"Shadows", nullptr, nullptr },
+	{ "SectionGraphics2", L"Lighting and shadows", nullptr, nullptr },
 	{ "SectionGraphics4", L"Detail", nullptr, nullptr },
 	{ "SectionAudio1", L"Volume", nullptr, nullptr },
+	{ "SectionInfo", L"About this setting", nullptr, nullptr },
 	{ "SectionInterface1", L"Menus", nullptr, nullptr },
 	{ "SectionInterface2", L"Chat", nullptr, nullptr },
 	{ "SectionInterface3", L"Friend notifications", nullptr, nullptr },
@@ -562,6 +583,7 @@ static const OptionText optionTexts[] =
 	{ "SliderTransitionSpeedLabel", L"Menu animation speed", "SliderTransitionSpeed", L"How fast menu windows slide in and out." },
 	{ "ComboBoxFpsLimitLabel", L"Frame rate limit", "ComboBoxFpsLimit", L"The most frames the game draws per second." },
 	{ "CheckAdaptiveQualityLabel", L"Adaptive quality", "CheckAdaptiveQuality", L"Lowers effects for a moment when the frame rate drops." },
+	{ "CheckVSyncLabel", L"VSync", "CheckVSync", L"Waits for the monitor refresh before each frame, which stops screen tearing but can add input delay. Windowed with antialiasing keeps it off." },
 	{ "CheckCursorFullscreenGameLabel", L"Fullscreen, in game", "CheckCursorFullscreenGame", L"Keeps the mouse cursor inside the game window." },
 	{ "CheckCursorFullscreenMenuLabel", L"Fullscreen, in menus", "CheckCursorFullscreenMenu", L"Keeps the mouse cursor inside the game window." },
 	{ "CheckCursorWindowedGameLabel", L"Windowed, in game", "CheckCursorWindowedGame", L"Keeps the mouse cursor inside the game window." },
@@ -1101,6 +1123,7 @@ static void optionValuesInit(OptionPreferences &pref)
 	optionSliderShow("SliderTransitionSpeed", optionTransitionSpeedPosition(pref.getGameWindowTransitionSpeedMultiplier()), optionSpeedMinimum, optionSpeedMaximum);
 	optionFillValues("ComboBoxFpsLimit", optionFpsValues(), settings.Graphics_GetFPSLimit(), optionFps);
 	optionCheck("CheckAdaptiveQuality", settings.Graphics_AdaptiveQuality());
+	optionCheck("CheckVSync", settings.Graphics_VSync());
 	optionFillValues("ComboBoxJpegQuality", GenOnlineOptionValues::JpegQualities(), pref.getJpegQuality(), optionNumber);
 
 	for (const OptionPrefCheck &check : optionPrefChecks)
@@ -1223,6 +1246,7 @@ static void optionDefaults()
 		optionDisplayModeShow(mode);
 	}
 	optionCheck("CheckAdaptiveQuality", TRUE);
+	optionCheck("CheckVSync", GenOnlineClientOptions::VSyncDefault);
 	optionSelectValue("ComboBoxJpegQuality", DEFAULT_JPEG_QUALITY);
 	for (const OptionPrefCheck &check : optionPrefChecks)
 	{
@@ -1262,6 +1286,21 @@ static void optionFrameRateApply(int fps)
 	TheWritableGlobalData->m_useFpsLimit = (fps != static_cast<int>(RenderFpsPreset::UncappedFpsValue));
 	TheFramePacer->keepPlayerFramesPerSecondLimit();
 	settings.Graphics_SetFPS(fps, TheWritableGlobalData->m_useFpsLimit);
+}
+
+// The display reads the vsync setting at every mode change, so the same mode applies it to the running device.
+static void optionVSyncApply(Bool vsync)
+{
+	GenOnlineSettings &settings = GenOnlineServicesManager::Settings;
+	if (vsync == settings.Graphics_VSync())
+	{
+		return;
+	}
+	settings.Graphics_SetVSync(vsync);
+	if (!TheDisplay->setDisplayMode(TheDisplay->getWidth(), TheDisplay->getHeight(), TheDisplay->getBitDepth(), TheGlobalData->m_windowed))
+	{
+		settings.Graphics_SetVSync(!vsync);
+	}
 }
 
 // The Options.ini values are written to the preferences, saveOptions of the menu applies them and the file is written after it.
@@ -1322,6 +1361,7 @@ static void optionSettingsAccept()
 		optionFrameRateApply(optionComboValue("ComboBoxFpsLimit", settings.Graphics_GetFPSLimit()));
 	}
 	settings.Graphics_SetAdaptiveQuality(optionChecked("CheckAdaptiveQuality", settings.Graphics_AdaptiveQuality()));
+	optionVSyncApply(optionChecked("CheckVSync", settings.Graphics_VSync()));
 	settings.Camera_SetFactors(
 		optionSliderValue("SliderCameraRotate", optionCameraFactor(settings.Camera_GetRotateFactor())),
 		optionSliderValue("SliderCameraPitch", optionCameraFactor(settings.Camera_GetPitchFactor())),
@@ -1353,6 +1393,159 @@ static void optionSettingsAccept()
 	}
 }
 
+// Every slider has a value label named after it, so each step of the slider shows as a number.
+static const char *const optionValueSliders[] =
+{
+	"SliderScrollSpeed", "SliderCameraRotate", "SliderCameraPitch", "SliderCameraZoom", "SliderGamma", "LowResSlider",
+	"ParticleCapSlider", "SliderMusicVolume", "SliderSFXVolume", "SliderVoiceVolume", "SliderMoneyVolume", "SliderTransitionSpeed",
+};
+
+static void optionSliderValuesShow()
+{
+	for (const char *name : optionValueSliders)
+	{
+		GameWindow *slider = optionControl(name);
+		GameWindow *label = optionControl(std::string(name) + "Value");
+		if (slider == nullptr || label == nullptr)
+		{
+			continue;
+		}
+		const Int position = GadgetSliderGetPosition(slider);
+		if (std::string(name) == "LowResSlider")
+		{
+			const UnicodeString level = position <= 0 ? TheGameText->FETCH_OR_SUBSTITUTE("GUI:Low", L"Low")
+				: position == 1 ? TheGameText->FETCH_OR_SUBSTITUTE("GUI:Medium", L"Medium")
+				: TheGameText->FETCH_OR_SUBSTITUTE("GUI:High", L"High");
+			GadgetStaticTextSetText(label, level);
+		}
+		else
+		{
+			GadgetStaticTextSetText(label, UnicodeString(optionNumber(position).c_str()));
+		}
+	}
+}
+
+// The info column shows the tooltip text of the setting under the mouse in place of a tooltip at the cursor.
+static UnicodeString optionInfoShown;
+
+static void optionInfoShow(const UnicodeString &text)
+{
+	if (text.compare(optionInfoShown) == 0)
+	{
+		return;
+	}
+	optionInfoShown = text;
+	if (GameWindow *info = optionControl("OptionInfoText"))
+	{
+		GadgetStaticTextSetText(info, text);
+	}
+}
+
+static void optionInfoDefault()
+{
+	optionInfoShow(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlineOptionInfoHint", L"Point at a setting to read what it does."));
+}
+
+static void optionInfoTooltip(GameWindow *window, WinInstanceData *data, UnsignedInt mouse)
+{
+	optionInfoShow(data->getTooltipText());
+}
+
+// The labels whose name is not their control name followed by Label.
+static const char *const optionInfoLabels[][2] =
+{
+	{ "StaticTextServer", "ComboBoxServer" },
+	{ "StaticTextServerAddress", "TextEntryServerAddress" },
+	{ "StaticTextProxyMode", "ComboBoxProxyMode" },
+	{ "StaticTextProxyAddress", "TextEntryProxyAddress" },
+	{ "StaticTextLANIpAddresses", "ComboBoxIP" },
+	{ "StaticTextChatFilter", "ComboBoxChatFilter" },
+	{ "MusicVolumeLabel", "SliderMusicVolume" },
+	{ "SFXVolumeLabel", "SliderSFXVolume" },
+	{ "VoiceVolumeLabel", "SliderVoiceVolume" },
+	{ "GammaLabel", "SliderGamma" },
+	{ "ResolutionLabel", "ComboBoxResolution" },
+	{ "ScrollSpeedLabel", "SliderScrollSpeed" },
+	{ "DetailLabel", "ComboBoxDetail" },
+};
+
+static void optionInfoCopy(GameWindow *to, GameWindow *from)
+{
+	if (to != nullptr && from != nullptr && to->winGetInstanceData()->getTooltipTextLength() == 0)
+	{
+		to->winSetTooltip(from->winGetInstanceData()->getTooltipText());
+	}
+}
+
+// The label and the value of a row are named after their control, CheckArchiveReplaysLabel and SliderGammaValue.
+static void optionInfoCopyNamed(GameWindow *window)
+{
+	for (; window != nullptr; window = window->winGetNext())
+	{
+		const AsciiString &name = window->winGetInstanceData()->m_decoratedNameString;
+		for (const char *suffix : { "Label", "Value" })
+		{
+			const Int suffixLength = static_cast<Int>(strlen(suffix));
+			if (name.endsWith(suffix) && name.getLength() > suffixLength)
+			{
+				const std::string control(name.str(), name.getLength() - suffixLength);
+				optionInfoCopy(window, networkControl(control.c_str()));
+			}
+		}
+		optionInfoCopyNamed(window->winGetChild());
+	}
+}
+
+// A window takes the text of its parent when it has none, so the thumb of a slider and the parts of a combo box show it too.
+static void optionInfoInstall(GameWindow *window, const UnicodeString &inherited)
+{
+	for (; window != nullptr; window = window->winGetNext())
+	{
+		WinInstanceData *data = window->winGetInstanceData();
+		if (data->getTooltipTextLength() == 0 && inherited.getLength() > 0)
+		{
+			window->winSetTooltip(inherited);
+		}
+		const UnicodeString text = data->getTooltipText();
+		if (text.getLength() > 0)
+		{
+			window->winSetTooltipFunc(optionInfoTooltip);
+		}
+		optionInfoInstall(window->winGetChild(), text);
+	}
+}
+
+static void optionInfoInit()
+{
+	for (const char *const *pair : optionInfoLabels)
+	{
+		optionInfoCopy(optionControl(pair[0]), optionControl(pair[1]));
+	}
+	for (Int i = 0; i < optionTabCount; ++i)
+	{
+		if (GameWindow *page = optionControl(std::string("Page") + optionTabs[i]))
+		{
+			optionInfoCopyNamed(page->winGetChild());
+		}
+	}
+	if (GameWindow *info = optionControl("OptionInfoText"))
+	{
+		if (TextData *data = static_cast<TextData *>(info->winGetUserData()))
+		{
+			data->centeredVertically = FALSE;
+		}
+	}
+	for (Int i = 0; i < optionTabCount; ++i)
+	{
+		if (GameWindow *page = optionControl(std::string("Page") + optionTabs[i]))
+		{
+			optionInfoInstall(page->winGetChild(), UnicodeString::TheEmptyString);
+		}
+	}
+	optionInfoShown.clear();
+	optionInfoDefault();
+}
+
 void GenOnlineOptionsMenuInit( Bool locked, OptionPreferences &pref )
 {
 	OptionUpdateScope scope;
@@ -1374,6 +1567,9 @@ void GenOnlineOptionsMenuInit( Bool locked, OptionPreferences &pref )
 	{
 		networkLock();
 	}
+	optionJoinTabs();
+	optionSliderValuesShow();
+	optionInfoInit();
 	optionShowTab(0);
 }
 
@@ -1404,12 +1600,14 @@ Bool GenOnlineOptionsMenuComboSelected( GameWindow *control )
 		Int level = -1;
 		GadgetComboBoxGetSelectedPos(control, &level);
 		optionShowPreset(level);
+		optionSliderValuesShow();
 	}
 	return FALSE;
 }
 
 void GenOnlineOptionsMenuSliderMoved( GameWindow *control )
 {
+	optionSliderValuesShow();
 	if (!optionUpdating && optionIsOneOf(control, optionGraphicsSliders, sizeof(optionGraphicsSliders) / sizeof(optionGraphicsSliders[0])))
 	{
 		optionSetDetailCustom();
@@ -1422,6 +1620,7 @@ Bool GenOnlineOptionsMenuButtonSelected( GameWindow *control )
 	if (tab >= 0)
 	{
 		optionShowTab(tab);
+		optionInfoDefault();
 		return TRUE;
 	}
 	if (optionIsOneOf(control, optionGraphicsChecks, sizeof(optionGraphicsChecks) / sizeof(optionGraphicsChecks[0])))
@@ -1466,4 +1665,5 @@ void GenOnlineOptionsMenuDefaults()
 	chatFilterSelect(GenOnlineChatFilterList::Level::Standard);
 	networkDefaults();
 	optionDefaults();
+	optionSliderValuesShow();
 }

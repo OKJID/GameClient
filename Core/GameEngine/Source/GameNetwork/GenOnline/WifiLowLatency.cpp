@@ -1,6 +1,16 @@
 #include "GameNetwork/GenOnline/WifiLowLatency.h"
 #include "GameNetwork/GenOnline/GenOnlineInclude.h"
 
+#if !defined(_WIN32)
+// Wi-Fi media streaming mode is a Windows WLAN setting. POSIX has no equivalent yet.
+void WifiLowLatency::Begin()
+{
+}
+
+void WifiLowLatency::End()
+{
+}
+#else
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
@@ -476,3 +486,4 @@ void WifiLowLatency::End()
 	s_thread = NULL;
 	s_state = NULL;
 }
+#endif

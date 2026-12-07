@@ -33,6 +33,7 @@
 
 #include "Win32Device/Common/Win32GameEngine.h"
 #if defined(GENONLINE)
+#include "WW3D2/dx8wrapper.h"
 #if defined(RTS_HAS_MODERN_MEDIA)
 #include "OpenALAudioDevice/MediaBackend.h"
 #include "OpenALAudioDevice/OpenALAudioManager.h"
@@ -225,6 +226,10 @@ void Win32GameEngine::update()
 
 #endif
 	extern HWND ApplicationHWnd;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 02/12/2026 A minimized borderless window presents composed, so the monitor leaves its fullscreen refresh mode.
+	DX8Wrapper::Set_GenOnline_Minimized(ApplicationHWnd && ::IsIconic(ApplicationHWnd));
+#endif
 	if (ApplicationHWnd && ::IsIconic(ApplicationHWnd)) {
 		while (ApplicationHWnd && ::IsIconic(ApplicationHWnd)) {
 			// We are alt-tabbed out here.  Sleep a bit, & process windows
@@ -260,6 +265,9 @@ void Win32GameEngine::update()
 			}
 		}
 
+#if defined(GENONLINE)
+		DX8Wrapper::Set_GenOnline_Minimized(ApplicationHWnd && ::IsIconic(ApplicationHWnd));
+#endif
     // When we are alt-tabbed out... the MilesAudioManager seems to go into a coma sometimes
     // and not regain focus properly when we come back. This seems to wake it up nicely.
     AudioAffect aa = (AudioAffect)0x10;

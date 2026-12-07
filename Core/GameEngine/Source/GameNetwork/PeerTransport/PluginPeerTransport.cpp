@@ -61,7 +61,9 @@ int PluginPeerTransport::Receive(int maxFrames, const PeerFrameHandler& handler)
 
 int PluginPeerTransport::GetLatency() const
 {
-	return m_pApi->getLatency(m_platformUserID.c_str(), static_cast<uint64_t>(m_userID));
+	// A plugin reports 0 before its first measurement, which the transport contract calls unknown.
+	const int latency = m_pApi->getLatency(m_platformUserID.c_str(), static_cast<uint64_t>(m_userID));
+	return latency > 0 ? latency : -1;
 }
 
 PeerRoute PluginPeerTransport::GetRoute(bool bPeerConnected) const

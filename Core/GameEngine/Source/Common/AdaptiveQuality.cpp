@@ -16,7 +16,7 @@ extern HWND ApplicationHWnd;
 
 static const double BIN_MS = 0.05;
 
-#ifndef __APPLE__
+#if defined(_WIN32)
 // from system32 only, and without KB2533623 the search flag is rejected so retry by the full system path
 static HMODULE loadSystemLibrary(const char* name)
 {
@@ -43,6 +43,11 @@ static Bool dwmComposing()
 	static DwmIsCompositionEnabledFn s_enabled = s_dwm != nullptr ? (DwmIsCompositionEnabledFn)::GetProcAddress(s_dwm, "DwmIsCompositionEnabled") : nullptr;
 	BOOL enabled = FALSE;
 	return s_enabled != nullptr && SUCCEEDED(s_enabled(&enabled)) && enabled;
+}
+#elif !defined(__APPLE__)
+static Bool dwmComposing()
+{
+	return FALSE;
 }
 #endif
 
@@ -241,6 +246,10 @@ void AdaptiveQuality::checkPower()
 {
 	m_powerChecked = TRUE;
 
+#if !defined(_WIN32) && !defined(__APPLE__)
+	// Read the battery and low power mode from IOKit on macOS and UPower on Linux.
+	return;
+#else
 #ifndef __APPLE__
 	static_assert(sizeof(AqGuid) == sizeof(GUID), "AqGuid must match GUID");
 #endif
@@ -295,6 +304,7 @@ void AdaptiveQuality::checkPower()
 		showMessage(TheGameText->FETCH_OR_SUBSTITUTE("GUI:AdaptiveQualityPowerSaving", L"Power saving is on: set Windows to Best performance."));
 #endif
 	}
+#endif
 }
 
 void AdaptiveQuality::recordFrame(double ms, double deadlineMs)
@@ -313,6 +323,7 @@ void AdaptiveQuality::recordFrame(double ms, double deadlineMs)
 void AdaptiveQuality::checkDisplay()
 {
 	double refreshMs = 1000.0 / 60.0;
+#if defined(_WIN32) || defined(__APPLE__)
 	HMONITOR monitor = ApplicationHWnd != nullptr ? ::MonitorFromWindow(ApplicationHWnd, MONITOR_DEFAULTTONEAREST) : nullptr;
 	MONITORINFOEXA info;
 	memset(&info, 0, sizeof(info));
@@ -324,6 +335,7 @@ void AdaptiveQuality::checkDisplay()
 	{
 		refreshMs = 1000.0 / mode.dmDisplayFrequency;
 	}
+#endif
 #ifdef __APPLE__
 	const Bool synced = m_intervalSynced;
 #else

@@ -102,7 +102,7 @@ void EnableAcceptControls(Bool Enabled, GameInfo *myGame, GameWindow *comboPlaye
 	Bool canChooseStartSpot = FALSE;
 	if (!isObserver)
 		canChooseStartSpot = TRUE;
-	for (Int i=0; i<MAX_SLOTS && !canChooseStartSpot && myGame->amIHost(); ++i)
+	for (Int i=0; i<myGame->getSlotCount() && !canChooseStartSpot && myGame->amIHost(); ++i)
 	{
 		if (myGame->getConstSlot(i) && myGame->getConstSlot(i)->isAI())
 			canChooseStartSpot = TRUE;
@@ -112,7 +112,7 @@ void EnableAcceptControls(Bool Enabled, GameInfo *myGame, GameWindow *comboPlaye
 	{
 		if (myGame->getConstSlot(myGame->getLocalSlotNum())->hasMap())
 		{
-			for (Int i=0; i<MAX_SLOTS; ++i)
+			for (Int i=0; i<myGame->getSlotCount(); ++i)
 			{
 				if (buttonMapStartPosition[i])
 				{
@@ -122,7 +122,7 @@ void EnableAcceptControls(Bool Enabled, GameInfo *myGame, GameWindow *comboPlaye
 		}
 		else
 		{
-			for (Int i=0; i<MAX_SLOTS; ++i)
+			for (Int i=0; i<myGame->getSlotCount(); ++i)
 			{
 				if (buttonMapStartPosition[i])
 					buttonMapStartPosition[i]->winEnable(FALSE);
@@ -188,7 +188,12 @@ void ShowUnderlyingGUIElements( Bool show, const char *layoutFilename, const cha
 
 void PopulateColorComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool isObserver)
 {
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 The colours past the retail eight belong to 12 slot games.
+	Int numColors = GenOnlineColorCount(myGame);
+#else
 	Int numColors = TheMultiplayerSettings->getNumColors();
+#endif
 	UnicodeString colorName;
 	std::vector<bool> availableColors;
 
@@ -196,7 +201,7 @@ void PopulateColorComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myG
 	for (; i < numColors; i++)
 		availableColors.push_back(true);
 
-	for (i = 0; i < MAX_SLOTS; i++)
+	for (i = 0; i < myGame->getSlotCount(); i++)
 	{
 		GameSlot *slot = myGame->getSlot(i);
 		if( slot && (i != comboBox) && (slot->getColor() >= 0 )&& (slot->getColor() < numColors))
@@ -323,6 +328,13 @@ UnsignedInt GetTeamUiColor(Int teamNumber)
 
         case 3:
             return GameMakeColor(255, 220, 60, 255);  // Yellow
+
+        // GenOnline @feature arcticdolphin 28/11/2026 Teams 5 and 6 exist in 12 slot games.
+        case 4:
+            return GameMakeColor(60, 230, 230, 255);  // Cyan
+
+        case 5:
+            return GameMakeColor(230, 60, 230, 255);  // Magenta
     }
 
     // Default: white (none) 
@@ -332,7 +344,7 @@ UnsignedInt GetTeamUiColor(Int teamNumber)
 #endif
 void PopulateTeamComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool isObserver)
 {
-	Int numTeams = MAX_SLOTS/2;
+	Int numTeams = myGame->getSlotCount()/2;
 	UnicodeString teamName;
 
 	GadgetComboBoxReset(comboArray[comboBox]);
@@ -351,7 +363,12 @@ void PopulateTeamComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGa
 	{
 		AsciiString teamStr;
 		teamStr.format("Team:%d", c + 1);
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 28/11/2026 Retail strings stop at Team:4, so teams 5 and 6 of 12 slot games take a plain name.
+		teamName = TheGameText->fetchOrSubstituteFormat(teamStr.str(), L"Team %d", c + 1);
+#else
 		teamName = TheGameText->fetch(teamStr.str());
+#endif
 #if defined(GENONLINE)
         UnsignedInt teamColor = GetTeamUiColor(c);
         newIndex = GadgetComboBoxAddEntry(comboArray[comboBox],teamName,teamColor);
@@ -445,7 +462,7 @@ void UpdateSlotList( GameInfo *myGame, GameWindow *comboPlayer[],
 
 	if (myGame)
 	{
-		for( int i =0; i < MAX_SLOTS; i++ )
+		for( int i =0; i < myGame->getSlotCount(); i++ )
 		{
 			GameSlot * slot = myGame->getSlot(i);
 

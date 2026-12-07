@@ -97,6 +97,10 @@ static std::unordered_map<int, std::string> g_mapServiceIndexToPlayerTemplateStr
 #include "../Console/Console.h"
 #endif
 
+#if !defined(_WIN32) && !defined(_snprintf)
+// The vendored JSON writer calls _snprintf, which POSIX names snprintf.
+#define _snprintf snprintf
+#endif
 #include "../json.hpp"
 
 std::string Base64Encode(const std::vector<uint8_t>& data);

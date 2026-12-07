@@ -454,6 +454,18 @@ Int parseExportStats(char *args[], int num)
 	return 1;
 }
 
+Int parseBotRunner(char *args[], int num)
+{
+	if (num > 1)
+	{
+		parseHeadless(args, num);
+		TheWritableGlobalData->m_botRunner = TRUE;
+		TheWritableGlobalData->m_botRunnerPlaylistId = atoi(args[1]);
+		return 2;
+	}
+	return 1;
+}
+
 Int parseStatsUrl(char *args[], int num)
 {
 	if (num > 1)
@@ -1349,6 +1361,9 @@ static CommandLineParam paramsForStartup[] =
 
 	// URL to POST compressed stats JSON after export.
 	{ "-statsUrl", parseStatsUrl },
+
+	// Headless bot client that queues for quick match on the playlist id given afterwards.
+	{ "-botRunner", parseBotRunner },
 
 #endif
 	// TheSuperHackers @feature CryoTheRenegade 14/08/2026

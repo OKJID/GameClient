@@ -233,10 +233,12 @@ void RaiseGSMessageBox()
 }
 
 #if defined(GENONLINE)
-void GSMessageBoxCancel(UnicodeString title, UnicodeString message, GameWinMsgBoxFunc cancelFunc)
+void GSMessageBoxCancel(UnicodeString title, UnicodeString message, GameWinMsgBoxFunc newCancelFunc)
 {
 	ClearGSMessageBoxes();
-	messageBoxWindow = MessageBoxCancel(title, message, cancelFunc);
+	// GenOnline @bugfix arcticdolphin 03/12/2026 Cancel goes through messageBoxCancel so the destroyed box is never destroyed or raised again.
+	messageBoxWindow = MessageBoxCancel(title, message, messageBoxCancel);
+	cancelFunc = newCancelFunc;
 }
 
 void GSMessageBoxNoButtons(UnicodeString title, UnicodeString message, bool bShowLogo)

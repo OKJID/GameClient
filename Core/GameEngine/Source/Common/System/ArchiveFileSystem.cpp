@@ -161,6 +161,7 @@ void ArchiveFileSystem::loadIntoDirectoryTree(ArchiveFile *archiveFile, Bool ove
 {
 #if defined(GENONLINE)
 	archiveFile->setPriority(priority);
+	Int shadowedFiles = 0;
 #endif
 
 	FilenameList filenameList;
@@ -211,6 +212,9 @@ void ArchiveFileSystem::loadIntoDirectoryTree(ArchiveFile *archiveFile, Bool ove
 		while (position < ordered.size() && ordered[position]->getPriority() <= priority)
 			++position;
 
+		if (position > 0)
+			++shadowedFiles;
+
 		if (position == ordered.size())
 #else
 		ArchivedFileLocationMap::iterator fileIt;
@@ -242,6 +246,37 @@ void ArchiveFileSystem::loadIntoDirectoryTree(ArchiveFile *archiveFile, Bool ove
 
 		it++;
 	}
+
+	archiveFile->setShadowedFiles(shadowedFiles);
+}
+
+const char* ArchiveFileSystem::getPriorityTierName(Int priority, Bool zeroHour)
+{
+	if (priority == ARCHIVE_PRIORITY_EXCLUDED)
+		return "excluded";
+	if (priority >= ARCHIVE_PRIORITY_RETAIL_GENERALS)
+		return "retail Generals";
+	if (priority >= ARCHIVE_PRIORITY_RETAIL)
+		return zeroHour ? "retail Zero Hour" : "retail Generals";
+	if (priority >= ARCHIVE_PRIORITY_DATA)
+		return "data pack";
+	if (priority >= ARCHIVE_PRIORITY_GAME_FOLDER_GENERALS)
+		return "Generals folder mod";
+	if (priority >= ARCHIVE_PRIORITY_GAME_FOLDER)
+		return "game folder mod";
+	return "mod";
+}
+
+std::string ArchiveFileSystem::formatMountSummary(const std::string& folder, Int retail, Int other, Int excluded, const char* retailTier)
+{
+	std::string line = "Mounted " + (folder.empty() ? std::string("game folder") : folder) + ": " + std::to_string(retail + other) + " archives";
+	if (retail > 0)
+		line += ", " + std::to_string(retail) + " " + retailTier;
+	if (other > 0)
+		line += ", " + std::to_string(other) + " not retail";
+	if (excluded > 0)
+		line += ", " + std::to_string(excluded) + " excluded";
+	return line;
 }
 
 // Retail archive names, without the extension and in lower case. Only the language of the game counts as retail.

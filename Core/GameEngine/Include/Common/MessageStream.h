@@ -252,7 +252,17 @@ public:
 		MSG_META_DECREASE_OBSERVER_STATS_FONT,                ///< Generals Online @feature Decrease observer overlay size
 		MSG_META_INCREASE_OBSERVER_NOTIFICATION_FONT,         ///< Generals Online @feature Increase observer notification size
 		MSG_META_DECREASE_OBSERVER_NOTIFICATION_FONT,         ///< Generals Online @feature Decrease observer notification size
-		MSG_META_TOGGLE_CAMERA_MENU,                          ///< Generals Online @feature Show or hide the camera menu
+		MSG_META_TOGGLE_QUICK_OPTIONS,                        ///< Generals Online @feature Open or close the Quick Options tab of the in-game panel
+		MSG_META_TOGGLE_COMMUNICATOR,                         ///< Generals Online @feature Open or close the communicator
+		MSG_META_TOGGLE_NETWORK_DETAILS,                      ///< Generals Online @feature Show or hide the detailed network table
+		MSG_META_ALT_TOGGLE_COMMUNICATOR,                     ///< Generals Online @feature Open or close the communicator with a second key
+		MSG_META_CAMERA_PITCH_STEP_UP,                        ///< Generals Online @feature Raise the camera pitch by one step
+		MSG_META_CAMERA_PITCH_STEP_DOWN,                      ///< Generals Online @feature Lower the camera pitch by one step
+		MSG_META_ALT_CAMERA_PITCH_STEP_UP,                    ///< Generals Online @feature Raise the camera pitch by one step with a second key
+		MSG_META_ALT_CAMERA_PITCH_STEP_DOWN,                  ///< Generals Online @feature Lower the camera pitch by one step with a second key
+		MSG_META_CAMERA_ZOOM_STEP_IN,                         ///< Generals Online @feature Zoom the camera in by one step
+		MSG_META_CAMERA_ZOOM_STEP_OUT,                        ///< Generals Online @feature Zoom the camera out by one step
+		MSG_META_TOGGLE_ALL_INTERFACE,                        ///< Generals Online @feature Hide or show the whole interface at once
 
 #endif
 		MSG_META_BEGIN_PATH_BUILD,									///< enter path-building mode

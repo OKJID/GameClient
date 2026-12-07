@@ -55,6 +55,9 @@
 #include "GameClient/WindowXlat.h"
 #include "GameClient/Shell.h"
 #include "GameClient/Display.h"
+#if defined(GENONLINE)
+#include "GameClient/GenOnlineInGamePanel.h"
+#endif
 
 
 // DEFINES ////////////////////////////////////////////////////////////////////
@@ -311,6 +314,10 @@ GameMessageDisposition WindowTranslator::translateGameMessage(const GameMessage 
 			UnsignedByte key		= msg->getArgument( 0 )->integer;
 			UnsignedByte state	= msg->getArgument( 1 )->integer;
 
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 03/12/2026 The open in-game panel takes the keyboard back before each key, so a key never reaches the chat or the game after another window cleared the focus.
+			GenOnlineInGamePanelClaimKeyboard();
+#endif
 			// process event through window system
 			if( TheWindowManager )
 				returnCode = TheWindowManager->winProcessKey( key, state );

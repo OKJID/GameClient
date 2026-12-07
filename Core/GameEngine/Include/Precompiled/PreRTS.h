@@ -42,7 +42,7 @@ class STLSpecialAlloc;
 
 #ifndef __APPLE__
 
-#if defined(GENONLINE)
+#if defined(GENONLINE) && defined(_WIN32)
 // GenOnline @bugfix arcticdolphin 23/11/2026 The sockets headers must come before windows.h, which no longer gets them from the removed ATL include.
 #include <winsock2.h>
 #endif

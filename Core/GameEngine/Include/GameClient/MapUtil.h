@@ -189,6 +189,10 @@ private:
 #endif
 
 	static const char *const m_mapCacheName;
+#if defined(GENONLINE)
+	static const char *const m_genOnlineMapCacheName;
+	void loadGenOnlineMapCacheINI(const AsciiString &mapDir);
+#endif
 
 	MapNameSet m_allowedMaps;
 	Bool m_doCreateStandardMapCacheINI;

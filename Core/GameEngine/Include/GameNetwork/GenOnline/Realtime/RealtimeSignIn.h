@@ -428,10 +428,10 @@ inline bool IsAcceptableEndpoint(const std::string& url, const std::string& orig
 	return authorityEnd != 8;
 }
 
-// Reads the discovery document of origin. The issuer must be that origin, so a document copied
+// Reads the discovery document of origin. The issuer must be expectedIssuer, so a document copied
 // from another environment is refused. The endpoints may sit on another https host when an operator
 // runs the accounts service separately, or on a loopback http host for a loopback http origin.
-inline bool ParseOpenIdConfiguration(const std::string& body, const std::string& origin, OpenIdConfiguration& out, std::string& error)
+inline bool ParseOpenIdConfiguration(const std::string& body, const std::string& origin, const std::string& expectedIssuer, OpenIdConfiguration& out, std::string& error)
 {
 	out = OpenIdConfiguration();
 	nlohmann::json j = nlohmann::json::parse(body, nullptr, false);
@@ -456,7 +456,7 @@ inline bool ParseOpenIdConfiguration(const std::string& body, const std::string&
 	std::string issuer = out.issuer;
 	if (!issuer.empty() && issuer.back() == '/')
 		issuer.pop_back();
-	if (issuer != origin)
+	if (issuer != expectedIssuer)
 	{
 		error = "discovery issuer does not match the service origin";
 		return false;

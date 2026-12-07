@@ -97,7 +97,17 @@ HRESULT STDMETHODCALLTYPE Direct3DVertexBuffer8::Lock(UINT OffsetToLock, UINT Si
 		}
 	}
 
-	return ProxyInterface->Lock(OffsetToLock, SizeToLock, reinterpret_cast<void **>(ppbData), Flags);
+	const HRESULT hr = ProxyInterface->Lock(OffsetToLock, SizeToLock, reinterpret_cast<void **>(ppbData), Flags);
+	if (FAILED(hr) && ppbData != nullptr)
+	{
+		D3DVERTEXBUFFER_DESC Desc = {};
+		ProxyInterface->GetDesc(&Desc);
+		static GenOnlineD3D8To9FailureCount LockFailures;
+		GenOnlineD3D8To9LogFailure(LockFailures, "[RENDER] d3d9ex: vertex buffer Lock failed hr=0x%08lX offset=%u size=%u of %u pool=%d usage=0x%lX",
+			static_cast<unsigned long>(hr), OffsetToLock, SizeToLock, Desc.Size, static_cast<int>(Desc.Pool), static_cast<unsigned long>(Desc.Usage));
+		*ppbData = static_cast<BYTE *>(GenOnlineD3D8To9LockScratch(SizeToLock != 0 ? SizeToLock : Desc.Size));
+	}
+	return hr;
 }
 HRESULT STDMETHODCALLTYPE Direct3DVertexBuffer8::Unlock()
 {

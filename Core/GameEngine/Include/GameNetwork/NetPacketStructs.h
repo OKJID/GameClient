@@ -284,6 +284,48 @@ struct NetPacketRepeatField
 	const NetPacketFieldType fieldType;
 };
 
+namespace network
+{
+
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 28/11/2026 A 12 slot game puts the high byte of the relay mask right after the relay field, an 8 slot game writes the retail bytes.
+inline size_t relayHighBytes()
+{
+	return GenOnlineSlotMaskBytes(GenOnlineNetworkSlotCount()) - 1;
+}
+
+template<typename Base>
+size_t commandBaseSize()
+{
+	return sizeof(Base) + relayHighBytes();
+}
+
+template<typename Base>
+size_t writeCommandBase(UnsignedByte *dest, const Base &base, SlotMaskType relay)
+{
+	const size_t split = offsetof(Base, relay) + sizeof(NetPacketRelayField);
+	size_t size = writeBytes(dest, reinterpret_cast<const UnsignedByte *>(&base), split);
+	if (relayHighBytes() != 0)
+		dest[size++] = static_cast<UnsignedByte>(relay >> 8);
+	size += writeBytes(dest + size, reinterpret_cast<const UnsignedByte *>(&base) + split, sizeof(Base) - split);
+	return size;
+}
+#else
+template<typename Base>
+size_t commandBaseSize()
+{
+	return sizeof(Base);
+}
+
+template<typename Base>
+size_t writeCommandBase(UnsignedByte *dest, const Base &base, SlotMaskType)
+{
+	return writeObject(dest, base);
+}
+#endif
+
+} // namespace network
+
 ////////////////////////////////////////////////////////////////////////////////
 // Packed Network structures
 ////////////////////////////////////////////////////////////////////////////////
@@ -335,9 +377,21 @@ struct SmallNetPacketCommandBase
 		NetPacketDataField dataHeader;
 	};
 
+	// The fields read so far, which later commands of the packet repeat.
+	struct ReadBase : CommandBase
+	{
+#if defined(GENONLINE)
+		ReadBase() : relayHigh(0) {}
+		UnsignedByte relayHigh;
+		SlotMaskType getRelay() const { return static_cast<SlotMaskType>(relay.relay | (relayHigh << 8)); }
+#else
+		SlotMaskType getRelay() const { return relay.relay; }
+#endif
+	};
+
 	static size_t getSize(const SmallNetPacketCommandBaseSelect *select = nullptr);
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref, const SmallNetPacketCommandBaseSelect *select = nullptr);
-	static size_t readMessage(NetCommandRef *&ref, CommandBase &base, NetPacketBuf buf);
+	static size_t readMessage(NetCommandRef *&ref, ReadBase &base, NetPacketBuf buf);
 private:
 	static NetCommandMsg *constructNetCommandMsg(const CommandBase &base);
 };
@@ -476,7 +530,7 @@ struct NetPacketFrameCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -512,7 +566,7 @@ struct NetPacketPlayerLeaveCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -535,7 +589,12 @@ struct NetPacketRunAheadMetricsCommandData
 #endif
 	};
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 The per sender fields go on the wire for the slots of the game only.
+	static size_t getSize(const NetCommandMsg &msg);
+#else
 	static size_t getSize(const NetCommandMsg &msg) { return sizeof(FixedData); }
+#endif
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 	static size_t readMessage(NetCommandRef &ref, NetPacketBuf buf);
 };
@@ -554,7 +613,7 @@ struct NetPacketRunAheadMetricsCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -591,7 +650,7 @@ struct NetPacketRunAheadCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -627,7 +686,7 @@ struct NetPacketDestroyPlayerCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -649,7 +708,7 @@ struct NetPacketKeepAliveCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 	static size_t readMessage(NetCommandRef &ref, NetPacketBuf buf);
 };
@@ -671,7 +730,7 @@ struct NetPacketDisconnectKeepAliveCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -718,7 +777,7 @@ struct NetPacketDisconnectPlayerCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -740,7 +799,7 @@ struct NetPacketRouterQueryCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -761,7 +820,7 @@ struct NetPacketRouterAckCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -798,7 +857,7 @@ struct NetPacketDisconnectVoteCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -829,7 +888,7 @@ struct NetPacketChatCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -860,7 +919,7 @@ struct NetPacketDisconnectChatCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -891,7 +950,7 @@ struct NetPacketGameCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -931,7 +990,7 @@ struct NetPacketWrapperCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -962,7 +1021,7 @@ struct NetPacketFileCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -993,7 +1052,7 @@ struct NetPacketFileAnnounceCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -1030,7 +1089,7 @@ struct NetPacketFileProgressCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -1066,7 +1125,7 @@ struct NetPacketProgressCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -1088,7 +1147,7 @@ struct NetPacketLoadCompleteCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -1110,7 +1169,7 @@ struct NetPacketTimeOutGameStartCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -1146,7 +1205,7 @@ struct NetPacketDisconnectFrameCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -1182,7 +1241,7 @@ struct NetPacketDisconnectScreenOffCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -1218,7 +1277,7 @@ struct NetPacketFrameResendRequestCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -1254,7 +1313,7 @@ struct NetPacketSignedFrameCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -1287,7 +1346,7 @@ struct NetPacketSignaturesCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 

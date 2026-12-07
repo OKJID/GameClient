@@ -1118,11 +1118,11 @@ void NetFileAnnounceCommandMsg::setFileID(UnsignedShort fileID) {
 	m_fileID = fileID;
 }
 
-UnsignedByte NetFileAnnounceCommandMsg::getPlayerMask() const {
+SlotMaskType NetFileAnnounceCommandMsg::getPlayerMask() const {
 	return m_playerMask;
 }
 
-void NetFileAnnounceCommandMsg::setPlayerMask(UnsignedByte playerMask) {
+void NetFileAnnounceCommandMsg::setPlayerMask(SlotMaskType playerMask) {
 	m_playerMask = playerMask;
 }
 

@@ -85,6 +85,16 @@ SkirmishGameInfo *TheSkirmishGameInfo = nullptr;
 // window ids ------------------------------------------------------------------------------
 static NameKeyType parentSkirmishGameOptionsID = NAMEKEY_INVALID;
 static NameKeyType textEntryPlayerNameID = NAMEKEY_INVALID;
+// GenOnline @feature arcticdolphin 28/11/2026 The rows of the screen are the slots of the game, its layout has no rows past them.
+static Int skirmishSlots()
+{
+#if defined(GENONLINE)
+	return TheSkirmishGameInfo ? TheSkirmishGameInfo->getSlotCount() : GENONLINE_RETAIL_SLOTS;
+#else
+	return MAX_SLOTS;
+#endif
+}
+
 static NameKeyType comboBoxPlayerID[MAX_SLOTS] = { NAMEKEY_INVALID,NAMEKEY_INVALID,
 																											NAMEKEY_INVALID,NAMEKEY_INVALID,
 																											NAMEKEY_INVALID,NAMEKEY_INVALID,
@@ -166,7 +176,7 @@ static Int getNextSelectablePlayer(Int start)
 {
 	if (!TheSkirmishGameInfo->amIHost())
 		return -1;
-	for (Int j=start; j<MAX_SLOTS; ++j)
+	for (Int j=start; j<skirmishSlots(); ++j)
 	{
 		GameSlot *slot = TheSkirmishGameInfo->getSlot(j);
 		if (slot && slot->getStartPos() == -1 && (j==TheSkirmishGameInfo->getLocalSlotNum() || slot->isAI()))
@@ -385,7 +395,7 @@ static void playerTooltip(GameWindow *window,
 													UnsignedInt mouse)
 {
 	Int idx = -1;
-	for (Int i=1; i<MAX_SLOTS; ++i)
+	for (Int i=1; i<skirmishSlots(); ++i)
 	{
 		if (window && window == GadgetComboBoxGetEditBox(comboBoxPlayer[i]))
 		{
@@ -656,6 +666,11 @@ void positionStartSpotControls( GameWindow *win, GameWindow *mapWindow, Coord3D 
 	{
 		if(buttonMapStartPositions[i] == win)
 			break;
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 28/11/2026 A layout with fewer start position markers than slots ends the list early.
+		if(buttonMapStartPositions[i] == nullptr)
+			break;
+#endif
 		ICoord2D tempPos;
 		buttonMapStartPositions[i]->winGetScreenPosition(&tempPos.x, &tempPos.y);
 		// we're inside the other gadget
@@ -1007,7 +1022,7 @@ static void handleColorSelection(int index)
 			Bool colorAvailable = TRUE;
 			if(color != -1 )
 			{
-				for(Int i=0; i <MAX_SLOTS; i++)
+				for(Int i=0; i <skirmishSlots(); i++)
 				{
 					GameSlot *checkSlot = myGame->getSlot(i);
 					if(checkSlot && color == checkSlot->getColor() && slot != checkSlot)
@@ -1063,7 +1078,7 @@ static void handleStartPositionSelection(int index, Int position)
 		}
 
 		Bool isAvailable = TRUE;
-		for(Int i = 0; i < MAX_SLOTS; ++i)
+		for(Int i = 0; i < skirmishSlots(); ++i)
 		{
 			if(i != index && myGame->getSlot(i)->getStartPos() == position)
 			{
@@ -1182,7 +1197,7 @@ void InitSkirmishGameGadgets()
 	windowMap->winSetTooltipFunc(MapSelectorTooltip);
 
 	Int i = 0;
-	for (; i < MAX_SLOTS; i++)
+	for (; i < skirmishSlots(); i++)
 	{
 		AsciiString tmpString;
 		tmpString.format("SkirmishGameOptionsMenu.wnd:ComboBoxPlayer%d", i);
@@ -1248,7 +1263,7 @@ void InitSkirmishGameGadgets()
 		DEBUG_ASSERTCRASH(buttonMapStartPosition[i], ("Could not find the ButtonMapStartPosition[%d]",i ));
 	}
 
-	for (i = 0; i < MAX_SLOTS; ++i)
+	for (i = 0; i < skirmishSlots(); ++i)
 	{
 		PopulateColorComboBox(i, comboBoxColor, TheSkirmishGameInfo );
 		GadgetComboBoxSetSelectedPos(comboBoxColor[i], 0);
@@ -1344,7 +1359,7 @@ void updateSkirmishGameOptions()
 	else
 	{
 		ShowUnderlyingGUIElements(FALSE, layoutFilename, parentName, gadgetsToHide, perPlayerGadgetsToHide );
-		for (Int i=1; i<MAX_SLOTS; ++i)
+		for (Int i=1; i<skirmishSlots(); ++i)
 		{
 			GadgetComboBoxSetSelectedPos(comboBoxPlayer[i], 0);
 		}
@@ -1483,7 +1498,7 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	//buttonSelectMap->winEnable( TRUE );
 	//updateSkirmishGameOptions();
 
-	for (Int i = 0; i < MAX_SLOTS; ++i)
+	for (Int i = 0; i < skirmishSlots(); ++i)
 	{
 		comboBoxColor[i]->winEnable(TRUE);
 		comboBoxPlayerTemplate[i]->winEnable(TRUE);
@@ -1680,7 +1695,7 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
         }
         else
         {
-				  for (Int i = 0; i < MAX_SLOTS; i++)
+				  for (Int i = 0; i < skirmishSlots(); i++)
 				  {
 					  if (controlID == comboBoxColorID[i])
 					  {
@@ -1777,12 +1792,12 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
         }
 				else
 				{
-					for (Int i = 0; i < MAX_SLOTS; i++)
+					for (Int i = 0; i < skirmishSlots(); i++)
 					{
 						if (controlID == buttonMapStartPositionID[i])
 						{
 							Int playerIdxInPos = -1;
-							for (Int j=0; j<MAX_SLOTS; ++j)
+							for (Int j=0; j<skirmishSlots(); ++j)
 							{
 								GameSlot *slot = TheSkirmishGameInfo->getSlot(j);
 								if (slot && slot->getStartPos() == i)
@@ -1825,12 +1840,12 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 		{
 			GameWindow *control = (GameWindow *)mData1;
 			Int controlID = control->winGetWindowId();
-			for (Int i = 0; i < MAX_SLOTS; i++)
+			for (Int i = 0; i < skirmishSlots(); i++)
 			{
 				if (controlID == buttonMapStartPositionID[i])
 				{
 					Int playerIdxInPos = -1;
-					for (Int j=0; j<MAX_SLOTS; ++j)
+					for (Int j=0; j<skirmishSlots(); ++j)
 					{
 						GameSlot *slot = TheSkirmishGameInfo->getSlot(j);
 						if (slot && slot->getStartPos() == i)

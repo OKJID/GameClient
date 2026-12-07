@@ -96,6 +96,63 @@ void BuildGameSetupChatCommands(ChatCommandRegistry& commands)
 void BuildInGameChatCommands(ChatCommandRegistry& commands)
 {
 	commands.AddCommand(L"host");
+	commands.AddCommand(L"w");
+	commands.AddCommand(L"r");
+}
+
+static size_t SkipSpaces(const std::wstring& text, size_t pos)
+{
+	while (pos < text.size() && text[pos] == L' ')
+	{
+		++pos;
+	}
+	return pos;
+}
+
+static size_t SkipWord(const std::wstring& text, size_t pos)
+{
+	while (pos < text.size() && text[pos] != L' ')
+	{
+		++pos;
+	}
+	return pos;
+}
+
+bool ParseWhisperCommand(const std::wstring& text, std::wstring& command, std::wstring& name, std::wstring& body)
+{
+	command.clear();
+	name.clear();
+	body.clear();
+	if (text.empty() || text[0] != L'/')
+	{
+		return false;
+	}
+	const size_t commandEnd = SkipWord(text, 1);
+	std::wstring word = text.substr(1, commandEnd - 1);
+	for (size_t i = 0; i < word.size(); ++i)
+	{
+		word[i] = static_cast<wchar_t>(towlower(word[i]));
+	}
+	if (word != L"w" && word != L"r")
+	{
+		return false;
+	}
+	command = word;
+
+	size_t pos = SkipSpaces(text, commandEnd);
+	if (command == L"w")
+	{
+		const size_t nameEnd = SkipWord(text, pos);
+		name = text.substr(pos, nameEnd - pos);
+		pos = SkipSpaces(text, nameEnd);
+	}
+	size_t end = text.size();
+	while (end > pos && text[end - 1] == L' ')
+	{
+		--end;
+	}
+	body = text.substr(pos, end - pos);
+	return true;
 }
 
 void AddRecentChatter(std::vector<std::wstring>& chatters, const std::wstring& author, const std::wstring& self)

@@ -25,12 +25,11 @@ EAnticheatKind LocalAnticheatKind()
 
 const char* AnticheatKindImageName(EAnticheatKind kind, bool dim)
 {
-	switch (kind)
+	if (kind != EAnticheatKind::Eac)
 	{
-		case EAnticheatKind::BuiltIn: return dim ? "GOShieldBuiltInDim" : "GOShieldBuiltIn";
-		case EAnticheatKind::Eac: return dim ? "GOShieldEacDim" : "GOShieldEac";
-		default: return dim ? "GOShieldNoneDim" : "GOShieldNone";
+		return nullptr;
 	}
+	return dim ? "GOShieldEacDim" : "GOShieldEac";
 }
 
 UnicodeString AnticheatKindText(EAnticheatKind kind)

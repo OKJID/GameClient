@@ -10,9 +10,13 @@
 #include "../HTTP/HTTPManager.h"
 #include "GameClient/GameText.h"
 #include "GameClient/GenOnlineChatWrap.h"
+#include "GameClient/GenOnlineDockChat.h"
+#include "GameClient/GenOnlineMenus.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 #include "GameLogic/VictoryConditions.h"
+#include "GameClient/InGameUI.h"
+#include "GameLogic/GameLogic.h"
 
 GenOnlineSocialInterface::GenOnlineSocialInterface()
 {
@@ -117,6 +121,7 @@ void GenOnlineSocialInterface::AcceptPendingRequest(int64_t target_user_id)
 			// The FriendPresence of the new friend usually arrived before this answer and is kept on the request.
 			std::scoped_lock<std::mutex> lock(pThis->m_friendsMapMutex);
 			GenOnlineRealtime::MoveAcceptedRequest(pThis->m_mapFriends, pThis->m_mapPendingRequests, target_user_id);
+			pThis->NoteNewFriendConversation(target_user_id);
 		},
 		[target_user_id](GenOnlineSocialInterface* pThis, const GenOnlineRealtime::RestOutcome& outcome)
 		{
@@ -179,9 +184,15 @@ GenOnlineRealtime::DirectConversation& GenOnlineSocialInterface::GetConversation
 	auto it = m_mapCachedMessages.find(peer_user_id);
 	if (it == m_mapCachedMessages.end())
 	{
-		it = m_mapCachedMessages.emplace(peer_user_id, GenOnlineRealtime::DirectConversation(GenOnlineRealtime::DirectMessageChannel(peer_user_id))).first;
+		it = m_mapCachedMessages.emplace(peer_user_id, GenOnlineRealtime::DirectConversation(GenOnlineRealtime::ConversationChannel(peer_user_id))).first;
 	}
 	return it->second;
+}
+
+void GenOnlineSocialInterface::OnConversationNote(int64_t conversationKey, const UnicodeString& unicodeStr)
+{
+	GetConversation(conversationKey).AddNote(std::wstring(unicodeStr.str()));
+	OnConversationLine(conversationKey, true, 0, unicodeStr);
 }
 
 static bool ConversationNotificationsEnabled()
@@ -193,9 +204,19 @@ static bool ConversationNotificationsEnabled()
 	return GenOnlineServicesManager::Settings.Social_Notifications_FriendComesOnline_Menus();
 }
 
+// The notification box timer only runs in the menus, so a line during a match or replay shows in the message area.
+static bool ShowsInGameMessageLines()
+{
+	return TheGameLogic != nullptr && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame();
+}
+
 void GenOnlineSocialInterface::OnConversationLine(int64_t user_id_to_store, bool bFromMe, uint32_t key, const UnicodeString& unicodeStr)
 {
 	m_lastConversationPeer = user_id_to_store;
+	if (!bFromMe)
+	{
+		m_lastIncomingPeer = user_id_to_store;
+	}
 	// only if I am not the sender and overlay isnt active
 	if (!bFromMe && !m_bOverlayActive)
 	{
@@ -208,8 +229,18 @@ void GenOnlineSocialInterface::OnConversationLine(int64_t user_id_to_store, bool
 		if (ConversationNotificationsEnabled() && !NotificationsMuted())
 		{
 #if defined(GENONLINE)
-			// A notification button centres its text, and centred text draws span markers as glyphs.
-			GenOnlineShowNotificationBox(AsciiString::TheEmptyString, GenOnlineStripSpans(unicodeStr), true /*bPlaySound*/);
+			if (ShowsInGameMessageLines())
+			{
+				RGBColor violet;
+				violet.setFromInt(0xB2B7FF);
+				// Key 0 marks a local note such as a lobby invite, which has no author to name.
+				TheInGameUI->messageColor(true, &violet, UnicodeString(key != 0 ? L"From %ls" : L"%ls"), unicodeStr.str());
+			}
+			else
+			{
+				// A notification button centres its text, and centred text draws span markers as glyphs.
+				GenOnlineShowCommunicatorNotice(user_id_to_store, GenOnlineStripSpans(unicodeStr));
+			}
 #else
 			GenOnlineShowNotificationBox(AsciiString::TheEmptyString, unicodeStr);
 #endif
@@ -272,6 +303,10 @@ void GenOnlineSocialInterface::SendLocalPresenceStatus()
 
 void GenOnlineSocialInterface::TickAutoAway()
 {
+#if !defined(_WIN32) && !defined(__APPLE__)
+	// Read the idle time from the SDL input events for auto away on POSIX.
+	return;
+#else
 	LASTINPUTINFO lastInput = { sizeof(LASTINPUTINFO), 0 };
 	if (!GetLastInputInfo(&lastInput))
 	{
@@ -287,6 +322,7 @@ void GenOnlineSocialInterface::TickAutoAway()
 	{
 		SendLocalPresenceStatus();
 	}
+#endif
 }
 
 void GenOnlineSocialInterface::SetLocalPresenceStatus(const std::string& status)
@@ -431,11 +467,7 @@ void GenOnlineSocialInterface::CommitLobbyPlayerListToRecentlyPlayedWithList()
             }
         }
 
-#ifdef __APPLE__
 	m_RecentlyPlayedWithTimestamp = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-#else
-	m_RecentlyPlayedWithTimestamp = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::utc_clock::now().time_since_epoch()).count();
-#endif
 
 	if (!match.players.empty())
 	{
@@ -566,21 +598,23 @@ void GenOnlineSocialInterface::OnRealtimeFriends(const GenOnlineRealtime::Friend
 		m_bRealtimeWelcomePending = false;
 		const int numPending = static_cast<int>(event.incoming.size());
 		UnicodeString strText;
+		const wchar_t *friends = numOnline == 1 ? L"friend" : L"friends";
+		const wchar_t *requests = numPending == 1 ? L"friend request" : L"friend requests";
 		if (numOnline > 0 && numPending > 0)
 		{
-			strText.format(L"You have %d friend(s) online and %d pending friend request(s)", numOnline, numPending);
+			strText.format(L"%d %ls online and %d %ls waiting", numOnline, friends, numPending, requests);
 		}
 		else if (numOnline > 0)
 		{
-			strText.format(L"You have %d friend(s) online.", numOnline);
+			strText.format(L"%d %ls online", numOnline, friends);
 		}
 		else if (numPending > 0)
 		{
-			strText.format(L"You have %d pending friend request(s)", numPending);
+			strText.format(L"%d %ls waiting", numPending, requests);
 		}
 		else
 		{
-			strText = UnicodeString(L"Press F5 or INSERT to bring up the communicator at any time (including in-game).");
+			strText = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlineCommunicatorKeyHint", L"Press Tab or ` to bring up the communicator.");
 		}
 		if (numPending > 0)
 		{
@@ -608,6 +642,7 @@ void GenOnlineSocialInterface::OnRealtimeFriendRequestAccepted(const GenOnlineRe
 		m_mapSentRequests.erase(by.id);
 		m_mapFriends.insert_or_assign(by.id, ToFriendsEntry(by, true));
 	}
+	NoteNewFriendConversation(by.id);
 	OnFriendRequestAccepted(by.name);
 	RefreshCommunicator();
 }
@@ -620,6 +655,9 @@ void GenOnlineSocialInterface::OnRealtimeFriendRemoved(int64_t user_id)
 		m_mapPendingRequests.erase(user_id);
 		m_mapSentRequests.erase(user_id);
 	}
+	// The service lists the conversation of a former friend no more.
+	m_unreadConversations.Forget(user_id);
+	m_conversationActivity.erase(user_id);
 	RefreshCommunicator();
 }
 
@@ -663,7 +701,7 @@ void GenOnlineSocialInterface::OnRealtimeMemberUpdate(const GenOnlineRealtime::M
 	}
 }
 
-// A direct message is cached under the other player of the conversation.
+// A direct message is cached under the other player of the conversation, a group message under the key of its group.
 // The channel dm:<id> names the other player, also for an own message sent from another connection.
 void GenOnlineSocialInterface::OnRealtimeDirectMessage(const GenOnlineRealtime::ChatMessage& message)
 {
@@ -672,7 +710,7 @@ void GenOnlineSocialInterface::OnRealtimeDirectMessage(const GenOnlineRealtime::
 	{
 		return;
 	}
-	const int64_t peerID = GenOnlineRealtime::DirectMessagePeer(message.channel_id);
+	const int64_t peerID = GenOnlineRealtime::ConversationKey(message.channel_id);
 	if (peerID < 0)
 	{
 		return;
@@ -684,13 +722,19 @@ void GenOnlineSocialInterface::OnRealtimeDirectMessage(const GenOnlineRealtime::
 	}
 	// a staff member who is no friend can write, and the communicator then lists the conversation
 	m_unreadConversations.NoteConversation(peerID);
+	std::string& newest = m_conversationActivity[peerID];
+	if (message.created_at > newest)
+	{
+		newest = message.created_at;
+	}
+	GenOnlineRealtimeBridge::RememberMember(message.author);
 	if (message.author.id == peerID && !message.author.name.empty())
 	{
 		m_mapConversationNames[peerID] = message.author.name;
 	}
 	const bool bFromMe = message.author.id == pAuth->GetUserID();
 	// The notification box plays its own sound, so a mention it shows plays no second sound.
-	const bool bNoticeSound = !bFromMe && !m_bOverlayActive && ConversationNotificationsEnabled();
+	const bool bNoticeSound = !bFromMe && !m_bOverlayActive && ConversationNotificationsEnabled() && !ShowsInGameMessageLines();
 	OnConversationLine(peerID, bFromMe, line.key, GetChatLineText(line));
 	if (!bNoticeSound && GenOnlineRealtime::MentionsUser(message, pAuth->GetUserID()))
 	{
@@ -708,7 +752,7 @@ std::vector<std::pair<int64_t, std::string>> GenOnlineSocialInterface::GetNonFri
 	std::vector<std::pair<int64_t, std::string>> conversations;
 	for (int64_t peer : m_unreadConversations.Peers())
 	{
-		if (IsUserFriend(peer) || IsUserPendingRequest(peer))
+		if (GenOnlineRealtime::IsGroupConversationKey(peer) || IsUserFriend(peer) || IsUserPendingRequest(peer))
 		{
 			continue;
 		}
@@ -721,6 +765,56 @@ std::vector<std::pair<int64_t, std::string>> GenOnlineSocialInterface::GetNonFri
 		conversations.emplace_back(peer, name);
 	}
 	return conversations;
+}
+
+std::vector<GenOnlineRealtime::ConversationEntry> GenOnlineSocialInterface::GetConversationList(bool matchInProgress, const std::vector<int64_t>& matchUserIds)
+{
+	GenOnlineAuthInterface* pAuth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
+	GenOnlineRealtime::ConversationInputs inputs;
+	inputs.self = pAuth != nullptr ? pAuth->GetUserID() : -1;
+	inputs.matchInProgress = matchInProgress;
+	const std::unordered_map<int64_t, FriendsEntry> friends = GetCachedFriendsList();
+	auto activityOf = [this](int64_t key)
+	{
+		auto it = m_conversationActivity.find(key);
+		return it != m_conversationActivity.end() ? it->second : std::string();
+	};
+	for (int64_t peer : m_unreadConversations.Peers())
+	{
+		if (GenOnlineRealtime::IsGroupConversationKey(peer) || IsUserPendingRequest(peer))
+		{
+			continue;
+		}
+		GenOnlineRealtime::ConversationDmInput dm;
+		dm.peer = peer;
+		dm.unread = m_unreadConversations.Unread(peer);
+		dm.lastActivity = activityOf(peer);
+		auto friendEntry = friends.find(peer);
+		if (friendEntry != friends.end())
+		{
+			dm.name = friendEntry->second.display_name;
+			dm.online = friendEntry->second.online;
+		}
+		else
+		{
+			auto named = m_mapConversationNames.find(peer);
+			dm.name = named != m_mapConversationNames.end() ? named->second : FindDisplayName(peer);
+		}
+		if (dm.name.empty())
+		{
+			dm.name = "Player " + std::to_string(peer);
+		}
+		inputs.dms.push_back(dm);
+	}
+	for (const auto& entry : m_groups)
+	{
+		GenOnlineRealtime::ConversationGroupInput group;
+		group.group = entry.second;
+		group.unread = m_unreadConversations.Unread(GenOnlineRealtime::GroupConversationKey(entry.first));
+		group.lastActivity = activityOf(GenOnlineRealtime::GroupConversationKey(entry.first));
+		inputs.groups.push_back(group);
+	}
+	return GenOnlineRealtime::BuildConversationList(inputs, matchUserIds);
 }
 
 void GenOnlineSocialInterface::FindPlayers(const std::string& strName)
@@ -770,6 +864,34 @@ void GenOnlineSocialInterface::FindPlayers(const std::string& strName)
 		});
 }
 
+bool GenOnlineSocialInterface::GetLatestLobbyInvite(int64_t peer, GenOnlineRealtime::DirectChatLine& invite)
+{
+	auto it = m_mapCachedMessages.find(peer);
+	if (it == m_mapCachedMessages.end())
+	{
+		return false;
+	}
+	const std::vector<GenOnlineRealtime::DirectChatLine>& lines = it->second.Lines();
+	for (auto line = lines.rbegin(); line != lines.rend(); ++line)
+	{
+		if (line->inviteLobbyID != 0)
+		{
+			invite = *line;
+			return true;
+		}
+	}
+	return false;
+}
+
+void GenOnlineSocialInterface::MarkLobbyInviteActed(int64_t peer, int64_t lobbyID)
+{
+	auto it = m_mapCachedMessages.find(peer);
+	if (it != m_mapCachedMessages.end())
+	{
+		it->second.MarkInviteActed(lobbyID);
+	}
+}
+
 UnicodeString GenOnlineSocialInterface::GetChatLineText(const GenOnlineRealtime::DirectChatLine& line)
 {
 	if (line.IsNote())
@@ -781,6 +903,7 @@ UnicodeString GenOnlineSocialInterface::GetChatLineText(const GenOnlineRealtime:
 	GenOnlineChatLineParts parts;
 	GenOnlineRealtimeBridge::FillChatAuthor(parts, line.message.author, bOwn);
 	parts.action = line.message.type == "action";
+	parts.deleted = line.message.IsDeleted();
 	parts.message = UnicodeString(from_utf8(FilterInboundText(line.message.content, line.message.author.id)).c_str());
 	return GenOnlineChatLine(parts);
 }
@@ -804,6 +927,11 @@ void GenOnlineSocialInterface::OnRealtimeConversations(const GenOnlineRealtime::
 		{
 			m_mapConversationNames[peer] = conversation.last.value.author.name;
 		}
+		const int64_t key = GenOnlineRealtime::ConversationKey(conversation.channel_id);
+		if (key >= 0 && !conversation.Activity().empty())
+		{
+			m_conversationActivity[key] = conversation.Activity();
+		}
 		// ISO 8601 UTC times of the service sort as text.
 		if (peer >= 0 && !conversation.last.isNull && conversation.last.value.created_at > newestLine)
 		{
@@ -824,6 +952,7 @@ void GenOnlineSocialInterface::OnRealtimeConversations(const GenOnlineRealtime::
 		m_numTotalNotifications += numBecameUnread;
 		TriggerCallback_OnNumberGlobalNotificationsChanged();
 	}
+	ApplyGroupSnapshot(event);
 	if (m_cbOnConversationReloaded != nullptr)
 	{
 		m_cbOnConversationReloaded(-1);
@@ -845,21 +974,64 @@ void GenOnlineSocialInterface::OnRealtimeReadMarker(const GenOnlineRealtime::Rea
 
 void GenOnlineSocialInterface::OnRealtimeDirectMessageDelete(const GenOnlineRealtime::MessageDeleteEvent& event)
 {
-	const int64_t peerID = GenOnlineRealtime::DirectMessagePeer(event.channel_id);
+	const int64_t peerID = GenOnlineRealtime::ConversationKey(event.channel_id);
 	auto it = m_mapCachedMessages.find(peerID);
 	if (it == m_mapCachedMessages.end())
 	{
 		return;
 	}
-	const uint32_t key = it->second.Remove(event.message_id);
-	if (key != 0 && m_cbOnChatLineRemoved != nullptr)
+	const std::optional<GenOnlineRealtime::ChannelChatLine> shown = it->second.Remove(event.message_id);
+	if (!shown.has_value())
 	{
-		m_cbOnChatLineRemoved(peerID, key);
+		return;
 	}
-	if (key != 0 && m_cbDockLineRemoved != nullptr)
+	GenOnlineRealtime::DirectChatLine line;
+	line.key = shown->key;
+	line.message = shown->message;
+	const UnicodeString text = GetChatLineText(line);
+	if (m_cbOnChatLineReplaced != nullptr)
 	{
-		m_cbDockLineRemoved(peerID, key);
+		m_cbOnChatLineReplaced(peerID, line.key, text);
 	}
+	if (m_cbDockLineReplaced != nullptr)
+	{
+		m_cbDockLineReplaced(peerID, line.key, text);
+	}
+}
+
+void GenOnlineSocialInterface::LoadOlderConversation(int64_t target_user_id)
+{
+	std::shared_ptr<WebSocket> pWS = GenOnlineServicesManager::GetWebSocket();
+	auto it = m_mapCachedMessages.find(target_user_id);
+	if (pWS == nullptr || it == m_mapCachedMessages.end())
+	{
+		return;
+	}
+	const std::optional<GenOnlineRealtime::GetHistoryRequest> request = it->second.BeginOlder();
+	if (!request.has_value())
+	{
+		return;
+	}
+	pWS->InvokeHub(*request, [target_user_id](const GenOnlineRealtime::InvokeOutcome& outcome)
+		{
+			GenOnlineSocialInterface* pThis = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
+			if (pThis == nullptr)
+			{
+				return;
+			}
+			GenOnlineRealtime::DirectConversation& conversation = pThis->GetConversation(target_user_id);
+			GenOnlineRealtime::GetHistoryResult result;
+			if (!outcome.Data(result))
+			{
+				conversation.OlderFailed();
+				return;
+			}
+			const size_t added = conversation.AddOlder(result);
+			if (added > 0 && pThis->m_cbDockOlderLoaded != nullptr)
+			{
+				pThis->m_cbDockOlderLoaded(target_user_id, static_cast<int>(added));
+			}
+		});
 }
 
 void GenOnlineSocialInterface::ViewConversation(int64_t target_user_id)
@@ -953,7 +1125,13 @@ void GenOnlineSocialInterface::OnRealtimeLobbyInvite(const GenOnlineRealtime::Lo
 	{
 		m_mapConversationNames[event.from_user_id] = event.from_name;
 	}
-	GetConversation(event.from_user_id).AddNote(text + L"   " + details, event.lobby_id);
+	GenOnlineRealtime::LobbyInviteCard card;
+	card.lobbyName = FilterInboundText(event.lobby_name, event.from_user_id);
+	card.mapName = event.map_name;
+	card.players = event.players;
+	card.maxPlayers = event.max_players;
+	card.expiresAt = event.expires_at;
+	GetConversation(event.from_user_id).AddNote(text + L"   " + details, event.lobby_id, card);
 	m_lastConversationPeer = event.from_user_id;
 	if (!m_bOverlayActive && m_unreadConversations.AddUnread(event.from_user_id))
 	{
@@ -975,4 +1153,254 @@ void GenOnlineSocialInterface::OnRealtimeLobbyInvite(const GenOnlineRealtime::Lo
 	{
 		GenOnlineShowCommunicatorNotice(event.from_user_id, UnicodeString(text.c_str()));
 	}
+}
+
+std::vector<GenOnlineRealtime::Group> GenOnlineSocialInterface::GetGroups() const
+{
+	std::vector<GenOnlineRealtime::Group> groups;
+	for (const auto& entry : m_groups)
+	{
+		groups.push_back(entry.second);
+	}
+	return groups;
+}
+
+const GenOnlineRealtime::Group* GenOnlineSocialInterface::FindGroup(int64_t groupID) const
+{
+	auto it = m_groups.find(groupID);
+	return it != m_groups.end() ? &it->second : nullptr;
+}
+
+const GenOnlineRealtime::Group* GenOnlineSocialInterface::GetClan() const
+{
+	for (const auto& entry : m_groups)
+	{
+		if (entry.second.IsClan())
+		{
+			return &entry.second;
+		}
+	}
+	return nullptr;
+}
+
+std::string GenOnlineSocialInterface::GetGroupTitle(int64_t groupID) const
+{
+	const GenOnlineRealtime::Group* pGroup = FindGroup(groupID);
+	if (pGroup == nullptr)
+	{
+		return "Group chat";
+	}
+	GenOnlineAuthInterface* pAuth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
+	const std::string title = GenOnlineRealtime::GroupTitle(*pGroup, pAuth != nullptr ? pAuth->GetUserID() : -1);
+	return pGroup->IsClan() && pGroup->tag.has_value() ? "[" + *pGroup->tag + "] " + title : title;
+}
+
+// A new friend is an empty conversation on top until the next snapshot dates it by the start of the friendship.
+void GenOnlineSocialInterface::NoteNewFriendConversation(int64_t userID)
+{
+	m_unreadConversations.NoteConversation(userID);
+	const std::time_t now = std::time(nullptr);
+	std::tm utc = {};
+	gmtime_s(&utc, &now);
+	char text[32];
+	std::strftime(text, sizeof(text), "%Y-%m-%dT%H:%M:%SZ", &utc);
+	std::string& activity = m_conversationActivity[userID];
+	if (activity.empty())
+	{
+		activity = text;
+	}
+}
+
+void GenOnlineSocialInterface::ForgetGroupConversation(int64_t groupID)
+{
+	const int64_t key = GenOnlineRealtime::GroupConversationKey(groupID);
+	m_unreadConversations.Clear(key);
+	m_mapCachedMessages.erase(key);
+	m_conversationActivity.erase(key);
+	GenOnlineDockCloseConversation(key);
+}
+
+void GenOnlineSocialInterface::ApplyGroupSnapshot(const GenOnlineRealtime::ConversationsEvent& event)
+{
+	std::vector<int64_t> gone;
+	for (const auto& entry : m_groups)
+	{
+		const bool bListed = std::any_of(event.groups.begin(), event.groups.end(), [&entry](const GenOnlineRealtime::Group& group) { return group.id == entry.first; });
+		if (!bListed)
+		{
+			gone.push_back(entry.first);
+		}
+	}
+	m_groups.clear();
+	for (const GenOnlineRealtime::Group& group : event.groups)
+	{
+		m_groups[group.id] = group;
+		for (const GenOnlineRealtime::Member& member : group.members)
+		{
+			GenOnlineRealtimeBridge::RememberMember(member);
+		}
+	}
+	m_groupInvites = event.invites.value_or(std::vector<GenOnlineRealtime::GroupInvite>());
+	const GenOnlineRealtime::Group* pClan = GetClan();
+	std::erase_if(m_sentClanInvites, [pClan](const auto& invite)
+		{
+			return pClan == nullptr || GenOnlineRealtime::IsMemberOf(*pClan, invite.first);
+		});
+	for (int64_t groupID : gone)
+	{
+		ForgetGroupConversation(groupID);
+	}
+}
+
+void GenOnlineSocialInterface::OnRealtimeGroupUpsert(const GenOnlineRealtime::Group& group)
+{
+	auto previous = m_groups.find(group.id);
+	if (group.IsClan() && (previous == m_groups.end() || !previous->second.IsClan()))
+	{
+		m_sentClanInvites.clear();
+	}
+	m_groups[group.id] = group;
+	for (const GenOnlineRealtime::Member& member : group.members)
+	{
+		GenOnlineRealtimeBridge::RememberMember(member);
+		if (group.IsClan())
+		{
+			m_sentClanInvites.erase(member.id);
+		}
+	}
+	RefreshCommunicator();
+}
+
+void GenOnlineSocialInterface::OnRealtimeGroupRemoved(const GenOnlineRealtime::GroupRemovedEvent& event)
+{
+	const GenOnlineRealtime::Group* pGroup = FindGroup(event.group_id);
+	if (pGroup != nullptr && event.reason == "removed")
+	{
+		const std::wstring text = L"You were removed from " + from_utf8(GetGroupTitle(event.group_id)) + L".";
+		GenOnlineShowNotificationBox(AsciiString::TheEmptyString, UnicodeString(text.c_str()), false);
+	}
+	if (pGroup != nullptr && pGroup->IsClan())
+	{
+		m_sentClanInvites.clear();
+	}
+	ForgetGroupConversation(event.group_id);
+	m_groups.erase(event.group_id);
+	RefreshCommunicator();
+}
+
+void GenOnlineSocialInterface::OnRealtimeGroupInviteCreate(const GenOnlineRealtime::GroupInvite& invite)
+{
+	GenOnlineRealtimeBridge::RememberMember(invite.invited_by);
+	std::erase_if(m_groupInvites, [&invite](const GenOnlineRealtime::GroupInvite& open) { return open.group_id == invite.group_id; });
+	m_groupInvites.push_back(invite);
+	const std::wstring text = from_utf8(invite.invited_by.name) + L" invited you to the clan " + from_utf8(invite.name.value_or(std::string())) + L" [" + from_utf8(invite.tag.value_or(std::string())) + L"].";
+	const bool bInGame = TheGenOnlineGame != nullptr && TheGenOnlineGame->isGameInProgress();
+	const bool bShowNotification = bInGame ? GenOnlineServicesManager::Settings.Social_Notifications_PlayerSendsRequest_Gameplay() : GenOnlineServicesManager::Settings.Social_Notifications_PlayerSendsRequest_Menus();
+	if (bShowNotification && !NotificationsMuted())
+	{
+		GenOnlineShowNotificationBox(AsciiString::TheEmptyString, UnicodeString(text.c_str()), true);
+	}
+	RefreshCommunicator();
+}
+
+void GenOnlineSocialInterface::OnRealtimeGroupInviteRemove(const GenOnlineRealtime::GroupInviteRemoveEvent& event)
+{
+	std::erase_if(m_groupInvites, [&event](const GenOnlineRealtime::GroupInvite& open) { return open.group_id == event.group_id; });
+	RefreshCommunicator();
+}
+
+void GenOnlineSocialInterface::CreateFriendGroup(const std::vector<int64_t>& userIDs, const std::string& name)
+{
+	GenOnlineRealtime::GroupCreateBody body;
+	body.user_ids = userIDs;
+	if (!name.empty())
+	{
+		body.name = name;
+	}
+	GenOnlineRealtimeBridge::CallRest(GenOnlineRealtimeBridge::RestMethod::Post, GenOnlineRealtime::RestGroupsPath(), nlohmann::json(body).dump(), [](const GenOnlineRealtime::RestOutcome& outcome)
+		{
+			GenOnlineRealtime::GroupCreateResponse created;
+			if (!outcome.Succeeded() || !outcome.Data(created))
+			{
+				GenOnlineShowNotificationBox(AsciiString::TheEmptyString, UnicodeString(GenOnlineRealtimeBridge::FailureText(outcome).c_str()));
+				return;
+			}
+			RefreshCommunicator();
+			GenOnlineConversationOpen(GenOnlineRealtime::GroupConversationKey(created.group_id));
+		});
+}
+
+void GenOnlineSocialInterface::AddToFriendGroup(int64_t groupID, const std::vector<int64_t>& userIDs)
+{
+	GenOnlineRealtime::GroupMembersBody body;
+	body.user_ids = userIDs;
+	CallSocialRest(GenOnlineRealtimeBridge::RestMethod::Post, GenOnlineRealtime::RestGroupMembersPath(groupID), nlohmann::json(body).dump(), nullptr);
+}
+
+void GenOnlineSocialInterface::RemoveGroupMember(int64_t groupID, int64_t userID)
+{
+	CallSocialRest(GenOnlineRealtimeBridge::RestMethod::Delete, GenOnlineRealtime::RestGroupMemberPath(groupID, userID), std::string(), nullptr);
+}
+
+void GenOnlineSocialInterface::CreateClan(const std::string& name, const std::string& tag)
+{
+	GenOnlineRealtime::ClanCreateBody body;
+	body.name = name;
+	body.tag = tag;
+	CallSocialRest(GenOnlineRealtimeBridge::RestMethod::Post, GenOnlineRealtime::RestGroupsPath(), nlohmann::json(body).dump(), nullptr);
+}
+
+void GenOnlineSocialInterface::InviteToClan(int64_t groupID, int64_t userID, const std::string& name)
+{
+	GenOnlineRealtime::GroupMembersBody body;
+	body.user_ids = { userID };
+	CallSocialRest(GenOnlineRealtimeBridge::RestMethod::Post, GenOnlineRealtime::RestGroupInvitesPath(groupID), nlohmann::json(body).dump(), [userID, name](GenOnlineSocialInterface* pThis)
+		{
+			pThis->m_sentClanInvites[userID] = name;
+		});
+}
+
+void GenOnlineSocialInterface::RevokeClanInvite(int64_t groupID, int64_t userID)
+{
+	CallSocialRest(GenOnlineRealtimeBridge::RestMethod::Delete, GenOnlineRealtime::RestGroupInvitePath(groupID, userID), std::string(), [userID](GenOnlineSocialInterface* pThis)
+		{
+			pThis->m_sentClanInvites.erase(userID);
+		},
+		[userID](GenOnlineSocialInterface* pThis, const GenOnlineRealtime::RestOutcome&)
+		{
+			pThis->m_sentClanInvites.erase(userID);
+		});
+}
+
+void GenOnlineSocialInterface::AnswerGroupInvite(int64_t groupID, bool bAccept)
+{
+	auto drop = [groupID](GenOnlineSocialInterface* pThis)
+		{
+			std::erase_if(pThis->m_groupInvites, [groupID](const GenOnlineRealtime::GroupInvite& open) { return open.group_id == groupID; });
+		};
+	CallSocialRest(bAccept ? GenOnlineRealtimeBridge::RestMethod::Post : GenOnlineRealtimeBridge::RestMethod::Delete,
+		bAccept ? GenOnlineRealtime::RestMyGroupInviteAcceptPath(groupID) : GenOnlineRealtime::RestMyGroupInvitePath(groupID), std::string(), drop,
+		[drop](GenOnlineSocialInterface* pThis, const GenOnlineRealtime::RestOutcome&)
+		{
+			drop(pThis);
+		});
+}
+
+void GenOnlineSocialInterface::SetClanRank(int64_t groupID, int64_t userID, bool bOfficer)
+{
+	GenOnlineRealtime::GroupRankBody body;
+	body.rank = bOfficer ? "officer" : "member";
+	CallSocialRest(GenOnlineRealtimeBridge::RestMethod::Put, GenOnlineRealtime::RestGroupMemberRankPath(groupID, userID), nlohmann::json(body).dump(), nullptr);
+}
+
+void GenOnlineSocialInterface::TransferClan(int64_t groupID, int64_t userID)
+{
+	GenOnlineRealtime::GroupOwnerBody body;
+	body.user_id = userID;
+	CallSocialRest(GenOnlineRealtimeBridge::RestMethod::Put, GenOnlineRealtime::RestGroupOwnerPath(groupID), nlohmann::json(body).dump(), nullptr);
+}
+
+void GenOnlineSocialInterface::DisbandGroup(int64_t groupID)
+{
+	CallSocialRest(GenOnlineRealtimeBridge::RestMethod::Delete, GenOnlineRealtime::RestGroupPath(groupID), std::string(), nullptr);
 }

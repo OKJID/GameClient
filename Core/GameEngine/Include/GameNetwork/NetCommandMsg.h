@@ -627,15 +627,15 @@ public:
 	UnsignedShort getFileID() const;
 	void setFileID(UnsignedShort fileID);
 
-	UnsignedByte getPlayerMask() const;
-	void setPlayerMask(UnsignedByte playerMask);
+	SlotMaskType getPlayerMask() const;
+	void setPlayerMask(SlotMaskType playerMask);
 
 	virtual Select getSmallNetPacketSelect() const override;
 
 protected:
 	AsciiString m_portableFilename;
 	UnsignedShort m_fileID;
-	UnsignedByte m_playerMask;
+	SlotMaskType m_playerMask;
 };
 
 //-----------------------------------------------------------------------------

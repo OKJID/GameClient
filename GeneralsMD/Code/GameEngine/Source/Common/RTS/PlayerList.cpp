@@ -140,6 +140,12 @@ void PlayerList::newGame()
 			continue;	// it's neutral, which we've already done, so skip it.
 
 		/// @todo The Player class should have a reset() method, instead of directly calling initFromDict() (MSB)
+		// GenOnline @bugfix arcticdolphin 28/11/2026 A map with more sides than player entries stops here instead of writing past the array.
+		if (m_playerCount >= MAX_PLAYER_COUNT)
+		{
+			DEBUG_CRASH(("Too many sides for %d players, skipping side %s", MAX_PLAYER_COUNT, pname.str()));
+			break;
+		}
 		Player* p = m_players[m_playerCount++];
 		p->initFromDict(d);
 

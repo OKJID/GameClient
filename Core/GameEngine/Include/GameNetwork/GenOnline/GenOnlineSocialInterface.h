@@ -1,8 +1,10 @@
 #pragma once
 
 #include "GenOnlineInclude.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeConversationList.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeDirectMessages.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeFriendRoster.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeGroups.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeMessageActions.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeMessages.h"
 #include "NetworkMesh.h"
@@ -73,6 +75,8 @@ public:
 
 	// The user of the conversation that changed last, -1 when there is none.
 	int64_t GetLastConversationPeer() const { return m_lastConversationPeer; }
+	// The user a private message came from last, -1 when there is none. The in-game reply command uses it.
+	int64_t GetLastIncomingPeer() const { return m_lastIncomingPeer; }
 
 	void OnChatMessage(int64_t source_user_id, int64_t target_user_id, UnicodeString unicodeStr);
 	void OnOnlineStatusChanged(std::string strDisplayName, bool bOnline);
@@ -110,6 +114,11 @@ public:
 	}
 
 	static UnicodeString GetChatLineText(const GenOnlineRealtime::DirectChatLine& line);
+
+	// The newest lobby invite note of a conversation, false when it has none.
+	bool GetLatestLobbyInvite(int64_t peer, GenOnlineRealtime::DirectChatLine& invite);
+	// The player joined or dismissed the invite, so its card greys out.
+	void MarkLobbyInviteActed(int64_t peer, int64_t lobbyID);
 
 	int GetNumberUnreadChatMessagesForUser(int64_t target_user_id)
 	{
@@ -156,7 +165,54 @@ public:
 	}
 
 	// The player views the conversation. It loads the history once and marks an unread conversation read as a whole.
+	// A group conversation is named by GroupConversationKey instead of a user id.
 	void ViewConversation(int64_t target_user_id);
+
+	// True when the service holds older messages than the conversation shows, so a list can ask for them at its top.
+	bool CanLoadOlderConversation(int64_t target_user_id) const
+	{
+		auto it = m_mapCachedMessages.find(target_user_id);
+		return it != m_mapCachedMessages.end() && it->second.CanLoadOlder();
+	}
+	// Asks for the next older page of the conversation. The dock older callback reports the lines it adds.
+	void LoadOlderConversation(int64_t target_user_id);
+
+	// Adds a local line to a conversation, for example a send failure.
+	void OnConversationNote(int64_t conversationKey, const UnicodeString& unicodeStr);
+
+	// Every direct, friend, clan and staff conversation as one list, newest activity first. The match flag and user ids dim the conversations the service refuses.
+	std::vector<GenOnlineRealtime::ConversationEntry> GetConversationList(bool matchInProgress, const std::vector<int64_t>& matchUserIds);
+
+	// The friend chats, staff chats and the clan of the player, in the order of their ids.
+	std::vector<GenOnlineRealtime::Group> GetGroups() const;
+	// Null for a group the player is not in.
+	const GenOnlineRealtime::Group* FindGroup(int64_t groupID) const;
+	const GenOnlineRealtime::Group* GetClan() const;
+	// The text of a group conversation tab: the name or the names of the other members.
+	std::string GetGroupTitle(int64_t groupID) const;
+	// The open clan invites of the local player.
+	const std::vector<GenOnlineRealtime::GroupInvite>& GetGroupInvites() const { return m_groupInvites; }
+	// The players the local player invited to the clan that have not answered, with their names.
+	const std::map<int64_t, std::string>& GetSentClanInvites() const { return m_sentClanInvites; }
+
+	// The group commands call the REST routes. The hub pushes the resulting events, and a failure shows as a notice.
+	// Opens the dock tab of the new chat when the service answers.
+	void CreateFriendGroup(const std::vector<int64_t>& userIDs, const std::string& name);
+	void AddToFriendGroup(int64_t groupID, const std::vector<int64_t>& userIDs);
+	// Leaves the group or, for another member, removes them. The ranks of the clan decide who may.
+	void RemoveGroupMember(int64_t groupID, int64_t userID);
+	void CreateClan(const std::string& name, const std::string& tag);
+	void InviteToClan(int64_t groupID, int64_t userID, const std::string& name);
+	void RevokeClanInvite(int64_t groupID, int64_t userID);
+	void AnswerGroupInvite(int64_t groupID, bool bAccept);
+	void SetClanRank(int64_t groupID, int64_t userID, bool bOfficer);
+	void TransferClan(int64_t groupID, int64_t userID);
+	void DisbandGroup(int64_t groupID);
+
+	void OnRealtimeGroupUpsert(const GenOnlineRealtime::Group& group);
+	void OnRealtimeGroupRemoved(const GenOnlineRealtime::GroupRemovedEvent& event);
+	void OnRealtimeGroupInviteCreate(const GenOnlineRealtime::GroupInvite& invite);
+	void OnRealtimeGroupInviteRemove(const GenOnlineRealtime::GroupInviteRemoveEvent& event);
 
 	// Callbacks
 	void InvokeCallback_NewFriendRequest(std::string strDisplayName);
@@ -178,27 +234,27 @@ public:
 	}
 
 	// The dock keeps its own set of the three callbacks, so its conversation tabs follow the lines whether or not the communicator is open.
-	void RegisterForDockCallbacks(std::function<void(int64_t peer_user_id, uint32_t key, UnicodeString unicodeStr)> onChatMessage, std::function<void(int64_t peer_user_id)> onReloaded, std::function<void(int64_t peer_user_id, uint32_t key)> onLineRemoved)
+	// The older callback gets the number of lines an older page added above the first line of the conversation.
+	void RegisterForDockCallbacks(std::function<void(int64_t peer_user_id, uint32_t key, UnicodeString unicodeStr)> onChatMessage, std::function<void(int64_t peer_user_id)> onReloaded, std::function<void(int64_t peer_user_id, uint32_t key, UnicodeString unicodeStr)> onLineReplaced,
+		std::function<void(int64_t peer_user_id, int addedLines)> onOlderLoaded = nullptr)
 	{
 		m_cbDockChatMessage = onChatMessage;
 		m_cbDockReloaded = onReloaded;
-		m_cbDockLineRemoved = onLineRemoved;
+		m_cbDockLineReplaced = onLineReplaced;
+		m_cbDockOlderLoaded = onOlderLoaded;
 	}
 
-	void RegisterForCallback_OnChatLineRemoved(std::function<void(int64_t peer_user_id, uint32_t key)> cb)
+	// A deleted message keeps its line, which gets the placeholder text.
+	void RegisterForCallback_OnChatLineReplaced(std::function<void(int64_t peer_user_id, uint32_t key, UnicodeString unicodeStr)> cb)
 	{
-		m_cbOnChatLineRemoved = cb;
+		m_cbOnChatLineReplaced = cb;
 	}
 
 	const std::unordered_map<int64_t, FriendsEntry>& GetRecentlyPlayedWithList()
     {
 		// is it stale? clear it out
 		const int64_t recentPlayersListLifespan = 600000; // 10 minutes
-#ifdef __APPLE__
 		int64_t currTime = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-#else
-		int64_t currTime = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::utc_clock::now().time_since_epoch()).count();
-#endif
 		if (currTime - m_RecentlyPlayedWithTimestamp >= recentPlayersListLifespan)
 		{
 			m_mapRecentlyPlayedWith.clear();
@@ -286,6 +342,11 @@ private:
 	std::string FindDisplayName(int64_t user_id);
 	bool m_bRealtimeWelcomePending = false;
 	GenOnlineRealtime::DirectConversation& GetConversation(int64_t peer_user_id);
+	// Replaces the groups and the clan invites with the Conversations snapshot.
+	void ApplyGroupSnapshot(const GenOnlineRealtime::ConversationsEvent& event);
+	// Drops the cached lines and the dock tab of a group the player left.
+	void ForgetGroupConversation(int64_t groupID);
+	void NoteNewFriendConversation(int64_t userID);
 	// Adds a shown line to the unread count, the notification and the open chat.
 	void OnConversationLine(int64_t peer_user_id, bool bFromMe, uint32_t key, const UnicodeString& unicodeStr);
 
@@ -307,6 +368,10 @@ private:
 	std::map<int64_t, GenOnlineRealtime::DirectConversation> m_mapCachedMessages; // user id here is who we are talking to / target user
 	GenOnlineRealtime::DirectMessageUnread m_unreadConversations; // Keyed by the other user of each conversation.
 	std::map<int64_t, std::string> m_mapConversationNames; // The other user's name, from their last message seen.
+	std::map<int64_t, std::string> m_conversationActivity; // The ISO time of the newest line per conversation key.
+	std::map<int64_t, GenOnlineRealtime::Group> m_groups; // Keyed by the group id.
+	std::vector<GenOnlineRealtime::GroupInvite> m_groupInvites;
+	std::map<int64_t, std::string> m_sentClanInvites;
 	std::vector<GenOnlineRealtime::Member> m_vecFoundPlayers; // The last player search, guarded by m_friendsMapMutex.
 
 	std::function<void(int newNumNotifications)> m_cbOnNumberGlobalNotificationsChanged = nullptr;
@@ -315,10 +380,11 @@ private:
 
 	std::function<void(int64_t peer_user_id, uint32_t key, UnicodeString unicodeStr)> m_cbOnChatMessage = nullptr;
 	std::function<void(int64_t peer_user_id)> m_cbOnConversationReloaded = nullptr;
-	std::function<void(int64_t peer_user_id, uint32_t key)> m_cbOnChatLineRemoved = nullptr;
+	std::function<void(int64_t peer_user_id, uint32_t key, UnicodeString unicodeStr)> m_cbOnChatLineReplaced = nullptr;
 	std::function<void(int64_t peer_user_id, uint32_t key, UnicodeString unicodeStr)> m_cbDockChatMessage = nullptr;
 	std::function<void(int64_t peer_user_id)> m_cbDockReloaded = nullptr;
-	std::function<void(int64_t peer_user_id, uint32_t key)> m_cbDockLineRemoved = nullptr;
+	std::function<void(int64_t peer_user_id, uint32_t key, UnicodeString unicodeStr)> m_cbDockLineReplaced = nullptr;
+	std::function<void(int64_t peer_user_id, int addedLines)> m_cbDockOlderLoaded = nullptr;
 
 	// Cached, may be out of date if friends UI isnt active, optimized for lookup
 	// Rebuilt on the HTTP thread and read from the main thread, so all access goes through m_friendsMapMutex.
@@ -328,6 +394,7 @@ private:
 	std::unordered_map<int64_t, FriendsEntry> m_mapSentRequests;
 	std::unordered_map<int64_t, FriendsEntry> m_mapBlocked;
 	int64_t m_lastConversationPeer = -1;
+	int64_t m_lastIncomingPeer = -1;
 	bool m_bAutoAway = false;
 
 	// managed on client / locally

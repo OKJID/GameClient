@@ -93,6 +93,7 @@ struct MapSelectOptions
 	Bool m_includeSoloUserMaps; ///< skirmish lists single player user maps too
 	Bool m_showMedals;          ///< skirmish shows the battle honor medal column
 	Bool m_officialOnly;        ///< stats games may only use official maps
+	Int m_maxPlayers;           ///< the slots of the game, maps with more start positions stay out
 };
 
 MapSelectSize getMapSizeClass( const MapMetaData &mapData );
@@ -119,6 +120,8 @@ public:
 	void refreshLegend( const AsciiString &mapPath );
 
 	GameWindow *getListbox() const { return m_listbox; }
+	Int getContentTop() const { return m_contentTop; } ///< screen y of the line under the source tabs, the list top without tabs
+	void clearSearch();
 	Int getHeaderArrow( const GameWindow *header ) const; ///< 0 none, 1 ascending, 2 descending
 	Int getHeaderLabelInset( const GameWindow *header ) const; ///< width of the columns a header covers before its own
 	AsciiString getMapAtRow( Int row ) const;
@@ -161,7 +164,9 @@ private:
 	Bool m_includeSoloUserMaps;
 	Bool m_showMedals;
 	Bool m_officialOnly;
+	Int m_maxPlayers;
 	Bool m_ignoreEvents;
+	Int m_contentTop;
 	RowList m_rows;
 	std::set<std::string> m_quickMatchPool; ///< lowercased map cache paths of the 1v1 QuickMatch maps
 };

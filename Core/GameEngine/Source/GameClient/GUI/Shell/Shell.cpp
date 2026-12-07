@@ -897,12 +897,20 @@ void Shell::shutdownComplete( WindowLayout *screen, Bool impendingPush )
 	if( m_pendingPush )
 	{
 
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 03/12/2026 The pending push is taken before it runs, so a screen that pops itself in its init does not push itself again until the stack overflows.
+		const AsciiString pushName = m_pendingPushName;
+		m_pendingPush = FALSE;
+		m_pendingPushName.set( "" );
+		doPush( pushName );
+#else
 		// do the push
 		doPush( m_pendingPushName );
 
 		// no more pending pushy for you!
 		m_pendingPush = FALSE;
 		m_pendingPushName.set( "" );
+#endif
 
 	}
 	else if( m_pendingPop )

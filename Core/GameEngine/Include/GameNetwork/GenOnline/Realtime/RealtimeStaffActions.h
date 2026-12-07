@@ -70,11 +70,11 @@ struct StaffMenu
 	bool Any() const { return kick || mute || ban; }
 };
 
-// Each staff action shows for the permission that allows it, never on the local player. The service checks the rank of the target.
-inline StaffMenu StaffMenuFor(int64_t targetID, int64_t localUserID, bool canKick, bool canMute, bool canBan)
+// Each staff action shows for the permission that allows it, never on the local player nor on a target of equal or higher rank.
+inline StaffMenu StaffMenuFor(int64_t targetID, int64_t localUserID, bool canKick, bool canMute, bool canBan, bool mayModerateTarget = true)
 {
 	StaffMenu menu;
-	if (targetID <= 0 || targetID == localUserID)
+	if (targetID <= 0 || targetID == localUserID || !mayModerateTarget)
 	{
 		return menu;
 	}
@@ -95,7 +95,7 @@ struct SanctionDuration
 inline constexpr SanctionDuration MUTE_DURATIONS[] = {
 	{ "1 hour", 3600 }, { "1 day", 86400 }, { "7 days", 604800 }, { "30 days", 2592000 }, { "90 days", 7776000 } };
 inline constexpr SanctionDuration BAN_DURATIONS[] = {
-	{ "1 day", 86400 }, { "7 days", 604800 }, { "30 days", 2592000 }, { "Permanent", 0 } };
+	{ "1 day", 86400 }, { "7 days", 604800 }, { "30 days", 2592000 }, { "90 days", 7776000 }, { "Permanent", 0 } };
 inline constexpr int SANCTION_DURATION_MAX_COUNT = 5;
 
 inline int SanctionDurationCount(SanctionType type)
@@ -125,8 +125,98 @@ inline std::string TrimmedReason(const std::string& reason)
 	return reason.substr(first, reason.find_last_not_of(" \t\r\n") - first + 1);
 }
 
+// The service takes a duration in whole minutes from one minute to ten years.
+inline constexpr int64_t SANCTION_DURATION_MIN_S = 60;
+inline constexpr int64_t SANCTION_DURATION_MAX_S = 315360000;
+// The duration index of a typed duration instead of one of the choices.
+inline constexpr int SANCTION_CUSTOM_DURATION = -2;
+
+// Reads a typed duration such as 45m, 12h, 3d, 2w, 6mo, 1y or 3 days, where a month is 30 days and a year 365 days.
+// Returns -1 for text that is not a duration the service takes.
+inline int64_t ParseSanctionDuration(const std::string& text)
+{
+	const std::string trimmed = TrimmedReason(text);
+	size_t i = 0;
+	int64_t value = 0;
+	while (i < trimmed.size() && trimmed[i] >= '0' && trimmed[i] <= '9')
+	{
+		value = value * 10 + (trimmed[i] - '0');
+		if (value > SANCTION_DURATION_MAX_S)
+		{
+			return -1;
+		}
+		++i;
+	}
+	if (i == 0)
+	{
+		return -1;
+	}
+	std::string unit = TrimmedReason(trimmed.substr(i));
+	for (char& c : unit)
+	{
+		c = (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+	}
+	static const struct
+	{
+		const char* name;
+		int64_t seconds;
+	} UNITS[] = { { "m", 60 }, { "min", 60 }, { "mins", 60 }, { "minute", 60 }, { "minutes", 60 }, { "h", 3600 }, { "hour", 3600 },
+		{ "hours", 3600 }, { "d", 86400 }, { "day", 86400 }, { "days", 86400 }, { "w", 604800 }, { "week", 604800 }, { "weeks", 604800 },
+		{ "mo", 2592000 }, { "month", 2592000 }, { "months", 2592000 }, { "y", 31536000 }, { "year", 31536000 }, { "years", 31536000 } };
+	for (const auto& entry : UNITS)
+	{
+		if (unit == entry.name)
+		{
+			if (value > SANCTION_DURATION_MAX_S / entry.seconds)
+			{
+				return -1;
+			}
+			const int64_t seconds = value * entry.seconds;
+			return seconds >= SANCTION_DURATION_MIN_S ? seconds : -1;
+		}
+	}
+	return -1;
+}
+
+// Names a duration in its largest whole unit, such as 2 weeks or 90 minutes.
+inline std::string SanctionDurationLabel(int64_t seconds)
+{
+	static const struct
+	{
+		int64_t seconds;
+		const char* one;
+		const char* many;
+	} UNITS[] = { { 31536000, "year", "years" }, { 604800, "week", "weeks" }, { 86400, "day", "days" }, { 3600, "hour", "hours" }, { 60, "minute", "minutes" } };
+	for (const auto& entry : UNITS)
+	{
+		if (seconds > 0 && seconds % entry.seconds == 0)
+		{
+			const int64_t count = seconds / entry.seconds;
+			return std::to_string(count) + " " + (count == 1 ? entry.one : entry.many);
+		}
+	}
+	return std::to_string(seconds) + " seconds";
+}
+
+// The choice at durationIndex, or the typed customSeconds for SANCTION_CUSTOM_DURATION.
+inline SanctionDuration SanctionDurationChoice(SanctionType type, int durationIndex, int64_t customSeconds)
+{
+	if (durationIndex == SANCTION_CUSTOM_DURATION)
+	{
+		return { nullptr, customSeconds };
+	}
+	return SanctionDurationAt(type, durationIndex);
+}
+
+inline std::string SanctionDurationChoiceLabel(const SanctionDuration& duration)
+{
+	return duration.label != nullptr ? std::string(duration.label) : SanctionDurationLabel(duration.seconds);
+}
+
 // A ban needs a reason, as the service requires. A kick takes no duration, a mute and a ban take one of their choices.
-inline SanctionInput BuildSanctionBody(SanctionType type, int durationIndex, const std::string& reason, const std::optional<SanctionContext>& context, SanctionBody& body)
+// SANCTION_CUSTOM_DURATION takes customSeconds, which must be a duration the service takes.
+inline SanctionInput BuildSanctionBody(SanctionType type, int durationIndex, const std::string& reason, const std::optional<SanctionContext>& context, SanctionBody& body,
+	int64_t customSeconds = -1)
 {
 	const std::string trimmed = TrimmedReason(reason);
 	if (type == SanctionType::Ban && trimmed.empty())
@@ -138,15 +228,17 @@ inline SanctionInput BuildSanctionBody(SanctionType type, int durationIndex, con
 		return SanctionInput::ReasonTooLong;
 	}
 	const int count = SanctionDurationCount(type);
-	if (count > 0 && (durationIndex < 0 || durationIndex >= count))
+	const bool custom = durationIndex == SANCTION_CUSTOM_DURATION;
+	if (count > 0 && (custom ? customSeconds < SANCTION_DURATION_MIN_S || customSeconds > SANCTION_DURATION_MAX_S || customSeconds % 60 != 0
+		: durationIndex < 0 || durationIndex >= count))
 	{
 		return SanctionInput::BadDuration;
 	}
 	body = SanctionBody();
 	body.type = SanctionTypeName(type);
-	if (count > 0 && SanctionDurationAt(type, durationIndex).seconds > 0)
+	if (count > 0 && SanctionDurationChoice(type, durationIndex, customSeconds).seconds > 0)
 	{
-		body.duration_s = SanctionDurationAt(type, durationIndex).seconds;
+		body.duration_s = SanctionDurationChoice(type, durationIndex, customSeconds).seconds;
 	}
 	if (!trimmed.empty())
 	{
@@ -190,19 +282,43 @@ inline std::string RestPlayerSanctionsPath(int64_t userID)
 	return "/api/v1/players/" + std::to_string(userID) + "/sanctions";
 }
 
+inline std::string RestPlayerActiveSanctionsPath(int64_t userID)
+{
+	return RestPlayerSanctionsPath(userID) + "?active=true";
+}
+
+// DELETE lifts an active mute or ban.
+inline std::string RestSanctionPath(int64_t sanctionID)
+{
+	return "/api/v1/sanctions/" + std::to_string(sanctionID);
+}
+
+// The active mute among the sanctions of a player, which the unmute lifts.
+inline std::optional<Sanction> ActiveMuteOf(const SanctionsResponse& response)
+{
+	for (const Sanction& sanction : response.sanctions)
+	{
+		if (sanction.type == "mute" && sanction.lifted_at.isNull)
+		{
+			return sanction;
+		}
+	}
+	return std::nullopt;
+}
+
 // The notice after the service accepted the sanction.
-inline std::string SanctionDoneText(SanctionType type, int durationIndex, const std::string& name)
+inline std::string SanctionDoneText(SanctionType type, int durationIndex, const std::string& name, int64_t customSeconds = -1)
 {
 	switch (type)
 	{
 	case SanctionType::Mute:
-		return name + " is muted for " + SanctionDurationAt(type, durationIndex).label + ".";
+		return name + " is muted for " + SanctionDurationChoiceLabel(SanctionDurationChoice(type, durationIndex, customSeconds)) + ".";
 	case SanctionType::Ban:
-		if (SanctionDurationAt(type, durationIndex).seconds == 0)
+		if (SanctionDurationChoice(type, durationIndex, customSeconds).seconds == 0)
 		{
 			return name + " is banned permanently.";
 		}
-		return name + " is banned for " + SanctionDurationAt(type, durationIndex).label + ".";
+		return name + " is banned for " + SanctionDurationChoiceLabel(SanctionDurationChoice(type, durationIndex, customSeconds)) + ".";
 	default:
 		return name + " is kicked.";
 	}

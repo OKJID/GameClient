@@ -91,6 +91,8 @@ public:
 	bool Render_UseBorderless() const { return m_Render_FullscreenMode != "exclusive"; }
 	void Render_SetBorderless(bool borderless) { m_Render_FullscreenMode = borderless ? "borderless" : "exclusive"; }
 	bool Graphics_AdaptiveQuality() const { return m_Render_AdaptiveQuality; }
+	bool Graphics_VSync() const { return m_Render_VSync; }
+	void Graphics_SetVSync(bool vsync) { m_Render_VSync = vsync; }
 	int Graphics_GetFPSLimit() const
 	{
 		if (!m_Render_LimitFramerate)
@@ -114,6 +116,10 @@ public:
 	// "online", "idle", "do_not_disturb" or "invisible", saved to settings.client.json. An unknown value is ignored.
 	const std::string& Social_PresenceStatus() const { return m_Social_PresenceStatus; }
 	void Social_SetPresenceStatus(const std::string& status);
+	// The top left corner of the communicator window the player dragged it to, -1 for both while it was never moved.
+	int Social_CommunicatorX() const { return m_Social_CommunicatorX; }
+	int Social_CommunicatorY() const { return m_Social_CommunicatorY; }
+	void Social_SetCommunicatorPosition(int x, int y);
 
 
 	// Debug mode turns on verbose logs and full crash dumps.
@@ -130,6 +136,25 @@ public:
 		if (level != m_Chat_FilterLevel)
 		{
 			m_Chat_FilterLevel = level;
+			Save();
+		}
+	}
+	// Whether player names show the staff badge and the clan tag, on by default.
+	bool Chat_ShowStaffBadges() const { return m_Chat_ShowStaffBadges; }
+	bool Chat_ShowClanTags() const { return m_Chat_ShowClanTags; }
+	void Chat_SetShowStaffBadges(bool show)
+	{
+		if (show != m_Chat_ShowStaffBadges)
+		{
+			m_Chat_ShowStaffBadges = show;
+			Save();
+		}
+	}
+	void Chat_SetShowClanTags(bool show)
+	{
+		if (show != m_Chat_ShowClanTags)
+		{
+			m_Chat_ShowClanTags = show;
 			Save();
 		}
 	}
@@ -194,11 +219,14 @@ private:
 
 	bool m_Render_LimitFramerate = true;
 	bool m_Render_AdaptiveQuality = true;
+	bool m_Render_VSync = GenOnlineClientOptions::VSyncDefault;
 	int m_Render_FramerateLimit_FPSVal = 60;
 	std::string m_Render_Backend = "d3d9ex";
 	std::string m_Render_FullscreenMode = "borderless";
 	int m_Chat_LifeSeconds = 30;
 	GenOnlineChatFilterList::Level m_Chat_FilterLevel = GenOnlineChatFilterList::Level::Standard;
+	bool m_Chat_ShowStaffBadges = true;
+	bool m_Chat_ShowClanTags = true;
 
 	bool m_Social_Notification_FriendComesOnline_Menus = true;
 	bool m_Social_Notification_FriendComesOnline_Gameplay = true;
@@ -209,6 +237,8 @@ private:
 	bool m_Social_Notification_PlayerSendsRequest_Menus = true;
 	bool m_Social_Notification_PlayerSendsRequest_Gameplay = true;
 	std::string m_Social_PresenceStatus = "online";
+	int m_Social_CommunicatorX = -1;
+	int m_Social_CommunicatorY = -1;
 
 	std::set<std::string> m_Maps_Favourites;
 

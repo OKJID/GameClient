@@ -41,6 +41,11 @@ std::shared_ptr<ProxyResolution> StartProxyResolution(ServiceConnectionSettings 
 
 // Worker-only: PAC/WPAD resolution can take up to five seconds. Only absent optional WPAD permits system fallback.
 ResolvedProxyPolicy ResolveProxyPolicy(const ServiceConnectionSettings& settings, const std::string& destinationURL);
+// Automatic mode always ends with direct access so a failing or unreachable system proxy never blocks the services
+ResolvedProxyPolicy WithDirectFallback(ResolvedProxyPolicy result, const std::string& proxyMode);
+// A route with a later route to fall back to gets a short connect timeout so the later route keeps time to connect
+long RouteConnectTimeoutMs(long remainingMs, bool lastRoute);
+bool IsPreConnectionFailure(CURLcode code);
 bool ValidateProxyURL(const std::string& proxyURL, std::string& error);
 // Configures policy only. The caller owns URL, transfer deadlines and ordered route retries.
 bool ConfigureCurl(CURL* curl, const std::string& destinationURL, const ProxyRoute& route, std::string& error);

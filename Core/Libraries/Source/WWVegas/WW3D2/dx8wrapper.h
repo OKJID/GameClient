@@ -292,6 +292,24 @@ public:
 	// GenOnline @feature arcticdolphin 01/12/2026 Fullscreen runs as a borderless window from the next device reset on.
 	static void Set_GenOnline_Borderless(bool borderless);
 	static bool Is_GenOnline_Borderless();
+	// GenOnline @feature arcticdolphin 03/12/2026 Presents wait for the vertical blank in every display mode, the next device reset applies it to a running device.
+	static void Set_GenOnline_VSync(bool vsync);
+
+	typedef void (*GenOnlineLogFunction)(const char *line);
+	// GenOnline @feature arcticdolphin 02/12/2026 Sends render lines to the release log of the engine, which WW3D2 cannot call itself.
+	static void Set_GenOnline_Log(GenOnlineLogFunction log);
+	static void GenOnline_Log(const char *format, ...);
+
+	// GenOnline @bugfix arcticdolphin 02/12/2026 A failed D3D9Ex device falls back to the system D3D8 for the rest of the session.
+	static bool Should_Fall_Back_To_D3D8(bool d3d9ex, long result);
+	static bool Is_GenOnline_D3D8_Fallback() { return GenOnlineD3D8Fallback; }
+
+	// GenOnline @bugfix arcticdolphin 02/12/2026 A removed or hung device cannot be reset, so the engine stops rendering and exits.
+	static bool Is_Device_Removed_Result(long result);
+	static bool Is_Device_Removed() { return DeviceRemoved; }
+
+	// GenOnline @bugfix arcticdolphin 02/12/2026 The rectangle of a fullscreen window. Borderless covers the monitor and exclusive starts at its corner.
+	static void Fullscreen_Window_Rect(const RECT &monitor, bool borderless, int width, int height, RECT &result);
 #endif
 
 	static void SetCleanupHook(DX8_CleanupHook *pCleanupHook) {m_pCleanupHook = pCleanupHook;};
@@ -552,6 +570,10 @@ public:
 	/// Returns the display format - added by TR for video playback - not part of W3D
 	static WW3DFormat	getBackBufferFormat();
 	static bool Reset_Device(bool reload_assets=true);
+#if defined(GENONLINE)
+	/// Presents composed while the window is minimized, so the driver leaves its fullscreen refresh mode, and through the flip model again on restore. Only the D3D9Ex backend changes.
+	static void Set_GenOnline_Minimized(bool minimized);
+#endif
 
 	static const DX8Caps*	Get_Current_Caps() { WWASSERT(CurrentCaps); return CurrentCaps; }
 
@@ -660,6 +682,12 @@ protected:
 	static bool								IsDeviceLost;
 #if defined(GENONLINE)
 	static bool								DeviceResetFailed;	///< Until a Reset() succeeds the device only takes TestCooperativeLevel, Reset and Release
+	static bool								DeviceRemoved;
+	static bool								GenOnlineD3D8Fallback;
+	static bool								GenOnlineVSync;
+	static void Apply_GenOnline_VSync();
+	static IDirect3D8 *GenOnlineCreateSystemD3D8();
+	static void GenOnline_Mark_Device_Removed(long result);
 #endif
 	static void *							Hwnd;
 	static unsigned						_MainThreadID;

@@ -6,6 +6,16 @@
 #include "d3d8to9.hpp"
 #include <assert.h>
 
+static GenOnlineD3D8To9FailureCount CreateResourceFailures;
+static GenOnlineD3D8To9FailureCount ResetFailures;
+static GenOnlineD3D8To9FailureCount CopyFailures;
+
+static void LogCreateFailure(const char *Kind, HRESULT hr, UINT Width, UINT Height, UINT Depth, UINT Levels, DWORD Usage, D3DFORMAT Format, D3DPOOL AskedPool, D3DPOOL UsedPool)
+{
+	GenOnlineD3D8To9LogFailure(CreateResourceFailures, "[RENDER] d3d9ex: %s failed hr=0x%08lX %ux%ux%u levels=%u usage=0x%lX format=%d pool=%d used_pool=%d",
+		Kind, static_cast<unsigned long>(hr), Width, Height, Depth, Levels, static_cast<unsigned long>(Usage), static_cast<int>(Format), static_cast<int>(AskedPool), static_cast<int>(UsedPool));
+}
+
 struct VertexShaderConstant
 {
 	DWORD Register;
@@ -273,6 +283,12 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::Reset(D3DPRESENT_PARAMETERS8 *pPresen
 		hr = ProxyInterface->Reset(&PresentParams);
 	}
 
+	if (FAILED(hr))
+	{
+		GenOnlineD3D8To9LogFailure(ResetFailures, "[RENDER] d3d9ex: %s failed hr=0x%08lX windowed=%d %ux%u format=%d",
+			ProxyInterfaceEx != nullptr ? "ResetEx" : "Reset", static_cast<unsigned long>(hr), static_cast<int>(PresentParams.Windowed), PresentParams.BackBufferWidth, PresentParams.BackBufferHeight, static_cast<int>(PresentParams.BackBufferFormat));
+	}
+
 	if (SUCCEEDED(hr))
 	{
 		// The default value of D3DRS_POINTSIZE_MIN is 0.0f in D3D8,
@@ -343,12 +359,16 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::CreateTexture(UINT Width, UINT Height
 
 		HRESULT hr = ProxyInterface->CreateTexture(Width, Height, Levels, Usage, Format, D3DPOOL_DEFAULT, &TextureInterface, nullptr);
 		if (FAILED(hr))
+		{
+			LogCreateFailure("CreateTexture", hr, Width, Height, 1, Levels, Usage, Format, Pool, D3DPOOL_DEFAULT);
 			return hr;
+		}
 
 		// The shadow stays for the lifetime of the texture because any later lock reads or writes it, as the D3D8 managed pool copy does.
 		hr = ProxyInterface->CreateTexture(Width, Height, TextureInterface->GetLevelCount(), 0, Format, D3DPOOL_SYSTEMMEM, &ShadowInterface, nullptr);
 		if (FAILED(hr))
 		{
+			LogCreateFailure("CreateTexture", hr, Width, Height, 1, TextureInterface->GetLevelCount(), 0, Format, Pool, D3DPOOL_SYSTEMMEM);
 			TextureInterface->Release();
 			return hr;
 		}
@@ -378,7 +398,10 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::CreateTexture(UINT Width, UINT Height
 
 	const HRESULT hr = ProxyInterface->CreateTexture(Width, Height, Levels, Usage, Format, Pool, &TextureInterface, nullptr);
 	if (FAILED(hr))
+	{
+		LogCreateFailure("CreateTexture", hr, Width, Height, 1, Levels, Usage, Format, Pool, Pool);
 		return hr;
+	}
 
 	*ppTexture = ProxyAddressLookupTable->FindAddress<Direct3DTexture8>(TextureInterface);
 
@@ -402,11 +425,15 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::CreateVolumeTexture(UINT Width, UINT 
 
 		HRESULT hr = ProxyInterface->CreateVolumeTexture(Width, Height, Depth, Levels, Usage, Format, D3DPOOL_DEFAULT, &TextureInterface, nullptr);
 		if (FAILED(hr))
+		{
+			LogCreateFailure("CreateVolumeTexture", hr, Width, Height, Depth, Levels, Usage, Format, Pool, D3DPOOL_DEFAULT);
 			return hr;
+		}
 
 		hr = ProxyInterface->CreateVolumeTexture(Width, Height, Depth, TextureInterface->GetLevelCount(), 0, Format, D3DPOOL_SYSTEMMEM, &ShadowInterface, nullptr);
 		if (FAILED(hr))
 		{
+			LogCreateFailure("CreateVolumeTexture", hr, Width, Height, Depth, TextureInterface->GetLevelCount(), 0, Format, Pool, D3DPOOL_SYSTEMMEM);
 			TextureInterface->Release();
 			return hr;
 		}
@@ -418,7 +445,10 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::CreateVolumeTexture(UINT Width, UINT 
 
 	const HRESULT hr = ProxyInterface->CreateVolumeTexture(Width, Height, Depth, Levels, Usage, Format, Pool, &TextureInterface, nullptr);
 	if (FAILED(hr))
+	{
+		LogCreateFailure("CreateVolumeTexture", hr, Width, Height, Depth, Levels, Usage, Format, Pool, Pool);
 		return hr;
+	}
 
 	*ppVolumeTexture = ProxyAddressLookupTable->FindAddress<Direct3DVolumeTexture8>(TextureInterface);
 
@@ -442,11 +472,15 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::CreateCubeTexture(UINT EdgeLength, UI
 
 		HRESULT hr = ProxyInterface->CreateCubeTexture(EdgeLength, Levels, Usage, Format, D3DPOOL_DEFAULT, &TextureInterface, nullptr);
 		if (FAILED(hr))
+		{
+			LogCreateFailure("CreateCubeTexture", hr, EdgeLength, EdgeLength, 6, Levels, Usage, Format, Pool, D3DPOOL_DEFAULT);
 			return hr;
+		}
 
 		hr = ProxyInterface->CreateCubeTexture(EdgeLength, TextureInterface->GetLevelCount(), 0, Format, D3DPOOL_SYSTEMMEM, &ShadowInterface, nullptr);
 		if (FAILED(hr))
 		{
+			LogCreateFailure("CreateCubeTexture", hr, EdgeLength, EdgeLength, 6, TextureInterface->GetLevelCount(), 0, Format, Pool, D3DPOOL_SYSTEMMEM);
 			TextureInterface->Release();
 			return hr;
 		}
@@ -458,7 +492,10 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::CreateCubeTexture(UINT EdgeLength, UI
 
 	const HRESULT hr = ProxyInterface->CreateCubeTexture(EdgeLength, Levels, Usage, Format, Pool, &TextureInterface, nullptr);
 	if (FAILED(hr))
+	{
+		LogCreateFailure("CreateCubeTexture", hr, EdgeLength, EdgeLength, 6, Levels, Usage, Format, Pool, Pool);
 		return hr;
+	}
 
 	*ppCubeTexture = ProxyAddressLookupTable->FindAddress<Direct3DCubeTexture8>(TextureInterface);
 
@@ -474,12 +511,16 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::CreateVertexBuffer(UINT Length, DWORD
 	IDirect3DVertexBuffer9 *BufferInterface = nullptr;
 
 	// A default pool buffer keeps the same usage and still accepts read and write locks, so it needs no shadow.
+	const D3DPOOL AskedPool = Pool;
 	if (Pool == D3DPOOL_MANAGED && EmulatesManagedPool())
 		Pool = D3DPOOL_DEFAULT;
 
 	const HRESULT hr = ProxyInterface->CreateVertexBuffer(Length, Usage, FVF, Pool, &BufferInterface, nullptr);
 	if (FAILED(hr))
+	{
+		LogCreateFailure("CreateVertexBuffer", hr, Length, 1, 1, 1, Usage, static_cast<D3DFORMAT>(FVF), AskedPool, Pool);
 		return hr;
+	}
 
 	*ppVertexBuffer = ProxyAddressLookupTable->FindAddress<Direct3DVertexBuffer8>(BufferInterface);
 
@@ -494,12 +535,16 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::CreateIndexBuffer(UINT Length, DWORD 
 
 	IDirect3DIndexBuffer9 *BufferInterface = nullptr;
 
+	const D3DPOOL AskedPool = Pool;
 	if (Pool == D3DPOOL_MANAGED && EmulatesManagedPool())
 		Pool = D3DPOOL_DEFAULT;
 
 	const HRESULT hr = ProxyInterface->CreateIndexBuffer(Length, Usage, Format, Pool, &BufferInterface, nullptr);
 	if (FAILED(hr))
+	{
+		LogCreateFailure("CreateIndexBuffer", hr, Length, 1, 1, 1, Usage, Format, AskedPool, Pool);
 		return hr;
+	}
 
 	*ppIndexBuffer = ProxyAddressLookupTable->FindAddress<Direct3DIndexBuffer8>(BufferInterface);
 
@@ -709,7 +754,12 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::CopyRects(IDirect3DSurface8 *pSourceS
 
 		hr = CopySurfaceRect(pSourceSurfaceImpl, SourceRect, pDestinationSurfaceImpl, DestinationRect);
 		if (FAILED(hr))
+		{
+			GenOnlineD3D8To9LogFailure(CopyFailures, "[RENDER] d3d9ex: CopyRects failed hr=0x%08lX %ldx%ld format=%d pool=%d to pool=%d",
+				static_cast<unsigned long>(hr), SourceRect.right - SourceRect.left, SourceRect.bottom - SourceRect.top,
+				static_cast<int>(SourceDesc.Format), static_cast<int>(SourceDesc.Pool), static_cast<int>(DestinationDesc.Pool));
 			break;
+		}
 	}
 
 	return hr;
@@ -739,7 +789,10 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::UpdateTexture(IDirect3DBaseTexture8 *
 		return D3DERR_INVALIDCALL;
 	}
 
-	return ProxyInterface->UpdateTexture(SourceBaseTextureInterface, DestinationBaseTextureInterface);
+	const HRESULT hr = ProxyInterface->UpdateTexture(SourceBaseTextureInterface, DestinationBaseTextureInterface);
+	if (FAILED(hr))
+		GenOnlineD3D8To9LogFailure(CopyFailures, "[RENDER] d3d9ex: UpdateTexture failed hr=0x%08lX", static_cast<unsigned long>(hr));
+	return hr;
 }
 HRESULT STDMETHODCALLTYPE Direct3DDevice8::GetFrontBuffer(IDirect3DSurface8 *pDestSurface)
 {

@@ -6,8 +6,8 @@ STARTLAYOUTBLOCK
 ENDLAYOUTBLOCK
 WINDOW
   WINDOWTYPE = USER;
-  SCREENRECT = UPPERLEFT: 592 10,
-               BOTTOMRIGHT: 792 59,
+  SCREENRECT = UPPERLEFT: 592 40,
+               BOTTOMRIGHT: 792 89,
                CREATIONRESOLUTION: 800 600;
   NAME = "PopupBuddyListNotification.wnd:WindowNotificationParent";
   STATUS = ENABLED+SEE_THRU;
@@ -52,8 +52,8 @@ WINDOW
   CHILD
   WINDOW
     WINDOWTYPE = PUSHBUTTON;
-    SCREENRECT = UPPERLEFT: 592 10,
-                 BOTTOMRIGHT: 792 59,
+    SCREENRECT = UPPERLEFT: 592 40,
+                 BOTTOMRIGHT: 792 89,
                  CREATIONRESOLUTION: 800 600;
     NAME = "PopupBuddyListNotification.wnd:ButtonNotification";
     STATUS = ENABLED+IMAGE;

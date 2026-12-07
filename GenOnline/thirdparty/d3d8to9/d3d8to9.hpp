@@ -5,12 +5,28 @@
 
 #pragma once
 
+#include <cstdarg>
+#include <cstdio>
 #include <vector>
 #include <unordered_set>
 #include "d3d8.hpp"
 #include "interface_query.hpp"
 
 void BuildPresentParameters(D3DPRESENT_PARAMETERS8 &Input, D3DPRESENT_PARAMETERS &Output, bool FlipEx, D3DDISPLAYMODEEX &FullscreenMode);
+
+// Counts the failures of one kind for the rate limit of GenOnlineD3D8To9LogFailure.
+struct GenOnlineD3D8To9FailureCount
+{
+	unsigned int Value = 0;
+};
+// Writes one line to the release log of the engine.
+void GenOnlineD3D8To9Log(const char *Format, ...);
+// Writes a failure line while GenOnlineD3D8To9ShouldLogFailure allows it for this kind.
+void GenOnlineD3D8To9LogFailure(GenOnlineD3D8To9FailureCount &Count, const char *Format, ...);
+// Memory that a failed lock hands out, because the engine writes through a lock pointer without checking the result.
+void *GenOnlineD3D8To9LockScratch(size_t Bytes);
+// Points a failed rectangle lock at scratch memory large enough for the surface described.
+void GenOnlineD3D8To9ScratchLockedRect(const D3DSURFACE_DESC &Desc, D3DLOCKED_RECT *pLockedRect);
 
 class Direct3D8 : public IDirect3D8
 {
@@ -256,10 +272,13 @@ public:
 
 private:
 	Direct3DDevice8 *const Device;
-	IDirect3DTexture9 *const ProxyInterface;
+	// An emulated managed texture swaps its device copy when its LOD changes.
+	IDirect3DTexture9 *ProxyInterface;
 	IDirect3DTexture9 *const Shadow = nullptr;
 	LONG RefCount = 1;
 	std::vector<Direct3DSurface8 *> Levels;
+	// The top levels of the shadow that the device copy leaves out.
+	DWORD Lod = 0;
 };
 class Direct3DCubeTexture8 : public IDirect3DCubeTexture8, public AddressLookupTableObject
 {
@@ -365,6 +384,8 @@ public:
 	IDirect3DSurface9 *GetProxyInterface() const { return ProxyInterface; }
 	// Copies the given area of the shadow level to the device texture after a write that bypassed LockRect.
 	void NotifyWritten(const RECT *pRect);
+	// Replaces the device level that writes are copied to. Null keeps the writes in the shadow only.
+	void SetUploadTarget(IDirect3DSurface9 *Target);
 
 	virtual HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void **ppvObj) override;
 	virtual ULONG STDMETHODCALLTYPE AddRef() override;
@@ -383,7 +404,7 @@ private:
 	Direct3DDevice8 *const Device;
 	IDirect3DSurface9 *const ProxyInterface;
 	IUnknown *const Container = nullptr;
-	IDirect3DSurface9 *const UploadTarget = nullptr;
+	IDirect3DSurface9 *UploadTarget = nullptr;
 	RECT LockedRect = {};
 	bool LockedWhole = false;
 	bool LockWrites = false;

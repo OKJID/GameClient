@@ -13,7 +13,9 @@
 #ifdef __APPLE__
 #include "Common/System/NativeFileSystem.h"
 #endif
+#if defined(_WIN32)
 #include <ws2tcpip.h>
+#endif
 #include "GameClient/DisplayStringManager.h"
 #include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/ConnectionManager.h"
@@ -47,7 +49,7 @@
 #include <random>
 #include <algorithm>
 
-#ifndef __APPLE__
+#if defined(_WIN32)
 extern "C"
 {
 	__declspec(dllexport) DWORD NvOptimusEnablement = 0x00000001;
@@ -368,7 +370,7 @@ static std::chrono::steady_clock::time_point GetScreenshotUploadTime()
 	return std::chrono::steady_clock::now() + std::chrono::milliseconds(slotIndex * slotOffsetMS + jitterMS);
 }
 
-void GenOnlineServicesManager::CaptureScreenshotForProbe(EScreenshotType screenshotType, std::string strURI)
+void GenOnlineServicesManager::CaptureScreenshotForProbe(EScreenshotType screenshotType, std::string strURI, UploadFormFields formFields)
 {
 	GenOnlineServicesManager* pOnlineServicesMgr = GenOnlineServicesManager::GetInstance();
 	if (pOnlineServicesMgr != nullptr)
@@ -390,7 +392,7 @@ void GenOnlineServicesManager::CaptureScreenshotForProbe(EScreenshotType screens
 			{
 				const uint64_t matchID = pLobbyInterface->GetCurrentMatchID();
 				const std::chrono::steady_clock::time_point uploadTime = GetScreenshotUploadTime();
-				GenOnlineServicesManager::GetInstance()->CaptureScreenshot(true, [strURI = std::move(strURI), screenshotType, matchID, uploadTime](std::vector<uint8_t> vecData)
+				GenOnlineServicesManager::GetInstance()->CaptureScreenshot(true, [strURI = std::move(strURI), formFields = std::move(formFields), screenshotType, matchID, uploadTime](std::vector<uint8_t> vecData)
 					{
 						CHECK_WORKER_THREAD;
 
@@ -434,6 +436,7 @@ void GenOnlineServicesManager::CaptureScreenshotForProbe(EScreenshotType screens
                             S3ScreenshotEntry newEntry;
                             newEntry.vecBytes = std::move(vecData);
                             newEntry.strSignedURI = strURI;
+                            newEntry.formFields = formFields;
                             newEntry.screenshotType = screenshotType;
                             newEntry.notBefore = uploadTime;
                             m_vecGuardedSSData.push_back(std::move(newEntry));
@@ -852,13 +855,21 @@ void GenOnlineServicesManager::CommitReplay(AsciiString absoluteReplayPath)
 static std::wstring PendingUploadFolder()
 {
 	const std::wstring root = GenOnlineClientFile::RootFolder();
+#if !defined(_WIN32) && !defined(__APPLE__)
+	return root.empty() ? root : (std::filesystem::path(root) / "pending_uploads").wstring();
+#else
 	return root.empty() ? root : root + L"\\pending_uploads";
+#endif
 }
 
 static std::wstring PendingUploadPath(uint64_t matchID)
 {
 	const std::wstring folder = PendingUploadFolder();
+#if !defined(_WIN32) && !defined(__APPLE__)
+	return folder.empty() ? folder : (std::filesystem::path(folder) / (std::to_string(matchID) + ".json")).wstring();
+#else
 	return folder.empty() ? folder : folder + L"\\" + std::to_wstring(matchID) + L".json";
+#endif
 }
 
 // The size and write time of a file, empty when it cannot be read.
@@ -880,8 +891,9 @@ static std::string FileStamp(const std::string& path)
 	{
 		return std::string();
 	}
-#ifdef __APPLE__
-	return std::to_string(size) + ":" + std::to_string((int64_t)writeTime.time_since_epoch().count());
+#if !defined(_WIN32)
+	// The libc++ file clock counts in a 128-bit integer, which std::to_string does not take.
+	return std::to_string(size) + ":" + std::to_string(static_cast<long long>(writeTime.time_since_epoch().count()));
 #else
 	return std::to_string(size) + ":" + std::to_string(writeTime.time_since_epoch().count());
 #endif
@@ -913,7 +925,11 @@ static void DeletePendingUploadRecord(uint64_t matchID)
 	const std::wstring path = PendingUploadPath(matchID);
 	if (!path.empty())
 	{
+#if !defined(_WIN32) && !defined(__APPLE__)
+		std::thread([path]() { std::error_code error; std::filesystem::remove(path, error); }).detach();
+#else
 		std::thread([path]() { DeleteFileW(path.c_str()); }).detach();
+#endif
 	}
 }
 
@@ -961,8 +977,13 @@ void GenOnlineServicesManager::WritePendingUploadRecord(uint64_t matchID, const 
 		return;
 	}
 
+#if !defined(_WIN32) && !defined(__APPLE__)
+	std::error_code directoryError;
+	std::filesystem::create_directories(folder, directoryError);
+#else
 	CreateDirectoryW(GenOnlineClientFile::RootFolder().c_str(), nullptr);
 	CreateDirectoryW(folder.c_str(), nullptr);
+#endif
 #ifdef __APPLE__
 	std::ofstream file(NativeFileSystem::native_path(PendingUploadPath(matchID)), std::ios::binary | std::ios::trunc);
 #else
@@ -1980,6 +2001,9 @@ void GenOnlineServicesManager::Tick()
 
 // INT_MIN until InitSentry ran, then the sentry_init result
 static int s_sentryInitResult = INT_MIN;
+#if !defined(_WIN32) && !defined(__APPLE__)
+typedef LONG (*LPTOP_LEVEL_EXCEPTION_FILTER)(struct _EXCEPTION_POINTERS*);
+#endif
 // The Sentry exception filter, called by the game filter after the game writes its own dumps
 static LPTOP_LEVEL_EXCEPTION_FILTER s_sentryCrashFilter = nullptr;
 static Bool s_bSentryActive = FALSE;
@@ -1996,6 +2020,12 @@ void GenOnlineServicesManager::InitSentry()
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "[Connection] curl initialization failed (%d)", curlInitialization);
 		return;
 	}
+
+#if !defined(_WIN32) && !defined(__APPLE__)
+	// Start the Sentry crash daemon on POSIX. The Windows setup uses wide paths, CrashReportHandler.exe and the SEH filter chain.
+	s_sentryOffReason = "crash reports are not set up on this platform";
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Sentry] Off, %s", s_sentryOffReason);
+#else
 
 #if !_DEBUG
 	if (GENONLINE_SENTRY_DSN[0] == '\0')
@@ -2114,6 +2144,7 @@ void GenOnlineServicesManager::InitSentry()
 	// scope data set before sentry_init is dropped
 	UpdateSentryUser();
 #endif
+#endif
 }
 
 void GenOnlineServicesManager::UpdateSentryUser()
@@ -2169,7 +2200,9 @@ static const DWORD ReleaseCrashExceptionCode = 0xE0524352;
 // Kept apart from the caller because a function with __try cannot hold objects that need unwinding.
 static void RaiseReleaseCrashForSentry(LPTOP_LEVEL_EXCEPTION_FILTER sentryCrashFilter)
 {
-#ifndef __APPLE__
+#if !defined(_WIN32)
+	(void)sentryCrashFilter;
+#else
 	__try
 	{
 		RaiseException(ReleaseCrashExceptionCode, EXCEPTION_NONCONTINUABLE, 0, nullptr);
@@ -2382,6 +2415,29 @@ void WebSocket::SendData_FriendMessage(UnicodeString& msg, int64_t target_user_i
 		});
 }
 
+void WebSocket::SendData_GroupMessage(UnicodeString& msg, int64_t group_id)
+{
+	GenOnlineRealtime::SendMessageRequest request;
+	request.channel_id = GenOnlineRealtime::GroupMessageChannel(group_id);
+	request.type = "chat";
+	request.content = to_utf8(msg.str());
+	InvokeHub(request, [group_id](const GenOnlineRealtime::InvokeOutcome& outcome)
+		{
+			if (outcome.Succeeded())
+			{
+				return;
+			}
+			// The failure shows in the conversation of that group.
+			GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
+			if (pSocial != nullptr)
+			{
+				const std::wstring reason = outcome.Code() == GenOnlineRealtime::REASON_CHAT_SAME_MATCH ? std::wstring(GenOnlineRealtime::MATCH_GROUP_MESSAGE_TEXT) : GenOnlineRealtimeBridge::FailureText(outcome);
+				const std::wstring text = L"Not delivered: " + reason;
+				pSocial->OnConversationNote(GenOnlineRealtime::GroupConversationKey(group_id), UnicodeString(text.c_str()));
+			}
+		});
+}
+
 void WebSocket::SendData_LobbyChatMessage(UnicodeString& msg, bool bIsAction, bool bIsAnnouncement, bool bShowAnnouncementToHost)
 {
 	GenOnlineLobbyInterface* pLobby = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
@@ -2440,6 +2496,13 @@ void WebSocket::SendData_ReportPeerTransport(int64_t targetUserID, const std::st
 	{
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "[SIGNAL] ReportPeerTransport for %lld dropped, the hub is not ready", targetUserID);
 	}
+}
+
+void WebSocket::SendData_ReportLinkHealth(const std::vector<GenOnlineRealtime::LinkReport>& links)
+{
+	GenOnlineRealtime::ReportLinkHealthRequest request;
+	request.links = links;
+	FireHub(request);
 }
 
 void WebSocket::SendData_Signalling(int64_t targetUserID, std::vector<uint8_t> vecPayload)

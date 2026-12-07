@@ -814,9 +814,22 @@ static void populateRandomSideAndColor( GameInfo *game )
 			// GenOnline @bugfix arcticdolphin 24/11/2026 A color outside the palette is drawn at random like an unset color so a bad lobby value cannot crash the match start.
 			colorIdx = -1;
 #endif
+#if defined(GENONLINE)
+			// GenOnline @feature arcticdolphin 28/11/2026 An 8 slot game draws from the retail colours, and a slot shares a colour when every colour is taken.
+			const Int randomColors = GenOnlineColorCount(game);
+			Bool hasFreeColor = FALSE;
+			for (Int freeIdx = 0; freeIdx < randomColors && !hasFreeColor; ++freeIdx)
+				hasFreeColor = !game->isColorTaken(freeIdx);
+			if (!hasFreeColor)
+				colorIdx = i % randomColors;
+#endif
 			while (colorIdx == -1)
 			{
+#if defined(GENONLINE)
+				colorIdx = GameLogicRandomValue(0, randomColors-1);
+#else
 				colorIdx = GameLogicRandomValue(0, TheMultiplayerSettings->getNumColors()-1);
+#endif
 				if (game->isColorTaken(colorIdx))
 					colorIdx = -1;
 			}
@@ -2229,15 +2242,12 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 	// GenOnline @feature arcticdolphin 21/11/2026 Internet games keep the load screen up for a minimum time and start the first frames together.
 	const UnsignedInt minLoadScreenDisplayTime = 2000;
 	UnsignedInt minLoadScreenEndTime = isInInternetGame() ? (timeGetTime() + minLoadScreenDisplayTime) : 0;
-	Bool loadScreenHolds = m_loadScreen != nullptr && m_loadScreen->holdsAfterLoad();
 
-	while (!isProgressComplete() || (minLoadScreenEndTime != 0 && timeGetTime() < minLoadScreenEndTime) || loadScreenHolds)
+	while (!isProgressComplete() || (minLoadScreenEndTime != 0 && timeGetTime() < minLoadScreenEndTime))
 	{
 		updateLoadProgress(101); // keep greater then 100
 		testTimeOut();
-		// short sleeps while the credit holds keep its bar and Esc check smooth
-		Sleep(loadScreenHolds ? 15 : 100);
-		loadScreenHolds = m_loadScreen != nullptr && m_loadScreen->holdsAfterLoad();
+		Sleep(100);
 	}
 
 	Bool syncedStart = FALSE;

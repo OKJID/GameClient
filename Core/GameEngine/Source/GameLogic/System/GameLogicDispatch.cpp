@@ -285,7 +285,12 @@ void GameLogic::clearGameData( Bool showScoreScreen )
 	{
 		shellGame = TRUE;
 		TheTransitionHandler->setGroup("FadeWholeScreen");
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 28/11/2026 A 12 slot game shows the 12 row layout.
+		TheShell->push(GenOnlineLayoutForGame("Menus/ScoreScreen.wnd", TheGameInfo));
+#else
 		TheShell->push("Menus/ScoreScreen.wnd");
+#endif
 		TheShell->showShell(FALSE); // by passing in false, we don't want to run the Init on the shell screen we just pushed on
 		TheTransitionHandler->reverse("FadeWholeScreen");
 

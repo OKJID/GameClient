@@ -728,13 +728,21 @@ void GenOnlinePopulatePlayerInfoWindows( AsciiString parentWindowName )
 			win = findWindow(parentWindow, parentWindowName, "StaticTextGamesPlayedValue");
 			if (win)
 			{
-				uStr.format(L"%d (%d QM)", numGames, stats.elo_num_matches);
+				uStr = TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GUI:GOProfileGamesRanked", L"%d (%d ranked)", numGames, stats.elo_num_matches);
 				GadgetStaticTextSetText(win, uStr);
 			}
 			win = findWindow(parentWindow, parentWindowName, "StaticTextWinsValue");
 			if (win)
 			{
-				uStr.format(L"%d (Elo: %d)", numWins, stats.elo_rating);
+				// A player without a quick match has only the starting rating, which is no rating yet.
+				if (stats.elo_num_matches > 0)
+				{
+					uStr.format(L"%d (Elo: %d)", numWins, stats.elo_rating);
+				}
+				else
+				{
+					uStr.format(L"%d (Elo: -)", numWins);
+				}
 				GadgetStaticTextSetText(win, uStr);
 			}
 			win = findWindow(parentWindow, parentWindowName, "StaticTextLossesValue");
@@ -747,16 +755,23 @@ void GenOnlinePopulatePlayerInfoWindows( AsciiString parentWindowName )
 			if (win)
 			{
 #if defined(WORLD_SERIES_CLIENT)
-				uStr.format(L"World Series Elo:");
+				uStr.format(L"World Series Elo");
 #else
-				uStr.format(L"Monthly Elo:");
+				uStr.format(L"Monthly Elo");
 #endif
 				GadgetStaticTextSetText(win, uStr);
 			}
 			win = findWindow(parentWindow, parentWindowName, "StaticTextDisconnectsValue");
 			if (win)
 			{
-				uStr.format(L"%d", stats.monthly_elo_rating);
+				if (stats.elo_num_matches > 0)
+				{
+					uStr.format(L"%d", stats.monthly_elo_rating);
+				}
+				else
+				{
+					uStr = L"-";
+				}
 				GadgetStaticTextSetText(win, uStr);			
 			}
 

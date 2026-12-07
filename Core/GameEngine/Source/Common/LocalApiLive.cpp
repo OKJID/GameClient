@@ -74,7 +74,8 @@
 #include "GameNetwork/GenOnline/GenOnlineStatsInterface.h"
 #include "GameNetwork/GenOnline/NetworkMesh.h"
 #include <steam/steamnetworkingsockets.h>
-#ifdef __APPLE__
+#if !defined(_WIN32)
+// The inline SteamNetworkingIPAddr::ToString that the connection list calls is defined in this header.
 #include <steam/isteamnetworkingutils.h>
 #endif
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"	// PSPlayerStats
@@ -92,7 +93,9 @@
 #include "Common/LocalApiControl.h"
 #include "GameLogic/Module/ParticleUplinkCannonUpdate.h"
 
+#if defined(_WIN32)
 #include <malloc.h>	// _aligned_malloc
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -101,7 +104,8 @@
 #include <string>
 #include <vector>
 
-#ifdef __APPLE__
+#if !defined(_WIN32)
+// The GameSpy headers define min and max macros off Windows, which break the protobuf headers.
 #undef min
 #undef max
 #endif
@@ -3345,7 +3349,7 @@ namespace
 			slots[i].team = src->getTeamNumber();
 		}
 
-		const Int numColors = TheMultiplayerSettings->getNumColors();
+		const Int numColors = GenOnlineColorCount(game);
 		if (numColors <= 0)
 		{
 			return FALSE;

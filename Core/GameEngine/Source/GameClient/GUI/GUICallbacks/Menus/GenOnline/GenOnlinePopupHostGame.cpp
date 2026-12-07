@@ -82,6 +82,8 @@
 #include "GameNetwork/GenOnline/GenOnlineLobbyInterface.h"
 #include "GameNetwork/GenOnline/GenOnlineAnticheatKind.h"
 #include "GameNetwork/GenOnline/GenOnlineAuth.h"
+#include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
+#include "GameNetwork/GenOnline/GenOnlineSlots.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/GameWindow.h"
 #include "Common/QuotedPrintable.h"
@@ -564,16 +566,31 @@ void GenOnlineCreateGame()
 		}
 	}
 	const MapMetaData* md = TheMapCache->findMap(defaultMap);
+	// A map with more than 8 starts makes a 12 slot lobby, which only a holder of the twelve slot permission may host.
+	const bool canHostTwelveSlots = GenOnlineRealtimeBridge::HasPermission(GenOnlineRealtime::PERMISSION_LOBBY_TWELVE_SLOTS);
+	if (md == nullptr || !GenOnlineMapFitsSlots(md->m_numPlayers, canHostTwelveSlots ? GENONLINE_MAX_SLOTS : GENONLINE_RETAIL_SLOTS))
+	{
+		md = TheMapCache->findMap(getDefaultMap(true));
+	}
+	if (md == nullptr)
+	{
+		GSMessageBoxOk(UnicodeString(L"Error"), UnicodeString(L"No map is available to host a game."));
+		return;
+	}
 
 	Bool useStats = GadgetCheckBoxIsChecked(checkBoxUseStats);
 	Bool bRequireEac = GadgetCheckBoxIsChecked(checkBoxRequireEac);
 
-	// The lobby screen changes the observers and the armies, so a new lobby starts with the last choice made there.
-	Bool bAllowObservers = pref.allowsObservers();
+	// A new lobby always allows observers and starts with the last army limit chosen in the lobby screen.
+	const Bool bAllowObservers = TRUE;
 	Bool limitArmies = FALSE;
+	Bool limitSuperweapons = FALSE;
 #if RTS_ZEROHOUR
 	limitArmies = pref.getFactionsLimited();
+	limitSuperweapons = pref.getSuperweaponRestricted();
 #endif
+	const UnsignedInt startingCash = pref.getStartingCash().countMoney();
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[GenOnline] New lobby starts with %u starting cash, stats %d", startingCash, (int)useStats);
 
 	{
 		CustomMatchPreferences pref;
@@ -599,9 +616,18 @@ void GenOnlineCreateGame()
 
 	const Bool friendsOnly = GadgetCheckBoxIsChecked(checkBoxFriendsOnly);
 
-	pLobbyInterface->CreateLobby(gameName, md->m_displayName, md->m_fileName, md->m_isOfficial, md->m_numPlayers, limitArmies, useStats, TheGlobalData->m_defaultStartingCash.countMoney(), !passwd.empty(), passwd, bAllowObservers, bRequireEac, friendsOnly);
+	pLobbyInterface->CreateLobby(gameName, md->m_displayName, md->m_fileName, md->m_isOfficial, md->m_numPlayers, limitArmies, useStats, startingCash, limitSuperweapons, !passwd.empty(), passwd, bAllowObservers, bRequireEac, friendsOnly);
 
-	GSMessageBoxCancel(UnicodeString(L"Creating Lobby"), UnicodeString(L"Lobby Creation is in progress..."), nullptr);
+	// Leaving invalidates the create in flight, so a late answer leaves the lobby the service made.
+	GSMessageBoxCancel(UnicodeString(L"Creating Lobby"), UnicodeString(L"Lobby Creation is in progress..."), []()
+		{
+			GenOnlineSetLobbyAttemptHostJoin(FALSE);
+			GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+			if (pLobbyInterface != nullptr)
+			{
+				pLobbyInterface->LeaveCurrentLobby();
+			}
+		});
 
 	return;
 }

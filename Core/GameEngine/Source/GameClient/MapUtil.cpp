@@ -372,6 +372,9 @@ void WaypointMap::update()
 }
 
 const char *const MapCache::m_mapCacheName = "MapCache.ini";
+#if defined(GENONLINE)
+const char *const MapCache::m_genOnlineMapCacheName = "MapCache_GenOnline.ini";
+#endif
 
 #if defined(GENONLINE)
 AsciiString MapCache::getMapDir(bool bCustomMapDebug) const
@@ -450,7 +453,12 @@ void MapCache::writeCacheINI( const AsciiString &mapDir )
 			fprintf(fp, "  isOfficial = %s\n", (md.m_isOfficial)?"yes":"no");
 
 			fprintf(fp, "  isMultiplayer = %s\n", (md.m_isMultiplayer)?"yes":"no");
+#if defined(GENONLINE)
+			// GenOnline @tweak arcticdolphin 27/11/2026 Retail builds reject more than eight players, so mapcache.json holds the other starts.
+			fprintf(fp, "  numPlayers = %d\n", min(md.m_numPlayers, (Int)MAP_CACHE_INI_MAX_PLAYERS));
+#else
 			fprintf(fp, "  numPlayers = %d\n", md.m_numPlayers);
+#endif
 
 			fprintf(fp, "  extentMin = X:%2.2f Y:%2.2f Z:%2.2f\n", md.m_extent.lo.x, md.m_extent.lo.y, md.m_extent.lo.z);
 			fprintf(fp, "  extentMax = X:%2.2f Y:%2.2f Z:%2.2f\n", md.m_extent.hi.x, md.m_extent.hi.y, md.m_extent.hi.z);
@@ -466,6 +474,11 @@ void MapCache::writeCacheINI( const AsciiString &mapDir )
 			WaypointMap::const_iterator itw = md.m_waypoints.begin();
 			for (; itw != md.m_waypoints.end(); ++itw)
 			{
+#if defined(GENONLINE)
+				Int startNumber = 0;
+				if (sscanf(itw->first.str(), "Player_%d_Start", &startNumber) == 1 && startNumber > MAP_CACHE_INI_MAX_PLAYERS)
+					continue;
+#endif
 				pos = itw->second;
 				fprintf(fp, "  %s = X:%2.2f Y:%2.2f Z:%2.2f\n", itw->first.str(), pos.x, pos.y, pos.z);
 			}
@@ -554,7 +567,12 @@ void MapCache::updateCache()
 	// Load user map cache first.
 	if (m_doLoadUserMapCacheINI)
 	{
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 04/12/2026 The user map cache lives in mapcache.json only, the user MapCache.ini is never read or written.
+		loadUserMapsFromMapCacheJson(*this);
+#else
 		loadMapsFromMapCacheINI(userMapDir);
+#endif
 #if defined(__APPLE__)
 		dropUserMapsMatchingOfficial(userMapDir, m_officialMapStems);
 #endif
@@ -567,7 +585,11 @@ void MapCache::updateCache()
 #if defined(__APPLE__)
 		dropUserMapsMatchingOfficial(userMapDir, m_officialMapStems);
 #endif
+#if defined(GENONLINE)
+		markMapCacheJsonDirty();
+#else
 		writeCacheINI(userMapDir);
+#endif
 		m_doLoadStandardMapCacheINI = TRUE;
 	}
 
@@ -576,11 +598,12 @@ void MapCache::updateCache()
 	if (m_doLoadStandardMapCacheINI)
 	{
 		loadMapsFromMapCacheINI(mapDir);
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 28/11/2026 The maps of the GenOnline data pack have their own cache, read after the retail one.
+		loadGenOnlineMapCacheINI(mapDir);
+#endif
 		m_doLoadStandardMapCacheINI = FALSE;
 	}
-#if defined(GENONLINE)
-
-#endif
 #if defined(GENONLINE)
 	// GenOnline @feature arcticdolphin 08/11/2026 Restore typed objects the INI loads dropped and save new ones to mapcache.json.
 	syncMapCacheJson(*this);
@@ -718,6 +741,26 @@ void MapCache::loadMapsFromMapCacheINI( const AsciiString &mapDir )
 #endif
 }
 
+#if defined(GENONLINE)
+void MapCache::loadGenOnlineMapCacheINI( const AsciiString &mapDir )
+{
+	AsciiString fname = mapDir;
+	FileSystem::ensureTrailingPathSeparatorInPath(fname);
+	fname.concat(m_genOnlineMapCacheName);
+	if (!TheFileSystem->doesFileExist(fname.str()))
+		return;
+	INI ini;
+	try
+	{
+		ini.load( fname, INI_LOAD_OVERWRITE, nullptr );
+	}
+	catch (...)
+	{
+		DEBUG_LOG(("MapCache::loadGenOnlineMapCacheINI - ignoring unreadable '%s'", fname.str()));
+	}
+}
+#endif
+
 Bool MapCache::loadMapsFromDisk( const AsciiString &mapDir, Bool isOfficial, Bool filterByAllowedMaps )
 {
 	prepareUnseenMaps(mapDir);
@@ -797,7 +840,13 @@ Bool MapCache::addMap(
 		// Found the map in our cache. Check to see if it has changed.
 		const MapMetaData& md = it->second;
 
-		if (md.m_filesize == fileInfo.sizeLow && md.m_CRC != 0)
+		if (md.m_filesize == fileInfo.sizeLow && md.m_CRC != 0
+#if defined(GENONLINE)
+			// GenOnline @feature arcticdolphin 27/11/2026 A map at the MapCache.ini player limit takes its other starts from mapcache.json or a new parse.
+			&& (MAX_SLOTS <= MAP_CACHE_INI_MAX_PLAYERS || md.m_numPlayers < MAP_CACHE_INI_MAX_PLAYERS
+				|| applyMapCacheJsonStarts(*this, lowerFname, it->second))
+#endif
+			)
 		{
 			// Force a lookup so that we don't display the English localization in all builds.
 			if (md.m_nameLookupTag.isEmpty())
@@ -1375,6 +1424,11 @@ AsciiString getDefaultMap( Bool isMultiplayer )
 	MapCache::iterator it = TheMapCache->begin();
 	for (; it != TheMapCache->end(); ++it)
 	{
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 28/11/2026 The default map fits an 8 slot game.
+		if (!GenOnlineMapFitsSlots(it->second.m_numPlayers, GENONLINE_RETAIL_SLOTS))
+			continue;
+#endif
 		if (isMultiplayer == it->second.m_isMultiplayer)
 		{
 			return it->first;
@@ -1394,6 +1448,10 @@ AsciiString getDefaultOfficialMap()
 	MapCache::iterator it = TheMapCache->begin();
 	for (; it != TheMapCache->end(); ++it)
 	{
+#if defined(GENONLINE)
+		if (!GenOnlineMapFitsSlots(it->second.m_numPlayers, GENONLINE_RETAIL_SLOTS))
+			continue;
+#endif
 		if (it->second.m_isMultiplayer && it->second.m_isOfficial)
 		{
 			return it->first;

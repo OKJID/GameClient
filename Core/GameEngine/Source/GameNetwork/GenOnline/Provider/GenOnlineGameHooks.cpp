@@ -24,6 +24,7 @@
 #include "GameNetwork/GenOnline/Provider/GenOnlineNetworkOverlay.h"
 #include "GameNetwork/GenOnline/Provider/GenOnlinePluginHost.h"
 #include "GameNetwork/GenOnline/GenOnlineCrashReport.h"
+#include "GameNetwork/GenOnline/GenOnlineBotRunner.h"
 
 #include "Common/FileSystem.h"
 #include "GameClient/Color.h"
@@ -43,7 +44,7 @@
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameNetwork/GenOnline/GenOnlineMatchUploads.h"
-#include "GameClient/GenOnlineCameraMenu.h"
+#include "GameClient/GenOnlineInGamePanel.h"
 #include <steam/isteamnetworkingsockets.h>
 
 static bool g_bTearDownGenOnlineRequested = false;
@@ -218,6 +219,12 @@ void GenOnlineGameHooks::onEngineInitialized()
 	// The anticheat protects the whole session from game start, so the plugin loads here and not at the first sign in.
 	GenOnlinePluginHost::LoadPlugin(GenOnlineServicesManager::Settings.GetPlugins());
 
+	// The bot runner has no Discord.
+	if (GenOnlineBotRunner::IsActive())
+	{
+		return;
+	}
+
 	m_discordRichPresence = new GenOnlineDiscordRPC();
 	m_discordRichPresence->Initialize();
 }
@@ -271,11 +278,16 @@ void GenOnlineGameHooks::onEngineUpdate()
 
 	GenOnlinePluginHost::Tick();
 
-	GenOnlineCameraMenuUpdate();
+	GenOnlineInGamePanelUpdate();
 
 	if (GenOnlineServicesManager::GetInstance() != nullptr)
 	{
 		GenOnlineServicesManager::GetInstance()->Tick();
+	}
+
+	if (GenOnlineBotRunner::IsActive())
+	{
+		GenOnlineBotRunner::Tick();
 	}
 
 	if (m_discordRichPresence != nullptr)
@@ -397,7 +409,12 @@ const char *GenOnlineGameHooks::getOverlayLayout( Int overlay, const char *gameS
 		case GSOVERLAY_PLAYERINFO:
 			return "Menus/GenOnlinePopupPlayerInfo.wnd";
 		case GSOVERLAY_MAPSELECT:
-			return "Menus/GenOnlineMapSelectMenu.wnd";
+		{
+			// A 12 slot lobby shows the 12 start position markers of the 12 row layout.
+			static AsciiString mapSelectLayout;
+			mapSelectLayout = GenOnlineLayoutForGame("Menus/GenOnlineMapSelectMenu.wnd", TheGenOnlineGame);
+			return mapSelectLayout.str();
+		}
 		case GSOVERLAY_BUDDY:
 			return "Menus/GenOnlineBuddyOverlay.wnd";
 		case GSOVERLAY_GAMEOPTIONS:

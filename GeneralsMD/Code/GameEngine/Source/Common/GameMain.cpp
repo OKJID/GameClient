@@ -31,6 +31,10 @@
 #include "Common/FramePacer.h"
 #include "Common/GameEngine.h"
 #include "Common/ReplaySimulation.h"
+#include "ICU/IcuLoader.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineBotRunner.h"
+#endif
 
 
 /**
@@ -64,6 +68,9 @@ Int GameMain()
 	{
 		// run it
 		TheGameEngine->execute();
+#if defined(GENONLINE)
+		exitcode = GenOnlineBotRunner::ExitCode();
+#endif
 	}
 
 	// since execute() returned, we are exiting the game
@@ -71,6 +78,11 @@ Int GameMain()
 	TheFramePacer = nullptr;
 	delete TheGameEngine;
 	TheGameEngine = nullptr;
+
+#if defined(RTS_ICU_DYNAMIC)
+	// Unload icu.dll only after the engine and its threads that convert strings have shut down.
+	IcuLoader::unload();
+#endif
 
 	return exitcode;
 }

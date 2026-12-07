@@ -381,6 +381,9 @@ std::string getGameExeCRC()
     char buf[32];
     snprintf(buf, sizeof(buf), "%u", TheGlobalData->m_exeCRC);
     return std::string(buf);
+#elif !defined(_WIN32)
+    // Hash the text segment of the Mach-O or ELF image on POSIX.
+    return "";
 #else
     HMODULE hModule = GetModuleHandle(NULL);
     if (!hModule) return "";
@@ -441,6 +444,24 @@ int ConvertMSLatencyToFrames(int ms)
 	return (int)ceil((ms / (float)MSEC_PER_SECOND) * (float)LOGICFRAMES_PER_SECOND);
 }
 
+#if !defined(_WIN32) && !defined(__APPLE__)
+// The machine id, MAC address and volume serial of the sign-in need POSIX sources:
+// IOPlatformUUID and the boot volume UUID on macOS, /etc/machine-id on Linux, and getifaddrs for the MAC address.
+std::string GetMachineGuid()
+{
+    return "";
+}
+
+std::string GetPrimaryMacAddress()
+{
+    return "";
+}
+
+std::string GetVolumeSerial()
+{
+    return "";
+}
+#else
 #include <windows.h>
 #ifndef __APPLE__
 #include <iphlpapi.h>
@@ -574,3 +595,4 @@ std::string GetVolumeSerial() {
 }
 
 #endif // __APPLE__
+#endif

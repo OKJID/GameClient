@@ -3364,6 +3364,12 @@ void ControlBar::initSpecialPowershortcutBar( Player *player)
 	AsciiString layoutName, tempName, windowName, parentName;
 	layoutName = pt->getSpecialPowerShortcutWinName();
 	m_specialPowerLayout = TheWindowManager->winCreateLayout(layoutName);
+	// GenOnline @bugfix arcticdolphin 04/12/2026 The layout a mod names can be missing.
+	if(!m_specialPowerLayout)
+	{
+		m_currentlyUsedSpecialPowersButtons = 0;
+		return;
+	}
 	m_specialPowerLayout->hide(TRUE);
 
 	tempName = layoutName;
@@ -3396,6 +3402,17 @@ void ControlBar::initSpecialPowershortcutBar( Player *player)
 		}
 	}
 
+	// GenOnline @bugfix arcticdolphin 04/12/2026 The button count a mod sets can exceed the buttons its layout has.
+	if(!m_specialPowerShortcutParent)
+		m_currentlyUsedSpecialPowersButtons = 0;
+	for( i = 0; i < m_currentlyUsedSpecialPowersButtons; i++ )
+	{
+		if( !m_specialPowerShortcutButtons[ i ] || !m_specialPowerShortcutButtonParents[ i ] )
+		{
+			m_currentlyUsedSpecialPowersButtons = i;
+			break;
+		}
+	}
 }
 
 void ControlBar::populateSpecialPowerShortcut( Player *player)

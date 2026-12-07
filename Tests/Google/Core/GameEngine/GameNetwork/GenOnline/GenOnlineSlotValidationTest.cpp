@@ -32,3 +32,23 @@ TEST(GenOnlineSlotValidation, ClampsCameraHeightsOutsideTheLobbyRange)
 	EXPECT_EQ(GenOnlineLobbyCameraHeightInRange(1001), 1000);
 	EXPECT_EQ(GenOnlineLobbyCameraHeightInRange(9999), 1000);
 }
+
+TEST(GenOnlineSlotValidation, RoundsCameraHeightsToTheNearestTen)
+{
+	EXPECT_EQ(GenOnlineLobbyCameraHeightInRange(314), 310);
+	EXPECT_EQ(GenOnlineLobbyCameraHeightInRange(315), 320);
+	EXPECT_EQ(GenOnlineLobbyCameraHeightInRange(104), 100);
+	EXPECT_EQ(GenOnlineLobbyCameraHeightInRange(996), 1000);
+}
+
+TEST(GenOnlineSlotValidation, StepsCameraHeightsToTheNextTen)
+{
+	EXPECT_FLOAT_EQ(GenOnlineCameraHeightStep(400.0f, 1), 410.0f);
+	EXPECT_FLOAT_EQ(GenOnlineCameraHeightStep(400.0f, -1), 390.0f);
+	EXPECT_FLOAT_EQ(GenOnlineCameraHeightStep(403.7f, 1), 410.0f);
+	EXPECT_FLOAT_EQ(GenOnlineCameraHeightStep(403.7f, -1), 400.0f);
+	EXPECT_FLOAT_EQ(GenOnlineCameraHeightStep(409.999f, 1), 420.0f);
+	EXPECT_FLOAT_EQ(GenOnlineCameraHeightStep(409.999f, -1), 400.0f);
+	EXPECT_FLOAT_EQ(GenOnlineCameraHeightStep(410.001f, 1), 420.0f);
+	EXPECT_FLOAT_EQ(GenOnlineCameraHeightStep(410.001f, -1), 400.0f);
+}

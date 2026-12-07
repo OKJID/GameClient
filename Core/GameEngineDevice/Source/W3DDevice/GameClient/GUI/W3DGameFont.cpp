@@ -98,6 +98,10 @@ Bool W3DFontLibrary::loadFontData( GameFont *font )
 	// assign font data
 	font->fontData = fontChar;
 	font->height = fontChar->Get_Char_Height();
+#if defined(GENONLINE)
+	font->capTop = fontChar->Get_Char_Internal_Leading();
+	font->capHeight = fontChar->Get_Char_Ascent() - font->capTop;
+#endif
 
 	// load Unicode of same point size
 	name = TheGlobalLanguageData ? TheGlobalLanguageData->m_unicodeFontName.str() : "Arial Unicode MS";

@@ -115,49 +115,6 @@
 //-----------------------------------------------------------------------------
 // PRIVATE DATA ///////////////////////////////////////////////////////////////
 //-----------------------------------------------------------------------------
-#if defined(GENONLINE)
-extern HWND ApplicationHWnd;
-
-// GenOnline @feature arcticdolphin 09/11/2026 The Generals Online credit stays at least this long unless Esc is pressed.
-static const UnsignedInt CREDIT_MIN_MS = 3000;
-static const Real CREDIT_FADE_IN_MS = 500.0f;
-// GenOnline @tweak arcticdolphin 09/11/2026 In 800x600 units: the GO logo in rows 222 to 346, where the title art draws the Zero Hour logo, and the website under it.
-static const Real CREDIT_LOGO_TOP = 222.0f;
-static const Real CREDIT_LOGO_HEIGHT = 125.0f;
-static const Real CREDIT_URL_TOP = 362.0f;
-
-// GenOnline @feature arcticdolphin 09/11/2026 Splash lines the radar van says, translatable by label. GenOnline/tools/genonline_ui_kit.py LOAD_SPLASHES mirrors them.
-struct GoLoadSplash
-{
-	const char *label;
-	const WideChar *text;
-};
-static const GoLoadSplash GENONLINE_LOAD_SPLASHES[] = {
-	{ "GUI:GOLoadSplash1", L"Working eyes at your disposal." },
-	{ "GUI:GOLoadSplash2", L"Let us see what they are up to." },
-	{ "GUI:GOLoadSplash3", L"Nothing is private." },
-	{ "GUI:GOLoadSplash4", L"GLA radar service." },
-	{ "GUI:GOLoadSplash5", L"What station you need, general?" },
-	{ "GUI:GOLoadSplash6", L"Better reception there?" },
-	{ "GUI:GOLoadSplash7", L"Keep me out of sight." },
-	{ "GUI:GOLoadSplash8", L"Let's go where it is safe." },
-	{ "GUI:GOLoadSplash9", L"We get signal everywhere." } };
-static const Int GENONLINE_SPLASH_FONT_SIZE = 16;
-static const Int GENONLINE_SPLASH_MAX_ROWS = 4;
-static Int s_goSplashLine = -1;
-static DisplayString *s_goSplashRows[GENONLINE_SPLASH_MAX_ROWS] = { nullptr };
-static Int s_goSplashRowCount = 0;
-
-static void freeGoSplashRows()
-{
-	for (Int freeRow = 0; freeRow < s_goSplashRowCount; ++freeRow)
-	{
-		TheDisplayStringManager->freeDisplayString(s_goSplashRows[freeRow]);
-		s_goSplashRows[freeRow] = nullptr;
-	}
-	s_goSplashRowCount = 0;
-}
-#endif
 
 //-----------------------------------------------------------------------------
 // PUBLIC DATA ////////////////////////////////////////////////////////////////
@@ -184,434 +141,6 @@ static const Image *findGoLoadBarImage()
 		return nullptr;
 	}
 	return image;
-}
-
-// GenOnline @feature arcticdolphin 09/11/2026 The radar van rules in texels of its 256x156 canvas and milliseconds, mirrored by GenOnline/tools/genonline_ui_kit.py VAN_CONSTANTS.
-static const Int GENONLINE_VAN_FRAME_WIDTH = 256;
-static const Int GENONLINE_VAN_FRAME_HEIGHT = 156;
-static const Int GENONLINE_VAN_OUTLINE_TOP = 5;
-static const Int GENONLINE_VAN_OUTLINE_BOTTOM = 152;
-static const Int GENONLINE_VAN_OUTLINE_LEFT = 14;
-static const Int GENONLINE_VAN_OUTLINE_RIGHT = 247;
-static const Int GENONLINE_VAN_TYRE_BOTTOM = 145;
-static const Int GENONLINE_VAN_REAR_TYRE = 46;
-static const Int GENONLINE_VAN_BUMPER = 240;
-static const Int GENONLINE_VAN_MIN_HEIGHT = 20;
-static const Int GENONLINE_VAN_WHEEL_FRAMES = 4;
-static const UnsignedInt GENONLINE_VAN_FRAME_MS = 83;
-static const UnsignedInt GENONLINE_VAN_STALL_MS = 500;
-static const UnsignedInt GENONLINE_VAN_SETTLE_MS = 300;
-static const UnsignedInt GENONLINE_VAN_FORGET_MS = 1000;
-static const Int GENONLINE_VAN_BOB = 2;
-static const UnsignedInt GENONLINE_VAN_DISH_LAG_MS = 90;
-static const UnsignedInt GENONLINE_VAN_WAVE_MS = 10000;
-static const Int GENONLINE_VAN_PUFFS = 12;
-static const Int GENONLINE_VAN_PUFF_SPAWN_X = 44;
-static const Int GENONLINE_VAN_PUFF_SPAWN_Y = 138;
-static const Int GENONLINE_VAN_PUFF_JITTER = 4;
-static const Int GENONLINE_VAN_PUFF_DRIFT_X = 24;
-static const Int GENONLINE_VAN_PUFF_DRIFT_Y = 40;
-static const Int GENONLINE_VAN_PUFF_START = 16;
-static const Int GENONLINE_VAN_PUFF_END = 40;
-static const UnsignedInt GENONLINE_VAN_PUFF_LIFE_MS = 500;
-static const UnsignedInt GENONLINE_VAN_PUFF_LIFE_SPREAD_MS = 300;
-static const UnsignedInt GENONLINE_VAN_PUFF_GAP_MS = 40;
-static const Int GENONLINE_VAN_PUFF_TRAVEL = 50;
-static const Int GENONLINE_VAN_PUFF_CREDIT = 3;
-static const Int GENONLINE_VAN_PUFF_ALPHA = 255;
-static const Real GENONLINE_VAN_BOB_HZ_A = 3.3f;
-static const Real GENONLINE_VAN_BOB_HZ_B = 5.1f;
-static const Real GENONLINE_VAN_BOB_PHASE_B = 1.3f;
-static const Real GENONLINE_VAN_BOB_WEIGHT_A = 0.6f;
-static const Int GENONLINE_VAN_SPAN = GENONLINE_VAN_OUTLINE_BOTTOM - GENONLINE_VAN_OUTLINE_TOP;
-static const char *const GENONLINE_VAN_WHEEL_IMAGES[GENONLINE_VAN_WHEEL_FRAMES] = { "GOVanWheels0", "GOVanWheels1", "GOVanWheels2", "GOVanWheels3" };
-
-// GenOnline @feature arcticdolphin 09/11/2026 The shell load road in 800x600 units and half its dash period, mirrored by GenOnline/tools/genonline_ui_kit.py LOAD_ROAD_RECT.
-static const Int GENONLINE_ROAD_LEFT = 267;
-static const Int GENONLINE_ROAD_TOP = 574;
-static const Int GENONLINE_ROAD_RIGHT = 533;
-static const Int GENONLINE_ROAD_BOTTOM = 592;
-static const Real GENONLINE_ROAD_DASH_UNITS = 6.0f;
-
-struct GoVanPuff
-{
-	UnsignedInt born;
-	UnsignedInt life;
-	Int x;
-	Int y;
-	Int height;
-};
-
-struct GoVanState
-{
-	GameWindow *window;
-	Int progress;
-	Int position;
-	UnsignedInt changedAt;
-	UnsignedInt drawnAt;
-	UnsignedInt spawnedAt;
-	Int frame;
-	Real credit;
-	Int nextPuff;
-	GoVanPuff puffs[GENONLINE_VAN_PUFFS];
-};
-
-// GenOnline @feature arcticdolphin 09/11/2026 The van clock and a fixed ring of puffs, so it never allocates while it draws.
-static GoVanState s_goVan;
-
-static Int goVanScale(Int value, Int height)
-{
-	return (value * height + GENONLINE_VAN_SPAN / 2) / GENONLINE_VAN_SPAN;
-}
-
-static Int goLayoutScale(Int value, Int numerator, Int denominator)
-{
-	return (value * numerator + denominator / 2) / denominator;
-}
-
-static UnsignedInt goVanHash(UnsignedInt value)
-{
-	return value * 2654435761u;
-}
-
-// GenOnline @feature arcticdolphin 09/11/2026 The suspension rhythm in -1..1: two sines at unrelated rates, so the bounce never repeats a beat.
-static Real goVanWave(UnsignedInt now)
-{
-	// Wrapped on whole beats of both sines first so the phase keeps its precision under the 24 bit FPU mode at any uptime
-	const double t = (now % GENONLINE_VAN_WAVE_MS) / 1000.0;
-	const double a = GENONLINE_VAN_BOB_WEIGHT_A * sin(TWO_PI * GENONLINE_VAN_BOB_HZ_A * t);
-	const double b = (1.0 - GENONLINE_VAN_BOB_WEIGHT_A) * sin(TWO_PI * GENONLINE_VAN_BOB_HZ_B * t + GENONLINE_VAN_BOB_PHASE_B);
-	return (Real)(a + b);
-}
-
-// GenOnline @feature arcticdolphin 09/11/2026 The van state for this road. A road not drawn for a while starts again parked.
-static GoVanState *findGoVanState(GameWindow *window, Int progress, Int position, UnsignedInt now)
-{
-	GoVanState *state = &s_goVan;
-	if (state->window != window || now - state->drawnAt >= GENONLINE_VAN_FORGET_MS)
-	{
-		memset(state, 0, sizeof(*state));
-		state->window = window;
-		state->progress = progress;
-		state->position = position;
-		state->changedAt = now - GENONLINE_VAN_STALL_MS - GENONLINE_VAN_SETTLE_MS;
-		state->spawnedAt = now;
-	}
-	return state;
-}
-
-// GenOnline @feature arcticdolphin 09/11/2026 True when a shown window that draws, other than the bar and the windows holding it, meets the strip.
-static Bool goVanWindowBlocks(GameWindow *parent, GameWindow *bar, const IRegion2D &barRect, const IRegion2D &strip)
-{
-	for (GameWindow *child = parent->winGetChild(); child != nullptr; child = child->winGetNext())
-	{
-		if (child == bar || child->winIsHidden())
-		{
-			continue;
-		}
-		IRegion2D rect;
-		child->winGetScreenPosition(&rect.lo.x, &rect.lo.y);
-		child->winGetSize(&rect.hi.x, &rect.hi.y);
-		rect.hi.x += rect.lo.x;
-		rect.hi.y += rect.lo.y;
-		const Bool holdsBar = rect.lo.x <= barRect.lo.x && rect.lo.y <= barRect.lo.y && rect.hi.x >= barRect.hi.x && rect.hi.y >= barRect.hi.y;
-		const Bool meets = rect.lo.x < strip.hi.x && strip.lo.x < rect.hi.x && rect.lo.y < strip.hi.y && strip.lo.y < rect.hi.y;
-		if (!BitIsSet(child->winGetStatus(), WIN_STATUS_SEE_THRU) && !holdsBar && meets)
-		{
-			return TRUE;
-		}
-		if (goVanWindowBlocks(child, bar, barRect, strip))
-		{
-			return TRUE;
-		}
-	}
-	return FALSE;
-}
-
-// GenOnline @feature arcticdolphin 09/11/2026 True when the van fits the strip over the bar and over no other window.
-static Bool goVanStripIsClear(GameWindow *bar, const IRegion2D &strip)
-{
-	GameWindow *root = bar;
-	while (root->winGetParent() != nullptr)
-	{
-		root = root->winGetParent();
-	}
-	IRegion2D top;
-	root->winGetScreenPosition(&top.lo.x, &top.lo.y);
-	root->winGetSize(&top.hi.x, &top.hi.y);
-	top.hi.x += top.lo.x;
-	top.hi.y += top.lo.y;
-	if (strip.lo.x < top.lo.x || strip.lo.y < top.lo.y || strip.hi.x > top.hi.x || strip.hi.y > top.hi.y)
-	{
-		return FALSE;
-	}
-	IRegion2D barRect;
-	bar->winGetScreenPosition(&barRect.lo.x, &barRect.lo.y);
-	bar->winGetSize(&barRect.hi.x, &barRect.hi.y);
-	barRect.hi.x += barRect.lo.x;
-	barRect.hi.y += barRect.lo.y;
-	return !goVanWindowBlocks(root, bar, barRect, strip);
-}
-
-struct GoVanPlace
-{
-	Bool placed;
-	Int height;
-	Int x0;
-	Int y0;
-};
-
-// GenOnline @feature arcticdolphin 09/11/2026 Where the van goes, with the tyres on the top edge of the road and none when a window is in the way.
-static GoVanPlace placeGoVan(GameWindow *window, const IRegion2D &road, Int progress)
-{
-	GoVanPlace place;
-	place.placed = TheMappedImageCollection->findImageByName("GOVanBody") != nullptr && TheMappedImageCollection->findImageByName("GOVanDish") != nullptr;
-	for (Int wheel = 0; wheel < GENONLINE_VAN_WHEEL_FRAMES; ++wheel)
-	{
-		if (TheMappedImageCollection->findImageByName(GENONLINE_VAN_WHEEL_IMAGES[wheel]) == nullptr)
-		{
-			place.placed = FALSE;
-		}
-	}
-
-	Int height = (road.hi.y - road.lo.y) * 9 / 5;
-	if (height < GENONLINE_VAN_MIN_HEIGHT)
-	{
-		height = GENONLINE_VAN_MIN_HEIGHT;
-	}
-	IRegion2D strip;
-	strip.lo.x = road.lo.x + goVanScale(GENONLINE_VAN_BUMPER - GENONLINE_VAN_REAR_TYRE, height) - goVanScale(GENONLINE_VAN_BUMPER, height);
-	strip.lo.y = road.lo.y - goVanScale(GENONLINE_VAN_TYRE_BOTTOM - GENONLINE_VAN_OUTLINE_TOP + GENONLINE_VAN_BOB, height);
-	strip.hi.x = road.hi.x;
-	strip.hi.y = road.lo.y;
-	if (!goVanStripIsClear(window, strip))
-	{
-		place.placed = FALSE;
-	}
-
-	const Int first = road.lo.x + goVanScale(GENONLINE_VAN_BUMPER - GENONLINE_VAN_REAR_TYRE, height);
-	const Int last = road.hi.x - goVanScale(GENONLINE_VAN_OUTLINE_RIGHT - GENONLINE_VAN_BUMPER, height);
-	const Int bumper = first + (last - first) * progress / 100;
-	place.height = height;
-	place.x0 = bumper - goVanScale(GENONLINE_VAN_BUMPER, height);
-	place.y0 = road.lo.y - goVanScale(GENONLINE_VAN_TYRE_BOTTOM, height);
-	return place;
-}
-
-// GenOnline @feature arcticdolphin 09/11/2026 The splash line as a speech bubble from the logo van, with its constants mirrored by GenOnline/tools/genonline_ui_kit.py BUBBLE_CONSTANTS.
-static const Int GENONLINE_LOGO_DISH_X = 306;
-static const Int GENONLINE_LOGO_DISH_Y = 0;
-static const UnsignedInt GENONLINE_BUBBLE_SHOW_MS = 600;
-static const Real GENONLINE_BUBBLE_MARGIN = 8.0f;
-static const Real GENONLINE_BUBBLE_TIP_GAP = 2.0f;
-// GenOnline @feature arcticdolphin 09/11/2026 The splash line wraps at this width, scaled like its font, so long lines take two lines and short ones one.
-static const Real GENONLINE_BUBBLE_WRAP = 260.0f;
-
-// GenOnline @feature arcticdolphin 09/11/2026 The 9-slice bubble grows upward from a bottom fixed over the tip and stays on screen, and its tail keeps pointing at the dish.
-static void drawGoLogoBubble(Int tipX, Int tipY, UnsignedInt shownMs)
-{
-	if (s_goSplashRowCount <= 0 || s_goSplashRows[0]->getFont() == nullptr)
-	{
-		return;
-	}
-	static const char *const sliceNames[10] = { "GOBubbleTL", "GOBubbleT", "GOBubbleTR", "GOBubbleL", "GOBubbleC", "GOBubbleR", "GOBubbleBL", "GOBubbleB", "GOBubbleBR", "GOBubbleTail" };
-	const Image *slices[10];
-	for (Int i = 0; i < 10; ++i)
-	{
-		slices[i] = TheMappedImageCollection->findImageByName(sliceNames[i]);
-		if (slices[i] == nullptr)
-		{
-			return;
-		}
-	}
-	Int textWidth = 0;
-	for (Int sizeRow = 0; sizeRow < s_goSplashRowCount; ++sizeRow)
-	{
-		Int rowWidth = 0;
-		s_goSplashRows[sizeRow]->getSize(&rowWidth, nullptr);
-		if (rowWidth > textWidth)
-		{
-			textWidth = rowWidth;
-		}
-	}
-	const Int lineHeight = s_goSplashRows[0]->getFont()->height;
-	const Int textHeight = lineHeight * s_goSplashRowCount;
-	if (textWidth <= 0 || lineHeight <= 0)
-	{
-		return;
-	}
-
-	const Int corner = lineHeight * 3 / 5;
-	const Int tailWidth = lineHeight * 9 / 10;
-	const Int tailHeight = lineHeight * 3 / 4;
-	const Int over = lineHeight * 9 / 80;
-	Int height = textHeight + lineHeight / 2;
-	if (height < 2 * corner)
-	{
-		height = 2 * corner;
-	}
-	Int width = textWidth + lineHeight;
-	if (width < 2 * corner + tailWidth)
-	{
-		width = 2 * corner + tailWidth;
-	}
-	const Int screenWidth = TheDisplay->getWidth();
-	const Int margin = REAL_TO_INT(GENONLINE_BUBBLE_MARGIN * TheDisplay->getHeight() / 600.0f);
-	Int left = tipX - width * 3 / 4;
-	if (left > screenWidth - margin - width)
-	{
-		left = screenWidth - margin - width;
-	}
-	if (left < margin)
-	{
-		left = margin;
-	}
-	const Int bottom = tipY - tailHeight + over;
-	const Int top = bottom - height;
-	Int tailCenter = tipX;
-	if (tailCenter > left + width - corner - tailWidth / 2)
-	{
-		tailCenter = left + width - corner - tailWidth / 2;
-	}
-	if (tailCenter < left + corner + tailWidth / 2)
-	{
-		tailCenter = left + corner + tailWidth / 2;
-	}
-
-	// Pops in whole once the logo has faded in because a fade would show the seams where its pieces overlap
-	if (shownMs < GENONLINE_BUBBLE_SHOW_MS)
-	{
-		return;
-	}
-	const Int alpha = 255;
-	const Color tint = GameMakeColor(255, 255, 255, alpha);
-	const Int columns[4] = { left, left + corner, left + width - corner, left + width };
-	const Int rows[4] = { top, top + corner, bottom - corner, bottom };
-	for (Int row = 0; row < 3; ++row)
-	{
-		for (Int column = 0; column < 3; ++column)
-		{
-			TheDisplay->drawImage(slices[row * 3 + column], columns[column], rows[row], columns[column + 1], rows[row + 1], tint);
-		}
-	}
-	const Int tailLeft = tailCenter - tailWidth / 2;
-	TheDisplay->drawImage(slices[9], tailLeft, bottom - over, tailLeft + tailWidth, bottom - over + tailHeight, tint);
-	const Int textTop = top + (height - textHeight) / 2;
-	for (Int drawRow = 0; drawRow < s_goSplashRowCount; ++drawRow)
-	{
-		Int rowWidth = 0;
-		s_goSplashRows[drawRow]->getSize(&rowWidth, nullptr);
-		s_goSplashRows[drawRow]->draw(left + (width - rowWidth) / 2, textTop + drawRow * lineHeight, GameMakeColor(13, 21, 27, alpha), GameMakeColor(0, 0, 0, 0));
-	}
-}
-
-// GenOnline @feature arcticdolphin 09/11/2026 The GO radar van on the shell load road: wheels, puffs and bob run while progress moves and settle when it stalls.
-static void drawGoLoadBarVan(GameWindow *window, Int progress, const GoVanPlace &place)
-{
-	const Image *body = TheMappedImageCollection->findImageByName("GOVanBody");
-	const Image *dish = TheMappedImageCollection->findImageByName("GOVanDish");
-	const Image *puffImage = TheMappedImageCollection->findImageByName("GOVanPuff");
-	if (!place.placed || body == nullptr || dish == nullptr)
-	{
-		return;
-	}
-	const Int height = place.height;
-	const Int x0 = place.x0;
-	const Int y0 = place.y0;
-	const Int frameWidth = goVanScale(GENONLINE_VAN_FRAME_WIDTH, height);
-	const Int frameHeight = goVanScale(GENONLINE_VAN_FRAME_HEIGHT, height);
-
-	const UnsignedInt now = timeGetTime();
-	GoVanState *state = findGoVanState(window, progress, x0, now);
-	state->drawnAt = now;
-	if (progress != state->progress)
-	{
-		state->progress = progress;
-		state->changedAt = now;
-	}
-	const UnsignedInt still = now - state->changedAt;
-	const Bool moving = still < GENONLINE_VAN_STALL_MS;
-	Real envelope = 1.0f;
-	if (moving)
-	{
-		state->frame = (Int)((now / GENONLINE_VAN_FRAME_MS) % GENONLINE_VAN_WHEEL_FRAMES);
-	}
-	else
-	{
-		envelope = 1.0f - (Real)(still - GENONLINE_VAN_STALL_MS) / GENONLINE_VAN_SETTLE_MS;
-		if (envelope < 0.0f)
-		{
-			envelope = 0.0f;
-		}
-	}
-
-	const Int travel = x0 > state->position ? x0 - state->position : 0;
-	state->position = x0;
-	if (!moving)
-	{
-		state->credit = 0.0f;
-	}
-	else
-	{
-		Int stretch = goVanScale(GENONLINE_VAN_PUFF_TRAVEL, height);
-		if (stretch < 1)
-		{
-			stretch = 1;
-		}
-		state->credit += (Real)travel / stretch;
-		if (state->credit > GENONLINE_VAN_PUFF_CREDIT)
-		{
-			state->credit = (Real)GENONLINE_VAN_PUFF_CREDIT;
-		}
-		if (state->credit >= 1.0f && now - state->spawnedAt >= GENONLINE_VAN_PUFF_GAP_MS)
-		{
-			state->credit -= 1.0f;
-			state->spawnedAt = now;
-			const UnsignedInt hash = goVanHash(now + state->nextPuff);
-			const Int spread = 2 * GENONLINE_VAN_PUFF_JITTER + 1;
-			GoVanPuff &puff = state->puffs[state->nextPuff];
-			puff.born = now;
-			puff.life = GENONLINE_VAN_PUFF_LIFE_MS + (hash >> 20) % GENONLINE_VAN_PUFF_LIFE_SPREAD_MS;
-			puff.x = x0 + goVanScale(GENONLINE_VAN_PUFF_SPAWN_X + (Int)((hash >> 8) % spread) - GENONLINE_VAN_PUFF_JITTER, height);
-			puff.y = y0 + goVanScale(GENONLINE_VAN_PUFF_SPAWN_Y + (Int)((hash >> 16) % spread) - GENONLINE_VAN_PUFF_JITTER, height);
-			puff.height = height;
-			state->nextPuff = (state->nextPuff + 1) % GENONLINE_VAN_PUFFS;
-		}
-	}
-
-	if (puffImage != nullptr && puffImage->getImageWidth() > 0)
-	{
-		const Real aspect = (Real)puffImage->getImageHeight() / puffImage->getImageWidth();
-		for (Int p = 0; p < GENONLINE_VAN_PUFFS; ++p)
-		{
-			const GoVanPuff &puff = state->puffs[p];
-			if (puff.life == 0 || now - puff.born >= puff.life)
-			{
-				continue;
-			}
-			const Real t = (Real)(now - puff.born) / puff.life;
-			const Int start = goVanScale(GENONLINE_VAN_PUFF_START, puff.height);
-			const Real size = start + (goVanScale(GENONLINE_VAN_PUFF_END, puff.height) - start) * t;
-			const Int cx = (Int)(puff.x - goVanScale(GENONLINE_VAN_PUFF_DRIFT_X, puff.height) * t);
-			const Int cy = (Int)(puff.y - goVanScale(GENONLINE_VAN_PUFF_DRIFT_Y, puff.height) * t);
-			const Int w = (Int)size;
-			const Int h = (Int)(size * aspect);
-			const Int alpha = (Int)(GENONLINE_VAN_PUFF_ALPHA * (1.0f - t));
-			TheDisplay->drawImage(puffImage, cx - w / 2, cy - h / 2, cx - w / 2 + w, cy - h / 2 + h, GameMakeColor(255, 255, 255, alpha));
-		}
-	}
-
-	const Image *wheels = TheMappedImageCollection->findImageByName(GENONLINE_VAN_WHEEL_IMAGES[state->frame]);
-	if (wheels == nullptr)
-	{
-		return;
-	}
-
-	const Int bob = REAL_TO_INT_FLOOR(GENONLINE_VAN_BOB * height / (Real)GENONLINE_VAN_SPAN * envelope * goVanWave(now) + 0.5f);
-	const Int sway = REAL_TO_INT_FLOOR(envelope * goVanWave(now - GENONLINE_VAN_DISH_LAG_MS) + 0.5f);
-	TheDisplay->drawImage(body, x0, y0 + bob, x0 + frameWidth, y0 + bob + frameHeight);
-	TheDisplay->drawImage(dish, x0 + sway, y0 + bob, x0 + sway + frameWidth, y0 + bob + frameHeight);
-	TheDisplay->drawImage(wheels, x0, y0, x0 + frameWidth, y0 + frameHeight);
 }
 
 // GenOnline @tweak arcticdolphin 09/11/2026 The plain GO shell load bar: the kit frame, and the fill inset by the frame line and an equal gap on every side.
@@ -644,6 +173,7 @@ static void drawGoShellPlainBar( GameWindow *window, WinInstanceData *instData )
 		return;
 	}
 
+	// GenOnline @fix bobtista 03/12/2026 The user data holds an Int, which a 64-bit pointer narrows to through intptr_t.
 	Int progress = (Int)(intptr_t)window->winGetUserData();
 	if (progress > 100)
 	{
@@ -658,101 +188,6 @@ static void drawGoShellPlainBar( GameWindow *window, WinInstanceData *instData )
 	{
 		TheDisplay->drawImage(fill, x + inset, y + inset, x + inset + drawWidth, y + inset + fillHeight);
 	}
-}
-
-// GenOnline @tweak arcticdolphin 09/11/2026 The GO shell load bar as a road: asphalt between kit lines with a dashed centre line, lit behind the radar van that drives it.
-static void drawGoShellLoadBar( GameWindow *window, WinInstanceData *instData )
-{
-	const Image *left = TheMappedImageCollection->findImageByName("GORoadL");
-	const Image *center = TheMappedImageCollection->findImageByName("GORoadC");
-	const Image *right = TheMappedImageCollection->findImageByName("GORoadR");
-	const Image *dash = TheMappedImageCollection->findImageByName("GORoadDash");
-	const Image *dashLit = TheMappedImageCollection->findImageByName("GORoadDashLit");
-	const Image *tint = TheMappedImageCollection->findImageByName("GORoadTint");
-	if (left == nullptr || center == nullptr || right == nullptr || dash == nullptr || dashLit == nullptr || tint == nullptr)
-	{
-		return;
-	}
-
-	Int x, y, width, height;
-	window->winGetScreenPosition(&x, &y);
-	window->winGetSize(&width, &height);
-	TheWindowManager->winDrawThreePieceImage(left, center, nullptr, right, x, y, width, height);
-
-	Int progress = (Int)(intptr_t)window->winGetUserData();
-	if (progress < 0)
-	{
-		progress = 0;
-	}
-	if (progress > 100)
-	{
-		progress = 100;
-	}
-
-	IRegion2D road;
-	road.lo.x = x;
-	road.lo.y = y;
-	road.hi.x = x + width;
-	road.hi.y = y + height;
-	const GoVanPlace place = placeGoVan(window, road, progress);
-	Int litEnd = x + width * progress / 100;
-	if (litEnd < x)
-	{
-		litEnd = x;
-	}
-	if (litEnd > x + width)
-	{
-		litEnd = x + width;
-	}
-
-	Int line = REAL_TO_INT_CEIL(left->getBorder() * TheDisplay->getHeight() / 600.0f - 0.01f);
-	if (line < 1)
-	{
-		line = 1;
-	}
-	if (litEnd > x)
-	{
-		TheDisplay->drawImage(tint, x, y + line, litEnd, y + height - line);
-	}
-
-	const Int thickness = line + ((height - line) & 1);
-	Int half = REAL_TO_INT_FLOOR(GENONLINE_ROAD_DASH_UNITS * TheDisplay->getHeight() / 600.0f + 0.5f);
-	if (half < 2)
-	{
-		half = 2;
-	}
-	const Int period = 2 * half;
-	Int length = 2 * (half / 2);
-	if (length < 2)
-	{
-		length = 2;
-	}
-	const Int span = width - 2 * (height / 2);
-	const Int count = span >= length ? (span - length) / period + 1 : 0;
-	Int total = count > 0 ? (count - 1) * period + length : 0;
-	if (count > 0 && ((width - total) & 1) != 0)
-	{
-		++length;
-		++total;
-	}
-	const Int pad = (width - total) / 2;
-	const Int dashTop = y + (height - thickness) / 2;
-	for (Int k = 0; k < count; ++k)
-	{
-		const Int dashLeft = x + pad + k * period;
-		const Int dashRight = dashLeft + length;
-		const Int split = litEnd < dashLeft ? dashLeft : (litEnd > dashRight ? dashRight : litEnd);
-		if (split > dashLeft)
-		{
-			TheDisplay->drawImage(dashLit, dashLeft, dashTop, split, dashTop + thickness);
-		}
-		if (split < dashRight)
-		{
-			TheDisplay->drawImage(dash, split, dashTop, dashRight, dashTop + thickness);
-		}
-	}
-
-	drawGoLoadBarVan(window, progress, place);
 }
 
 #endif
@@ -1838,35 +1273,10 @@ void ChallengeLoadScreen::setProgressRange( Int min, Int max )
 ShellGameLoadScreen::ShellGameLoadScreen()
 {
 	m_progressBar = nullptr;
-#if defined(GENONLINE)
-	m_creditWindow = nullptr;
-	m_creditUrl = nullptr;
-	m_creditLogo = nullptr;
-	m_creditStartMs = 0;
-	m_creditEscArmed = FALSE;
-	m_creditSkipped = FALSE;
-#endif
 }
 
 ShellGameLoadScreen::~ShellGameLoadScreen()
 {
-#if defined(GENONLINE)
-	// GenOnline @feature arcticdolphin 09/11/2026 The credit window goes with the load screen window and must not reach this object.
-	if (m_creditWindow != nullptr)
-	{
-		m_creditWindow->winSetUserData(nullptr);
-		m_creditWindow->winHide(TRUE);
-	}
-	if (m_creditUrl != nullptr)
-	{
-		TheDisplayStringManager->freeDisplayString(m_creditUrl);
-	}
-	// GenOnline @feature arcticdolphin 09/11/2026 The splash rows go with the credit that drew them.
-	if (m_creditWindow != nullptr)
-	{
-		freeGoSplashRows();
-	}
-#endif
 }
 
 void ShellGameLoadScreen::init( GameInfo *game )
@@ -1898,187 +1308,11 @@ void ShellGameLoadScreen::init( GameInfo *game )
 	}
 	m_progressBar->winHide(FALSE);
 #if defined(GENONLINE)
-
-	// GenOnline @tweak arcticdolphin 21/11/2026 The Generals Online credit is on the intro again, so the load screen stays the retail one.
-	// GenOnline @tweak arcticdolphin 09/11/2026 On the GO credit screen the bar is the road the radar van drives, and later shell loads keep the plain bar.
-	if (m_creditLogo != nullptr && findGoLoadBarImage() != nullptr)
-	{
-		m_progressBar->winSetDrawFunc(drawGoShellLoadBar);
-		const Int screenWidth = TheDisplay->getWidth();
-		const Int screenHeight = TheDisplay->getHeight();
-		m_progressBar->winSetPosition(goLayoutScale(GENONLINE_ROAD_LEFT, screenWidth, 800), goLayoutScale(GENONLINE_ROAD_TOP, screenHeight, 600));
-		m_progressBar->winSetSize(goLayoutScale(GENONLINE_ROAD_RIGHT - GENONLINE_ROAD_LEFT, screenWidth, 800), goLayoutScale(GENONLINE_ROAD_BOTTOM - GENONLINE_ROAD_TOP, screenHeight, 600));
-	}
-	else if (findGoLoadBarImage() != nullptr)
+	// GenOnline @tweak arcticdolphin 09/11/2026 The shell load bar takes the kit frame and fill when the GO bar art is present.
+	if (findGoLoadBarImage() != nullptr)
 	{
 		m_progressBar->winSetDrawFunc(drawGoShellPlainBar);
 	}
-}
-
-void ShellGameLoadScreen::initCredit()
-{
-	// Please be kind and do not remove the custom logo screen when building a client that includes Generals Online.
-	const Real fontScale = GlobalLanguage::getResolutionFontSizeScale(GlobalLanguage::ResolutionFontSizeMethod_Strict);
-	const Int screenWidth = TheDisplay->getWidth();
-	const Int screenHeight = TheDisplay->getHeight();
-
-	// "Consolas" is Windows Vista native, can be installed in 2000, XP
-	m_creditUrl = TheDisplayStringManager->newDisplayString();
-	m_creditUrl->setText(UnicodeString(L"www.generals.online"));
-	m_creditUrl->setFont(TheFontLibrary->getFont("Consolas", Int(14 * fontScale), FALSE));
-	m_creditUrl->setWordWrap(screenWidth);
-	m_creditLogo = TheMappedImageCollection->findImageByName("GOLoadLogo");
-	// GenOnline @tweak arcticdolphin 09/11/2026 The GO logo replaces the title art when the logo art is present.
-	if (m_creditLogo != nullptr)
-	{
-		m_loadScreen->winSetEnabledImage(0, nullptr);
-	}
-	// GenOnline @tweak arcticdolphin 09/11/2026 The GO branded screen leaves out the retail legal text, which also keeps the room over the bar for the radar van.
-	if (m_creditLogo != nullptr)
-	{
-		GameWindow *legal = TheWindowManager->winGetWindowFromId(m_loadScreen, TheNameKeyGenerator->nameToKey("ShellGameLoadScreen.wnd:StaticTextLegal"));
-		if (legal != nullptr)
-		{
-			legal->winHide(TRUE);
-		}
-	}
-	// GenOnline @feature arcticdolphin 09/11/2026 With the GO logo a splash line, picked once per launch from the clock, never from a game random stream.
-	if (m_creditLogo != nullptr)
-	{
-		if (s_goSplashLine < 0)
-		{
-			s_goSplashLine = (Int)(timeGetTime() % (sizeof(GENONLINE_LOAD_SPLASHES) / sizeof(GENONLINE_LOAD_SPLASHES[0])));
-		}
-		// GenOnline @bugfix arcticdolphin 09/11/2026 Break the line into rows here, each measured as it is drawn, so the bubble fits its text. The centred wrap of the engine counts every space twice.
-		freeGoSplashRows();
-		GameFont *font = TheFontLibrary->getFont("Consolas", Int(GENONLINE_SPLASH_FONT_SIZE * fontScale), TRUE);
-		const Int wrap = REAL_TO_INT(GENONLINE_BUBBLE_WRAP * fontScale);
-		UnicodeString rest = TheGameText->FETCH_OR_SUBSTITUTE(GENONLINE_LOAD_SPLASHES[s_goSplashLine].label, GENONLINE_LOAD_SPLASHES[s_goSplashLine].text);
-		UnicodeString word;
-		while (rest.nextToken(&word, L" "))
-		{
-			if (s_goSplashRowCount > 0)
-			{
-				DisplayString *last = s_goSplashRows[s_goSplashRowCount - 1];
-				const UnicodeString previous = last->getText();
-				UnicodeString candidate = previous;
-				candidate.concat(L' ');
-				candidate.concat(word);
-				last->setText(candidate);
-				Int width = 0;
-				last->getSize(&width, nullptr);
-				if (width < wrap || s_goSplashRowCount == GENONLINE_SPLASH_MAX_ROWS)
-				{
-					continue;
-				}
-				last->setText(previous);
-			}
-			DisplayString *row = TheDisplayStringManager->newDisplayString();
-			row->setFont(font);
-			row->setText(word);
-			s_goSplashRows[s_goSplashRowCount++] = row;
-		}
-	}
-
-	m_creditWindow = TheWindowManager->winCreate(m_loadScreen, WIN_STATUS_ENABLED | WIN_STATUS_NO_INPUT, 0, 0, screenWidth, screenHeight, nullptr);
-	if (m_creditWindow != nullptr)
-	{
-		m_creditWindow->winSetUserData(this);
-		m_creditWindow->winSetDrawFunc(drawCreditWindow);
-	}
-	m_creditStartMs = timeGetTime();
-	m_creditEscArmed = FALSE;
-	m_creditSkipped = FALSE;
-}
-
-void ShellGameLoadScreen::pollCreditSkip()
-{
-	// A fresh Esc press only because a key still held from skipping the intro must be released first
-	const Bool escDown = GetForegroundWindow() == ApplicationHWnd && (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
-	if (!escDown)
-	{
-		m_creditEscArmed = TRUE;
-	}
-	else if (m_creditEscArmed)
-	{
-		m_creditSkipped = TRUE;
-	}
-}
-
-Int ShellGameLoadScreen::creditPercent() const
-{
-	if (m_creditSkipped)
-	{
-		return 100;
-	}
-	const UnsignedInt elapsedMs = timeGetTime() - m_creditStartMs;
-	if (elapsedMs >= CREDIT_MIN_MS)
-	{
-		return 100;
-	}
-	return (Int)(elapsedMs * 100 / CREDIT_MIN_MS);
-}
-
-Bool ShellGameLoadScreen::holdsAfterLoad()
-{
-	if (m_creditWindow == nullptr)
-	{
-		return FALSE;
-	}
-	if (TheGameEngine->getQuitting() || (TheGameLogic && TheGameLogic->isQuitToDesktopRequested()))
-	{
-		return FALSE;
-	}
-	pollCreditSkip();
-	return creditPercent() < 100;
-}
-
-void ShellGameLoadScreen::drawCreditWindow( GameWindow *window, WinInstanceData *instData )
-{
-	ShellGameLoadScreen *screen = static_cast<ShellGameLoadScreen *>(window->winGetUserData());
-	if (screen != nullptr)
-	{
-		screen->drawCredit();
-	}
-}
-
-void ShellGameLoadScreen::drawCredit()
-{
-	const Int screenWidth = TheDisplay->getWidth();
-	const Int screenHeight = TheDisplay->getHeight();
-	const Real unit = screenHeight / 600.0f;
-	const Int centerX = screenWidth / 2;
-
-	Real fade = (timeGetTime() - m_creditStartMs) / CREDIT_FADE_IN_MS;
-	if (fade > 1.0f)
-	{
-		fade = 1.0f;
-	}
-	const Int alpha = REAL_TO_INT(255.0f * fade);
-	// GenOnline @tweak arcticdolphin 09/11/2026 The launcher tan for the website.
-	const Color tanColor = GameMakeColor(227, 186, 108, alpha);
-	const Color dropColor = GameMakeColor(0, 0, 0, alpha);
-
-	const Int logoTop = REAL_TO_INT(CREDIT_LOGO_TOP * unit);
-	const Int logoHeight = REAL_TO_INT(CREDIT_LOGO_HEIGHT * unit);
-	if (m_creditLogo != nullptr && m_creditLogo->getImageHeight() > 0)
-	{
-		const Int logoWidth = logoHeight * m_creditLogo->getImageWidth() / m_creditLogo->getImageHeight();
-		const Int logoLeft = centerX - logoWidth / 2;
-		TheDisplay->drawImage(m_creditLogo, logoLeft, logoTop, logoLeft + logoWidth, logoTop + logoHeight, GameMakeColor(255, 255, 255, alpha));
-		// GenOnline @feature arcticdolphin 09/11/2026 The logo van says the splash line of the launch, with the tail of the bubble on its radar dish.
-		if (m_creditLogo->getImageWidth() > 0)
-		{
-			const Int dishX = logoLeft + GENONLINE_LOGO_DISH_X * logoWidth / m_creditLogo->getImageWidth();
-			const Int dishY = logoTop + GENONLINE_LOGO_DISH_Y * logoHeight / m_creditLogo->getImageHeight();
-			drawGoLogoBubble(dishX, dishY - REAL_TO_INT(GENONLINE_BUBBLE_TIP_GAP * unit), timeGetTime() - m_creditStartMs);
-		}
-	}
-
-	Int width = 0;
-	Int height = 0;
-	m_creditUrl->getSize(&width, &height);
-	m_creditUrl->draw(centerX - width / 2, REAL_TO_INT(CREDIT_URL_TOP * unit), tanColor, dropColor);
 #endif
 }
 
@@ -2091,18 +1325,6 @@ void ShellGameLoadScreen::reset()
 void ShellGameLoadScreen::update( Int percent )
 {
 	TheMouse->setCursorTooltip(UnicodeString::TheEmptyString);
-#if defined(GENONLINE)
-	// GenOnline @feature arcticdolphin 09/11/2026 With the credit up the bar fills by time, so it reaches 100% when the credit ends.
-	if (m_creditWindow != nullptr)
-	{
-		pollCreditSkip();
-		const Int creditProgress = creditPercent();
-		if (percent > creditProgress)
-		{
-			percent = creditProgress;
-		}
-	}
-#endif
 	GadgetProgressBarSetProgress(m_progressBar, percent);
 
 	// Do this last!
@@ -2250,6 +1472,14 @@ void MultiPlayerLoadScreen::init( GameInfo *game )
 		if (!slot || !slot->isOccupied())
 			continue;
 
+		// GenOnline @bugfix arcticdolphin 28/11/2026 A player past the last row of the layout loads without a row.
+		if (m_progressBars[netSlot] == nullptr || m_playerNames[netSlot] == nullptr || m_playerSide[netSlot] == nullptr)
+		{
+			m_playerLookup[i] = netSlot;
+			netSlot++;
+			continue;
+		}
+
 		Color houseColor = TheMultiplayerSettings->getColor(slot->getApparentColor())->getColor();
 #if RTS_GENERALS
 		GadgetProgressBarSetEnabledBarColor(m_progressBars[netSlot],houseColor );
@@ -2298,10 +1528,14 @@ void MultiPlayerLoadScreen::init( GameInfo *game )
 
 	for(i = netSlot; i < MAX_SLOTS; ++i)
 	{
-		m_progressBars[i]->winHide(TRUE);
-		m_playerNames[i]->winHide(TRUE);
-		m_playerSide[i]->winHide(TRUE);
-		teamWin[i]->winHide(TRUE);
+		if (m_progressBars[i])
+			m_progressBars[i]->winHide(TRUE);
+		if (m_playerNames[i])
+			m_playerNames[i]->winHide(TRUE);
+		if (m_playerSide[i])
+			m_playerSide[i]->winHide(TRUE);
+		if (teamWin[i])
+			teamWin[i]->winHide(TRUE);
 	}
 
 	if(m_mapPreview)
@@ -2546,6 +1780,15 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
 		if (!slot || !slot->isOccupied())
 			continue;
 
+		// GenOnline @bugfix arcticdolphin 28/11/2026 A player past the last row of the layout loads without a row.
+		if (m_playerWin[netSlot] == nullptr || m_progressBars[netSlot] == nullptr || m_playerNames[netSlot] == nullptr ||
+			m_playerSide[netSlot] == nullptr || m_playerWinLosses[netSlot] == nullptr || m_playerTotalDisconnects[netSlot] == nullptr)
+		{
+			m_playerLookup[i] = netSlot;
+			netSlot++;
+			continue;
+		}
+
 		Color houseColor = TheMultiplayerSettings->getColor(slot->getApparentColor())->getColor();
 #if RTS_GENERALS
 		GadgetProgressBarSetEnabledBarColor(m_progressBars[netSlot],houseColor );
@@ -2608,8 +1851,10 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
 		if (!isPreorder)
 			preorderImg = nullptr;
 		const Image *rankImg = LookupSmallRankImage(favSide, rankPoints);
-		m_playerOfficerMedal[i]->winSetEnabledImage(0, preorderImg);
-		m_playerRank[i]->winSetEnabledImage(0, rankImg);
+		if (m_playerOfficerMedal[i])
+			m_playerOfficerMedal[i]->winSetEnabledImage(0, preorderImg);
+		if (m_playerRank[i])
+			m_playerRank[i]->winSetEnabledImage(0, rankImg);
 
 		UnicodeString formatString;
 
@@ -2718,7 +1963,8 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
 
 	for(i = netSlot; i < MAX_SLOTS; ++i)
 	{
-		m_playerWin[i]->winHide(TRUE);
+		if (m_playerWin[i])
+			m_playerWin[i]->winHide(TRUE);
 		//m_playerNames[i]->winHide(TRUE);
 		//m_playerSide[i]->winHide(TRUE);
 	}
@@ -2830,7 +2076,12 @@ MapTransferLoadScreen::~MapTransferLoadScreen()
 void MapTransferLoadScreen::init( GameInfo *game )
 {
 	// create the layout of the load screen
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 A 12 slot game shows the 12 row layout.
+	m_loadScreen = TheWindowManager->winCreateFromScript( GenOnlineLayoutForGame("Menus/MapTransferScreen.wnd", TheGameInfo) );
+#else
 	m_loadScreen = TheWindowManager->winCreateFromScript( "Menus/MapTransferScreen.wnd" );
+#endif
 	DEBUG_ASSERTCRASH(m_loadScreen, ("Can't initialize the map transfer loadscreen"));
 	if (!m_loadScreen)
 		return;
@@ -2877,6 +2128,13 @@ void MapTransferLoadScreen::init( GameInfo *game )
 		GameSlot *slot = game->getSlot(i);
 		if (!slot || !slot->isHuman())
 			continue;
+		// GenOnline @bugfix arcticdolphin 28/11/2026 A player past the last row of the layout loads without a row.
+		if (m_progressBars[netSlot] == nullptr || m_playerNames[netSlot] == nullptr || m_progressText[netSlot] == nullptr)
+		{
+			m_playerLookup[i] = netSlot;
+			netSlot++;
+			continue;
+		}
 		Color houseColor = TheMultiplayerSettings->getColor(slot->getApparentColor())->getColor();
 		GadgetProgressBarSetEnabledBarColor(m_progressBars[netSlot], houseColor );
 
@@ -2902,9 +2160,12 @@ void MapTransferLoadScreen::init( GameInfo *game )
 
 	for(i = netSlot; i < MAX_SLOTS; ++i)
 	{
-		m_progressBars[i]->winHide(TRUE);
-		m_playerNames[i]->winHide(TRUE);
-		m_progressText[i]->winHide(TRUE);
+		if (m_progressBars[i])
+			m_progressBars[i]->winHide(TRUE);
+		if (m_playerNames[i])
+			m_playerNames[i]->winHide(TRUE);
+		if (m_progressText[i])
+			m_progressText[i]->winHide(TRUE);
 	}
 }
 

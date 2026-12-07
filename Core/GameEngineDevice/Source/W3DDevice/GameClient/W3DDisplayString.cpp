@@ -243,12 +243,16 @@ void W3DDisplayString::draw( Int x, Int y, Color color, Color dropColor, Int xDr
 
 	m_textRenderer.Render();
 #if defined(GENONLINE)
-	// GenOnline @feature arcticdolphin 01/12/2026 A boxed span gets a one pixel outline with a pixel of room around its glyphs.
+	// GenOnline @feature arcticdolphin 01/12/2026 A boxed span gets a one pixel outline with a pixel of room left and right of its glyphs.
+	// The renderer keeps only boxes inside the string's own clip, and the display clip can still hold another cell's region, such as a list box icon column.
+	const Bool displayClipped = TheDisplay->isClippingEnabled();
+	TheDisplay->enableClipping( FALSE );
 	for( Int i = 0; i < m_textRenderer.Get_Box_Count(); ++i )
 	{
 		const RectClass &box = m_textRenderer.Get_Box_Rect( i );
-		TheDisplay->drawOpenRect( (Int)box.Left - 1, (Int)box.Top - 1, (Int)box.Width() + 2, (Int)box.Height() + 2, 1.0f, m_textRenderer.Get_Box_Color( i ) );
+		TheDisplay->drawOpenRect( (Int)box.Left - 1, (Int)box.Top, (Int)box.Width() + 2, (Int)box.Height(), 1.0f, m_textRenderer.Get_Box_Color( i ) );
 	}
+	TheDisplay->enableClipping( displayClipped );
 #endif
 
 	// we are for sure using display resources now

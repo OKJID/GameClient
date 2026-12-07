@@ -183,7 +183,7 @@ void GenOnlineStartPatchCheck()
     // GenOnline @feature arcticdolphin 09/11/2026 One sign-in dialog shows every step of the Online path, without its layout the message boxes and the sign-in screen stay.
     GOSignInDialogOpen();
 
-#ifndef __APPLE__
+#if defined(_WIN32)
     SYSTEM_INFO SystemInfo;
     GetSystemInfo(&SystemInfo);
 

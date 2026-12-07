@@ -83,6 +83,16 @@ SkirmishGameInfo *TheSkirmishGameInfo = nullptr;
 // window ids ------------------------------------------------------------------------------
 static NameKeyType parentSkirmishGameOptionsID = NAMEKEY_INVALID;
 static NameKeyType textEntryPlayerNameID = NAMEKEY_INVALID;
+// GenOnline @feature arcticdolphin 28/11/2026 The rows of the screen are the slots of the game, its layout has no rows past them.
+static Int skirmishSlots()
+{
+#if defined(GENONLINE)
+	return TheSkirmishGameInfo ? TheSkirmishGameInfo->getSlotCount() : GENONLINE_RETAIL_SLOTS;
+#else
+	return MAX_SLOTS;
+#endif
+}
+
 static NameKeyType comboBoxPlayerID[MAX_SLOTS] = { NAMEKEY_INVALID,NAMEKEY_INVALID,
 																											NAMEKEY_INVALID,NAMEKEY_INVALID,
 																											NAMEKEY_INVALID,NAMEKEY_INVALID,
@@ -118,6 +128,10 @@ static NameKeyType buttonExitID = NAMEKEY_INVALID;
 static NameKeyType buttonStartID = NAMEKEY_INVALID;
 static NameKeyType buttonSelectMapID = NAMEKEY_INVALID;
 static NameKeyType buttonResetID = NAMEKEY_INVALID;
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 02/12/2026 The starting cash combo box exists in the GenOnline layout.
+static NameKeyType comboBoxStartingCashID = NAMEKEY_INVALID;
+#endif
 static NameKeyType windowMapID = NAMEKEY_INVALID;
 static NameKeyType sliderGameSpeedID = NAMEKEY_INVALID;
 static NameKeyType staticTextGameSpeedID = NAMEKEY_INVALID;
@@ -127,6 +141,10 @@ static GameWindow *parentSkirmishGameOptions = nullptr;
 static GameWindow *buttonExit = nullptr;
 static GameWindow *buttonStart = nullptr;
 static GameWindow *buttonSelectMap = nullptr;
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 02/12/2026 The starting cash combo box exists in the GenOnline layout.
+static GameWindow *comboBoxStartingCash = nullptr;
+#endif
 static GameWindow *textEntryMapDisplay = nullptr;
 static GameWindow *buttonReset = nullptr;
 static GameWindow *windowMap = nullptr;
@@ -158,7 +176,7 @@ static Int getNextSelectablePlayer(Int start)
 {
 	if (!TheSkirmishGameInfo->amIHost())
 		return -1;
-	for (Int j=start; j<MAX_SLOTS; ++j)
+	for (Int j=start; j<skirmishSlots(); ++j)
 	{
 		GameSlot *slot = TheSkirmishGameInfo->getSlot(j);
 		if (slot && slot->getStartPos() == -1 && (j==TheSkirmishGameInfo->getLocalSlotNum() || slot->isAI()))
@@ -358,6 +376,11 @@ Bool SkirmishPreferences::write()
 
 	(*this)["UserName"] = UnicodeStringToQuotedPrintable(TheSkirmishGameInfo->getConstSlot(0)->getName());
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 02/12/2026 The chosen starting cash is saved with the other skirmish preferences.
+	setStartingCash( TheSkirmishGameInfo->getStartingCash() );
+#endif
+
 	setSlotList();
 
 //	NameKeyType sliderGameSpeedID = TheNameKeyGenerator->nameToKey( "SkirmishGameOptionsMenu.wnd:SliderGameSpeed" );
@@ -374,7 +397,7 @@ static void playerTooltip(GameWindow *window,
 													UnsignedInt mouse)
 {
 	Int idx = -1;
-	for (Int i=1; i<MAX_SLOTS; ++i)
+	for (Int i=1; i<skirmishSlots(); ++i)
 	{
 		if (window && window == GadgetComboBoxGetEditBox(comboBoxPlayer[i]))
 		{
@@ -644,6 +667,11 @@ void positionStartSpotControls( GameWindow *win, GameWindow *mapWindow, Coord3D 
 	{
 		if(buttonMapStartPositions[i] == win)
 			break;
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 28/11/2026 A layout with fewer start position markers than slots ends the list early.
+		if(buttonMapStartPositions[i] == nullptr)
+			break;
+#endif
 		ICoord2D tempPos;
 		buttonMapStartPositions[i]->winGetScreenPosition(&tempPos.x, &tempPos.y);
 		// we're inside the other gadget
@@ -968,7 +996,7 @@ static void handleColorSelection(int index)
 			Bool colorAvailable = TRUE;
 			if(color != -1 )
 			{
-				for(Int i=0; i <MAX_SLOTS; i++)
+				for(Int i=0; i <skirmishSlots(); i++)
 				{
 					GameSlot *checkSlot = myGame->getSlot(i);
 					if(checkSlot && color == checkSlot->getColor() && slot != checkSlot)
@@ -1024,7 +1052,7 @@ static void handleStartPositionSelection(int index, Int position)
 		}
 
 		Bool isAvailable = TRUE;
-		for(Int i = 0; i < MAX_SLOTS; ++i)
+		for(Int i = 0; i < skirmishSlots(); ++i)
 		{
 			if(i != index && myGame->getSlot(i)->getStartPos() == position)
 			{
@@ -1038,6 +1066,28 @@ static void handleStartPositionSelection(int index, Int position)
 		}
 	}
 }
+
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 02/12/2026 The selected starting cash entry is copied into the skirmish game info.
+static void handleStartingCashSelection()
+{
+	GameInfo *myGame = TheSkirmishGameInfo;
+
+	if (myGame && comboBoxStartingCash)
+	{
+		Int selIndex = -1;
+		GadgetComboBoxGetSelectedPos(comboBoxStartingCash, &selIndex);
+		if (selIndex < 0)
+		{
+			return;
+		}
+
+		Money startingCash;
+		startingCash.deposit( (UnsignedInt)(uintptr_t)GadgetComboBoxGetItemData( comboBoxStartingCash, selIndex ), FALSE, FALSE );
+		myGame->setStartingCash( startingCash );
+	}
+}
+#endif
 
 static void handleTeamSelection(int index)
 {
@@ -1072,6 +1122,10 @@ void InitSkirmishGameGadgets()
 	textEntryMapDisplayID = TheNameKeyGenerator->nameToKey( "SkirmishGameOptionsMenu.wnd:TextEntryMapDisplay" );
 	buttonSelectMapID = TheNameKeyGenerator->nameToKey( "SkirmishGameOptionsMenu.wnd:ButtonSelectMap" );
 	buttonResetID = TheNameKeyGenerator->nameToKey( "SkirmishGameOptionsMenu.wnd:ButtonReset" );
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 02/12/2026 The starting cash combo box is optional so the retail layout still loads.
+	comboBoxStartingCashID = TheNameKeyGenerator->nameToKey( "SkirmishGameOptionsMenu.wnd:ComboBoxStartingCash" );
+#endif
 	windowMapID = TheNameKeyGenerator->nameToKey( "SkirmishGameOptionsMenu.wnd:MapWindow" );
 	staticTextGameSpeedID = TheNameKeyGenerator->nameToKey( "SkirmishGameOptionsMenu.wnd:StaticTextGameSpeed" );
 	// Initialize the pointers to our gadgets
@@ -1089,6 +1143,14 @@ void InitSkirmishGameGadgets()
 	DEBUG_ASSERTCRASH(buttonReset, ("Could not find the buttonReset"));
 	staticTextGameSpeed = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, staticTextGameSpeedID );
 	DEBUG_ASSERTCRASH(staticTextGameSpeed, ("Could not find the staticTextGameSpeed"));
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 02/12/2026 The starting cash combo box is filled once the gadgets are found.
+	comboBoxStartingCash = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, comboBoxStartingCashID );
+	if (comboBoxStartingCash)
+	{
+		PopulateStartingCashComboBox(comboBoxStartingCash, TheSkirmishGameInfo);
+	}
+#endif
 
 	textEntryPlayerNameID = TheNameKeyGenerator->nameToKey( "SkirmishGameOptionsMenu.wnd:TextEntryPlayerName" );
   textEntryPlayerName = TheWindowManager->winGetWindowFromId( nullptr, textEntryPlayerNameID );
@@ -1100,7 +1162,7 @@ void InitSkirmishGameGadgets()
 	windowMap->winSetTooltipFunc(MapSelectorTooltip);
 
 	Int i = 0;
-	for (; i < MAX_SLOTS; i++)
+	for (; i < skirmishSlots(); i++)
 	{
 		AsciiString tmpString;
 		tmpString.format("SkirmishGameOptionsMenu.wnd:ComboBoxPlayer%d", i);
@@ -1162,7 +1224,7 @@ void InitSkirmishGameGadgets()
 		DEBUG_ASSERTCRASH(buttonMapStartPosition[i], ("Could not find the ButtonMapStartPosition[%d]",i ));
 	}
 
-	for (i = 0; i < MAX_SLOTS; ++i)
+	for (i = 0; i < skirmishSlots(); ++i)
 	{
 		PopulateColorComboBox(i, comboBoxColor, TheSkirmishGameInfo );
 		GadgetComboBoxSetSelectedPos(comboBoxColor[i], 0);
@@ -1258,7 +1320,7 @@ void updateSkirmishGameOptions()
 	else
 	{
 		ShowUnderlyingGUIElements(FALSE, layoutFilename, parentName, gadgetsToHide, perPlayerGadgetsToHide );
-		for (Int i=1; i<MAX_SLOTS; ++i)
+		for (Int i=1; i<skirmishSlots(); ++i)
 		{
 			GadgetComboBoxSetSelectedPos(comboBoxPlayer[i], 0);
 		}
@@ -1330,6 +1392,11 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 		TheSkirmishGameInfo->markPlayerAsPreorder(0);
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 02/12/2026 The saved starting cash is restored from the skirmish preferences.
+	TheSkirmishGameInfo->setStartingCash( prefs.getStartingCash() );
+#endif
+
   TheSkirmishGameInfo->setMap(prefs.getPreferredMap());
 	const MapMetaData *md = TheMapCache->findMap(TheSkirmishGameInfo->getMap());
 	if (!md)
@@ -1350,6 +1417,23 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	{
     GadgetStaticTextSetText(textEntryMapDisplay, it->second.m_displayName);
   }
+
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 02/12/2026 The combo box shows the starting cash of the skirmish game info.
+	if (comboBoxStartingCash)
+	{
+		Int itemCount = GadgetComboBoxGetLength(comboBoxStartingCash);
+		for (Int index = 0; index < itemCount; index++)
+		{
+			Int value = (Int)(intptr_t)GadgetComboBoxGetItemData(comboBoxStartingCash, index);
+			if (value == TheSkirmishGameInfo->getStartingCash().countMoney())
+			{
+				GadgetComboBoxSetSelectedPos(comboBoxStartingCash, index, TRUE);
+				break;
+			}
+		}
+	}
+#endif
 
 	skirmishPositionStartSpots();
 	//updateSkirmishGameOptions();
@@ -1377,7 +1461,7 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	//buttonSelectMap->winEnable( TRUE );
 	//updateSkirmishGameOptions();
 
-	for (Int i = 0; i < MAX_SLOTS; ++i)
+	for (Int i = 0; i < skirmishSlots(); ++i)
 	{
 		comboBoxColor[i]->winEnable(TRUE);
 		comboBoxPlayerTemplate[i]->winEnable(TRUE);
@@ -1559,7 +1643,15 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 			{
 				GameWindow *control = (GameWindow *)mData1;
 				Int controlID = control->winGetWindowId();
-				for (Int i = 0; i < MAX_SLOTS; i++)
+#if defined(GENONLINE)
+				// GenOnline @feature arcticdolphin 02/12/2026 A starting cash selection is handled before the per slot combo boxes.
+				if (comboBoxStartingCash && controlID == comboBoxStartingCashID)
+				{
+					handleStartingCashSelection();
+					break;
+				}
+#endif
+				for (Int i = 0; i < skirmishSlots(); i++)
 				{
 					if (controlID == comboBoxColorID[i])
 					{
@@ -1651,12 +1743,12 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 				}
 				else
 				{
-					for (Int i = 0; i < MAX_SLOTS; i++)
+					for (Int i = 0; i < skirmishSlots(); i++)
 					{
 						if (controlID == buttonMapStartPositionID[i])
 						{
 							Int playerIdxInPos = -1;
-							for (Int j=0; j<MAX_SLOTS; ++j)
+							for (Int j=0; j<skirmishSlots(); ++j)
 							{
 								GameSlot *slot = TheSkirmishGameInfo->getSlot(j);
 								if (slot && slot->getStartPos() == i)
@@ -1699,12 +1791,12 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 		{
 			GameWindow *control = (GameWindow *)mData1;
 			Int controlID = control->winGetWindowId();
-			for (Int i = 0; i < MAX_SLOTS; i++)
+			for (Int i = 0; i < skirmishSlots(); i++)
 			{
 				if (controlID == buttonMapStartPositionID[i])
 				{
 					Int playerIdxInPos = -1;
-					for (Int j=0; j<MAX_SLOTS; ++j)
+					for (Int j=0; j<skirmishSlots(); ++j)
 					{
 						GameSlot *slot = TheSkirmishGameInfo->getSlot(j);
 						if (slot && slot->getStartPos() == i)

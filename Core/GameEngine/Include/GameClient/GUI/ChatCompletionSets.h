@@ -42,3 +42,6 @@ void AddRecentChatter(std::vector<std::wstring>& chatters, const std::wstring& a
 void AppendChatName(std::vector<std::wstring>& names, const std::wstring& name, const std::wstring& self);
 
 void AppendChatNames(std::vector<std::wstring>& names, const std::vector<std::wstring>& more, const std::wstring& self);
+
+// Splits a /w or /r line. The command is lower case, the name is empty for /r and the body is the text that follows. Other text returns false.
+bool ParseWhisperCommand(const std::wstring& text, std::wstring& command, std::wstring& name, std::wstring& body);

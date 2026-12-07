@@ -87,6 +87,8 @@
 
 #if defined(GENONLINE)
 #include "GenOnlineD3D8To9.h"
+#include <cstdarg>
+#include <cstdio>
 #endif
 
 const int DEFAULT_RESOLUTION_WIDTH = 640;
@@ -160,6 +162,9 @@ bool								DX8Wrapper::CurrentDX8LightEnables[4];
 bool								DX8Wrapper::IsDeviceLost;
 #if defined(GENONLINE)
 bool								DX8Wrapper::DeviceResetFailed = false;
+bool								DX8Wrapper::DeviceRemoved = false;
+bool								DX8Wrapper::GenOnlineD3D8Fallback = false;
+bool								DX8Wrapper::GenOnlineVSync = false;
 #endif
 int								DX8Wrapper::ZBias;
 float								DX8Wrapper::ZNear;
@@ -269,6 +274,98 @@ bool DX8Wrapper::Is_GenOnline_Borderless()
 	return GenOnlineD3D8To9IsBorderless();
 }
 
+void DX8Wrapper::Apply_GenOnline_VSync()
+{
+	// Windowed D3D8 only waits for the vertical blank with the copy swap, which cannot multisample, so antialiasing keeps the immediate present.
+	if (GenOnlineVSync && IsWindowed && _PresentParameters.MultiSampleType == D3DMULTISAMPLE_NONE)
+	{
+		_PresentParameters.SwapEffect = D3DSWAPEFFECT_COPY_VSYNC;
+		_PresentParameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_DEFAULT;
+		return;
+	}
+	_PresentParameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
+	_PresentParameters.FullScreen_PresentationInterval = (GenOnlineVSync && !IsWindowed) ? D3DPRESENT_INTERVAL_DEFAULT : D3DPRESENT_INTERVAL_IMMEDIATE;
+}
+
+void DX8Wrapper::Set_GenOnline_VSync(bool vsync)
+{
+	if (GenOnlineVSync == vsync)
+	{
+		return;
+	}
+	GenOnlineVSync = vsync;
+	Apply_GenOnline_VSync();
+}
+
+void DX8Wrapper::Set_GenOnline_Minimized(bool minimized)
+{
+	if (!GenOnlineD3D8To9IsEnabled() || (!IsWindowed && !GenOnlineD3D8To9IsBorderless()) || GenOnlineD3D8To9IsComposed() == minimized)
+		return;
+
+	GenOnlineD3D8To9SetComposed(minimized);
+	if (!Reset_Device())
+		GenOnlineD3D8To9SetComposed(!minimized);
+}
+
+// The D3D9 results of a removed or hung device, which the DirectX 8 SDK headers do not define.
+#ifndef D3DERR_DEVICEREMOVED
+#define D3DERR_DEVICEREMOVED MAKE_D3DHRESULT(2160)
+#endif
+#ifndef D3DERR_DEVICEHUNG
+#define D3DERR_DEVICEHUNG MAKE_D3DHRESULT(2164)
+#endif
+
+static DX8Wrapper::GenOnlineLogFunction GenOnlineReleaseLog = nullptr;
+
+void DX8Wrapper::Set_GenOnline_Log(GenOnlineLogFunction log)
+{
+	GenOnlineReleaseLog = log;
+	GenOnlineD3D8To9SetLog(log);
+}
+
+void DX8Wrapper::GenOnline_Log(const char *format, ...)
+{
+	if (GenOnlineReleaseLog == nullptr)
+	{
+		return;
+	}
+	char line[512];
+	va_list args;
+	va_start(args, format);
+	vsnprintf(line, sizeof(line), format, args);
+	va_end(args);
+	GenOnlineReleaseLog(line);
+}
+
+void DX8Wrapper::GenOnline_Mark_Device_Removed(long result)
+{
+	if (!DeviceRemoved)
+	{
+		DeviceRemoved = true;
+		GenOnline_Log("[RENDER] the graphics device was removed or stopped responding hr=0x%08lX backend=%s", static_cast<unsigned long>(result), GenOnlineD3D8To9IsEnabled() ? "d3d9ex" : "d3d8");
+	}
+}
+
+bool DX8Wrapper::Should_Fall_Back_To_D3D8(bool d3d9ex, long result)
+{
+	return d3d9ex && FAILED(result);
+}
+
+bool DX8Wrapper::Is_Device_Removed_Result(long result)
+{
+	return result == D3DERR_DEVICEREMOVED || result == D3DERR_DEVICEHUNG;
+}
+
+void DX8Wrapper::Fullscreen_Window_Rect(const RECT &monitor, bool borderless, int width, int height, RECT &result)
+{
+	result = monitor;
+	if (!borderless)
+	{
+		result.right = monitor.left + width;
+		result.bottom = monitor.top + height;
+	}
+}
+
 #endif
 void MoveRectIntoOtherRect(const RECT& inner, const RECT& outer, int* x, int* y)
 {
@@ -289,6 +386,28 @@ void MoveRectIntoOtherRect(const RECT& inner, const RECT& outer, int* x, int* y)
 }
 
 
+#if defined(GENONLINE)
+// Turns the D3D9Ex backend off for this session and creates the Direct3D interface of the system d3d8.dll.
+IDirect3D8 *DX8Wrapper::GenOnlineCreateSystemD3D8()
+{
+	GenOnlineD3D8To9SetOptions(false, false);
+	GenOnlineD3D8Fallback = true;
+	if (D3D8Lib == nullptr) {
+		D3D8Lib = LoadLibraryEx("D3D8.DLL", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+	}
+	Direct3DCreate8Ptr = D3D8Lib != nullptr ? (Direct3DCreate8Type) GetProcAddress(D3D8Lib, "Direct3DCreate8") : nullptr;
+	if (Direct3DCreate8Ptr == nullptr) {
+		GenOnline_Log("[RENDER] the system d3d8.dll is not available");
+		return nullptr;
+	}
+	IDirect3D8 *direct3d = Direct3DCreate8Ptr(D3D_SDK_VERSION);
+	if (direct3d == nullptr) {
+		GenOnline_Log("[RENDER] Direct3DCreate8 of the system d3d8.dll failed");
+	}
+	return direct3d;
+}
+
+#endif
 bool DX8Wrapper::Init(void * hwnd, bool lite)
 {
 	WWASSERT(!IsInitted);
@@ -369,6 +488,13 @@ bool DX8Wrapper::Init(void * hwnd, bool lite)
 
 			D3DInterface = Direct3DCreate8Ptr(D3D_SDK_VERSION);		// TODO: handle failure cases...
 		}
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 02/12/2026 Without a D3D9 runtime the system D3D8 runs this session.
+		if (D3DInterface == nullptr && GenOnlineD3D8To9IsEnabled()) {
+			GenOnline_Log("[RENDER] the D3D9Ex backend has no Direct3D interface, falling back to the system D3D8 for this session");
+			D3DInterface = GenOnlineCreateSystemD3D8();
+		}
+#endif
 		if (D3DInterface == nullptr) {
 			Shutdown();
 			return(false);
@@ -642,19 +768,37 @@ bool DX8Wrapper::Create_Device()
 				&_PresentParameters,
 				&D3DDevice
 			);
-
-			if (FAILED(hr))
-			{
-				return false;
-			}
-        }
-		else
-		{
-				return false;
 		}
 	}
 
+	// GenOnline @bugfix arcticdolphin 02/12/2026 A D3D9Ex device that cannot be created falls back to the system D3D8 for this session.
+	if (Should_Fall_Back_To_D3D8(GenOnlineD3D8To9IsEnabled(), hr))
+	{
+		GenOnline_Log("[RENDER] the D3D9Ex device failed hr=0x%08lX, falling back to the system D3D8 for this session", static_cast<unsigned long>(hr));
+		D3DInterface->Release();
+		D3DInterface = GenOnlineCreateSystemD3D8();
+		if (D3DInterface == nullptr)
+		{
+			return false;
+		}
+		hr = D3DInterface->CreateDevice(CurRenderDevice, WW3D_DEVTYPE, _Hwnd, Vertex_Processing_Behavior, &_PresentParameters, &D3DDevice);
+	}
+
+	if (FAILED(hr))
+	{
+		GenOnline_Log("[RENDER] device creation failed hr=0x%08lX backend=%s %dx%d windowed=%d",
+			static_cast<unsigned long>(hr), GenOnlineD3D8To9IsEnabled() ? "d3d9ex" : "d3d8", ResolutionWidth, ResolutionHeight, static_cast<int>(IsWindowed));
+		return false;
+	}
+
 	dbgHelpGuard.deactivate();
+
+	const LARGE_INTEGER version = CurrentAdapterIdentifier.DriverVersion;
+	GenOnline_Log("[RENDER] backend=%s fallback=%d adapter=\"%s\" driver=%s version=%u.%u.%u.%u vendor=0x%04lX device=0x%04lX texture_memory=%uMB %dx%d windowed=%d borderless=%d",
+		GenOnlineD3D8To9IsEnabled() ? "d3d9ex" : "d3d8", static_cast<int>(GenOnlineD3D8Fallback), CurrentAdapterIdentifier.Description, CurrentAdapterIdentifier.Driver,
+		static_cast<unsigned>(HIWORD(version.HighPart)), static_cast<unsigned>(LOWORD(version.HighPart)), static_cast<unsigned>(HIWORD(version.LowPart)), static_cast<unsigned>(LOWORD(version.LowPart)),
+		static_cast<unsigned long>(CurrentAdapterIdentifier.VendorId), static_cast<unsigned long>(CurrentAdapterIdentifier.DeviceId), D3DDevice->GetAvailableTextureMem() >> 20,
+		ResolutionWidth, ResolutionHeight, static_cast<int>(IsWindowed), static_cast<int>(GenOnlineD3D8To9IsBorderless()));
 
 	/*
 	** Initialize all subsystems
@@ -1171,16 +1315,11 @@ static bool GenOnlinePlaceWindowForMode(HWND hwnd, bool windowed, int width, int
 	}
 	MONITORINFO mi = {sizeof(MONITORINFO)};
 	::GetMonitorInfo(::MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY), &mi);
-	if (GenOnlineD3D8To9IsBorderless())
-	{
-		// The flip model scales the back buffer to the window, and the window must not stay topmost or other windows cannot come in front of it after an alt tab.
-		::SetWindowPos(hwnd, HWND_NOTOPMOST, mi.rcMonitor.left, mi.rcMonitor.top,
-			mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_NOACTIVATE | SWP_FRAMECHANGED);
-	}
-	else
-	{
-		::SetWindowPos(hwnd, HWND_TOPMOST, mi.rcMonitor.left, mi.rcMonitor.top, width, height, SWP_NOACTIVATE | SWP_FRAMECHANGED);
-	}
+	const bool borderless = GenOnlineD3D8To9IsBorderless();
+	RECT rect;
+	DX8Wrapper::Fullscreen_Window_Rect(mi.rcMonitor, borderless, width, height, rect);
+	// The flip model scales the back buffer to the window, and a borderless window must not stay topmost or other windows cannot come in front of it after an alt tab.
+	::SetWindowPos(hwnd, borderless ? HWND_NOTOPMOST : HWND_TOPMOST, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, SWP_NOACTIVATE | SWP_FRAMECHANGED);
 	return true;
 }
 
@@ -1450,6 +1589,11 @@ bool DX8Wrapper::Set_Render_Device(int dev, int width, int height, int bits, int
 
 	_PresentParameters.MultiSampleType = MultiSampleAntiAliasing;
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 03/12/2026 The vsync setting decides the swap effect and the presentation interval of every new device.
+	Apply_GenOnline_VSync();
+#endif
+
 	/*
 	** Time to actually create the device.
 	*/
@@ -1628,7 +1772,17 @@ bool DX8Wrapper::Set_Device_Resolution(int width,int height,int bits,int windowe
 		}
 #pragma message("TODO: support changing windowed status and changing the bit depth")
 		WWDEBUG_SAY(("DX8Wrapper::Set_Device_Resolution is resetting the device."));
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 02/12/2026 A reset out of exclusive fullscreen leaves the window at the old mode size, so it is placed again.
+		const bool reset = Reset_Device();
+		if (reset && resize_window)
+		{
+			Resize_And_Position_Window();
+		}
+		return reset;
+#else
 		return Reset_Device();
+#endif
 	} else {
 		return false;
 	}
@@ -2060,6 +2214,12 @@ void DX8Wrapper::End_Scene(bool flip_frames)
 		// If the device was lost we need to check for cooperative level and possibly reset the device
 		if (hr==D3DERR_DEVICELOST) {
 			hr=_Get_D3D_Device8()->TestCooperativeLevel();
+#if defined(GENONLINE)
+			if (Is_Device_Removed_Result(hr)) {
+				GenOnline_Mark_Device_Removed(hr);
+			}
+			else
+#endif
 			if (hr==D3DERR_DEVICENOTRESET) {
 				WWDEBUG_SAY(("DX8Wrapper::End_Scene is resetting the device."));
 				Reset_Device();
@@ -2069,6 +2229,12 @@ void DX8Wrapper::End_Scene(bool flip_frames)
 				ThreadClass::Sleep_Ms(200);
 			}
 		}
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 02/12/2026 A removed or hung device takes no reset, so rendering stops and W3DDisplay ends the game.
+		else if (Is_Device_Removed_Result(hr)) {
+			GenOnline_Mark_Device_Removed(hr);
+		}
+#endif
 		else {
 			DX8_ErrorCode(hr);
 		}
@@ -2669,6 +2835,26 @@ void DX8Wrapper::Apply_Render_State_Changes()
 	SNAPSHOT_SAY(("DX8Wrapper::Apply_Render_State_Changes() - finished"));
 }
 
+#if defined(GENONLINE)
+// GenOnline @bugfix arcticdolphin 02/12/2026 D3D9Ex reports exhausted memory as E_OUTOFMEMORY as well, which gets the same retry.
+#define DX8_OUT_OF_MEMORY(ret) ((ret) == D3DERR_OUTOFVIDEOMEMORY || (ret) == static_cast<unsigned>(E_OUTOFMEMORY))
+
+// A texture that cannot be created becomes the missing texture, so its creation failure is logged for the release log.
+static void GenOnline_Log_Texture_Failure(const char *kind, unsigned ret, unsigned width, unsigned height, unsigned depth, unsigned mips, WW3DFormat format, D3DPOOL pool)
+{
+	static unsigned failures = 0;
+	if (!GenOnlineD3D8To9ShouldLogFailure(++failures))
+	{
+		return;
+	}
+	StringClass format_name(0, true);
+	Get_WW3D_Format_Name(format, format_name);
+	DX8Wrapper::GenOnline_Log("[RENDER] %s failed hr=0x%08X %ux%ux%u mips=%u format=%s pool=%d (failure %u)", kind, ret, width, height, depth, mips, format_name.str(), static_cast<int>(pool), failures);
+}
+#else
+#define DX8_OUT_OF_MEMORY(ret) ((ret) == D3DERR_OUTOFVIDEOMEMORY)
+#endif
+
 IDirect3DTexture8 * DX8Wrapper::_Create_DX8_Texture
 (
 	unsigned int width,
@@ -2708,7 +2894,7 @@ IDirect3DTexture8 * DX8Wrapper::_Create_DX8_Texture
 		}
 
 		// If ran out of texture ram, try invalidating some textures and mesh cache.
-		if (ret==D3DERR_OUTOFVIDEOMEMORY) {
+		if (DX8_OUT_OF_MEMORY(ret)) {
 			WWDEBUG_SAY(("Error: Out of memory while creating render target. Trying to release assets..."));
 			// Free all textures that haven't been used in the last 5 seconds
 			TextureClass::Invalidate_Old_Unused_Textures(5000);
@@ -2732,7 +2918,7 @@ IDirect3DTexture8 * DX8Wrapper::_Create_DX8_Texture
 			else {
 				WWDEBUG_SAY(("...Render target creation failed."));
 			}
-			if (ret==D3DERR_OUTOFVIDEOMEMORY) {
+			if (DX8_OUT_OF_MEMORY(ret)) {
 				Non_Fatal_Log_DX8_ErrorCode(ret,__FILE__,__LINE__);
 				return nullptr;
 			}
@@ -2758,7 +2944,7 @@ IDirect3DTexture8 * DX8Wrapper::_Create_DX8_Texture
 		&texture);
 
 	// If ran out of texture ram, try invalidating some textures and mesh cache.
-	if (ret==D3DERR_OUTOFVIDEOMEMORY) {
+	if (DX8_OUT_OF_MEMORY(ret)) {
 		WWDEBUG_SAY(("Error: Out of memory while creating texture. Trying to release assets..."));
 		// Free all textures that haven't been used in the last 5 seconds
 		TextureClass::Invalidate_Old_Unused_Textures(5000);
@@ -2785,6 +2971,12 @@ IDirect3DTexture8 * DX8Wrapper::_Create_DX8_Texture
 		}
 
 	}
+#if defined(GENONLINE)
+	if (FAILED(ret))
+	{
+		GenOnline_Log_Texture_Failure("D3DXCreateTexture", ret, width, height, 1, mip_level_count, format, pool);
+	}
+#endif
 	DX8_ErrorCode(ret);
 
 	return texture;
@@ -2906,7 +3098,7 @@ IDirect3DTexture8 * DX8Wrapper::_Create_DX8_ZTexture
 	}
 
 	// If ran out of texture ram, try invalidating some textures and mesh cache.
-	if (ret==D3DERR_OUTOFVIDEOMEMORY)
+	if (DX8_OUT_OF_MEMORY(ret))
 	{
 		WWDEBUG_SAY(("Error: Out of memory while creating render target. Trying to release assets..."));
 		// Free all textures that haven't been used in the last 5 seconds
@@ -2934,7 +3126,7 @@ IDirect3DTexture8 * DX8Wrapper::_Create_DX8_ZTexture
 		{
 			WWDEBUG_SAY(("...Render target creation failed."));
 		}
-		if (ret==D3DERR_OUTOFVIDEOMEMORY)
+		if (DX8_OUT_OF_MEMORY(ret))
 		{
 			Non_Fatal_Log_DX8_ErrorCode(ret,__FILE__,__LINE__);
 			return nullptr;
@@ -2997,7 +3189,7 @@ IDirect3DCubeTexture8* DX8Wrapper::_Create_DX8_Cube_Texture
 		}
 
 		// If ran out of texture ram, try invalidating some textures and mesh cache.
-		if (ret==D3DERR_OUTOFVIDEOMEMORY)
+		if (DX8_OUT_OF_MEMORY(ret))
 		{
 			WWDEBUG_SAY(("Error: Out of memory while creating render target. Trying to release assets..."));
 			// Free all textures that haven't been used in the last 5 seconds
@@ -3025,7 +3217,7 @@ IDirect3DCubeTexture8* DX8Wrapper::_Create_DX8_Cube_Texture
 			{
 				WWDEBUG_SAY(("...Render target creation failed."));
 			}
-			if (ret==D3DERR_OUTOFVIDEOMEMORY)
+			if (DX8_OUT_OF_MEMORY(ret))
 			{
 				Non_Fatal_Log_DX8_ErrorCode(ret,__FILE__,__LINE__);
 				return nullptr;
@@ -3053,7 +3245,7 @@ IDirect3DCubeTexture8* DX8Wrapper::_Create_DX8_Cube_Texture
 	);
 
 	// If ran out of texture ram, try invalidating some textures and mesh cache.
-	if (ret==D3DERR_OUTOFVIDEOMEMORY)
+	if (DX8_OUT_OF_MEMORY(ret))
 	{
 		WWDEBUG_SAY(("Error: Out of memory while creating texture. Trying to release assets..."));
 		// Free all textures that haven't been used in the last 5 seconds
@@ -3084,6 +3276,12 @@ IDirect3DCubeTexture8* DX8Wrapper::_Create_DX8_Cube_Texture
 		}
 
 	}
+#if defined(GENONLINE)
+	if (FAILED(ret))
+	{
+		GenOnline_Log_Texture_Failure("D3DXCreateCubeTexture", ret, width, width, 6, mip_level_count, format, pool);
+	}
+#endif
 	DX8_ErrorCode(ret);
 
 	return texture;
@@ -3130,7 +3328,7 @@ IDirect3DVolumeTexture8* DX8Wrapper::_Create_DX8_Volume_Texture
 	);
 
 	// If ran out of texture ram, try invalidating some textures and mesh cache.
-	if (ret==D3DERR_OUTOFVIDEOMEMORY)
+	if (DX8_OUT_OF_MEMORY(ret))
 	{
 		WWDEBUG_SAY(("Error: Out of memory while creating texture. Trying to release assets..."));
 		// Free all textures that haven't been used in the last 5 seconds
@@ -3163,6 +3361,12 @@ IDirect3DVolumeTexture8* DX8Wrapper::_Create_DX8_Volume_Texture
 		}
 
 	}
+#if defined(GENONLINE)
+	if (FAILED(ret))
+	{
+		GenOnline_Log_Texture_Failure("D3DXCreateVolumeTexture", ret, width, height, depth, mip_level_count, format, pool);
+	}
+#endif
 	DX8_ErrorCode(ret);
 
 	return texture;

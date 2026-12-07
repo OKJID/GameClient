@@ -6,12 +6,12 @@
 #include <mutex>
 #include <thread>
 #include <atomic>
-#ifdef _WIN32
+#if defined(_WIN32)
 #include <winhttp.h>
 #endif
 #include "../GenOnlineInclude.h"
 
-#ifdef _WIN32
+#if defined(_WIN32)
 #pragma comment(lib, "winhttp.lib")
 #endif
 

@@ -180,6 +180,10 @@ void RecorderClass::logPlayerDisconnect(UnicodeString player, Int slot)
 	{
 		return;
 	}
+#if defined(GENONLINE)
+	if (slot >= m_recordSlots)
+		return;
+#endif
 	Bool flag = TRUE;
 	Int playerSlotDisconOffset = disconOffset + slot * sizeof(Bool);
 	writeAtOffset(m_file, playerSlotDisconOffset, &flag, sizeof(flag));
@@ -335,6 +339,9 @@ RecorderClass *TheRecorder = nullptr;
 RecorderClass::RecorderClass()
 {
 	m_originalGameMode = GAME_NONE;
+#if defined(GENONLINE)
+	m_recordSlots = GENONLINE_RETAIL_SLOTS;
+#endif
 	m_mode = RECORDERMODETYPE_RECORD;
 	m_file = nullptr;
 	m_fileName.clear();
@@ -361,6 +368,9 @@ RecorderClass::~RecorderClass() {
  */
 void RecorderClass::init() {
 	m_originalGameMode = GAME_NONE;
+#if defined(GENONLINE)
+	m_recordSlots = GENONLINE_RETAIL_SLOTS;
+#endif
 	m_mode = RECORDERMODETYPE_NONE;
 	m_file = nullptr;
 	m_fileName.clear();
@@ -569,7 +579,19 @@ void RecorderClass::startRecording(GameDifficulty diff, GameMode originalGameMod
 
 #endif
 	// TheSuperHackers @info the null terminator needs to be ignored to maintain retail replay file layout
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 A 12 slot replay has its own magic and 12 disconnect flags, an 8 slot replay keeps the retail layout.
+	m_recordSlots = GENONLINE_RETAIL_SLOTS;
+	if (TheNetwork)
+	{
+		const GameInfo *recordGame = TheLAN ? TheLAN->GetMyGame() : GetOnlineGameHooks()->getGameInfo();
+		if (recordGame)
+			m_recordSlots = recordGame->getSlotCount();
+	}
+	m_file->writeFormat("%s", GenOnlineReplayMagic(m_recordSlots));
+#else
 	m_file->writeFormat("%s", s_genrep);
+#endif
 
 	//
 	// save space for stats to be filled in.
@@ -586,7 +608,11 @@ void RecorderClass::startRecording(GameDifficulty diff, GameMode originalGameMod
 	Bool flag = FALSE;
 	m_file->write(&flag, sizeof(flag));	// reserve space for flag (true if we desync)
 	m_file->write(&flag, sizeof(flag));	// reserve space for flag (true if we quit early)
+#if defined(GENONLINE)
+	for (Int i=0; i<m_recordSlots; ++i)
+#else
 	for (Int i=0; i<MAX_SLOTS; ++i)
+#endif
 	{
 		m_file->write(&flag, sizeof(flag));	// reserve space for flag (true if player i disconnects)
 	}
@@ -938,7 +964,12 @@ Bool RecorderClass::readReplayHeader(ReplayHeader& header, const AsciiString& fi
 	// Read the GENREP header.
 	char genrep[sizeof(s_genrep) - 1] = {0};
 	m_file->read( &genrep, sizeof(s_genrep) - 1 );
+#if defined(GENONLINE)
+	const Int replaySlots = GenOnlineReplaySlots(genrep);
+	if ( replaySlots == 0 ) {
+#else
 	if ( strncmp(genrep, s_genrep, sizeof(s_genrep) - 1 ) != 0 ) {
+#endif
 		DEBUG_LOG(("RecorderClass::readReplayHeader - replay file did not have GENREP at the start."));
 		m_file->close();
 		m_file = nullptr;
@@ -956,7 +987,13 @@ Bool RecorderClass::readReplayHeader(ReplayHeader& header, const AsciiString& fi
 
 	m_file->read(&header.desyncGame, sizeof(header.desyncGame));
 	m_file->read(&header.quitEarly, sizeof(header.quitEarly));
+#if defined(GENONLINE)
 	for (Int i=0; i<MAX_SLOTS; ++i)
+		header.playerDiscons[i] = FALSE;
+	for (Int i=0; i<replaySlots; ++i)
+#else
+	for (Int i=0; i<MAX_SLOTS; ++i)
+#endif
 	{
 		m_file->read(&(header.playerDiscons[i]), sizeof(Bool));
 	}
@@ -986,6 +1023,16 @@ Bool RecorderClass::readReplayHeader(ReplayHeader& header, const AsciiString& fi
 		m_file = nullptr;
 		return FALSE;
 	}
+#if defined(GENONLINE)
+	if (m_gameInfo.getSlotCount() != replaySlots)
+	{
+		DEBUG_LOG(("RecorderClass::readReplayHeader - the slot list does not match the replay magic."));
+		m_gameInfo.reset();
+		m_file->close();
+		m_file = nullptr;
+		return FALSE;
+	}
+#endif
 	m_gameInfo.startGame(0);
 
 	AsciiString playerIndex = readAsciiString();

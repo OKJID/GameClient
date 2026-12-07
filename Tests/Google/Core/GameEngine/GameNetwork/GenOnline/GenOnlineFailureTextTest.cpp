@@ -51,6 +51,32 @@ TEST(GenOnlineFailureText, NameReservedNamesTheCategory)
 	EXPECT_EQ(Text("name.reserved"), L"That name is not allowed. Please choose another name.");
 }
 
+TEST(GenOnlineFailureText, ClanRefusalsAreReadable)
+{
+	EXPECT_EQ(Text("group.not_officer"), L"Only officers and the owner of the clan can do that.");
+	EXPECT_EQ(Text("group.invite_limit"), L"The clan has too many open invites. Wait for answers or revoke one first.");
+	EXPECT_EQ(Text("group.invite_missing"), L"That invite no longer exists.");
+	EXPECT_EQ(Text("clan.already_member"), L"Already in a clan. A player can be in one clan at a time.");
+	EXPECT_EQ(Text("clan.invite_not_friends"), L"You can only invite friends to your clan.");
+	EXPECT_EQ(Text("clan.tag_invalid"), L"A clan tag has 2 to 5 letters or digits.");
+	EXPECT_EQ(Text("clan.tag_taken"), L"That clan tag is already taken.");
+}
+
+TEST(GenOnlineFailureText, ClanAccountTooNewNamesTheDays)
+{
+	EXPECT_EQ(Text("clan.account_too_new", {{"days", 7}}), L"Your account must be 7 days old before you can create a clan.");
+	EXPECT_EQ(Text("clan.account_too_new"), L"Your account is too new to create a clan.");
+}
+
+TEST(GenOnlineFailureText, ClanTagReservedReadsLikeAReservedName)
+{
+	EXPECT_EQ(Text("clan.tag_reserved", {{"category", "reserved"}}), L"That tag is reserved. Please choose another tag.");
+	EXPECT_EQ(Text("clan.tag_reserved", {{"category", "slur"}}), L"That tag is not allowed because it contains a slur. Please choose another tag.");
+	EXPECT_EQ(Text("clan.tag_reserved", {{"category", "impersonation"}}), L"That tag is not allowed because it could be mistaken for staff or another known player. Please choose another tag.");
+	EXPECT_EQ(Text("clan.tag_reserved"), L"That tag is not allowed. Please choose another tag.");
+	EXPECT_EQ(Text("clan.tag_reserved", {{"message", "Staff tags are kept."}}), L"That tag is not allowed. Staff tags are kept.");
+}
+
 TEST(GenOnlineFailureText, NameReservedShowsTheStaffMessageAndNeverAWord)
 {
 	EXPECT_EQ(Text("name.reserved", {{"category", "impersonation"}, {"message", "Clan tags of staff are not allowed."}}),

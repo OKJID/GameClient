@@ -56,8 +56,8 @@ public:
 	void setNext(NetCommandRef *next);
 	void setPrev(NetCommandRef *prev);
 
-	void setRelay(UnsignedByte relay);
-	UnsignedByte getRelay() const;
+	void setRelay(SlotMaskType relay);
+	SlotMaskType getRelay() const;
 
 	time_t getTimeLastSent() const;
 	void setTimeLastSent(time_t timeLastSent);
@@ -78,7 +78,7 @@ protected:
 	NetCommandMsg *m_msg;
 	NetCommandRef *m_next;
 	NetCommandRef *m_prev;
-	UnsignedByte m_relay; ///< Need this in the command reference since the relay value will be different depending on where this particular reference is being sent.
+	SlotMaskType m_relay; ///< Need this in the command reference since the relay value will be different depending on where this particular reference is being sent.
 	time_t m_timeLastSent;
 #if defined(GENONLINE)
 	Int m_redundantCopies;
@@ -200,7 +200,7 @@ inline void NetCommandRef::setRetried(Bool retried)
 /**
  * Set the send relay for this reference of the command.
  */
-inline void NetCommandRef::setRelay(UnsignedByte relay)
+inline void NetCommandRef::setRelay(SlotMaskType relay)
 {
 	m_relay = relay;
 }
@@ -208,7 +208,7 @@ inline void NetCommandRef::setRelay(UnsignedByte relay)
 /**
  * Return the send relay for this refreence of the command.
  */
-inline UnsignedByte NetCommandRef::getRelay() const
+inline SlotMaskType NetCommandRef::getRelay() const
 {
 	return m_relay;
 }

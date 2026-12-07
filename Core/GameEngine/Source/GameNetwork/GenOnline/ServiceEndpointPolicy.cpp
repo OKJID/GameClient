@@ -111,13 +111,31 @@ std::vector<std::string> BootstrapRoutes(const std::string& environment, const S
 	}
 	if (environment == "dev")
 		return {"https://localhost:9000"};
+	// The alternate domains mirror the services for players whose network blocks generals.online.
 	if (environment == "test")
-		return {"https://api-test.generals.online"};
+		return {"https://api-test.generals.online", "https://api-test.go.oldanal.com", "https://api-test.go.killtoll.dad", "https://api-test.go.youbantoo.club"};
 	if (environment != "live")
 		return {};
 	if (settings.serverMode != "automatic")
 		return {};
-	return {"https://api.generals.online"};
+	return {"https://api.generals.online", "https://api.go.oldanal.com", "https://api.go.killtoll.dad", "https://api.go.youbantoo.club"};
+}
+
+std::string SignInIssuer(const std::string& origin)
+{
+	// Live issues its tokens from its sign-in host, every other service issues them from its own origin.
+	ServiceConnectionSettings automatic;
+	for (const std::string& route : BootstrapRoutes("live", automatic))
+	{
+		if (route == origin)
+			return "https://login.generals.online";
+	}
+	return origin;
+}
+
+std::string SignInDiscoveryURL(const std::string& origin)
+{
+	return SignInIssuer(origin) + "/.well-known/openid-configuration";
 }
 
 std::string RouteHost(const std::string& route)
