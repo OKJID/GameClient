@@ -142,7 +142,7 @@ class LauncherViewModel: ObservableObject {
         didSet { saveSettings() }
     }
     @Published var cameraMaxHeightLocal: Double = SettingsDefaults.cameraMaxHeightLocal {
-        didSet { saveCameraMaxHeightLocal() }
+        didSet { saveSettings() }
     }
     @Published var cameraMoveSpeed: Double = SettingsDefaults.cameraMoveSpeed {
         didSet { saveSettings() }
@@ -397,10 +397,6 @@ class LauncherViewModel: ObservableObject {
         verboseLogging = OptionsIniHelper.readValue(forKey: "VerboseEngineLogging") == "yes"
         gameLanguage = OptionsIniHelper.readValue(forKey: "Language") ?? SettingsDefaults.gameLanguage
 
-        if !storesOnlineSettings {
-            cameraMaxHeightLocal = OptionsIniHelper.readValue(forKey: "MaxCameraHeight").flatMap(Double.init) ?? SettingsDefaults.cameraMaxHeightLocal
-        }
-
         loadOnlineSettings()
     }
 
@@ -545,23 +541,6 @@ class LauncherViewModel: ObservableObject {
     private func reportSettingChange(_ key: String, _ value: Any) {
         guard !isInitializing else { return }
         Analytics.logSettingChanged(key, value: value)
-    }
-
-    private var storesOnlineSettings: Bool {
-        GameProfile.current.onlineSettingsRelativePath != nil
-    }
-
-    private func saveCameraMaxHeightLocal() {
-        if storesOnlineSettings {
-            saveSettings()
-            return
-        }
-
-        guard !isInitializing else { return }
-        OptionsIniHelper.writeValue(
-            value: String(format: SettingsDefaults.cameraMaxHeightLocalFormat, cameraMaxHeightLocal),
-            forKey: "MaxCameraHeight"
-        )
     }
 
     private func saveSettings() {

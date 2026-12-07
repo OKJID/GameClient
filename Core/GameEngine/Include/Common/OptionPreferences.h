@@ -88,7 +88,6 @@ public:
 	Bool getWASDMapScroll() const;
 	Bool getVerboseEngineLogging() const;
 #ifdef __APPLE__
-	Real getMaxCameraHeight(Real iniHeight) const;
 	Bool getCommandAsControl() const;
 	Bool getMacFullscreen() const;
 	Bool getGenOnlineMenusOverMods() const;

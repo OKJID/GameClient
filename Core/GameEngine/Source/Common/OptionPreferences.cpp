@@ -422,15 +422,6 @@ Bool OptionPreferences::getVerboseEngineLogging() const
 }
 
 #ifdef __APPLE__
-Real OptionPreferences::getMaxCameraHeight(Real iniHeight) const
-{
-	OptionPreferences::const_iterator it = find("MaxCameraHeight");
-	if (it == end())
-		return iniHeight;
-
-	return (Real) atof(it->second.str());
-}
-
 Bool OptionPreferences::getCommandAsControl() const
 {
 	OptionPreferences::const_iterator it = find("CommandAsControl");

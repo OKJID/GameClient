@@ -299,6 +299,7 @@ private:
 #if defined(GENONLINE)
 	// Stable reset target; m_maxHeightAboveGround itself is widened live for observer free-zoom.
 	Real m_defaultMaxHeightAboveGround;
+	Real m_iniMinHeightAboveGround;
 	Real m_scrollStartHeight;
 
 #endif

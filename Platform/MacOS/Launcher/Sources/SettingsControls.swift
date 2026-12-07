@@ -23,7 +23,7 @@ extension SettingKey {
     var scope: SettingScope {
         switch self {
         case .cameraMaxHeight: return .lobbyHost
-        case .cameraMaxHeightLocal: return .offline
+        case .cameraMaxHeightLocal, .cameraMinHeight: return .offline
         case .altEndpoint, .easyAntiCheat: return .online
         default: return .global
         }

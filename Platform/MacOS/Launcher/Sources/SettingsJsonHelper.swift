@@ -4,12 +4,12 @@ struct SettingsJsonHelper {
     private static let legacySettingsFileName = "settings.json"
     private static let antiCheatPluginName = "genonline_eos"
 
-    static var settingsFilePath: URL? {
+    static var settingsFilePath: URL {
         GameProfile.current.onlineSettingsFileURL
     }
 
-    private static var legacySettingsFilePath: URL? {
-        settingsFilePath?.deletingLastPathComponent().appendingPathComponent(legacySettingsFileName)
+    private static var legacySettingsFilePath: URL {
+        settingsFilePath.deletingLastPathComponent().appendingPathComponent(legacySettingsFileName)
     }
 
     static func readSettings() -> [String: Any]? {
@@ -20,11 +20,7 @@ struct SettingsJsonHelper {
         _readJson(at: legacySettingsFilePath)
     }
 
-    private static func _readJson(at path: URL?) -> [String: Any]? {
-        guard let path else {
-            return nil
-        }
-
+    private static func _readJson(at path: URL) -> [String: Any]? {
         guard FileManager.default.fileExists(atPath: path.path),
               let data = try? Data(contentsOf: path),
               let json = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] else {
@@ -63,10 +59,7 @@ struct SettingsJsonHelper {
         fpsLimit: Int,
         easyAntiCheat: Bool
     ) {
-        guard let path = settingsFilePath else {
-            return
-        }
-
+        let path = settingsFilePath
         let dir = path.deletingLastPathComponent()
 
         if !FileManager.default.fileExists(atPath: dir.path) {

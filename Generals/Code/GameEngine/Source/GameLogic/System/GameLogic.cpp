@@ -114,7 +114,6 @@
 #endif
 #ifdef __APPLE__
 #include "Common/INIException.h"
-#include "Common/OptionPreferences.h"
 #include "GameClient/MessageBox.h"
 #include <cwctype>
 #endif
@@ -192,21 +191,6 @@ static Waypoint * findNamedWaypoint(AsciiString name)
 	}
 	return nullptr;
 }
-
-#ifdef __APPLE__
-// ------------------------------------------------------------------------------------------------
-// ------------------------------------------------------------------------------------------------
-static Real maxCameraHeightForGameMode()
-{
-	const Real iniHeight = TheGlobalData->m_iniMaxCameraHeight;
-	if (TheGameLogic->isInMultiplayerGame() || TheGameLogic->isInShellGame())
-	{
-		return iniHeight;
-	}
-
-	return OptionPreferences().getMaxCameraHeight(iniHeight);
-}
-#endif
 
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
@@ -2186,9 +2170,8 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 	}
 
 	// Set up the camera height based on the map height & globalData.
-#ifdef __APPLE__
-	TheWritableGlobalData->m_maxCameraHeight = maxCameraHeightForGameMode();
-	TheTacticalView->setDefaultView(DEG_TO_RADF(TheGlobalData->m_cameraPitch), DEG_TO_RADF(TheGlobalData->m_cameraYaw), 1.0f);
+#if defined(GENONLINE) && defined(__APPLE__)
+	TheTacticalView->setDefaultView(DEG_TO_RADF(TheGlobalData->m_cameraPitch), DEG_TO_RADF(TheGlobalData->m_cameraYaw), 1.0f, false);
 #endif
 	TheTacticalView->initHeightForMap();
 	TheTacticalView->setAngleToDefault();

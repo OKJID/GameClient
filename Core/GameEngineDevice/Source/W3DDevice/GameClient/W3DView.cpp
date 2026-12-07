@@ -167,6 +167,7 @@ W3DView::W3DView()
 	m_2DCamera = nullptr;
 #if defined(GENONLINE)
 	m_defaultMaxHeightAboveGround = 0.0f;
+	m_iniMinHeightAboveGround = 0.0f;
 	m_scrollStartHeight = 0.0f;
 #endif
 
@@ -894,6 +895,9 @@ void W3DView::init()
 {
 	// extend View functionality
 	View::init();
+#if defined(GENONLINE)
+	m_iniMinHeightAboveGround = m_minHeightAboveGround;
+#endif
 	setName("W3DView");
 	// set default camera "look at" point
 	Coord3D pos;
@@ -2308,6 +2312,9 @@ void W3DView::setDefaultView(Real pitch, Real angle, Real maxHeight)
         TheWritableGlobalData->m_minCameraHeight = GenOnlineServicesManager::Settings.Camera_GetMinHeight();
         TheWritableGlobalData->m_maxCameraHeight = GenOnlineServicesManager::Settings.DetermineCameraMaxHeight();
     }
+    m_minHeightAboveGround = !bForceDefaultCam && GenOnlineServicesManager::Settings.UsesLocalCameraHeights()
+        ? GenOnlineServicesManager::Settings.Camera_GetMinHeight()
+        : m_iniMinHeightAboveGround;
 
 #endif
 

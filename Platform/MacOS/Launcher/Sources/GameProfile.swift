@@ -129,7 +129,6 @@ struct GameProfile: Identifiable {
     let localeRequiredFiles: [String]
     let localeDirName: String
     let localeFileName: String
-    let onlineSettingsRelativePath: String?
     let supportedSettings: Set<SettingKey>
     let kind: GameKind
     let mod: ModSpec?
@@ -166,12 +165,8 @@ struct GameProfile: Identifiable {
         return "Replays/\(mod.dirName)"
     }
 
-    var onlineSettingsFileURL: URL? {
-        guard let relativePath = onlineSettingsRelativePath else {
-            return nil
-        }
-
-        return userDataDirURL.appendingPathComponent(relativePath)
+    var onlineSettingsFileURL: URL {
+        onlineDataDirURL.appendingPathComponent(GameProfile.onlineSettingsFileName)
     }
 
     var easyAntiCheatSettingsFileName: String {
@@ -311,6 +306,7 @@ struct GameProfile: Identifiable {
 
 extension GameProfile {
     static let onlineDataDirName = "GeneralsOnlineData"
+    static let onlineSettingsFileName = "settings.client.json"
 
     static let patchLanguages = [
         "English", "German", "French", "Spanish", "Italian",
@@ -370,7 +366,6 @@ extension GameProfile {
         localeRequiredFiles: GameProfile.localeFilesRequiredToBoot,
         localeDirName: "Data",
         localeFileName: "generals.csf",
-        onlineSettingsRelativePath: "GeneralsOnlineData/settings.client.json",
         supportedSettings: [
             .gameLanguage,
             .windowedEdgeScroll,
@@ -412,7 +407,6 @@ extension GameProfile {
         localeRequiredFiles: GameProfile.localeFilesRequiredToBoot,
         localeDirName: "Data",
         localeFileName: "generals.csf",
-        onlineSettingsRelativePath: nil,
         supportedSettings: [
             .gameLanguage,
             .windowedEdgeScroll,
@@ -420,6 +414,7 @@ extension GameProfile {
             .wasdMapScroll,
             .commandAsControl,
             .cameraMaxHeightLocal,
+            .cameraMinHeight,
             .verboseLogging
         ],
         kind: .base,
@@ -469,7 +464,6 @@ extension GameProfile {
             localeRequiredFiles: localeRequiredFiles,
             localeDirName: localeDirName,
             localeFileName: localeFileName,
-            onlineSettingsRelativePath: onlineSettingsRelativePath,
             supportedSettings: kind == .base ? supportedSettings : supportedSettings.subtracting(GameProfile.baseOnlySettings).union(GameProfile.modOnlySettings),
             kind: kind,
             mod: mod

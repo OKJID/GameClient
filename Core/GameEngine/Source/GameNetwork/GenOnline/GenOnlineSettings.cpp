@@ -111,15 +111,26 @@ float GenOnlineSettings::DetermineCameraMaxHeight()
 		}
 	}
 
-#ifdef __APPLE__
-	if (TheGameLogic != nullptr && TheGameLogic->isInMultiplayerGame())
+	if (UsesLocalCameraHeights())
 	{
-		return (float)GENONLINE_DEFAULT_LOBBY_CAMERA_ZOOM;
+		return m_Camera_MaxHeight_Local;
 	}
 
-	return m_Camera_MaxHeight_Local;
-#else
 	return (float)GENONLINE_DEFAULT_LOBBY_CAMERA_ZOOM;
+}
+
+bool GenOnlineSettings::UsesLocalCameraHeights() const
+{
+#ifdef __APPLE__
+	GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+	if (pLobbyInterface != nullptr && pLobbyInterface->IsInLobby())
+	{
+		return false;
+	}
+
+	return TheGameLogic == nullptr || !TheGameLogic->isInMultiplayerGame();
+#else
+	return false;
 #endif
 }
 
