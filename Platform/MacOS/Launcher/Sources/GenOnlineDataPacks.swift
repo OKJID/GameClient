@@ -3,7 +3,7 @@ import Foundation
 struct GenOnlineDataPacks {
     static let communityPatchFileName = "community_patch.gpk"
 
-    private static let communityPatchEnabledKey = "GenOnlineCommunityPatch"
+    private static let communityPatchEnabledKey = "GenOnlineCommunityPatchEnabled"
     private static let communityPatchIncludeList = [
         "data/genonline_zerohour.gpk",
         "data/\(communityPatchFileName)"

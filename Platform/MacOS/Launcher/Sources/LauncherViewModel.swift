@@ -171,8 +171,9 @@ class LauncherViewModel: ObservableObject {
         }
     }
 
-    @Published var easyAntiCheat: Bool = SettingsDefaults.easyAntiCheat {
+    @Published var easyAntiCheat: Bool = EasyAntiCheatPreference.isEnabled {
         didSet {
+            EasyAntiCheatPreference.isEnabled = easyAntiCheat
             saveSettings()
             reportSettingChange("easy_anti_cheat", easyAntiCheat)
         }
@@ -411,8 +412,7 @@ class LauncherViewModel: ObservableObject {
             _writeOnlineSettings()
         }
 
-        _dropAntiCheatWithoutBootstrapper()
-        _persistAntiCheatDefaultIfNeeded()
+        _syncAntiCheatPlugin()
     }
 
     private func _applyOnlineSettings(_ json: [String: Any]) {
@@ -430,31 +430,26 @@ class LauncherViewModel: ObservableObject {
         } else {
             fpsLimit = SettingsDefaults.fpsLimit
         }
-
-        easyAntiCheat = SettingsJsonHelper.isAntiCheatPluginEnabled(in: json)
     }
 
-    // A plugin left on by a build with Easy Anti-Cheat stops online play in a build that ships no bootstrapper.
-    private func _dropAntiCheatWithoutBootstrapper() {
-        guard easyAntiCheat, !GameProfile.current.supports(.easyAntiCheat) else {
-            return
-        }
-
-        easyAntiCheat = false
-        _writeOnlineSettings()
+    // A build that ships no bootstrapper keeps the plugin off, since the plugin alone stops online play.
+    private var _isAntiCheatActive: Bool {
+        easyAntiCheat && GameProfile.current.supports(.easyAntiCheat)
     }
 
-    private func _persistAntiCheatDefaultIfNeeded() {
-        guard GameProfile.current.supports(.easyAntiCheat) else {
+    private var _isAntiCheatPluginInSync: Bool {
+        guard let json = SettingsJsonHelper.readSettings(), SettingsJsonHelper.hasAntiCheatPluginEntry(in: json) else {
+            return false
+        }
+
+        return SettingsJsonHelper.isAntiCheatPluginEnabled(in: json) == _isAntiCheatActive
+    }
+
+    private func _syncAntiCheatPlugin() {
+        guard !_isAntiCheatPluginInSync else {
             return
         }
 
-        let json = SettingsJsonHelper.readSettings() ?? [:]
-        guard !SettingsJsonHelper.hasAntiCheatPluginEntry(in: json) else {
-            return
-        }
-
-        easyAntiCheat = SettingsDefaults.easyAntiCheat
         _writeOnlineSettings()
     }
 
@@ -581,7 +576,7 @@ class LauncherViewModel: ObservableObject {
             cameraMaxHeightLocal: cameraMaxHeightLocal,
             limitFramerate: limitFramerate,
             fpsLimit: Int(fpsLimit),
-            easyAntiCheat: easyAntiCheat
+            easyAntiCheat: _isAntiCheatActive
         )
     }
 

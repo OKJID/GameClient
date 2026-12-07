@@ -50,7 +50,6 @@ struct SettingsJsonHelper {
         plugin["name"] as? String == antiCheatPluginName
     }
 
-    // A missing plugin follows the default. An entry with anticheat false keeps a player who turned it off.
     private static func _plugins(_ current: Any?, withAntiCheat isEnabled: Bool) -> [[String: Any]] {
         let otherPlugins = (current as? [[String: Any]] ?? []).filter { !_isAntiCheatPlugin($0) }
         return [["name": antiCheatPluginName, "anticheat": isEnabled]] + otherPlugins
