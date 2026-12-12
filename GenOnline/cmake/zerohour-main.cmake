@@ -33,6 +33,21 @@ macro(genonline_zerohour_main_targets)
                     "$<TARGET_FILE_DIR:z_generals>/CrashReportHandler.exe"
             )
         endif()
+    elseif(TARGET SDL3::SDL3-shared)
+        # The client folder runs from wherever the launcher installs it, so the game finds SDL3 next to itself.
+        if(APPLE)
+            set_target_properties(z_generals PROPERTIES BUILD_WITH_INSTALL_RPATH ON INSTALL_RPATH "@executable_path")
+        else()
+            set_target_properties(z_generals PROPERTIES BUILD_WITH_INSTALL_RPATH ON INSTALL_RPATH "$ORIGIN")
+        endif()
+        add_custom_command(TARGET z_generals POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "$<TARGET_FILE:SDL3::SDL3-shared>"
+                "$<TARGET_FILE_DIR:z_generals>/$<TARGET_SONAME_FILE_NAME:SDL3::SDL3-shared>"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${sdl3_SOURCE_DIR}/LICENSE.txt"
+                "$<TARGET_FILE_DIR:z_generals>/SDL3-LICENSE.txt"
+        )
     endif()
 endmacro()
 

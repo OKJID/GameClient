@@ -1,0 +1,156 @@
+name: Build Unix
+
+# WARNING: Do not declare permissions in this reusable workflow.
+# Declare the required permissions in each calling job:
+#   contents: read, required for all builds.
+
+on:
+  workflow_call:
+    inputs:
+      preset:
+        required: true
+        type: string
+        description: "CMake preset (macos, linux)"
+      runner:
+        required: true
+        type: string
+        description: "Runner image"
+
+jobs:
+  build:
+    name: ${{ inputs.preset }}
+    runs-on: ${{ inputs.runner }}
+    # A cold vcpkg binary cache builds all dependencies from source.
+    timeout-minutes: 180
+
+    env:
+      VCPKG_DISABLE_METRICS: "1"
+      CCACHE_COMPILERCHECK: content
+      # The game sources compile only with their force-included precompiled header, so ccache must accept PCH users.
+      CCACHE_SLOPPINESS: pch_defines,time_macros
+      CCACHE_MAXSIZE: 500M
+
+    steps:
+      # The build reads its release tag with git describe, so it needs the history and the tags.
+      - name: Checkout Code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          filter: tree:0
+
+      - name: Install Build Tools on macOS
+        if: runner.os == 'macOS'
+        run: brew install ninja nasm autoconf autoconf-archive automake libtool ccache
+
+      # SDL3 builds its X11, Wayland and audio backends only when their headers are present.
+      # sentry-native links the system libunwind. The UI font rendering uses the system FreeType and Fontconfig.
+      - name: Install Build Tools on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-14 g++-14 ninja-build nasm autoconf autoconf-archive automake libtool pkg-config ccache bison flex \
+            libunwind-dev libfreetype-dev libfontconfig-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl-dev libgl-dev \
+            libdrm-dev libgbm-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev libibus-1.0-dev
+          echo "CC=gcc-14" >> "$GITHUB_ENV"
+          echo "CXX=g++-14" >> "$GITHUB_ENV"
+
+      - name: Set Up Cache Folders
+        run: |
+          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+          echo "VCPKG_DEFAULT_BINARY_CACHE=$RUNNER_TEMP/vcpkg-archives" >> "$GITHUB_ENV"
+          echo "CCACHE_DIR=$RUNNER_TEMP/ccache" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/vcpkg-archives"
+
+      # The manifest's builtin-baseline names the vcpkg commit, so the ports match the Windows builds.
+      - name: Set Up vcpkg
+        run: |
+          baseline=$(jq -r '."builtin-baseline"' vcpkg.json)
+          git clone --filter=blob:none https://github.com/microsoft/vcpkg "$VCPKG_ROOT"
+          git -C "$VCPKG_ROOT" checkout --quiet "$baseline"
+          "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
+
+      - name: Restore vcpkg Binary Cache
+        id: vcpkg-restore
+        uses: actions/cache/restore@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.preset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'GenOnline/cmake/ports/**', 'triplets/**') }}
+          restore-keys: |
+            vcpkg-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.preset }}-
+
+      - name: Restore Compilation Cache
+        id: ccache-restore
+        uses: actions/cache/restore@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-v1-${{ runner.os }}-${{ runner.arch }}-GeneralsMD-${{ inputs.preset }}-${{ github.sha }}
+          restore-keys: |
+            ccache-v1-${{ runner.os }}-${{ runner.arch }}-GeneralsMD-${{ inputs.preset }}-
+
+      - name: Configure GeneralsMD with CMake Using ${{ inputs.preset }} Preset
+        run: |
+          cmake --preset ${{ inputs.preset }} \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
+      # Pull requests only restore, so caches change only after changes reach main.
+      - name: Save vcpkg Binary Cache
+        if: ${{ github.event_name != 'pull_request' && steps.vcpkg-restore.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: ${{ steps.vcpkg-restore.outputs.cache-primary-key }}
+
+      - name: Reset ccache Statistics
+        run: ccache --zero-stats
+
+      - name: Build GeneralsMD with CMake Using ${{ inputs.preset }} Preset
+        run: cmake --build --preset ${{ inputs.preset }}
+
+      - name: Show ccache Statistics
+        if: always()
+        run: ccache --show-stats --verbose
+
+      - name: Save Compilation Cache
+        if: ${{ github.event_name != 'pull_request' && steps.ccache-restore.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ steps.ccache-restore.outputs.cache-primary-key }}
+
+      # The folder is the client as the launcher installs it. The baseline pack is named like
+      # GenOnlineRealtime::CompatibilityVersion: the release tag vYYYY.M.P, else the year and month of the commit.
+      - name: Stage GeneralsMD ${{ inputs.preset }} Client Folder
+        run: |
+          out="build/${{ inputs.preset }}/GeneralsMD"
+          stage="$RUNNER_TEMP/stage"
+          mkdir -p "$stage/data"
+          cp -p "$out"/genonline_zerohour "$out"/libSDL3.* "$out"/*.txt "$stage/"
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            strip --strip-debug "$stage/genonline_zerohour"
+          fi
+
+          tag=$(git describe --tags --match "v[0-9]*" HEAD 2>/dev/null || true)
+          if [[ "$tag" =~ ^v([0-9]{4})\.([0-9]+)\.([0-9]+)(-.*)?$ ]] && (( 10#${BASH_REMATCH[2]} >= 1 && 10#${BASH_REMATCH[2]} <= 12 )); then
+            compat="${BASH_REMATCH[1]}.$((10#${BASH_REMATCH[2]})).$((10#${BASH_REMATCH[3]}))"
+          else
+            date=$(git show -s --format=%ci HEAD)
+            compat="${date:0:4}.$((10#${date:5:2})).0"
+          fi
+          python3 GenOnline/tools/pack_genonline_data.py zerohour "$compat" "$stage/data"
+          ls -la "$stage" "$stage/data"
+
+      # A tar keeps the execute bits, which a zipped artifact drops.
+      - name: Archive GeneralsMD ${{ inputs.preset }} Client Folder
+        run: tar -C "$RUNNER_TEMP/stage" -czf "$RUNNER_TEMP/GeneralsMD-${{ inputs.preset }}.tar.gz" .
+
+      - name: Upload GeneralsMD ${{ inputs.preset }} Artifact
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: GeneralsMD-${{ inputs.preset }}
+          path: ${{ runner.temp }}/GeneralsMD-${{ inputs.preset }}.tar.gz
+          retention-days: 30
+          if-no-files-found: error

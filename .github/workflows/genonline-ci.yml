@@ -96,10 +96,29 @@ jobs:
       benchmarks: ${{ matrix.preset == 'win32' }}
     secrets: inherit
 
+  build-generalsmd-unix:
+    name: Build GeneralsMD
+    needs: detect-changes
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.detect-changes.outputs.generalsmd == 'true' || needs.detect-changes.outputs.shared == 'true' }}
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        include:
+          - preset: "macos"
+            runner: "macos-15"
+          - preset: "linux"
+            runner: "ubuntu-24.04"
+      fail-fast: false
+    uses: ./.github/workflows/genonline-build-unix.yml
+    with:
+      preset: ${{ matrix.preset }}
+      runner: ${{ matrix.runner }}
+
   # Runs separately so the build jobs, which also run for pull requests, do not need actions: write.
   cleanup-ccache:
     name: Delete Superseded Compiler Caches
-    needs: [build-generalsmd-win32]
+    needs: [build-generalsmd-win32, build-generalsmd-unix]
     if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

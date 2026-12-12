@@ -261,6 +261,7 @@
                 "CMAKE_BUILD_TYPE": "Release",
                 "GGC_RENDER_BACKEND": "bgfx",
                 "GGC_BGFX_RENDERER": "metal",
+                "CMAKE_OSX_DEPLOYMENT_TARGET": "13.3",
                 "SAGE_USE_SDL3": "ON",
                 "RTS_GAMEMEMORY_ENABLE": "OFF",
                 "RTS_BUILD_OPTION_LEGACY_MEDIA": "OFF",
