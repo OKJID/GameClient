@@ -976,7 +976,6 @@ WWINLINE bool WWMath::Is_Valid_Float(float x)
 
 WWINLINE bool WWMath::Is_Valid_Double(double x)
 {
-	// GenOnline @fix bobtista 03/12/2026 uint64_t is the same type as unsigned __int64 and also exists outside MSVC.
 	unsigned int high = (unsigned int)(std::bit_cast<uint64_t>(x) >> 32);
 	unsigned int exponent = (high & 0x7FF00000) >> (32-12);
 

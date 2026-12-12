@@ -62,6 +62,8 @@
 #include "Common/NameKeyGenerator.h"
 #if defined(GENONLINE)
 #include "GameLogic/GameLogic.h"
+
+extern Bool GenOnlineCommunicatorOwnsWindow( GameWindow *window );
 #endif
 
 // PUBLIC DATA ////////////////////////////////////////////////////////////////////////////////////
@@ -266,27 +268,60 @@ void GameWindowManager::updateHandCursor()
 
 	// The shell map runs as a shell game. A match, its replays and its in-game menus keep their cursors, tools without game logic too.
 	const Bool inShell = TheGameLogic != NULL && (!TheGameLogic->isInGame() || TheGameLogic->isInShellGame());
-	Bool wantHand = FALSE;
+	Int want = Mouse::NONE;
 	if (inShell)
 	{
+		// A window that holds the mouse for a drag keeps its cursor wherever the mouse goes.
 		const MouseIO* mouse = TheMouse->getMouseStatus();
-		wantHand = isHandCursorWindow(m_currMouseRgn, mouse->pos.x, mouse->pos.y);
+		want = shellCursor(m_mouseCaptor != NULL ? m_mouseCaptor : m_currMouseRgn, mouse->pos.x, mouse->pos.y);
 	}
 
-	if (wantHand)
+	const Int current = TheMouse->getMouseCursor();
+	const Bool shellShown = current == Mouse::HAND || current == Mouse::TEXT || current == Mouse::MOVE
+		|| current == Mouse::RESIZE_HORIZONTAL || current == Mouse::RESIZE_VERTICAL;
+	if (want != Mouse::NONE)
 	{
 		if (!m_handCursorShown)
-			m_cursorBeforeHand = TheMouse->getMouseCursor();
+			m_cursorBeforeHand = current;
 
-		// Set only on a change, so a menu that set its own cursor under the hand gets the hand back.
-		if (TheMouse->getMouseCursor() != Mouse::HAND)
-			TheMouse->setCursor(Mouse::HAND);
+		// Set only on a change, so a menu that set its own cursor under the shell cursor gets the shell cursor back.
+		if (current != want)
+			TheMouse->setCursor((Mouse::MouseCursor)want);
 	}
-	else if (m_handCursorShown && TheMouse->getMouseCursor() == Mouse::HAND)
+	else if (m_handCursorShown && shellShown)
 	{
 		TheMouse->setCursor((Mouse::MouseCursor)m_cursorBeforeHand);
 	}
-	m_handCursorShown = wantHand;
+	m_handCursorShown = want != Mouse::NONE;
+}
+
+//-------------------------------------------------------------------------------------------------
+// GenOnline @feature arcticdolphin 10/12/2026 A window names its drag cursor in its name, text fields take the text beam.
+//-------------------------------------------------------------------------------------------------
+Int GameWindowManager::shellCursor(GameWindow* window, Int mouseX, Int mouseY)
+{
+	if (window == NULL || isHidden(window))
+		return Mouse::NONE;
+
+	const char* name = window->winGetInstanceData()->m_decoratedNameString.str();
+	if (strstr(name, ":CursorMove") != NULL)
+		return Mouse::MOVE;
+	if (strstr(name, ":CursorResizeHorizontal") != NULL)
+		return Mouse::RESIZE_HORIZONTAL;
+	if (strstr(name, ":CursorResizeVertical") != NULL)
+		return Mouse::RESIZE_VERTICAL;
+
+	if (BitIsSet(window->winGetStyle(), GWS_ENTRY_FIELD))
+	{
+		for (GameWindow* win = window; win != NULL; win = win->winGetParent())
+		{
+			if (!win->winGetEnabled())
+				return Mouse::NONE;
+		}
+		return Mouse::TEXT;
+	}
+
+	return isHandCursorWindow(window, mouseX, mouseY) ? Mouse::HAND : Mouse::NONE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1153,6 +1188,17 @@ WinInputReturnCode GameWindowManager::winProcessMouseEvent( GameWindowMessage ms
 			if( m_modalHead && m_modalHead->window )
 			{
 				window = m_modalHead->window->winPointInChild( mousePos->x, mousePos->y );
+#if defined(GENONLINE)
+				// GenOnline @tweak arcticdolphin 10/12/2026 The communicator stays usable over a modal dialog, the rest of the screen behind it does not.
+				if( !m_modalHead->window->winPointInWindow( mousePos->x, mousePos->y ) )
+				{
+					GameWindow *under = findWindowUnderMouse(toolTipWindow, mousePos, WIN_STATUS_ABOVE, WIN_STATUS_HIDDEN);
+					if( under == nullptr )
+						under = findWindowUnderMouse(toolTipWindow, mousePos, WIN_STATUS_NONE, WIN_STATUS_ABOVE | WIN_STATUS_BELOW | WIN_STATUS_HIDDEN);
+					if( under != nullptr && GenOnlineCommunicatorOwnsWindow( under ) )
+						window = under;
+				}
+#endif
 			}
 			else
 			{
@@ -1383,8 +1429,14 @@ Int GameWindowManager::winScaleLayoutFontSize(Int pointSize)
 	return scaled;
 }
 
-Bool GameWindowManager::winUseLegacyLayoutFonts()
+Bool GameWindowManager::winUseLegacyLayoutFonts(Bool genOnlineMenuFile)
 {
+	// GenOnline @bugfix bobtista 09/12/2026 The GO menus are laid out against the screen height, so an addon that forces Classic scaling does not change their fonts.
+	if (genOnlineMenuFile)
+	{
+		return FALSE;
+	}
+
 	return TheGlobalLanguageData != nullptr &&
 		TheGlobalLanguageData->m_resolutionFontSizeMethod == GlobalLanguage::ResolutionFontSizeMethod_Classic;
 }
@@ -2003,6 +2055,33 @@ GameWindow *GameWindowManager::gogoMessageBox(Int x, Int y, Int width, Int heigh
 	NameKeyType staticTextMessageID = TheNameKeyGenerator->nameToKey( tempName );
 	GameWindow *staticTextMessage = winGetWindowFromId(parent, staticTextMessageID);
 	GadgetStaticTextSetText(staticTextMessage,bodyString);
+
+#if defined(GENONLINE)
+	// GenOnline @tweak arcticdolphin 10/12/2026 The message lines up left under the title and the shown buttons sit together at the right edge.
+	if( !useLogo )
+	{
+		TextData *messageData = staticTextMessage != nullptr ? (TextData *)staticTextMessage->winGetUserData() : nullptr;
+		if( messageData != nullptr )
+			messageData->centered = FALSE;
+
+		Int noWidth, cancelWidth, buttonHeight;
+		buttonNo->winGetSize( &noWidth, &buttonHeight );
+		buttonCancel->winGetSize( &cancelWidth, &buttonHeight );
+		const Int gap = buttonX[2] - ( buttonX[1] + noWidth );
+		Int right = buttonX[2] + cancelWidth;
+		GameWindow *buttons[] = { buttonCancel, buttonNo, buttonYes, buttonOk };
+		for( GameWindow *button : buttons )
+		{
+			if( button->winIsHidden() )
+				continue;
+			Int buttonWidth;
+			button->winGetSize( &buttonWidth, &buttonHeight );
+			right -= buttonWidth;
+			button->winSetPosition( right, buttonY[2] );
+			right -= gap;
+		}
+	}
+#endif
 
 	// create a structure that will pass the functions to
 	WindowMessageBoxData *MsgBoxCallbacks = NEW WindowMessageBoxData;
@@ -3030,7 +3109,15 @@ GameWindow *GameWindowManager::gogoGadgetTextEntry( GameWindow *parent,
 #if defined(GENONLINE)
 	data->completionHint = TheDisplayStringManager->newDisplayString();
 	data->prefixImage = nullptr;
+	data->prefixText = nullptr;
 	data->completionEnabled = FALSE;
+	// The caller supplies the EntryData, so the fields it does not know about are set here after the copy.
+	data->scrollOffset = 0;
+	data->layoutTextLeft = 0;
+	data->layoutTextWidth = 0;
+	data->layoutClearButton = FALSE;
+	data->selectAnchor = -1;
+	data->clearButton = FALSE;
 #endif
 
 	// set the max for the text lengths

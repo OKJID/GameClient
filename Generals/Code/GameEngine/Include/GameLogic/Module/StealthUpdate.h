@@ -96,7 +96,12 @@ public:
 		m_stealthSpeed		= 0.0f;
 		m_friendlyOpacityMin = 0.5f;
 		m_friendlyOpacityMax = 1.0f;
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The default is given in base frames.
+		m_pulseFrames = ConvertBaseFramesToFrames(30);
+#else
 		m_pulseFrames = 30;
+#endif
 		m_teamDisguised		= false;
 		m_revealDistanceFromTarget = 0.0f;
 		m_orderIdleEnemiesToAttackMeUponReveal = false;

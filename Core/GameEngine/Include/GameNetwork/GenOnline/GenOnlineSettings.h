@@ -7,6 +7,7 @@
 #include "GameNetwork/GenOnline/ServiceEndpointPolicy.h"
 #include "GameNetwork/GenOnline/GenOnlineClientOptions.h"
 #include "GameNetwork/GenOnline/GenOnlinePluginRoles.h"
+#include "GameNetwork/GenOnline/GenOnlineLobbyFilter.h"
 
 class GenOnlineSettings
 {
@@ -121,6 +122,15 @@ public:
 	int Social_CommunicatorX() const { return m_Social_CommunicatorX; }
 	int Social_CommunicatorY() const { return m_Social_CommunicatorY; }
 	void Social_SetCommunicatorPosition(int x, int y);
+	// The order of the conversation list: 0 newest activity first, 1 online players first, 2 by name.
+	int Social_ConversationSort() const { return m_Social_ConversationSort; }
+	void Social_SetConversationSort(int sort);
+	// The lobby dock layout as JSON text, empty while the player never changed it.
+	const std::string& Lobby_Layout() const { return m_Lobby_Layout; }
+	void Lobby_SetLayout(const std::string& layout);
+	// The Filters menu toggles over the custom game list.
+	const GenOnlineLobbyFilter& Lobby_Filter() const { return m_Lobby_Filter; }
+	void Lobby_SetFilter(const GenOnlineLobbyFilter& filter);
 
 
 	// Debug mode turns on verbose logs and full crash dumps.
@@ -240,6 +250,9 @@ private:
 	std::string m_Social_PresenceStatus = "online";
 	int m_Social_CommunicatorX = -1;
 	int m_Social_CommunicatorY = -1;
+	int m_Social_ConversationSort = 0;
+	std::string m_Lobby_Layout;
+	GenOnlineLobbyFilter m_Lobby_Filter;
 
 	std::set<std::string> m_Maps_Favourites;
 

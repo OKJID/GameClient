@@ -1176,7 +1176,9 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	for (; i < OptionPreferences::AntiAliasingMode_Count; ++i)
 	{
 		temp.format("GUI:AntiAliasing%d", i);
-		str = TheGameText->fetch( temp );
+		// GenOnline @bugfix arcticdolphin 11/12/2026 The retail text files only name the first three modes.
+		static const wchar_t *const aliasingNames[] = { L"Off", L"Low", L"High", L"Very high" };
+		str = TheGameText->FETCH_OR_SUBSTITUTE( temp.str(), aliasingNames[ i < ARRAY_SIZE(aliasingNames) ? i : ARRAY_SIZE(aliasingNames) - 1 ] );
 		index = GadgetComboBoxAddEntry(comboBoxAntiAliasing, str, color);
 	}
 	Int val = atoi(selectedAliasingMode.str());
@@ -1408,6 +1410,11 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 #endif
 	{
 		// disable controls that you can't change the options for in game
+#if defined(GENONLINE)
+		// GenOnline @tweak arcticdolphin 11/12/2026 Logged in on the menus the LAN adapter and the detail change as offline, only a game locks them.
+		const Bool inMatch = TheGameLogic->isInGame() && TheGameLogic->getGameMode() != GAME_SHELL;
+		if (inMatch)
+#endif
 		comboBoxLANIP->winEnable(FALSE);
 
 		if (comboBoxOnlineIP)
@@ -1421,7 +1428,11 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 		buttonFirewallRefresh->winEnable(FALSE);
 #endif
 
+#if defined(GENONLINE)
+		if (comboBoxDetail && inMatch)
+#else
 		if (comboBoxDetail)
+#endif
 			comboBoxDetail->winEnable(FALSE);
 
 		if (comboBoxResolution)

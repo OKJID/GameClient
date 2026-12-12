@@ -72,7 +72,12 @@ StealthUpdateModuleData::StealthUpdateModuleData()
     m_stealthSpeed		= 0.0f;
     m_friendlyOpacityMin = 0.5f;
     m_friendlyOpacityMax = 1.0f;
+#if defined(GENONLINE)
+    // GenOnline @bugfix arcticdolphin 09/12/2026 The default is given in base frames.
+    m_pulseFrames = ConvertBaseFramesToFrames(30);
+#else
     m_pulseFrames = 30;
+#endif
     m_teamDisguised		= false;
     m_revealDistanceFromTarget = 0.0f;
     m_orderIdleEnemiesToAttackMeUponReveal = false;
@@ -295,7 +300,12 @@ Bool StealthUpdate::allowedToStealth( Object *stealthOwner ) const
 	if( flags & STEALTH_ONLY_WITH_BLACK_MARKET && m_nextBlackMarketCheckFrame < now )
 	{
 		//randomize timer a little incase we have a whole bunch on the same frame.
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The jitter is given in base frames.
+		m_nextBlackMarketCheckFrame += data->m_blackMarketCheckFrames + ConvertBaseFramesToFrames(GameLogicRandomValue( 0, 10 ));
+#else
 		m_nextBlackMarketCheckFrame += data->m_blackMarketCheckFrames + GameLogicRandomValue( 0, 10 );
+#endif
 
 		//If we can't find an active black market, then we can't stealth.
 		Bool blackMarket = FALSE;

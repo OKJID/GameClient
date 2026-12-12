@@ -47,6 +47,8 @@
 
 #pragma once
 
+#include <cstdint>
+
 //#define _CAMPEA_DEMO
 
 // ----------------------------------------------------------------------------------------------
@@ -74,6 +76,10 @@ enum
 #endif
 	MSEC_PER_SECOND = 1000
 };
+#if defined(GENONLINE)
+// GenOnline @fix arcticdolphin 09/12/2026 Base frame stepping and frame conversion need a whole number of logic frames per base frame.
+static_assert(LOGICFRAMES_PER_SECOND % BaseFps == 0, "The logic rate must be a whole multiple of the base frame rate");
+#endif
 const Real LOGICFRAMES_PER_MSEC_REAL = (((Real)LOGICFRAMES_PER_SECOND) / ((Real)MSEC_PER_SECOND));
 const Real MSEC_PER_LOGICFRAME_REAL = (((Real)MSEC_PER_SECOND) / ((Real)LOGICFRAMES_PER_SECOND));
 const Real LOGICFRAMES_PER_SECONDS_REAL = (Real)LOGICFRAMES_PER_SECOND;
@@ -343,38 +349,31 @@ typedef UnsignedInt VeterancyLevelFlags;
 const VeterancyLevelFlags VETERANCY_LEVEL_FLAGS_ALL = 0xffffffff;
 const VeterancyLevelFlags VETERANCY_LEVEL_FLAGS_NONE = 0x00000000;
 
+inline UnsignedInt getVeterancyLevelFlagBit(VeterancyLevel dt)
+{
+	// Match the original dx8/x86 behavior for LEVEL_REGULAR: the old
+	// 1 << (0 - 1) expression wrapped to bit 31 there, but is undefined
+	// on Clang and can reject regular units from die modules.
+	return dt == LEVEL_REGULAR ? 31 : static_cast<UnsignedInt>(dt - 1);
+}
+
 inline Bool getVeterancyLevelFlag(VeterancyLevelFlags flags, VeterancyLevel dt)
 {
-#ifdef __APPLE__
-	UnsignedInt bit = (dt == 0) ? 31u : (UnsignedInt)(dt - 1);
-	return (flags & (1UL << bit)) != 0;
-#else
-	return (flags & (1UL << (dt - 1))) != 0;
-#endif
+	return (flags & (1UL << getVeterancyLevelFlagBit(dt))) != 0;
 }
 
 inline VeterancyLevelFlags setVeterancyLevelFlag(VeterancyLevelFlags flags, VeterancyLevel dt)
 {
-#ifdef __APPLE__
-	UnsignedInt bit = (dt == 0) ? 31u : (UnsignedInt)(dt - 1);
-	return (flags | (1UL << bit));
-#else
-	return (flags | (1UL << (dt - 1)));
-#endif
+	return (flags | (1UL << getVeterancyLevelFlagBit(dt)));
 }
 
 inline VeterancyLevelFlags clearVeterancyLevelFlag(VeterancyLevelFlags flags, VeterancyLevel dt)
 {
-#ifdef __APPLE__
-	UnsignedInt bit = (dt == 0) ? 31u : (UnsignedInt)(dt - 1);
-	return (flags & ~(1UL << bit));
-#else
-	return (flags & ~(1UL << (dt - 1)));
-#endif
+	return (flags & ~(1UL << getVeterancyLevelFlagBit(dt)));
 }
 
 // ----------------------------------------------------------------------------------------------
-#define BOGUSPTR(p) ((((unsigned int)(p)) & 1) != 0)
+#define BOGUSPTR(p) (((reinterpret_cast<std::uintptr_t>(p)) & 1U) != 0)
 
 // ----------------------------------------------------------------------------------------------
 #define MAKE_DLINK_HEAD(OBJCLASS, LISTNAME)																						\

@@ -133,6 +133,11 @@ void W3DTracerDraw::doDrawModule(const Matrix3D* transformMtx)
 
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The fade and the travel are per logic frame, so the tracer advances once per logic frame.
+	if (WW3D::Get_Sync_Frame_Time() == 0)
+		return;
+#endif
 	UnsignedInt expDate = getDrawable()->getExpirationDate();
 	if (expDate != 0)
 	{

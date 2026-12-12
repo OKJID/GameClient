@@ -86,7 +86,12 @@ StealthDetectorUpdate::StealthDetectorUpdate( Thing *thing, const ModuleData* mo
 	m_enabled = !data->m_initiallyDisabled;
 	// start these guys with random phasings so that we don't
 	// have all of 'em check on the same frame.
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The random delay keeps the retail base frame steps.
+	setWakeFrame(getObject(), m_enabled ? UPDATE_SLEEP(GameLogicRandomFramesInBaseFrames(1, data->m_updateRate)) : UPDATE_SLEEP_FOREVER);
+#else
 	setWakeFrame(getObject(), m_enabled ? UPDATE_SLEEP(GameLogicRandomValue(1, data->m_updateRate)) : UPDATE_SLEEP_FOREVER);
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------

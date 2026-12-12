@@ -142,7 +142,12 @@ void BattleBusSlowDeathBehavior::beginSlowDeath( const DamageInfo *damageInfo )
 	{
 		// We can intercept and do our extra slow death if this is not from a real onDie
 		m_isInFirstDeath = TRUE;
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The ground check delay is authored in base frames.
+		m_groundCheckFrame = TheGameLogic->getFrame() + ConvertBaseFramesToFrames(GROUND_CHECK_DELAY);
+#else
 		m_groundCheckFrame = TheGameLogic->getFrame() + GROUND_CHECK_DELAY;
+#endif
 
 		// First do the special effects
 		FXList::doFXObj(data->m_fxStartUndeath, me );

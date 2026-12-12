@@ -4,5 +4,5 @@
   "description": "FFmpeg trimmed to the Bink, WAV and MP3 decoders the game uses, built as static libraries. Replaces the stock vcpkg ffmpeg port.",
   "homepage": "https://ffmpeg.org",
   "license": "LGPL-2.1-or-later",
-  "supports": "windows & x86 & !uwp & !mingw"
+  "supports": "(windows & x86 & !uwp & !mingw) | osx | linux"
 }

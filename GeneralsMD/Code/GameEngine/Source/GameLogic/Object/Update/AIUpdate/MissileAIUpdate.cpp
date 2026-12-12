@@ -75,7 +75,12 @@ MissileAIUpdateModuleData::MissileAIUpdateModuleData()
 	m_lockDistance = 75.0f;
 	m_distanceScatterWhenJammed = 75.0f;
     m_detonateCallsKill = FALSE;
+#if defined(GENONLINE)
+    // GenOnline @bugfix arcticdolphin 09/12/2026 The default contrail hold is authored in base frames.
+    m_killSelfDelay   = ConvertBaseFramesToFrames(3); // just long enough for the contrail to catch up to me
+#else
     m_killSelfDelay   = 3; // just long enough for the contrail to catch up to me
+#endif
 }
 
 //-----------------------------------------------------------------------------

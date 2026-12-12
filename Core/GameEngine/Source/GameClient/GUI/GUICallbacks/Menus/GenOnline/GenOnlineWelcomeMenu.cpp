@@ -139,6 +139,7 @@ void GenOnlineUpdateServerDisplay(UnicodeString serverName)
 static DisplayString *s_cardRegular = nullptr;
 static DisplayString *s_cardSmall = nullptr;
 static DisplayString *s_cardTiny = nullptr;
+static DisplayString *s_cardLarge = nullptr;
 
 static DisplayString *newCardString(const char *headerTemplate)
 {
@@ -151,7 +152,7 @@ static DisplayString *newCardString(const char *headerTemplate)
 
 static void freeCardStrings()
 {
-	DisplayString **strings[] = { &s_cardRegular, &s_cardSmall, &s_cardTiny };
+	DisplayString **strings[] = { &s_cardRegular, &s_cardSmall, &s_cardTiny, &s_cardLarge };
 	for (DisplayString **string : strings)
 	{
 		if (*string != nullptr)
@@ -231,7 +232,7 @@ static void drawRankCard(GameWindow *window, WinInstanceData *)
 	const Color line = GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 55, 168, 255));
 	const Color muted = GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255));
 	const Color white = GameMakeColor(255, 255, 255, 255);
-	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 242), 1.0f, left, top, left + width, top + height);
+	TheWindowManager->winFillRect(GOUIColor(GOUICOLOR_PANEL_FILL, GameMakeColor(0, 0, 0, 126)), 1.0f, left, top, left + width, top + height);
 	GadgetListBoxDrawKitFrame(line, left, top, width, height);
 
 	const Int padding = cardX(8);
@@ -283,8 +284,42 @@ static void drawRankCard(GameWindow *window, WinInstanceData *)
 	const Int recordLeft = (std::max)(textLeft, textRight - recordWidth);
 	drawCardText(s_cardSmall, UnicodeString(GenOnlineRankProgressText(progress, nextName).c_str()), textLeft, y, recordLeft - cardX(8), muted);
 	drawCardText(s_cardSmall, record, recordLeft, y, textRight, white);
-	y = (std::max)(y + recordHeight, top + padding + persona) + gap;
-	GenOnlineDrawProfileStats(hasStats ? &stats : nullptr, s_cardRegular, s_cardTiny, left, y, left + width);
+	y = (std::max)(y + recordHeight, top + padding + persona) + 2 * gap;
+
+	// Both stat rows share three columns inside the padding, split by hairlines like the online counts.
+	const Int statsLeft = left + padding;
+	const Int statsRight = left + width - padding;
+	TheWindowManager->winDrawLine(line, 1.0f, statsLeft, y, statsRight, y);
+	y += 2 * gap;
+	const Int statsTop = y;
+	y = GenOnlineDrawProfileStats(hasStats ? &stats : nullptr, s_cardRegular, s_cardTiny, statsLeft, y, statsRight) + 2 * gap;
+
+	// The second row holds the record of all games, as the first holds the ranked one.
+	const Int games = wins + losses;
+	UnicodeString values[3] = { UnicodeString(L"-"), UnicodeString(L"-"), UnicodeString(L"-") };
+	if (hasStats && games > 0)
+	{
+		values[0].format(L"%d%%", (wins * 100) / games);
+		values[1].format(L"%d", games);
+		values[2].format(L"%d", stats.maxWinsInARow);
+	}
+	const UnicodeString labels[3] = { UnicodeString(L"WIN RATE"), UnicodeString(L"GAMES"), UnicodeString(L"BEST STREAK") };
+	const Int column = (statsRight - statsLeft) / 3;
+	const Int labelTop = y + cardTextHeight(s_cardRegular);
+	for (Int i = 0; i < 3; ++i)
+	{
+		const Int columnLeft = statsLeft + i * column;
+		Int valueWidth, valueHeight, labelWidth, labelHeight;
+		s_cardRegular->setText(values[i]);
+		s_cardRegular->getSize(&valueWidth, &valueHeight);
+		s_cardTiny->setText(labels[i]);
+		s_cardTiny->getSize(&labelWidth, &labelHeight);
+		drawCardText(s_cardRegular, values[i], columnLeft + (column - valueWidth) / 2, y, columnLeft + column, white);
+		drawCardText(s_cardTiny, labels[i], columnLeft + (column - labelWidth) / 2, labelTop, columnLeft + column, muted);
+	}
+	const Int statsBottom = labelTop + cardTextHeight(s_cardTiny);
+	for (Int i = 1; i < 3; ++i)
+		TheWindowManager->winDrawLine(line, 1.0f, statsLeft + i * column, statsTop, statsLeft + i * column, statsBottom);
 }
 
 static GlobalStats s_globalStats;
@@ -299,7 +334,7 @@ static void drawCounts(GameWindow *window, WinInstanceData *)
 	window->winGetScreenPosition(&left, &top);
 	window->winGetSize(&width, &height);
 	const Color line = GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 55, 168, 255));
-	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 242), 1.0f, left, top, left + width, top + height);
+	TheWindowManager->winFillRect(GOUIColor(GOUICOLOR_PANEL_FILL, GameMakeColor(0, 0, 0, 126)), 1.0f, left, top, left + width, top + height);
 	GadgetListBoxDrawKitFrame(line, left, top, width, height);
 
 	const Int padding = cardX(8);
@@ -321,8 +356,77 @@ static void drawCounts(GameWindow *window, WinInstanceData *)
 	for (Int i = 0; i < COUNTS; ++i)
 	{
 		const Int cellLeft = statsLeft + i * cell;
-		GenOnlineDrawCountStat(s_cardRegular, s_cardTiny, counts[i], labels[i], cellLeft, top, cellLeft + cell, top + height);
+		GenOnlineDrawCountStat(s_cardLarge != nullptr ? s_cardLarge : s_cardRegular, s_cardTiny, counts[i], labels[i], cellLeft, top, cellLeft + cell, top + height);
+		const Int rule = height / 4;
+		TheWindowManager->winDrawLine(line, 1.0f, cellLeft, top + rule, cellLeft, top + height - rule);
 	}
+}
+
+// A count in at most four characters: 905, 6.5k, 104k.
+static UnicodeString shortCount(Int count)
+{
+	UnicodeString text;
+	const Int tenths = (count + 50) / 100;
+	if (count < 1000)
+		text.format(L"%d", count);
+	else if (tenths < 100)
+		text.format(L"%d.%dk", tenths / 10, tenths % 10);
+	else
+		text.format(L"%dk", (count + 500) / 1000);
+	return text;
+}
+
+// An army cell: the general's medal, the win rate over the wins and games of the day.
+static void drawArmyCell(GameWindow *window, WinInstanceData *)
+{
+	if (s_cardRegular == nullptr || s_cardTiny == nullptr)
+		return;
+	Int index = -1;
+	for (size_t i = 0; i < s_globalStats.matches.size() && i < s_globalStats.wins.size(); ++i)
+	{
+		AsciiString wndName;
+		wndName.format("WOLWelcomeMenu.wnd:Percent%s", g_mapServiceIndexToPlayerTemplateString[(int)i].c_str());
+		if (window->winGetWindowId() == (Int)NAMEKEY(wndName))
+		{
+			index = (Int)i;
+			break;
+		}
+	}
+	Int left, top, width, height;
+	window->winGetScreenPosition(&left, &top);
+	window->winGetSize(&width, &height);
+
+	const Int icon = height - cardY(14);
+	if (const Image *medal = window->winGetEnabledImage(1))
+		TheWindowManager->winDrawImage(medal, left + cardX(4), top + (height - icon) / 2, left + cardX(4) + icon, top + (height + icon) / 2);
+
+	const Int wins = index >= 0 ? (Int)s_globalStats.wins[index] : 0;
+	const Int matches = index >= 0 ? (Int)s_globalStats.matches[index] : 0;
+	UnicodeString rate(L"--");
+	UnicodeString games(L"no games");
+	if (matches > 0)
+	{
+		rate.format(L"%d%%", (wins * 100) / matches);
+		games.format(L"%s / %s", shortCount(wins).str(), shortCount(matches).str());
+	}
+	// The strings are shared with the rank card, which leaves its own clip region on them.
+	IRegion2D clip;
+	clip.lo.x = left;
+	clip.lo.y = top;
+	clip.hi.x = left + width;
+	clip.hi.y = top + height;
+	s_cardRegular->setClipRegion(&clip);
+	s_cardTiny->setClipRegion(&clip);
+	s_cardRegular->setText(rate);
+	s_cardTiny->setText(games);
+	Int rateWidth, rateHeight, gamesWidth, gamesHeight;
+	s_cardRegular->getSize(&rateWidth, &rateHeight);
+	s_cardTiny->getSize(&gamesWidth, &gamesHeight);
+	const Int textLeft = left + cardX(4) + icon + cardX(8);
+	const Int textTop = top + (height - rateHeight - gamesHeight) / 2;
+	const Color drop = GameMakeColor(0, 0, 0, 255);
+	s_cardRegular->draw(textLeft, textTop, GameMakeColor(255, 255, 255, 255), drop);
+	s_cardTiny->draw(textLeft, textTop + rateHeight, GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255)), drop);
 }
 
 static void enableControls( Bool state )
@@ -419,23 +523,8 @@ static void updateOverallStats()
 
 	pStatsInterface->GetGlobalStats([=](GlobalStats stats)
 		{
+			// The army cells and the counts draw from these every frame.
 			s_globalStats = stats;
-			for (size_t i = 0; i < stats.matches.size() && i < stats.wins.size(); ++i)
-			{
-				AsciiString wndName;
-				wndName.format("WOLWelcomeMenu.wnd:Percent%s", g_mapServiceIndexToPlayerTemplateString[(int)i].c_str());
-				GameWindow *pWin = TheWindowManager->winGetWindowFromId(nullptr, NAMEKEY(wndName));
-				if (pWin == nullptr)
-					continue;
-				const Int wins = (Int)stats.wins[i];
-				const Int matches = (Int)stats.matches[i];
-				UnicodeString percStr;
-				if (matches > 0)
-					percStr.format(L"%d%% %d/%d", (wins * 100) / matches, wins, matches);
-				else
-					percStr = L"none";
-				GadgetCheckBoxSetText(pWin, percStr);
-			}
 		});
 
 	return;
@@ -557,6 +646,14 @@ void GenOnlineWelcomeMenuInit( WindowLayout *layout, void *userData )
 	s_cardRegular = newCardString("GOLabelRegular");
 	s_cardSmall = newCardString("GOLabelSmall");
 	s_cardTiny = newCardString("GOLabelTiny");
+	s_cardLarge = newCardString("GOArial14Template");
+	for (const auto &army : g_mapServiceIndexToPlayerTemplateString)
+	{
+		AsciiString wndName;
+		wndName.format("WOLWelcomeMenu.wnd:Percent%s", army.second.c_str());
+		if (GameWindow *cell = TheWindowManager->winGetWindowFromId(parentWOLWelcome, NAMEKEY(wndName)))
+			cell->winSetDrawFunc(drawArmyCell);
+	}
 	if (GameWindow *card = TheWindowManager->winGetWindowFromId(parentWOLWelcome, NAMEKEY("WOLWelcomeMenu.wnd:RankCard")))
 		card->winSetDrawFunc(drawRankCard);
 	if (GameWindow *countsWindow = TheWindowManager->winGetWindowFromId(parentWOLWelcome, NAMEKEY("WOLWelcomeMenu.wnd:StaticTextNumPlayersOnline")))

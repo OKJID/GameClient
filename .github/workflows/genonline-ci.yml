@@ -48,6 +48,8 @@ jobs:
               - 'Core/**'
               - 'Dependencies/**'
               - 'GenOnline/cmake/**'
+              - 'GenOnline/licenses/**'
+              - 'GenOnline/thirdparty/**'
               - 'GeneralsReplays/**'
               - 'Tests/**'
               - 'vcpkg.json'

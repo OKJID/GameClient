@@ -749,7 +749,7 @@ int asyncGethostbyname(char * szName)
 	return (he) ? LOOKUP_SUCCEEDED : LOOKUP_FAILED;
 #else
 	static int            stat = 0;
-	static unsigned long  threadid;
+	static DWORD          threadid;
 
 	if( stat == 0 )
 	{

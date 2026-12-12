@@ -10,7 +10,7 @@
 #include "GameNetwork/GenOnline/DiscordRichPresence_Apple.h"
 #endif
 
-#include <Windows.h>
+#include <windows.h>
 
 #include <algorithm>
 #include <cctype>

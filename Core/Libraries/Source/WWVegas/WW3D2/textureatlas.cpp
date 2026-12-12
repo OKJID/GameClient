@@ -114,10 +114,23 @@ void TextureAtlasClass::Evict_Oldest_Page()
 TextureAtlasClass::TextureLocation TextureAtlasClass::Pack_Texture(const TextureClass& source, const bool premultiplyAlpha)
 {
 	// A texture can be initialized without a D3D texture, e.g. with texturing disabled.
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	const WW3DFormat sourceFormat = source.Has_CPU_Texture_Mips() ? source.Get_CPU_Texture_Mips()[0].Format : WW3D_FORMAT_UNKNOWN;
+	if (sourceFormat == WW3D_FORMAT_UNKNOWN ||
+		sourceFormat == WW3D_FORMAT_DXT1 ||
+		sourceFormat == WW3D_FORMAT_DXT2 ||
+		sourceFormat == WW3D_FORMAT_DXT3 ||
+		sourceFormat == WW3D_FORMAT_DXT4 ||
+		sourceFormat == WW3D_FORMAT_DXT5)
+	{
+		return TextureLocation::Create_Invalid();
+	}
+#else
 	if (source.Peek_D3D_Texture() == nullptr)
 	{
 		return TextureLocation::Create_Invalid();
 	}
+#endif
 
 	const int width = source.Get_Width();
 	const int height = source.Get_Height();
@@ -215,7 +228,11 @@ bool TextureAtlasClass::Create_Page()
 	page.usedHeight = 0;
 
 	// The device may give a different format, size or mip count than asked for. In that case a page cannot be created.
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (page.texture->Get_Level_Count() != TextureAtlas::MIP_LEVEL_COUNT)
+#else
 	if (page.texture->Peek_D3D_Texture() == nullptr || page.texture->Peek_D3D_Texture()->GetLevelCount() != TextureAtlas::MIP_LEVEL_COUNT)
+#endif
 	{
 		DEBUG_CRASH(("TextureAtlas: page not allocated or wrong mip count. Atlas disabled."));
 		AtlasDisabled = true;
@@ -246,7 +263,11 @@ bool TextureAtlasClass::Create_Page()
 
 bool TextureAtlasClass::Copy_To_Cell(const TextureClass& source, const TextureClass* page, const bool premultiplyAlpha, const int left, const int top)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	const int sourceLevels = (int)source.Get_Level_Count();
+#else
 	const int sourceLevels = (int)source.Peek_D3D_Texture()->GetLevelCount();
+#endif
 
 	// WW3D stores the address mode on the texture and applies it whenever the texture is drawn.
 	// Padding follows the source texture's wrap/clamp addressing modes.

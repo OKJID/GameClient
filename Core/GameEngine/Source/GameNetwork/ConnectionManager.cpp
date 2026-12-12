@@ -1911,6 +1911,8 @@ void ConnectionManager::processChat(NetChatCommandMsg *msg)
 		// GenOnline @feature arcticdolphin 02/12/2026 The message area does not wrap, so a line with right-to-left text is laid out as one line.
 		const UnicodeString line = GenOnlineLayoutRtlText(GenOnlineChatLine(parts), 0, GenOnlineMeasureText());
 		TheInGameUI->messageColor(true, &rgb, UnicodeString(L"%ls"), line.str());
+		// GenOnline @feature arcticdolphin 09/12/2026 Staff hovering the line see its English text.
+		NoteMatchChatLine(line, (Int)playerID, msg->getText());
 		LocalApiLiveChatInGame((Int)playerID, name, msg->getText(), msg->getPlayerMask(), playerID == m_localSlot);
 #else
 		TheInGameUI->messageColor(&rgb, L"%ls", unitext.str());

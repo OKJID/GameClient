@@ -58,7 +58,12 @@ FireOCLAfterWeaponCooldownUpdateModuleData::FireOCLAfterWeaponCooldownUpdateModu
 	m_weaponSlot						= PRIMARY_WEAPON;
 	m_minShotsRequired			= 1;
 	m_oclLifetimePerSecond	= 1000;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The default is given in base frames.
+	m_oclMaxFrames					= ConvertBaseFramesToFrames(1000);
+#else
 	m_oclMaxFrames					= 1000;
+#endif
 	m_ocl										= nullptr;
 }
 

@@ -12,6 +12,13 @@ target_include_directories(core_wwcommon INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
+if(NOT WIN32)
+    # The compat shims stand in for the Windows headers off Windows and must win over any SDK copy.
+    target_include_directories(core_wwcommon BEFORE INTERFACE
+        ${CMAKE_CURRENT_SOURCE_DIR}/compat/win32_shims
+    )
+endif()
+
 add_subdirectory(WW3D2)
 if(RTS_NEEDS_LEGACY_MEDIA)
     target_link_libraries(core_wwcommon INTERFACE deps_miles)
@@ -31,6 +38,12 @@ add_library(core_wwvegas INTERFACE)
 target_include_directories(core_wwvegas INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}
 )
+
+if(NOT WIN32)
+    target_include_directories(core_wwvegas BEFORE INTERFACE
+        ${CMAKE_CURRENT_SOURCE_DIR}/compat/win32_shims
+    )
+endif()
 
 target_link_libraries(core_wwvegas INTERFACE
     # core_ww3d2

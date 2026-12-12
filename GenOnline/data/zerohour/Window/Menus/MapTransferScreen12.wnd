@@ -2287,7 +2287,7 @@ WINDOW
     INPUTCALLBACK = "[None]";
     TOOLTIPCALLBACK = "[None]";
     DRAWCALLBACK = "[None]";
-    FONT = NAME: "Placard MT Condensed", SIZE: 20, BOLD: 0;
+    FONT = NAME: "Placard MT Condensed", SIZE: 16, BOLD: 0;
     HEADERTEMPLATE = "GOTitle";
     TOOLTIPDELAY = -1;
     TEXT = "GUI:Loading";

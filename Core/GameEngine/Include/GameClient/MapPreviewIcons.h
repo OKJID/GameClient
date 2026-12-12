@@ -61,4 +61,10 @@ typedef std::vector<MapPreviewLegendEntry> MapPreviewLegend;
 /// Returns FALSE and leaves outLegend empty when the map is unknown or its typed objects cannot be read.
 Bool getMapPreviewLegend( const AsciiString &mapName, MapPreviewLegend &outLegend );
 
+class GameWindow;
+/// Draws the map's supply and tech icons with their counts in the legend window, under the map name when withName is set.
+void GenOnlineMapLegendSet( GameWindow *legend, const AsciiString &mapPath, Bool withName );
+/// Shows the map in the StaticTextMapSymbols window of the layout of mapWindow, if it has one.
+void GenOnlineMapLegendShowForPreview( GameWindow *mapWindow, const AsciiString &mapPath );
+
 #endif

@@ -2326,11 +2326,21 @@ void JetAIUpdate::positionLockon()
 	//
 	//		1+2+3+...n = n*(n+1)/2
 	//
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The blink sum counts base frames and advances once per base frame.
+	const UnsignedInt elapsedBase = elapsed / LOGICFRAMES_PER_BASEFRAME;
+	Real elapsedTimeSumPrev = 0.5f * (elapsedBase-1) * (elapsedBase);
+	Real elapsedTimeSumCurr = elapsedTimeSumPrev + elapsedBase;
+	Real factor = d->m_lockonFreq / ConvertFramesToBaseFramesReal((Real)d->m_lockonTime);
+	Bool thisPhase = ((Int)(factor * elapsedTimeSumCurr) & 1) != 0;
+	Bool lastPhase = (elapsed % LOGICFRAMES_PER_BASEFRAME) != 0 ? thisPhase : ((Int)(factor * elapsedTimeSumPrev) & 1) != 0;
+#else
 	Real elapsedTimeSumPrev = 0.5f * (elapsed-1) * (elapsed);
 	Real elapsedTimeSumCurr = elapsedTimeSumPrev + elapsed;
 	Real factor = d->m_lockonFreq / d->m_lockonTime;
 	Bool lastPhase = ((Int)(factor * elapsedTimeSumPrev) & 1) != 0;
 	Bool thisPhase = ((Int)(factor * elapsedTimeSumCurr) & 1) != 0;
+#endif
 
 	if (lastPhase && (!thisPhase))
 	{

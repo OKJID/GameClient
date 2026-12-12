@@ -1,6 +1,6 @@
 #pragma once
 
-// The bundled d3d8.h gates its
+// GenOnline @fix bobtista 29/04/2026 The bundled d3d8.h gates its
 // IID_IDirect3D* DEFINE_GUID block on `#if defined(_WIN32)`, so on macOS/Linux
 // the IIDs are not declared. Stub callers that compare riid values still need
 // them — define them here for non-Windows builds.

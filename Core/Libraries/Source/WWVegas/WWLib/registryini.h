@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// INI-file backed Windows
+// GenOnline @feature bobtista 28/04/2026 INI-file backed Windows
 // registry replacement for non-Windows builds. Adapted from fbraz3/GeneralsX
 // (felipebraz). Stores HKLM/HKCU emulated key/value pairs in a
 // platform-appropriate config file so the engine's existing registry callers

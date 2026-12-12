@@ -44,6 +44,7 @@
 #include "GameClient/GenOnlineUIKit.h"
 #include "GameClient/Image.h"
 #include "GameClient/MapPreviewIcons.h"
+#include "GameClient/HeaderTemplate.h"
 #include "GameClient/MapSelectList.h"
 #include "GameClient/MapUtil.h"
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
@@ -99,7 +100,16 @@ struct MapLegendItem
 	const Image *m_image;
 	DisplayString *m_count;
 };
-static std::vector<MapLegendItem> s_legendItems;
+// GenOnline @feature arcticdolphin 11/12/2026 Each legend window keeps its own map, so the map select and the setup under it show their own.
+// shortcut: a fixed number of legend windows, the oldest is reused, raise it when more legends can show at once.
+struct MapLegendSlot
+{
+	GameWindow *m_window;
+	std::vector<MapLegendItem> m_items;
+	DisplayString *m_name; ///< map name over the icons, nullptr when the legend has no name line
+};
+static MapLegendSlot s_legendSlots[4];
+static Int s_nextLegendSlot = 0;
 
 // GenOnline @feature arcticdolphin 08/11/2026 Map count drawn right aligned on the inner right edge of the dialog.
 static DisplayString *s_countString = nullptr;
@@ -214,28 +224,56 @@ static UnicodeString sizeClassText( MapSelectSize size )
 	}
 }
 
-static void clearLegendItems()
+static MapLegendSlot *findLegendSlot( GameWindow *window )
 {
-	for (size_t i = 0; i < s_legendItems.size(); ++i)
+	for (Int i = 0; i < ARRAY_SIZE(s_legendSlots); ++i)
 	{
-		if (s_legendItems[i].m_count != nullptr)
-			TheDisplayStringManager->freeDisplayString(s_legendItems[i].m_count);
+		if (s_legendSlots[i].m_window == window)
+			return &s_legendSlots[i];
 	}
-	s_legendItems.clear();
+	return nullptr;
 }
 
-// Draws the legend row centred in the window: icons as tall as the window, each followed by its count.
+static void clearLegendSlot( MapLegendSlot &slot )
+{
+	for (size_t i = 0; i < slot.m_items.size(); ++i)
+	{
+		if (slot.m_items[i].m_count != nullptr)
+			TheDisplayStringManager->freeDisplayString(slot.m_items[i].m_count);
+	}
+	slot.m_items.clear();
+	if (slot.m_name != nullptr)
+		TheDisplayStringManager->freeDisplayString(slot.m_name);
+	slot.m_name = nullptr;
+}
+
+// Draws the legend row centred in the window: icons as tall as the row, each followed by its count, under the map name when it has one.
 static void drawMapLegend( GameWindow *window, WinInstanceData *instData )
 {
-	if (s_legendItems.empty())
+	const MapLegendSlot *slot = findLegendSlot(window);
+	if (slot == nullptr)
 		return;
 
 	Int x, y, width, height;
 	window->winGetScreenPosition(&x, &y);
 	window->winGetSize(&width, &height);
+	const Color textColor = window->winGetEnabledTextColor();
+	const Color dropColor = window->winGetEnabledTextBorderColor();
 
+	// the map name sits under the icons, as on the setup screens
+	if (slot->m_name != nullptr)
+	{
+		Int nameWidth = 0;
+		Int nameHeight = 0;
+		slot->m_name->getSize(&nameWidth, &nameHeight);
+		slot->m_name->draw(nameWidth < width ? x + (width - nameWidth) / 2 : x, y + height - nameHeight, textColor, dropColor);
+		height -= nameHeight + 2;
+	}
+
+	const Int count = (Int)slot->m_items.size();
+	if (count == 0 || height <= 0)
+		return;
 	const Int iconSize = height;
-	const Int count = (Int)s_legendItems.size();
 	Int textGap = height / 6 > 2 ? height / 6 : 2;
 	Int itemGap = height / 2 > 4 ? height / 2 : 4;
 
@@ -245,7 +283,7 @@ static void drawMapLegend( GameWindow *window, WinInstanceData *instData )
 	{
 		Int textWidth = 0;
 		Int textHeight = 0;
-		s_legendItems[i].m_count->getSize(&textWidth, &textHeight);
+		slot->m_items[i].m_count->getSize(&textWidth, &textHeight);
 		contentWidth += iconSize + textWidth;
 	}
 
@@ -258,24 +296,98 @@ static void drawMapLegend( GameWindow *window, WinInstanceData *instData )
 
 	const Int right = x + width;
 	Int cursor = rowWidth < width ? x + (width - rowWidth) / 2 : x;
-	const Color textColor = window->winGetEnabledTextColor();
-	const Color dropColor = window->winGetEnabledTextBorderColor();
 
 	for (i = 0; i < count; ++i)
 	{
 		Int textWidth = 0;
 		Int textHeight = 0;
-		s_legendItems[i].m_count->getSize(&textWidth, &textHeight);
+		slot->m_items[i].m_count->getSize(&textWidth, &textHeight);
 		if (cursor + iconSize + textGap + textWidth > right)
 			break;
 
-		if (s_legendItems[i].m_image != nullptr)
-			TheDisplay->drawImage(s_legendItems[i].m_image, cursor, y, cursor + iconSize, y + iconSize);
+		if (slot->m_items[i].m_image != nullptr)
+			TheDisplay->drawImage(slot->m_items[i].m_image, cursor, y, cursor + iconSize, y + iconSize);
 		cursor += iconSize + textGap;
 
-		s_legendItems[i].m_count->draw(cursor, y + (height - textHeight) / 2, textColor, dropColor);
+		slot->m_items[i].m_count->draw(cursor, y + (height - textHeight) / 2, textColor, dropColor);
 		cursor += textWidth + itemGap;
 	}
+}
+
+void GenOnlineMapLegendSet( GameWindow *legend, const AsciiString &mapPath, Bool withName )
+{
+	if (legend == nullptr)
+		return;
+	MapLegendSlot *slot = findLegendSlot(legend);
+	if (slot == nullptr)
+	{
+		slot = &s_legendSlots[s_nextLegendSlot];
+		s_nextLegendSlot = (s_nextLegendSlot + 1) % ARRAY_SIZE(s_legendSlots);
+		clearLegendSlot(*slot);
+		slot->m_window = legend;
+	}
+	clearLegendSlot(*slot);
+	GadgetStaticTextSetText(legend, UnicodeString::TheEmptyString);
+	legend->winSetDrawFunc(drawMapLegend);
+	if (mapPath.isEmpty())
+		return;
+
+	// the name and the counts take the font of the map name of the setup screens
+	GameFont *textFont = TheHeaderTemplateManager->getFontFromTemplate("GOLabelRegular");
+	if (textFont == nullptr)
+		textFont = legend->winGetFont();
+
+	const MapMetaData *mapData = TheMapCache->findMap(mapPath);
+	if (withName && mapData != nullptr)
+	{
+		slot->m_name = TheDisplayStringManager->newDisplayString();
+		if (slot->m_name != nullptr)
+		{
+			slot->m_name->setFont(textFont);
+			slot->m_name->setText(mapData->m_displayName);
+		}
+	}
+
+	// the per-type names stay in the preview marker tooltips
+	MapPreviewLegend entries;
+	if (!getMapPreviewLegend(mapPath, entries))
+		return;
+	for (size_t i = 0; i < entries.size(); ++i)
+	{
+		MapLegendItem item;
+		item.m_image = entries[i].m_image;
+		item.m_count = TheDisplayStringManager->newDisplayString();
+		if (item.m_count == nullptr)
+			continue;
+		UnicodeString countText;
+		countText.format(L"%d", entries[i].m_count);
+		item.m_count->setFont(textFont);
+		item.m_count->setText(countText);
+		slot->m_items.push_back(item);
+	}
+}
+
+static GameWindow *findNamedWindow( GameWindow *window, const char *suffix )
+{
+	for (; window != nullptr; window = window->winGetNext())
+	{
+		if (window->winGetInstanceData()->m_decoratedNameString.endsWith(suffix))
+			return window;
+		GameWindow *child = findNamedWindow(window->winGetChild(), suffix);
+		if (child != nullptr)
+			return child;
+	}
+	return nullptr;
+}
+
+void GenOnlineMapLegendShowForPreview( GameWindow *mapWindow, const AsciiString &mapPath )
+{
+	if (mapWindow == nullptr)
+		return;
+	GameWindow *root = mapWindow;
+	while (root->winGetParent() != nullptr)
+		root = root->winGetParent();
+	GenOnlineMapLegendSet(findNamedWindow(root->winGetChild(), ":StaticTextMapSymbols"), mapPath, FALSE);
 }
 
 static void clearCountString()
@@ -638,12 +750,7 @@ void MapSelectList::init( GameWindow *parent, const char *layoutName, const MapS
 
 	syncControls();
 
-	clearLegendItems();
-	if (m_legend)
-	{
-		GadgetStaticTextSetText(m_legend, UnicodeString::TheEmptyString);
-		m_legend->winSetDrawFunc(drawMapLegend);
-	}
+	GenOnlineMapLegendSet(m_legend, AsciiString::TheEmptyString, TRUE);
 
 	clearCountString();
 	if (m_count)
@@ -696,12 +803,13 @@ void MapSelectList::shutdown()
 	m_search = nullptr;
 	m_players = nullptr;
 	m_count = nullptr;
+	if (m_legend != nullptr)
+		GenOnlineMapLegendSet(m_legend, AsciiString::TheEmptyString, TRUE);
 	m_legend = nullptr;
 	m_systemMapsButton = nullptr;
 	m_userMapsButton = nullptr;
 	m_retailLayout = FALSE;
 	m_retailMapToSelect.clear();
-	clearLegendItems();
 	clearCountString();
 	clearEmptyString();
 	for (Int i = 0; i < MAP_SOURCE_COUNT; ++i)
@@ -1302,28 +1410,20 @@ void MapSelectList::toggleFavouriteAtRow( Int row )
 
 void MapSelectList::refreshLegend( const AsciiString &mapPath )
 {
-	clearLegendItems();
-	if (!m_legend || mapPath.isEmpty())
-		return;
-
-	// the per-type names stay in the preview marker tooltips
-	MapPreviewLegend legend;
-	if (!getMapPreviewLegend(mapPath, legend))
-		return;
-
-	for (size_t i = 0; i < legend.size(); ++i)
+	// The title names the selected map, because the list row of a long name is cut and may be scrolled away.
+	GameWindow *title = findChild("StaticTextTitle");
+	if (title)
 	{
-		MapLegendItem item;
-		item.m_image = legend[i].m_image;
-		item.m_count = TheDisplayStringManager->newDisplayString();
-		if (item.m_count == nullptr)
-			continue;
-		UnicodeString countText;
-		countText.format(L"%d", legend[i].m_count);
-		item.m_count->setFont(m_legend->winGetFont());
-		item.m_count->setText(countText);
-		s_legendItems.push_back(item);
+		UnicodeString text = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOSelectMap", L"Select map");
+		const MapMetaData *mapData = mapPath.isEmpty() ? nullptr : TheMapCache->findMap(mapPath);
+		if (mapData)
+		{
+			text.concat(L": ");
+			text.concat(mapData->m_displayName);
+		}
+		GadgetStaticTextSetText(title, text);
 	}
+	GenOnlineMapLegendSet(m_legend, mapPath, TRUE);
 }
 
 AsciiString MapSelectList::getMapAtRow( Int row ) const

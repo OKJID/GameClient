@@ -1,4 +1,6 @@
 #include "GameNetwork/GenOnline/ProxyLogin.h"
+#include "GameNetwork/GenOnline/GenOnlineGameFolder.h"
+#include <algorithm>
 #include <random>
 #include "GameNetwork/GenOnline/ServiceEndpointPolicy.h"
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
@@ -557,6 +559,13 @@ void WebSocket::OnHubDisconnected(GenOnlineRealtime::DisconnectAction action, co
 	case GenOnlineRealtime::DisconnectAction::StopSignedInElsewhere:
 	case GenOnlineRealtime::DisconnectAction::ReturnToLogin:
 	default:
+		// A match needs the hub for its connection repairs, so the session ends only after the match.
+		if (TheGameLogic != nullptr && TheGameLogic->isInInternetGame() && GenOnlineRealtime::ReconnectsDuringMatch(action, reason))
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] Connection ended during a match with %s, reconnecting", reason.c_str());
+			BeginReconnect();
+			break;
+		}
 		EndReconnect();
 		if (reason == "moderation.kicked")
 		{
@@ -855,7 +864,8 @@ void WebSocket::StartResolvedConnection()
 	}
 	const std::string authorization = "Authorization: Bearer " + auth->GetAuthToken();
 	m_pHeaders = curl_slist_append(nullptr, authorization.c_str());
-	if (m_pHeaders == nullptr)
+	curl_slist* headers = m_pHeaders == nullptr ? nullptr : curl_slist_append(m_pHeaders, GenOnlineRealtime::JOINS_SNAPSHOT_PARTS_HEADER);
+	if (headers == nullptr)
 	{
 		FailConnectionSetup();
 		return;
@@ -1600,17 +1610,44 @@ void GenOnlineRoomsInterface::SetRealtimeRooms(const std::vector<GenOnlineRealti
 {
 	m_vecRealtimeChannels = rooms;
 	m_vecRealtimeRooms.clear();
+	const char* localGame = GenOnlineGameFolder::RunningGameKey();
+	// A room of the other game stays out of the list with the rooms under it, and a parent comes before its rooms.
+	std::vector<int64_t> hiddenRooms;
 	for (const GenOnlineRealtime::ChannelInfo& room : rooms)
 	{
+		const bool otherGame = room.game.has_value() && *room.game != localGame;
+		const bool underHidden = !room.parent_id.isNull && std::find(hiddenRooms.begin(), hiddenRooms.end(), room.parent_id.value) != hiddenRooms.end();
+		if (otherGame || underHidden)
+		{
+			hiddenRooms.push_back(room.id);
+			continue;
+		}
 		// Channel ids start at 0, so a parent_id of 0 names a real parent room.
 		const int parentRoomID = room.parent_id.isNull || room.parent_id.value < 0 ? -1 : static_cast<int>(room.parent_id.value);
 		m_vecRealtimeRooms.emplace_back(static_cast<int>(room.id), room.name, parentRoomID);
 	}
 }
 
+const GenOnlineRealtime::ChannelInfo* GenOnlineRoomsInterface::GetRealtimeChannel(int roomID) const
+{
+	const int index = GenOnlineRealtime::ChannelIndex(m_vecRealtimeChannels, roomID);
+	return index < 0 ? nullptr : &m_vecRealtimeChannels[index];
+}
+
 void GenOnlineRoomsInterface::OnRealtimeChannelsUpdate(const std::vector<GenOnlineRealtime::ChannelInfo>& rooms)
 {
+	const GenOnlineRealtime::ChannelInfo* pBefore = m_EffectiveRoomID.has_value() ? GetRealtimeChannel(*m_EffectiveRoomID) : nullptr;
+	const std::optional<GenOnlineRealtime::ChannelInfo> before = pBefore != nullptr ? std::make_optional(*pBefore) : std::nullopt;
 	SetRealtimeRooms(rooms);
+	const GenOnlineRealtime::ChannelInfo* pAfter = m_EffectiveRoomID.has_value() ? GetRealtimeChannel(*m_EffectiveRoomID) : nullptr;
+	if (before.has_value() && pAfter != nullptr)
+	{
+		const std::string rulesText = GenOnlineRealtime::RoomRulesChangeText(*before, *pAfter);
+		if (!rulesText.empty())
+		{
+			GenOnlineRealtimeBridge::ShowRoomNotice(from_utf8(rulesText), false);
+		}
+	}
 	// Only a room menu holds a room list.
 	if (m_vecRooms.empty())
 	{

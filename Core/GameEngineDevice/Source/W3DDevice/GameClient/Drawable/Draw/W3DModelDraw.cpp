@@ -1035,10 +1035,20 @@ W3DModelDrawModuleData::W3DModelDrawModuleData() :
 	const Real SETTLE_RATE = 0.065f;
 
 	m_projectileBoneFeedbackEnabledSlots = 0;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The recoil speeds are stored per logic frame like the parsed values.
+	m_initialRecoil = INITIAL_RECOIL_RATE / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 	m_initialRecoil = INITIAL_RECOIL_RATE;
+#endif
 	m_maxRecoil = MAX_SHIFT;
 	m_recoilDamping = RECOIL_DAMPING;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The recoil speeds are stored per logic frame like the parsed values.
+	m_recoilSettle = SETTLE_RATE / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 	m_recoilSettle = SETTLE_RATE;
+#endif
 
 
   m_receivesDynamicLights = TRUE;
@@ -2490,6 +2500,13 @@ void W3DModelDraw::handleClientRecoil()
 
 	const W3DModelDrawModuleData* d = getW3DModelDrawModuleData();
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The recoil steps once per base frame because its rates and damping are authored per base frame.
+	const UnsignedInt recoilBaseFrame = TheGameLogic->getFrame() / LOGICFRAMES_PER_BASEFRAME;
+	const Bool stepRecoil = recoilBaseFrame != m_recoilBaseFrame;
+	m_recoilBaseFrame = recoilBaseFrame;
+#endif
+
 	// do recoil, if any
 	for (int wslot = 0; wslot < WEAPONSLOT_COUNT; ++wslot)
 	{
@@ -2513,6 +2530,9 @@ void W3DModelDraw::handleClientRecoil()
 			const Real TINY_RECOIL = 0.01f;
 			if (barrels[i].m_recoilBone != 0)
 			{
+#if defined(GENONLINE)
+				if (stepRecoil)
+#endif
 				switch (recoils[i].m_state )
 				{
 					case WeaponRecoilInfo::IDLE:
@@ -2535,7 +2555,12 @@ void W3DModelDraw::handleClientRecoil()
 						break;
 
 					case WeaponRecoilInfo::SETTLE:
+#if defined(GENONLINE)
+						// GenOnline @bugfix arcticdolphin 09/12/2026 The settle speed is stored per logic frame and applies per base frame.
+						recoils[i].m_shift -= d->m_recoilSettle * (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 						recoils[i].m_shift -= d->m_recoilSettle;
+#endif
 						if (recoils[i].m_shift <= 0.0f)
 						{
 							recoils[i].m_shift = 0.0f;
@@ -3744,7 +3769,12 @@ Bool W3DModelDraw::handleWeaponFireFX(WeaponSlotType wslot, Int specificBarrelTo
 		//DEBUG_LOG(("START muzzleflash %08lx for Draw %08lx state %s at frame %d",info.m_muzzleFlashBone,this,m_curState->m_description.str(),TheGameLogic->getFrame()));
 		WeaponRecoilInfo& recoil = m_weaponRecoilInfoVec[wslot][specificBarrelToUse];
 		recoil.m_state = WeaponRecoilInfo::RECOIL_START;
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The recoil speed is stored per logic frame and applies per base frame.
+		recoil.m_recoilRate = getW3DModelDrawModuleData()->m_initialRecoil * (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 		recoil.m_recoilRate = getW3DModelDrawModuleData()->m_initialRecoil;
+#endif
 		if (info.m_muzzleFlashBone != 0)
 			info.setMuzzleFlashHidden(m_renderObject, false);
 	}

@@ -1,1 +1,6 @@
 add_subdirectory(Google)
+
+add_executable(opening_unit_queue_test OpeningUnitQueueTest.cpp)
+target_include_directories(opening_unit_queue_test PRIVATE "${PROJECT_SOURCE_DIR}/Core/GameEngine/Include")
+target_compile_features(opening_unit_queue_test PRIVATE cxx_std_17)
+add_test(NAME opening_unit_queue COMMAND opening_unit_queue_test)

@@ -535,8 +535,9 @@ void MeshClass::Render_Material_Pass(MaterialPassClass * pass,IndexBufferClass *
 				mat->Set_Emissive(m_materialPassEmissiveOverride*oldEmissive);
 			}
 		}
+		pass->Set_Context_Texture(Model->Peek_Single_Texture(0, 0), 0);
 		pass->Install_Materials();
-		DX8Wrapper::Set_Index_Buffer(ib,0);
+		Renderer::Set_Index_Buffer(ib,0);
 
 		SNAPSHOT_SAY(("Set_World_Identity"));
 		Renderer::Set_World_Identity();
@@ -562,6 +563,7 @@ void MeshClass::Render_Material_Pass(MaterialPassClass * pass,IndexBufferClass *
 		}
 		//MW: Need uninstall custom materials in case they leave D3D in unknown state
 		pass->UnInstall_Materials();
+		pass->Set_Context_Texture(nullptr, 0);
 
 	} else if ((pass->Get_Cull_Volume() != nullptr) && (MaterialPassClass::Is_Per_Polygon_Culling_Enabled())) {
 
@@ -629,18 +631,20 @@ void MeshClass::Render_Material_Pass(MaterialPassClass * pass,IndexBufferClass *
 			** Render
 			*/
 			int vertex_offset = Model->PolygonRendererList.Peek_Head()->Get_Vertex_Offset();
+			pass->Set_Context_Texture(Model->Peek_Single_Texture(0, 0), 0);
 			pass->Install_Materials();
 
 			Renderer::Set_Transform(RenderTransform_World,Get_Transform());
-			DX8Wrapper::Set_Index_Buffer(dynamic_ib,vertex_offset);
+			Renderer::Set_Index_Buffer(dynamic_ib,vertex_offset);
 
-			DX8Wrapper::Draw_Triangles(
+			Renderer::Draw_Triangles(
 				0,
 				temp_apt.Count(),
 				min_v,
 				max_v-min_v+1);
 			//MW: Need uninstall custom materials in case they leave D3D in unknown state
 			pass->UnInstall_Materials();
+			pass->Set_Context_Texture(nullptr, 0);
 		}
 	} else {
 
@@ -663,8 +667,9 @@ void MeshClass::Render_Material_Pass(MaterialPassClass * pass,IndexBufferClass *
 				mat->Set_Emissive(m_materialPassEmissiveOverride*oldEmissive);
 			}
 		}
+		pass->Set_Context_Texture(Model->Peek_Single_Texture(0, 0), 0);
 		pass->Install_Materials();
-		DX8Wrapper::Set_Index_Buffer(ib,0);
+		Renderer::Set_Index_Buffer(ib,0);
 
 		SNAPSHOT_SAY(("Set_World_Transform"));
 		Renderer::Set_Transform(RenderTransform_World,Transform);
@@ -691,6 +696,7 @@ void MeshClass::Render_Material_Pass(MaterialPassClass * pass,IndexBufferClass *
 		}
 		//MW: Need uninstall custom materials in case they leave D3D in unknown state
 		pass->UnInstall_Materials();
+		pass->Set_Context_Texture(nullptr, 0);
 	}
 }
 

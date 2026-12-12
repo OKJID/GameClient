@@ -729,7 +729,12 @@ TeamTemplateInfo::TeamTemplateInfo(Dict *d) :
 	m_maxInstances = d->getInt(TheKey_teamMaxInstances, &exists);
 
 	m_scriptOnIdle = d->getAsciiString(TheKey_teamOnIdleScript, &exists);
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The map gives the idle time in base frames.
+	m_initialIdleFrames = ConvertBaseFramesToFrames(d->getInt(TheKey_teamInitialIdleFrames, &exists));
+#else
 	m_initialIdleFrames = d->getInt(TheKey_teamInitialIdleFrames, &exists);
+#endif
 	m_scriptOnEnemySighted = d->getAsciiString(TheKey_teamEnemySightedScript, &exists);
 	m_scriptOnAllClear = d->getAsciiString(TheKey_teamAllClearScript, &exists);
 	m_scriptOnDestroyed = d->getAsciiString(TheKey_teamOnDestroyedScript, &exists);

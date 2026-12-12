@@ -119,9 +119,13 @@ inline ChatMute ChatMuteFromField(const std::optional<std::string>& mutedUntil)
 	return HasNoticeText(mutedUntil) ? ChatMuteUntil(mutedUntil) : ChatMute();
 }
 
-// The mute of the local player after a ModerationNotice. Other actions leave it as it is.
+// The mute of the local player after a ModerationNotice. Other actions and a mute in one room leave it as it is.
 inline ChatMute OwnChatMuteAfterNotice(const ChatMute& current, const ModerationNoticeEvent& notice)
 {
+	if (notice.channel_id.has_value())
+	{
+		return current;
+	}
 	if (notice.action == "mute")
 	{
 		return ChatMuteUntil(notice.expires_at);

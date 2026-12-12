@@ -696,10 +696,10 @@ void Render2DClass::Render()
 	vp.min_z		= 0;
 	vp.max_z		= 1;
 	Renderer::Set_Viewport(vp);
-	DX8Wrapper::Set_Texture(0,Texture);
+	Renderer::Set_Texture(0,Texture);
 
 	VertexMaterialClass *vm=VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
-	DX8Wrapper::Set_Material(vm);
+	Renderer::Set_Material(vm);
 	REF_PTR_RELEASE(vm);
 
 	Renderer::Set_World_Identity();
@@ -731,48 +731,60 @@ void Render2DClass::Render()
 			mem[i]=Indices[i];
 	}
 
-	DX8Wrapper::Set_Vertex_Buffer(vb);
-	DX8Wrapper::Set_Index_Buffer(ib,0);
+	Renderer::Set_Vertex_Buffer(vb);
+	Renderer::Set_Index_Buffer(ib,0);
 
 	if (IsGrayScale)
 	{
 		//special case added to draw grayscale non-alpha blended images.
-		DX8Wrapper::Set_Shader(ShaderClass::_PresetOpaqueShader);
-		DX8Wrapper::Apply_Render_State_Changes();	//force update of all regular W3D states.
-		if (DX8Wrapper::Get_Current_Caps()->Support_Dot3())
+		Renderer::Set_Shader(ShaderClass::_PresetOpaqueShader);
+		Renderer::Apply_Render_State_Changes();	//force update of all regular W3D states.
+		Renderer::Set_Grayscale_Mode(true);
+		// GenOnline @bugfix bobtista 07/12/2026 A shader pipeline converts to grayscale in its shader and cannot emulate the DOT3 stage setup, so the stages keep the opaque shader.
+		if (Renderer::Has_Shader_Pipeline())
+		{
+		}
+		else if (Renderer::Supports_Dot3())
 		{
 			//Override W3D states with customizations for grayscale
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_TEXTUREFACTOR, 0x80A5CA8E);
-			DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLORARG0, D3DTA_TFACTOR | D3DTA_ALPHAREPLICATE);
-			DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
-			DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLORARG2, D3DTA_TFACTOR | D3DTA_ALPHAREPLICATE);
-			DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLOROP, D3DTOP_MULTIPLYADD);
+			Renderer::Set_Texture_Factor(0x80A5CA8E);
+			Renderer::Set_Texture_Color_Argument(0, 0, RenderTextureArg_TextureFactor | RenderTextureArg_AlphaReplicate);
+			Renderer::Set_Texture_Color_Argument(0, 1, RenderTextureArg_Texture);
+			Renderer::Set_Texture_Color_Argument(0, 2, RenderTextureArg_TextureFactor | RenderTextureArg_AlphaReplicate);
+			Renderer::Set_Texture_Color_Operation(0, RenderTextureOp_MultiplyAdd);
 
-			DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_COLORARG1, D3DTA_CURRENT);
-			DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_COLORARG2, D3DTA_TFACTOR);
-			DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_COLOROP, D3DTOP_DOTPRODUCT3);
+			Renderer::Set_Texture_Color_Argument(1, 1, RenderTextureArg_Current);
+			Renderer::Set_Texture_Color_Argument(1, 2, RenderTextureArg_TextureFactor);
+			Renderer::Set_Texture_Color_Operation(1, RenderTextureOp_DotProduct3);
 		}
 		else
 		{
 			//doesn't have DOT3 blend mode so fake it another way.
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_TEXTUREFACTOR, 0x60606060);
-			DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
-			DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLORARG2, D3DTA_TFACTOR);
-			DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+			Renderer::Set_Texture_Factor(0x60606060);
+			Renderer::Set_Texture_Color_Argument(0, 1, RenderTextureArg_Texture);
+			Renderer::Set_Texture_Color_Argument(0, 2, RenderTextureArg_TextureFactor);
+			Renderer::Set_Texture_Color_Operation(0, RenderTextureOp_Modulate);
 
 			// TheSuperHackers @bugfix Stubbjax 08/01/2026 Fix possible greyscale rendering issues on hardware without DOT3 support.
-			DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+			Renderer::Set_Texture_Color_Operation(1, RenderTextureOp_Disable);
 		}
 	}
 	else
-		DX8Wrapper::Set_Shader(Shader);
-	DX8Wrapper::Draw_Triangles(0,Indices.Count()/3,0,Vertices.Count());
+		Renderer::Set_Shader(Shader);
+	Renderer::Draw_Triangles(0,Indices.Count()/3,0,Vertices.Count());
 
 	Renderer::Set_Transform(RenderTransform_View,view);
 	Renderer::Set_Transform(RenderTransform_Projection,proj);
 	if (IsGrayScale)
+	{
 		ShaderClass::Invalidate();	//force both stages to be reset.
+		Renderer::Set_Grayscale_Mode(false);
+	}
 
+	if (Renderer::Has_Shader_Pipeline())
+	{
+		Renderer::Set_Texture(0, nullptr);
+	}
 }
 
 

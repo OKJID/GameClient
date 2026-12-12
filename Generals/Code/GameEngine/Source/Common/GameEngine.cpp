@@ -898,6 +898,7 @@ void GameEngine::update()
 				// GenOnline @feature arcticdolphin 21/11/2026 Count the client update as own cost for adaptive quality
 				const long long aqClientStart = AdaptiveQuality::now();
 				TheGameClient->UPDATE();
+				TheFramePacer->setCaughtUpLogicFrames(0);
 				AdaptiveQuality::get().addOwn(AdaptiveQuality::now() - aqClientStart);
 			}
 			// GenOnline @feature arcticdolphin 21/11/2026 Sends the camera frame after the client update has moved the views
@@ -990,6 +991,7 @@ void GameEngine::update()
 			}
 			AdaptiveQuality::get().addOwn(aqCatchUpStart - aqLogicStart);
 			AdaptiveQuality::get().addCatchUp(AdaptiveQuality::now() - aqCatchUpStart, caughtUp);
+			TheFramePacer->setCaughtUpLogicFrames(caughtUp);
 		}
 		else if (TheNetwork != nullptr && TheNetwork->isStalling())
 		{

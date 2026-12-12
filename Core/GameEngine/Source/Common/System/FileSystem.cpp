@@ -436,6 +436,17 @@ Bool FileSystem::isLooseFileExcluded(const Char *filename) const
 	return m_excludedPaths.matchesPath(filename);
 }
 
+Bool FileSystem::isGenOnlineMenuFile(const Char *filename) const
+{
+	// A loose file wins over every archive in openFile, so it is never a GO menu file.
+	if (TheLocalFileSystem != nullptr && !isLooseFileExcluded(filename) && TheLocalFileSystem->doesFileExist(filename))
+	{
+		return FALSE;
+	}
+
+	return TheArchiveFileSystem != nullptr && TheArchiveFileSystem->isGenOnlineMenuFile(filename);
+}
+
 #endif
 //============================================================================
 // FileSystem::FileSystem
@@ -857,7 +868,7 @@ Bool FileSystem::isPathInDirectory(const AsciiString& testPath, const AsciiStrin
 		basePathNormalized.concat(pathSep);
 	}
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
 	if (!testPathNormalized.startsWithNoCase(basePathNormalized))
 #else
 #ifdef __APPLE__

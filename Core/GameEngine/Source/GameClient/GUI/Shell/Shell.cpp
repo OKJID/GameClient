@@ -813,10 +813,17 @@ void Shell::doPush( AsciiString layoutFile )
 	}
 	DEBUG_ASSERTCRASH( newScreen != nullptr, ("Shell unable to load pending push layout") );
 #if defined(GENONLINE)
-	if (newScreen != nullptr)
+	// GenOnline @bugfix bobtista 07/12/2026 A layout missing from the data cannot be pushed, so the screen below runs its init again instead of the push dereferencing a null layout.
+	if (newScreen == nullptr)
 	{
-		addVersionLabel(newScreen);
+		WindowLayout *currentTop = top();
+		if (currentTop)
+		{
+			currentTop->runInit( nullptr );
+		}
+		return;
 	}
+	addVersionLabel(newScreen);
 #endif
 
 	// link screen to the top

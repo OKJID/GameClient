@@ -51,6 +51,7 @@
 #include "GameNetwork/GenOnline/ProxyLogin.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <map>
 #include <memory>
 #include <string>
@@ -472,7 +473,7 @@ static void chatFilterInit()
 
 // The Options menu pages. A control is looked up by its window name and every lookup tolerates a missing window, because the layouts of the two games differ.
 
-static const char *const optionTabs[] = { "Gameplay", "Controls", "Display", "Graphics", "Audio", "Interface", "Alerts", "Network" };
+static const char *const optionTabs[] = { "Gameplay", "Controls", "Display", "Graphics", "Audio", "Interface", "Network" };
 static const Int optionTabCount = static_cast<Int>(sizeof(optionTabs) / sizeof(optionTabs[0]));
 
 static GameWindow *optionControl(const std::string &name)
@@ -554,10 +555,9 @@ static const OptionText optionTexts[] =
 	{ "ButtonTabGraphics", L"GRAPHICS", nullptr, nullptr },
 	{ "ButtonTabAudio", L"AUDIO", nullptr, nullptr },
 	{ "ButtonTabInterface", L"INTERFACE", nullptr, nullptr },
-	{ "ButtonTabAlerts", L"ALERTS", nullptr, nullptr },
-	{ "ButtonTabNetwork", L"NETWORK", nullptr, nullptr },
+	{ "ButtonTabNetwork", L"ONLINE", nullptr, nullptr },
 
-	{ "SectionGameplay1", L"Commands", nullptr, nullptr },
+	{ "SectionGameplay1", L"Controls", nullptr, nullptr },
 	{ "SectionGameplay2", L"Observing", nullptr, nullptr },
 	{ "SectionGameplay3", L"Replays", nullptr, nullptr },
 	{ "SectionGameplay4", L"Camera", nullptr, nullptr },
@@ -574,7 +574,6 @@ static const OptionText optionTexts[] =
 	{ "SectionInterface2", L"Chat", nullptr, nullptr },
 	{ "SectionInterface3", L"Friend notifications", nullptr, nullptr },
 	{ "SectionInterface4", L"In game readouts", nullptr, nullptr },
-	{ "SectionInterface5", L"Observer notifications", nullptr, nullptr },
 	{ "SectionNetwork1", L"Generals Online", nullptr, nullptr },
 	{ "SectionNetwork2", L"LAN", nullptr, nullptr },
 
@@ -583,6 +582,9 @@ static const OptionText optionTexts[] =
 	{ "SliderTransitionSpeedLabel", L"Menu animation speed", "SliderTransitionSpeed", L"How fast menu windows slide in and out." },
 	{ "ComboBoxFpsLimitLabel", L"Frame rate limit", "ComboBoxFpsLimit", L"The most frames the game draws per second." },
 	{ "CheckAdaptiveQualityLabel", L"Adaptive quality", "CheckAdaptiveQuality", L"Lowers effects for a moment when the frame rate drops." },
+	{ "ComboBoxAntiAliasingLabel", L"Antialiasing", "ComboBoxAntiAliasing", L"Smooths the jagged edges of units, buildings and terrain. Higher levels cost more frame rate." },
+	{ "LowResSliderLabel", nullptr, "LowResSlider", L"The detail of the textures. Lower uses less video memory." },
+	{ "ParticleCapSliderLabel", nullptr, "ParticleCapSlider", L"The most smoke, fire and debris particles shown at once. Lower helps the frame rate in big fights." },
 	{ "CheckVSyncLabel", L"VSync", "CheckVSync", L"Waits for the monitor refresh before each frame, which stops screen tearing but can add input delay. Windowed with antialiasing keeps it off." },
 	{ "CheckCursorFullscreenGameLabel", L"Fullscreen, in game", "CheckCursorFullscreenGame", L"Keeps the mouse cursor inside the game window." },
 	{ "CheckCursorFullscreenMenuLabel", L"Fullscreen, in menus", "CheckCursorFullscreenMenu", L"Keeps the mouse cursor inside the game window." },
@@ -591,8 +593,8 @@ static const OptionText optionTexts[] =
 	{ "ComboBoxJpegQualityLabel", L"JPEG quality", "ComboBoxJpegQuality", L"The quality of screenshots saved as JPEG." },
 	{ "SliderMoneyVolumeLabel", L"Money volume", "SliderMoneyVolume", L"The volume of the sound that plays while money is spent or earned." },
 	{ "CheckRightMouseScrollLabel", L"Right mouse scrolling", "CheckRightMouseScroll", L"Scrolls the view with the right mouse button when the alternate mouse mode is on." },
-	{ "CheckEdgeScrollFullscreenLabel", L"Edge scrolling, fullscreen", "CheckEdgeScrollFullscreen", L"Scrolls the view when the cursor touches the screen edge. Needs the cursor kept in the window in game, on the Display page." },
-	{ "CheckEdgeScrollWindowedLabel", L"Edge scrolling, windowed", "CheckEdgeScrollWindowed", L"Scrolls the view when the cursor touches the window edge. Needs the cursor kept in the window in game, on the Display page." },
+	{ "CheckEdgeScrollFullscreenLabel", L"Edge scrolling, fullscreen", "CheckEdgeScrollFullscreen", L"Scrolls the view when the cursor touches the screen edge. Needs the cursor kept in the window in game, further down this page." },
+	{ "CheckEdgeScrollWindowedLabel", L"Edge scrolling, windowed", "CheckEdgeScrollWindowed", L"Scrolls the view when the cursor touches the window edge. Needs the cursor kept in the window in game, further down this page." },
 	{ "SliderCameraRotateLabel", L"Rotation speed", "SliderCameraRotate", L"How fast the keyboard rotates the camera." },
 	{ "SliderCameraPitchLabel", L"Pitch speed", "SliderCameraPitch", L"How fast the keyboard tilts the camera." },
 	{ "SliderCameraZoomLabel", L"Zoom speed", "SliderCameraZoom", L"How fast the keyboard and the mouse wheel zoom the camera." },
@@ -690,14 +692,18 @@ static void optionTextsInit()
 			continue;
 		}
 		const std::string key = std::string("GUI:GenOnline") + entry.window;
-		const UnicodeString text = TheGameText->FETCH_OR_SUBSTITUTE(key.c_str(), entry.text);
-		if (std::string(entry.window).compare(0, 9, "ButtonTab") == 0)
+		// a label without a text here keeps the retail one of the layout
+		if (entry.text != nullptr)
 		{
-			GadgetButtonSetText(window, text);
-		}
-		else
-		{
-			GadgetStaticTextSetText(window, text);
+			const UnicodeString text = TheGameText->FETCH_OR_SUBSTITUTE(key.c_str(), entry.text);
+			if (std::string(entry.window).compare(0, 9, "ButtonTab") == 0)
+			{
+				GadgetButtonSetText(window, text);
+			}
+			else
+			{
+				GadgetStaticTextSetText(window, text);
+			}
 		}
 		if (entry.tooltip != nullptr)
 		{
@@ -955,6 +961,8 @@ static Int optionTransitionSpeedPosition(Real speed)
 
 extern HWND ApplicationHWnd;
 
+static void optionDisplayTipsShow();
+
 // The entries of the display mode combo box.
 enum OptionDisplayMode
 {
@@ -995,6 +1003,28 @@ static Int optionAspectRatioOf(Int width, Int height)
 
 static void optionDesktopSize(Int &width, Int &height)
 {
+#if defined(SAGE_USE_SDL3)
+	// The GetMonitorInfo shim off Windows always reports 1920x1080. The SDL display mode list ends at the
+	// desktop size, so its largest entry is the desktop.
+	width = 0;
+	height = 0;
+	for (Int mode = 0; mode < TheDisplay->getDisplayModeCount(); ++mode)
+	{
+		Int xres = 0;
+		Int yres = 0;
+		Int bitDepth = 0;
+		TheDisplay->getDisplayModeDescription(mode, &xres, &yres, &bitDepth);
+		if (xres * yres > width * height)
+		{
+			width = xres;
+			height = yres;
+		}
+	}
+	if (width > 0 && height > 0)
+	{
+		return;
+	}
+#endif
 	MONITORINFO monitor = {sizeof(MONITORINFO)};
 	::GetMonitorInfo(::MonitorFromWindow(ApplicationHWnd, MONITOR_DEFAULTTOPRIMARY), &monitor);
 	width = monitor.rcMonitor.right - monitor.rcMonitor.left;
@@ -1040,6 +1070,35 @@ static void optionResolutionFill(Int aspect, Int width, Int height)
 		GadgetComboBoxSetItemData(combo, selected, reinterpret_cast<void *>(static_cast<intptr_t>(-1)));
 	}
 	GadgetComboBoxSetSelectedPos(combo, selected);
+}
+
+// Accept applies only the selected resolution, so a new aspect ratio selects its display mode closest in height to the current one.
+static void optionResolutionOfRatio(Int aspect, Int &width, Int &height)
+{
+	if (optionAspectRatioOf(width, height) == aspect)
+	{
+		return;
+	}
+	const Int currentHeight = height;
+	Int bestDistance = -1;
+	for (Int mode = 0; mode < TheDisplay->getDisplayModeCount(); ++mode)
+	{
+		Int xres = 0;
+		Int yres = 0;
+		Int bitDepth = 0;
+		TheDisplay->getDisplayModeDescription(mode, &xres, &yres, &bitDepth);
+		if (optionAspectRatioOf(xres, yres) != aspect)
+		{
+			continue;
+		}
+		const Int distance = std::abs(yres - currentHeight);
+		if (bestDistance < 0 || distance < bestDistance || (distance == bestDistance && yres > height))
+		{
+			bestDistance = distance;
+			width = xres;
+			height = yres;
+		}
+	}
 }
 
 // Borderless runs at the desktop resolution, so it shows that resolution and locks the aspect ratio and resolution boxes.
@@ -1124,6 +1183,7 @@ static void optionValuesInit(OptionPreferences &pref)
 	optionFillValues("ComboBoxFpsLimit", optionFpsValues(), settings.Graphics_GetFPSLimit(), optionFps);
 	optionCheck("CheckAdaptiveQuality", settings.Graphics_AdaptiveQuality());
 	optionCheck("CheckVSync", settings.Graphics_VSync());
+	optionDisplayTipsShow();
 	optionFillValues("ComboBoxJpegQuality", GenOnlineOptionValues::JpegQualities(), pref.getJpegQuality(), optionNumber);
 
 	for (const OptionPrefCheck &check : optionPrefChecks)
@@ -1247,6 +1307,7 @@ static void optionDefaults()
 	}
 	optionCheck("CheckAdaptiveQuality", TRUE);
 	optionCheck("CheckVSync", GenOnlineClientOptions::VSyncDefault);
+	optionDisplayTipsShow();
 	optionSelectValue("ComboBoxJpegQuality", DEFAULT_JPEG_QUALITY);
 	for (const OptionPrefCheck &check : optionPrefChecks)
 	{
@@ -1286,6 +1347,33 @@ static void optionFrameRateApply(int fps)
 	TheWritableGlobalData->m_useFpsLimit = (fps != static_cast<int>(RenderFpsPreset::UncappedFpsValue));
 	TheFramePacer->keepPlayerFramesPerSecondLimit();
 	settings.Graphics_SetFPS(fps, TheWritableGlobalData->m_useFpsLimit);
+}
+
+// The options menu saves the antialiasing level from the same combo box, and the mode change applies it to the running device.
+static void optionAntiAliasingApply()
+{
+	GameWindow *combo = optionControl("ComboBoxAntiAliasing");
+	if (combo == nullptr)
+	{
+		return;
+	}
+	Int index = -1;
+	GadgetComboBoxGetSelectedPos(combo, &index);
+	if (index < 0)
+	{
+		return;
+	}
+	const UnsignedInt level = index > 0 ? 1u << index : 0u;
+	const UnsignedInt oldLevel = TheGlobalData->m_antiAliasLevel;
+	if (level == oldLevel)
+	{
+		return;
+	}
+	TheWritableGlobalData->m_antiAliasLevel = level;
+	if (!TheDisplay->setDisplayMode(TheDisplay->getWidth(), TheDisplay->getHeight(), TheDisplay->getBitDepth(), TheGlobalData->m_windowed))
+	{
+		TheWritableGlobalData->m_antiAliasLevel = oldLevel;
+	}
 }
 
 // The display reads the vsync setting at every mode change, so the same mode applies it to the running device.
@@ -1362,6 +1450,7 @@ static void optionSettingsAccept()
 	}
 	settings.Graphics_SetAdaptiveQuality(optionChecked("CheckAdaptiveQuality", settings.Graphics_AdaptiveQuality()));
 	optionVSyncApply(optionChecked("CheckVSync", settings.Graphics_VSync()));
+	optionAntiAliasingApply();
 	settings.Camera_SetFactors(
 		optionSliderValue("SliderCameraRotate", optionCameraFactor(settings.Camera_GetRotateFactor())),
 		optionSliderValue("SliderCameraPitch", optionCameraFactor(settings.Camera_GetPitchFactor())),
@@ -1444,6 +1533,85 @@ static void optionInfoShow(const UnicodeString &text)
 static void optionInfoDefault()
 {
 	optionInfoShow(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlineOptionInfoHint", L"Point at a setting to read what it does."));
+}
+
+// A control shares its text with its label and the parts of a combo box, so every window that shows the old text takes the new one.
+static void optionTipReplace(GameWindow *window, const UnicodeString &from, const UnicodeString &to)
+{
+	for (; window != nullptr; window = window->winGetNext())
+	{
+		if (window->winGetInstanceData()->getTooltipText().compare(from) == 0)
+		{
+			window->winSetTooltip(to);
+		}
+		optionTipReplace(window->winGetChild(), from, to);
+	}
+}
+
+static void optionTipShow(const char *control, const char *key, const wchar_t *text)
+{
+	GameWindow *window = optionControl(control);
+	GameWindow *page = optionControl("PageDisplay");
+	if (window == nullptr || page == nullptr)
+	{
+		return;
+	}
+	const UnicodeString from = window->winGetInstanceData()->getTooltipText();
+	const UnicodeString to = TheGameText->FETCH_OR_SUBSTITUTE(key, text);
+	if (from.compare(to) == 0)
+	{
+		return;
+	}
+	optionTipReplace(page->winGetChild(), from, to);
+	if (optionInfoShown.compare(from) == 0)
+	{
+		optionInfoShow(to);
+	}
+}
+
+// The D3D9Ex backend presents borderless through the flip model, which shows at most one frame per monitor refresh, so the hints follow the selected mode.
+static void optionDisplayTipsShow()
+{
+	GenOnlineSettings &settings = GenOnlineServicesManager::Settings;
+	if (!settings.Render_UseD3D9Ex())
+	{
+		return;
+	}
+	Int mode = optionDisplayModeShown;
+	if (GameWindow *combo = optionControl("ComboBoxDisplayMode"))
+	{
+		GadgetComboBoxGetSelectedPos(combo, &mode);
+	}
+	const Bool vsync = optionChecked("CheckVSync", settings.Graphics_VSync());
+	switch (mode)
+	{
+	case OptionDisplayMode_Borderless:
+		optionTipShow("ComboBoxDisplayMode", "GUI:GenOnlineDisplayModeBorderlessTooltip",
+			L"Borderless covers the monitor at the desktop resolution and switches to other windows at once. The frame rate stops at the refresh rate of the monitor. Fullscreen allows a higher frame rate. -win or -fullscreen on the command line wins at start.");
+		optionTipShow("CheckVSync", "GUI:GenOnlineVSyncBorderlessTooltip",
+			L"Borderless already shows one frame per monitor refresh while the game covers the screen alone, so the frame rate stops at the refresh rate either way. VSync still holds the frame rate down while overlays or other windows share the screen.");
+		optionTipShow("ComboBoxFpsLimit", "GUI:GenOnlineFpsLimitBorderlessTooltip",
+			L"The most frames the game draws per second. In borderless the refresh rate of the monitor is the highest frame rate. Menus and a game without focus draw at most 60.");
+		break;
+	case OptionDisplayMode_Windowed:
+		optionTipShow("ComboBoxDisplayMode", "GUI:GenOnlineDisplayModeWindowedTooltip",
+			L"Windowed shows the chosen resolution in a window on the desktop. The desktop shows the newest frame without tearing. -win or -fullscreen on the command line wins at start.");
+		optionTipShow("CheckVSync", "GUI:GenOnlineVSyncWindowedTooltip",
+			L"On holds the frame rate to the refresh rate of the monitor. Off draws as many frames as the frame rate limit allows and the desktop still shows them without tearing.");
+		optionTipShow("ComboBoxFpsLimit", vsync ? "GUI:GenOnlineFpsLimitVSyncTooltip" : "GUI:GenOnlineFpsLimitTooltip", vsync
+			? L"The most frames the game draws per second. With VSync on the refresh rate of the monitor is the highest frame rate. Menus and a game without focus draw at most 60."
+			: L"The most frames the game draws per second. Menus and a game without focus draw at most 60.");
+		break;
+	default:
+		optionTipShow("ComboBoxDisplayMode", "GUI:GenOnlineDisplayModeFullscreenTooltip",
+			L"Fullscreen switches the monitor to the chosen resolution and gives the game the screen alone. It allows the highest frame rate and the lowest input delay, but switching to other windows takes a moment. -win or -fullscreen on the command line wins at start.");
+		optionTipShow("CheckVSync", "GUI:GenOnlineVSyncFullscreenTooltip",
+			L"On waits for the monitor refresh before each frame, which stops screen tearing but adds input delay. Off lets the frame rate pass the refresh rate of the monitor and the picture can tear.");
+		optionTipShow("ComboBoxFpsLimit", vsync ? "GUI:GenOnlineFpsLimitVSyncTooltip" : "GUI:GenOnlineFpsLimitTooltip", vsync
+			? L"The most frames the game draws per second. With VSync on the refresh rate of the monitor is the highest frame rate. Menus and a game without focus draw at most 60."
+			: L"The most frames the game draws per second. Menus and a game without focus draw at most 60.");
+		break;
+	}
 }
 
 static void optionInfoTooltip(GameWindow *window, WinInstanceData *data, UnsignedInt mouse)
@@ -1580,14 +1748,18 @@ Bool GenOnlineOptionsMenuComboSelected( GameWindow *control )
 		Int mode = OptionDisplayMode_Fullscreen;
 		GadgetComboBoxGetSelectedPos(control, &mode);
 		optionDisplayModeShow(mode);
+		optionDisplayTipsShow();
 		return TRUE;
 	}
 	if (!optionUpdating && isNetworkControl(control, "OptionsMenu.wnd:ComboBoxAspectRatio"))
 	{
 		Int ratio = 0;
 		GadgetComboBoxGetSelectedPos(control, &ratio);
+		Int width = TheDisplay->getWidth();
+		Int height = TheDisplay->getHeight();
+		optionResolutionOfRatio(ratio, width, height);
 		OptionUpdateScope scope;
-		optionResolutionFill(ratio, TheDisplay->getWidth(), TheDisplay->getHeight());
+		optionResolutionFill(ratio, width, height);
 		return TRUE;
 	}
 	if (isNetworkControl(control, "OptionsMenu.wnd:ComboBoxProxyMode") || isNetworkControl(control, "OptionsMenu.wnd:ComboBoxServer"))
@@ -1621,6 +1793,11 @@ Bool GenOnlineOptionsMenuButtonSelected( GameWindow *control )
 	{
 		optionShowTab(tab);
 		optionInfoDefault();
+		return TRUE;
+	}
+	if (isNetworkControl(control, "OptionsMenu.wnd:CheckVSync"))
+	{
+		optionDisplayTipsShow();
 		return TRUE;
 	}
 	if (optionIsOneOf(control, optionGraphicsChecks, sizeof(optionGraphicsChecks) / sizeof(optionGraphicsChecks[0])))

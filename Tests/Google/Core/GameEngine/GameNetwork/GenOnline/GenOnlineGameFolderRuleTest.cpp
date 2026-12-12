@@ -106,6 +106,13 @@ TEST_F(GameFolderRule, ZeroHourPrefersItsZhGeneralsFolder)
 	EXPECT_STREQ(order[0].source, "ZH_Generals folder");
 }
 
+TEST_F(GameFolderRule, ArchiveNamesMatchWithoutCase)
+{
+	// Steam installs maps.big; on a case sensitive file system the folder must still pass
+	const std::wstring folder = Make(L"lower", {L"INI.big", L"Textures.big", L"W3D.big", L"Terrain.big", L"maps.big"});
+	EXPECT_EQ(GenOnlineGameFolder::GeneralsFolderRejection(folder, std::wstring()), "");
+}
+
 TEST_F(GameFolderRule, ZeroHourFallsThroughInvalidSources)
 {
 	const std::wstring game = Make(L"/zh_install", {});

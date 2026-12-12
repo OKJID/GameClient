@@ -450,6 +450,10 @@ Bool TurretAI::friend_turnTowardsPitch(Real desiredPitch, Real rateModifier)
 	// rotate turret back to zero angle
 	Real actualPitch = getTurretPitch();
 	Real pitchRate = getPitchRate() * rateModifier;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The turret updates on base frames only, so the pitch step covers a whole base frame like the turn step.
+	pitchRate *= (Real)LOGICFRAMES_PER_BASEFRAME;
+#endif
 	Real pitchDiff = normalizeAngle(desiredPitch - actualPitch);
 
 	if (WWMath::Fabs(pitchDiff) < pitchRate)
@@ -699,7 +703,7 @@ DECLARE_PERF_TIMER(TurretAI)
 UpdateSleepTime TurretAI::updateTurretAI()
 {
 #if defined(GENONLINE)
-	if (!TheGameLogic->HasLegacyFrameAdvanced())
+	if (!TheGameLogic->IsBaseFrame())
 	{
 		return UPDATE_SLEEP_NONE;
 	}
@@ -740,7 +744,12 @@ UpdateSleepTime TurretAI::updateTurretAI()
 		if (m_didFire)
 		{
 			// if we fired, enable sweeping for a few frames.
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 09/12/2026 The sweep window is authored in base frames.
+			const Int ENABLE_SWEEP_FRAME_COUNT = ConvertBaseFramesToFrames(3);
+#else
 			const Int ENABLE_SWEEP_FRAME_COUNT = 3;
+#endif
 			m_enableSweepUntil = now + ENABLE_SWEEP_FRAME_COUNT;
 			m_continuousFireExpirationFrame = now + ENABLE_SWEEP_FRAME_COUNT;// so the recent firing will not interrupt the moving sound
 		}
@@ -1408,11 +1417,7 @@ StateReturnType TurretAIIdleScanState::update()
   if( getMachineOwner()->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION))
     return STATE_CONTINUE;//ML so that under-construction base-defenses do not idle-scan while under construction
 
-#if defined(GENONLINE)
-	Bool angleAligned = getTurretAI()->friend_turnTowardsAngle(getTurretAI()->getNaturalTurretAngle() + m_desiredAngle, 0.5f, 0.5f);
-#else
 	Bool angleAligned = getTurretAI()->friend_turnTowardsAngle(getTurretAI()->getNaturalTurretAngle() + m_desiredAngle, 0.5f, 0.0f);
-#endif
 	Bool pitchAligned = getTurretAI()->friend_turnTowardsPitch(getTurretAI()->getNaturalTurretPitch(), 0.5f);
 
 	if( angleAligned && pitchAligned )

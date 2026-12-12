@@ -216,7 +216,12 @@ void CleanupHazardUpdate::fireWhenReady()
 			{
 				//We were in range last frame, but the target has moved out of firing range, so
 				//re-evaluate by forcing a new scan.
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 09/12/2026 The rescan delay is authored in base frames.
+				m_nextScanFrames = ConvertBaseFramesToFrames( GameLogicRandomValue( 0, 3 ) );
+#else
 				m_nextScanFrames = GameLogicRandomValue( 0, 3 );
+#endif
 				m_bestTargetID = INVALID_ID;
 				if( !m_nextScanFrames )
 				{

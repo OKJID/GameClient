@@ -48,7 +48,12 @@ EnemyNearUpdate::EnemyNearUpdate( Thing *thing, const ModuleData* moduleData ) :
 	m_enemyScanDelay(0)
 {
 	// bias a random amount so everyone doesn't spike at once
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The random delay keeps the retail base frame steps.
+	m_enemyScanDelay += GameLogicRandomFramesInBaseFrames(0, getEnemyNearUpdateModuleData()->m_enemyScanDelayTime);
+#else
 	m_enemyScanDelay += GameLogicRandomValue(0, getEnemyNearUpdateModuleData()->m_enemyScanDelayTime);
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------

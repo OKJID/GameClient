@@ -1002,7 +1002,12 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 
 		const Coord3D* damagePos = getDamageDealtAtSelfPosition() ? sourcePos : victimPos;
 		ObjectID damageID = getDamageDealtAtSelfPosition() ? INVALID_ID : victimID;
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 A hit under one base frame away lands at once as in retail.
+		if (ConvertFramesToBaseFramesReal(delayInFrames) < 1.0f)
+#else
 		if (delayInFrames < 1.0f)
+#endif
 		{
 			// go ahead and do it now
 			//DEBUG_LOG(("WeaponTemplate::fireWeaponTemplate: firing weapon immediately!"));

@@ -12,6 +12,7 @@
 #include <windows.h>
 #include "GameNetwork/GenOnline/CredentialStore.h"
 #include "GameNetwork/GenOnline/GenOnlineClientFile.h"
+#include "GameNetwork/GenOnline/GenOnlineDefines.h"
 #include <filesystem>
 #include "GameNetwork/GameSpyOverlay.h"
 #include "Common/GameEngine.h"
@@ -359,6 +360,7 @@ void GenOnlineAuthInterface::DeleteSavedCredentials()
 		return;
 	}
 	ServiceConnection::DeleteRefreshToken(CredentialServerKey());
+	GenOnlineRealtimeBridge::ForgetPermissionTicket();
 }
 
 void GenOnlineAuthInterface::LoginAsSecondaryDevAccount()
@@ -376,17 +378,25 @@ bool GenOnlineAuthInterface::GetCredentials()
 	return false;
 #endif
 	std::string strToken;
-	if (!ServiceConnection::LoadRefreshToken(CredentialServerKey(), strToken))
+	const std::string serverKey = CredentialServerKey();
+	if (!ServiceConnection::LoadRefreshToken(serverKey, strToken))
 	{
-		return false;
+		// A login saved before each game kept its own goes to the first game that asks, and the service refuses it to the other game.
+		const std::string legacyKey = ServiceConnection::CredentialServerKey(GenOnlineServicesManager::Settings.Network_GetConnectionSettings());
+		if (!ServiceConnection::ClaimLegacyLogin(legacyKey, serverKey) || !ServiceConnection::LoadRefreshToken(serverKey, strToken))
+		{
+			return false;
+		}
 	}
 	m_strRefreshToken = strToken;
 	return true;
 }
 
+// Generals and Zero Hour sign in as different OAuth clients and share the credentials file, so each keeps its own login.
 std::string GenOnlineAuthInterface::CredentialServerKey()
 {
-	return ServiceConnection::CredentialServerKey(GenOnlineServicesManager::Settings.Network_GetConnectionSettings());
+	const std::string serverKey = ServiceConnection::CredentialServerKey(GenOnlineServicesManager::Settings.Network_GetConnectionSettings());
+	return serverKey.empty() ? serverKey : serverKey + "|" + GENONLINE_CLIENT_ID;
 }
 
 // The test and the live services keep their logins in separate files
@@ -417,6 +427,8 @@ std::string GenOnlineAuthInterface::GetCredentialsFilePath()
 #endif
 #ifdef __APPLE__
 	return NativeFileSystem::native_path(root + L"\\" + file).string();
+#elif !defined(_WIN32)
+	return (std::filesystem::path(root) / file).string();
 #else
 	return std::filesystem::path(root + L"\\" + file).string();
 #endif
@@ -702,6 +714,8 @@ void GenOnlineAuthInterface::RefreshTokens(std::function<void(bool bRefreshed)> 
 			{
 				NetworkLog(ELogVerbosity::LOG_RELEASE, "[AUTH]: The sign-in was revoked, tearing down");
 				DeleteSavedCredentials();
+				m_strRefreshToken = std::string();
+				StopRefreshing();
 				GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::AUTH_FAILED);
 			}
 			else if (UtcNowMs() + m_secondsUntilRefreshRetry * 1000 < m_accessTokenExpiry)
@@ -712,6 +726,7 @@ void GenOnlineAuthInterface::RefreshTokens(std::function<void(bool bRefreshed)> 
 			else
 			{
 				NetworkLog(ELogVerbosity::LOG_RELEASE, "[AUTH]: Token refresh failed before the token expired, tearing down");
+				StopRefreshing();
 				GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::AUTH_FAILED);
 			}
 
@@ -790,6 +805,14 @@ void GenOnlineAuthInterface::ClearSession()
 	m_strRefreshToken = std::string();
 	m_userID = -1;
 	ClearChatMutes();
+	ClearModerationWarnings();
+	ClearReportOutcomes();
+	StopRefreshing();
+}
+
+// The teardown waits for the menus, so a match keeps ticking, so without this the tick refreshes again at once every time.
+void GenOnlineAuthInterface::StopRefreshing()
+{
 	m_accessTokenExpiry = -1;
 	m_accessTokenRefreshAt = -1;
 	m_nextRefreshRetry = -1;

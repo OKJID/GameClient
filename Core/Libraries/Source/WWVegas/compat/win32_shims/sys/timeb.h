@@ -1,6 +1,6 @@
 #pragma once
 
-// sys/timeb.h compatibility shim
+// GenOnline @fix bobtista 29/04/2026 sys/timeb.h compatibility shim
 // for non-Windows builds. Provides _ftime / struct _timeb backed by
 // gettimeofday so legacy timing code keeps compiling.
 

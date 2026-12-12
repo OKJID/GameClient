@@ -48,6 +48,10 @@
 
 // USER INCLUDES //////////////////////////////////////////////////////////////
 #include "Common/Language.h"
+#if defined(GENONLINE)
+#include "Common/AudioEventRTS.h"
+#include "Common/GameAudio.h"
+#endif
 #include "GameClient/Gadget.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/Keyboard.h"
@@ -143,6 +147,14 @@ WindowMsgHandledType GadgetCheckBoxInput( GameWindow *window, UnsignedInt msg,
 				return MSG_IGNORED;
 			}
 
+#if defined(GENONLINE)
+			// GenOnline @tweak arcticdolphin 09/12/2026 A checkbox toggle plays the click sound of the push buttons.
+			if( TheAudio )
+			{
+				AudioEventRTS buttonClick("GUIClick");
+				TheAudio->addAudioEvent( &buttonClick );
+			}
+#endif
 			// Toggle the check state
 			instData->m_state ^= WIN_STATE_SELECTED;
 

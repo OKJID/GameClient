@@ -94,7 +94,12 @@ void ProneUpdate::goProne( const DamageInfo *damageInfo )
 	//add to the prone time
 	Bool wasProne = (m_proneFrames > 0);
 	Int damageTaken = damageInfo->out.m_actualDamageDealt;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The damage ratio gives base frames and the countdown runs every logic frame.
+	m_proneFrames += ConvertBaseFramesToFrames( (Int)(damageTaken * getProneUpdateModuleData()->m_damageToFramesRatio) );
+#else
 	m_proneFrames += damageTaken * getProneUpdateModuleData()->m_damageToFramesRatio;
+#endif
 
 	if( !wasProne && (m_proneFrames > 0) )
 		startProneEffects();

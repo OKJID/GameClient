@@ -10,6 +10,7 @@
 #include <windows.h>
 #if !defined(_WIN32) && !defined(__APPLE__)
 #include <filesystem>
+#include <strings.h>
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
 #endif
@@ -64,7 +65,22 @@ namespace
 		}
 #if !defined(_WIN32) && !defined(__APPLE__)
 		std::error_code error;
-		return std::filesystem::is_regular_file(std::filesystem::path(folder) / MarkerOf(game), error);
+		if (std::filesystem::is_regular_file(std::filesystem::path(folder) / name, error))
+		{
+			return true;
+		}
+		// Match the name without case like Windows does: Steam ships maps.big where the check asks for Maps.big.
+		// Compare the native bytes: a wide conversion throws on a file name that is not valid UTF-8.
+		const std::filesystem::path wanted(name);
+		std::filesystem::directory_iterator it(std::filesystem::path(folder), error);
+		for (; !error && it != std::filesystem::directory_iterator(); it.increment(error))
+		{
+			if (strcasecmp(it->path().filename().c_str(), wanted.c_str()) == 0 && it->is_regular_file(error))
+			{
+				return true;
+			}
+		}
+		return false;
 #else
 		std::wstring path = folder;
 		if (path.back() != L'\\' && path.back() != L'/')
@@ -79,9 +95,15 @@ namespace
 
 	std::wstring Normalized(const std::wstring& folder)
 	{
+#if !defined(_WIN32)
+		std::error_code error;
+		const std::filesystem::path absolute = std::filesystem::absolute(std::filesystem::path(folder), error);
+		std::wstring full = error ? folder : absolute.lexically_normal().wstring();
+#else
 		wchar_t buffer[MAX_PATH];
 		const DWORD length = GetFullPathNameW(folder.c_str(), MAX_PATH, buffer, nullptr);
 		std::wstring full = (length > 0 && length < MAX_PATH) ? std::wstring(buffer, length) : folder;
+#endif
 		while (full.size() > 3 && (full.back() == L'\\' || full.back() == L'/'))
 		{
 			full.pop_back();
@@ -262,7 +284,12 @@ namespace GenOnlineGameFolder
 		std::vector<GeneralsCandidate> order;
 		if (zeroHour)
 		{
+#if defined(_WIN32)
 			order.push_back({"ZH_Generals folder", gameFolder.empty() ? gameFolder : gameFolder + L"\\ZH_Generals"});
+#else
+			// a backslash is part of the name off Windows, so join with the native separator
+			order.push_back({"ZH_Generals folder", gameFolder.empty() ? gameFolder : (std::filesystem::path(gameFolder) / L"ZH_Generals").wstring()});
+#endif
 		}
 		else
 		{
@@ -300,9 +327,15 @@ namespace GenOnlineGameFolder
 
 	int FindGeneralsFolderForZeroHour(std::string& ansi, const char*& source)
 	{
+#if !defined(_WIN32)
+		std::error_code error;
+		const std::filesystem::path cwd = std::filesystem::current_path(error);
+		const std::wstring gameFolder = error ? std::wstring() : cwd.wstring();
+#else
 		wchar_t cwd[MAX_PATH];
 		const DWORD length = GetCurrentDirectoryW(MAX_PATH, cwd);
 		const std::wstring gameFolder = (length > 0 && length < MAX_PATH) ? std::wstring(cwd, length) : std::wstring();
+#endif
 		AsciiString installPath;
 		std::wstring registry;
 		if (GetStringFromGeneralsRegistry("", "InstallPath", installPath) && !installPath.isEmpty())

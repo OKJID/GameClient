@@ -1487,7 +1487,12 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 				prepareCampaignGame(DIFFICULTY_NORMAL);
 				break;
 #endif
+#if defined(GENONLINE)
+				// GenOnline @feature arcticdolphin 11/12/2026 A host with the 12 slot permission plays a 12 slot skirmish.
+				TheShell->push( GenOnlineLayoutForSlots("Menus/SkirmishGameOptionsMenu.wnd", GenOnlineHostSlotCount()) );
+#else
 				TheShell->push( "Menus/SkirmishGameOptionsMenu.wnd" );
+#endif
 				TheScriptEngine->signalUIInteract(TheShellHookNames[SHELL_SCRIPT_HOOK_MAIN_MENU_SKIRMISH_SELECTED]);
 			}
 			else if( controlID == onlineID )

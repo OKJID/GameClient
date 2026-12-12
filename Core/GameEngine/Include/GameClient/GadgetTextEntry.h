@@ -76,6 +76,7 @@ extern void GadgetTextEntrySetCompletionEnabled( GameWindow *g, Bool enabled ); 
 extern Bool GadgetTextEntryIsCompletionEnabled( GameWindow *g );
 extern void GadgetTextEntrySetCompletionHint( GameWindow *g, const UnicodeString &hint );  ///< Grey suffix drawn after the text. An empty string clears it.
 extern void GadgetTextEntrySetPrefixImage( GameWindow *g, const Image *image );  ///< Icon drawn before the text at the height of the text. nullptr removes it.
+extern void GadgetTextEntrySetPrefixText( GameWindow *g, const UnicodeString &text );  ///< Fixed text drawn before the text that typing never changes.
 #endif
 inline void GadgetTextEntrySetTextColor( GameWindow *g, Color color )
 {

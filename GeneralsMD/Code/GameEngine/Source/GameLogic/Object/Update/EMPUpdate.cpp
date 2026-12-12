@@ -343,8 +343,8 @@ void EMPUpdate::doDisableAttack()
 							sys->attachToObject(curVictim);
 							sys->setPosition( &offs );
 							#if defined(GENONLINE)
-							sys->setSystemLifetime(MAX(0, (data->m_disabledDuration/ LOGICFRAMES_PER_BASEFRAME) - 240));
-							sys->setInitialDelay(GameLogicRandomValue(1, 100) / LOGICFRAMES_PER_BASEFRAME);
+							sys->setSystemLifetime(MAX(0, ConvertFramesToBaseFrames(data->m_disabledDuration) - 30));
+							sys->setInitialDelay(GameClientRandomValue(1,100));
 							#else
 							sys->setSystemLifetime(MAX(0, data->m_disabledDuration - 30));
 							sys->setInitialDelay(GameClientRandomValue(1,100));

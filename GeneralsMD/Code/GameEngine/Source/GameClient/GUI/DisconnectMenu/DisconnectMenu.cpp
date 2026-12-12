@@ -32,6 +32,8 @@
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/GadgetListBox.h"
 #include "GameClient/GameText.h"
+#include "GameClient/InGameUI.h"
+#include "GameClient/Keyboard.h"
 #include "GameNetwork/NetworkInterface.h"
 
 const char *const DisconnectMenu::m_playerNameTextControlFormat = "DisconnectScreen.wnd:StaticPlayer%dName";
@@ -88,6 +90,8 @@ void DisconnectMenu::showScreen() {
 
 void DisconnectMenu::hideScreen() {
 	HideDisconnectWindow();
+	// The chat entry had the focus and ate a Ctrl release, which left the game in force attack mode.
+	TheInGameUI->setForceAttackMode(TheKeyboard->isCtrl());
 	m_menuState = DISCONNECTMENUSTATETYPE_SCREENOFF;
 }
 

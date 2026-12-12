@@ -21,6 +21,8 @@
 #include "Common/AsciiString.h"
 #include "Common/UnicodeString.h"
 
+#include <vector>
+
 TEST(AsciiString, FormatAndConcat)
 {
 	AsciiString text;
@@ -49,4 +51,29 @@ TEST(UnicodeString, TranslateKeepsLegacyBytes)
 	wide.translate(AsciiString("\xFC"));
 	ASSERT_EQ(wide.getLength(), 1);
 	EXPECT_EQ(wide.str()[0], 0x00FC);
+}
+
+TEST(AsciiString, CopiesPastTheOld16BitReferenceCountStayValid)
+{
+	// One shared buffer wrapped a 16 bit count to zero here and was freed while still in use.
+	const AsciiString original("SupplyDock");
+	std::vector<AsciiString> copies;
+	copies.reserve(70000);
+	for (int i = 0; i < 70000; ++i)
+		copies.push_back(original);
+	EXPECT_EQ(copies.back().str(), original.str());
+	AsciiString assigned;
+	assigned.set(original);
+	copies.clear();
+	EXPECT_STREQ(original.str(), "SupplyDock");
+	EXPECT_STREQ(assigned.str(), "SupplyDock");
+}
+
+TEST(UnicodeString, CopiesPastTheOld16BitReferenceCountStayValid)
+{
+	const UnicodeString original(L"SupplyDock");
+	std::vector<UnicodeString> copies(70000, original);
+	EXPECT_EQ(copies.back().str(), original.str());
+	copies.clear();
+	EXPECT_EQ(original.compare(L"SupplyDock"), 0);
 }

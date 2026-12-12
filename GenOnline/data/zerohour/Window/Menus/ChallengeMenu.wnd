@@ -144,8 +144,8 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = USER;
-        SCREENRECT = UPPERLEFT: 41 40,
-                     BOTTOMRIGHT: 760 561,
+        SCREENRECT = UPPERLEFT: 27 36,
+                     BOTTOMRIGHT: 773 564,
                      CREATIONRESOLUTION: 800 600;
         NAME = "ChallengeMenu.wnd:Frame";
         STATUS = ENABLED+BORDER;
@@ -190,8 +190,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 42 76,
-                       BOTTOMRIGHT: 759 557,
+          SCREENRECT = UPPERLEFT: 28 69,
+                       BOTTOMRIGHT: 772 563,
                        CREATIONRESOLUTION: 800 600;
           NAME = "ChallengeMenu.wnd:MainBackdrop";
           STATUS = ENABLED+IMAGE;
@@ -236,8 +236,8 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = PUSHBUTTON;
-            SCREENRECT = UPPERLEFT: 576 503,
-                         BOTTOMRIGHT: 748 539,
+            SCREENRECT = UPPERLEFT: 588 519,
+                         BOTTOMRIGHT: 767 556,
                          CREATIONRESOLUTION: 800 600;
             NAME = "ChallengeMenu.wnd:ButtonBack";
             STATUS = ENABLED+IMAGE;
@@ -284,8 +284,8 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = PUSHBUTTON;
-            SCREENRECT = UPPERLEFT: 382 503,
-                         BOTTOMRIGHT: 554 539,
+            SCREENRECT = UPPERLEFT: 403 519,
+                         BOTTOMRIGHT: 582 556,
                          CREATIONRESOLUTION: 800 600;
             NAME = "ChallengeMenu.wnd:ButtonPlay";
             STATUS = ENABLED+IMAGE;
@@ -332,8 +332,8 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = USER;
-            SCREENRECT = UPPERLEFT: 42 76,
-                         BOTTOMRIGHT: 760 77,
+            SCREENRECT = UPPERLEFT: 27 68,
+                         BOTTOMRIGHT: 773 69,
                          CREATIONRESOLUTION: 800 600;
             NAME = "ChallengeMenu.wnd:Line1";
             STATUS = ENABLED;
@@ -379,8 +379,8 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = PUSHBUTTON;
-            SCREENRECT = UPPERLEFT: 152 196,
-                         BOTTOMRIGHT: 179 223,
+            SCREENRECT = UPPERLEFT: 142 194,
+                         BOTTOMRIGHT: 169 221,
                          CREATIONRESOLUTION: 800 600;
             NAME = "ChallengeMenu.wnd:GeneralPosition0";
             STATUS = ENABLED+IMAGE+RIGHT_CLICK+CHECK_LIKE;
@@ -426,8 +426,8 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = USER;
-            SCREENRECT = UPPERLEFT: 199 377,
-                         BOTTOMRIGHT: 747 491,
+            SCREENRECT = UPPERLEFT: 191 378,
+                         BOTTOMRIGHT: 760 493,
                          CREATIONRESOLUTION: 800 600;
             NAME = "ChallengeMenu.wnd:GeneralsBioParent";
             STATUS = ENABLED;
@@ -472,8 +472,8 @@ WINDOW
             CHILD
             WINDOW
               WINDOWTYPE = USER;
-              SCREENRECT = UPPERLEFT: 641 385,
-                           BOTTOMRIGHT: 738 485,
+              SCREENRECT = UPPERLEFT: 650 386,
+                           BOTTOMRIGHT: 750 487,
                            CREATIONRESOLUTION: 800 600;
               NAME = "ChallengeMenu.wnd:BioPortrait";
               STATUS = ENABLED+IMAGE;
@@ -519,8 +519,8 @@ WINDOW
             CHILD
             WINDOW
               WINDOWTYPE = STATICTEXT;
-              SCREENRECT = UPPERLEFT: 203 382,
-                           BOTTOMRIGHT: 334 405,
+              SCREENRECT = UPPERLEFT: 195 383,
+                           BOTTOMRIGHT: 331 406,
                            CREATIONRESOLUTION: 800 600;
               NAME = "ChallengeMenu.wnd:";
               STATUS = ENABLED+IMAGE;
@@ -568,8 +568,8 @@ WINDOW
             CHILD
             WINDOW
               WINDOWTYPE = STATICTEXT;
-              SCREENRECT = UPPERLEFT: 204 404,
-                           BOTTOMRIGHT: 305 422,
+              SCREENRECT = UPPERLEFT: 196 405,
+                           BOTTOMRIGHT: 301 423,
                            CREATIONRESOLUTION: 800 600;
               NAME = "ChallengeMenu.wnd:";
               STATUS = ENABLED+IMAGE;
@@ -617,8 +617,8 @@ WINDOW
             CHILD
             WINDOW
               WINDOWTYPE = STATICTEXT;
-              SCREENRECT = UPPERLEFT: 204 420,
-                           BOTTOMRIGHT: 296 439,
+              SCREENRECT = UPPERLEFT: 196 421,
+                           BOTTOMRIGHT: 292 440,
                            CREATIONRESOLUTION: 800 600;
               NAME = "ChallengeMenu.wnd:";
               STATUS = ENABLED+IMAGE;
@@ -666,8 +666,8 @@ WINDOW
             CHILD
             WINDOW
               WINDOWTYPE = STATICTEXT;
-              SCREENRECT = UPPERLEFT: 204 436,
-                           BOTTOMRIGHT: 299 454,
+              SCREENRECT = UPPERLEFT: 196 437,
+                           BOTTOMRIGHT: 295 456,
                            CREATIONRESOLUTION: 800 600;
               NAME = "ChallengeMenu.wnd:";
               STATUS = ENABLED+IMAGE;
@@ -715,8 +715,8 @@ WINDOW
             CHILD
             WINDOW
               WINDOWTYPE = STATICTEXT;
-              SCREENRECT = UPPERLEFT: 203 452,
-                           BOTTOMRIGHT: 326 472,
+              SCREENRECT = UPPERLEFT: 195 454,
+                           BOTTOMRIGHT: 323 474,
                            CREATIONRESOLUTION: 800 600;
               NAME = "ChallengeMenu.wnd:";
               STATUS = ENABLED+IMAGE;
@@ -764,8 +764,8 @@ WINDOW
             CHILD
             WINDOW
               WINDOWTYPE = STATICTEXT;
-              SCREENRECT = UPPERLEFT: 321 454,
-                           BOTTOMRIGHT: 635 472,
+              SCREENRECT = UPPERLEFT: 318 456,
+                           BOTTOMRIGHT: 643 474,
                            CREATIONRESOLUTION: 800 600;
               NAME = "ChallengeMenu.wnd:BioStrategyEntry";
               STATUS = ENABLED+IMAGE;
@@ -813,8 +813,8 @@ WINDOW
             CHILD
             WINDOW
               WINDOWTYPE = STATICTEXT;
-              SCREENRECT = UPPERLEFT: 321 437,
-                           BOTTOMRIGHT: 633 455,
+              SCREENRECT = UPPERLEFT: 318 438,
+                           BOTTOMRIGHT: 641 457,
                            CREATIONRESOLUTION: 800 600;
               NAME = "ChallengeMenu.wnd:BioBirthplaceEntry";
               STATUS = ENABLED+IMAGE;
@@ -862,8 +862,8 @@ WINDOW
             CHILD
             WINDOW
               WINDOWTYPE = STATICTEXT;
-              SCREENRECT = UPPERLEFT: 321 420,
-                           BOTTOMRIGHT: 565 438,
+              SCREENRECT = UPPERLEFT: 318 421,
+                           BOTTOMRIGHT: 571 439,
                            CREATIONRESOLUTION: 800 600;
               NAME = "ChallengeMenu.wnd:BioDOBEntry";
               STATUS = ENABLED+IMAGE;
@@ -911,8 +911,8 @@ WINDOW
             CHILD
             WINDOW
               WINDOWTYPE = STATICTEXT;
-              SCREENRECT = UPPERLEFT: 321 403,
-                           BOTTOMRIGHT: 564 421,
+              SCREENRECT = UPPERLEFT: 318 404,
+                           BOTTOMRIGHT: 570 422,
                            CREATIONRESOLUTION: 800 600;
               NAME = "ChallengeMenu.wnd:BioNameEntry";
               STATUS = ENABLED+IMAGE;
@@ -962,8 +962,8 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = PUSHBUTTON;
-            SCREENRECT = UPPERLEFT: 500 220,
-                         BOTTOMRIGHT: 527 247,
+            SCREENRECT = UPPERLEFT: 503 218,
+                         BOTTOMRIGHT: 530 245,
                          CREATIONRESOLUTION: 800 600;
             NAME = "ChallengeMenu.wnd:GeneralPosition1";
             STATUS = ENABLED+IMAGE+RIGHT_CLICK+CHECK_LIKE;
@@ -1009,8 +1009,8 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = PUSHBUTTON;
-            SCREENRECT = UPPERLEFT: 624 196,
-                         BOTTOMRIGHT: 651 223,
+            SCREENRECT = UPPERLEFT: 632 194,
+                         BOTTOMRIGHT: 659 221,
                          CREATIONRESOLUTION: 800 600;
             NAME = "ChallengeMenu.wnd:GeneralPosition2";
             STATUS = ENABLED+IMAGE+RIGHT_CLICK+CHECK_LIKE;
@@ -1056,8 +1056,8 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = PUSHBUTTON;
-            SCREENRECT = UPPERLEFT: 220 157,
-                         BOTTOMRIGHT: 247 184,
+            SCREENRECT = UPPERLEFT: 213 155,
+                         BOTTOMRIGHT: 240 182,
                          CREATIONRESOLUTION: 800 600;
             NAME = "ChallengeMenu.wnd:GeneralPosition3";
             STATUS = ENABLED+IMAGE+RIGHT_CLICK+CHECK_LIKE;
@@ -1103,8 +1103,8 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = PUSHBUTTON;
-            SCREENRECT = UPPERLEFT: 663 216,
-                         BOTTOMRIGHT: 690 243,
+            SCREENRECT = UPPERLEFT: 672 214,
+                         BOTTOMRIGHT: 699 241,
                          CREATIONRESOLUTION: 800 600;
             NAME = "ChallengeMenu.wnd:GeneralPosition4";
             STATUS = ENABLED+IMAGE+RIGHT_CLICK+CHECK_LIKE;
@@ -1150,8 +1150,8 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = PUSHBUTTON;
-            SCREENRECT = UPPERLEFT: 102 181,
-                         BOTTOMRIGHT: 129 208,
+            SCREENRECT = UPPERLEFT: 90 179,
+                         BOTTOMRIGHT: 117 206,
                          CREATIONRESOLUTION: 800 600;
             NAME = "ChallengeMenu.wnd:GeneralPosition5";
             STATUS = ENABLED+IMAGE+RIGHT_CLICK+CHECK_LIKE;
@@ -1197,8 +1197,8 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = PUSHBUTTON;
-            SCREENRECT = UPPERLEFT: 438 204,
-                         BOTTOMRIGHT: 465 231,
+            SCREENRECT = UPPERLEFT: 439 202,
+                         BOTTOMRIGHT: 466 229,
                          CREATIONRESOLUTION: 800 600;
             NAME = "ChallengeMenu.wnd:GeneralPosition6";
             STATUS = ENABLED+IMAGE+RIGHT_CLICK+CHECK_LIKE;
@@ -1244,8 +1244,8 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = PUSHBUTTON;
-            SCREENRECT = UPPERLEFT: 691 181,
-                         BOTTOMRIGHT: 718 208,
+            SCREENRECT = UPPERLEFT: 701 179,
+                         BOTTOMRIGHT: 728 206,
                          CREATIONRESOLUTION: 800 600;
             NAME = "ChallengeMenu.wnd:GeneralPosition7";
             STATUS = ENABLED+IMAGE+RIGHT_CLICK+CHECK_LIKE;
@@ -1291,8 +1291,8 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = PUSHBUTTON;
-            SCREENRECT = UPPERLEFT: 535 187,
-                         BOTTOMRIGHT: 562 214,
+            SCREENRECT = UPPERLEFT: 540 185,
+                         BOTTOMRIGHT: 567 212,
                          CREATIONRESOLUTION: 800 600;
             NAME = "ChallengeMenu.wnd:GeneralPosition8";
             STATUS = ENABLED+IMAGE+RIGHT_CLICK+CHECK_LIKE;
@@ -1338,8 +1338,8 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = PUSHBUTTON;
-            SCREENRECT = UPPERLEFT: 641 174,
-                         BOTTOMRIGHT: 668 201,
+            SCREENRECT = UPPERLEFT: 650 172,
+                         BOTTOMRIGHT: 677 199,
                          CREATIONRESOLUTION: 800 600;
             NAME = "ChallengeMenu.wnd:GeneralPosition9";
             STATUS = ENABLED+IMAGE+RIGHT_CLICK+CHECK_LIKE;
@@ -1385,8 +1385,8 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = PUSHBUTTON;
-            SCREENRECT = UPPERLEFT: 292 196,
-                         BOTTOMRIGHT: 319 223,
+            SCREENRECT = UPPERLEFT: 287 194,
+                         BOTTOMRIGHT: 314 221,
                          CREATIONRESOLUTION: 800 600;
             NAME = "ChallengeMenu.wnd:GeneralPosition10";
             STATUS = ENABLED+IMAGE+RIGHT_CLICK+CHECK_LIKE;
@@ -1432,8 +1432,8 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = PUSHBUTTON;
-            SCREENRECT = UPPERLEFT: 292 226,
-                         BOTTOMRIGHT: 319 253,
+            SCREENRECT = UPPERLEFT: 287 224,
+                         BOTTOMRIGHT: 314 251,
                          CREATIONRESOLUTION: 800 600;
             NAME = "ChallengeMenu.wnd:GeneralPosition11";
             STATUS = ENABLED+IMAGE+RIGHT_CLICK+CHECK_LIKE;
@@ -1481,8 +1481,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 46 44,
-                       BOTTOMRIGHT: 496 76,
+          SCREENRECT = UPPERLEFT: 33 36,
+                       BOTTOMRIGHT: 382 68,
                        CREATIONRESOLUTION: 800 600;
           NAME = "ChallengeMenu.wnd:";
           STATUS = ENABLED+IMAGE;
@@ -1491,7 +1491,7 @@ WINDOW
           INPUTCALLBACK = "[None]";
           TOOLTIPCALLBACK = "[None]";
           DRAWCALLBACK = "[None]";
-          FONT = NAME: "Generals", SIZE: 20, BOLD: 0;
+          FONT = NAME: "Generals", SIZE: 16, BOLD: 0;
           HEADERTEMPLATE = "GOTitle";
           TOOLTIPDELAY = -1;
           TEXT = "GUI:GeneralsChallenge";

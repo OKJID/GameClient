@@ -426,16 +426,20 @@ void W3DGadgetPushButtonKitScrollArrowDraw( GameWindow *window,
 	if( listbox && GadgetListBoxGetDownButton( listbox ) == window )
 		arrow = KIT_SCROLL_DOWN;
 
-	// GenOnline @tweak arcticdolphin 08/11/2026 Hover and pushed light only the chevron, with no cell behind it.
-	if( BitIsSet( window->winGetStatus(), WIN_STATUS_ENABLED ) == FALSE )
-		arrow = (KitScrollImage)(arrow + 3);
+	// GenOnline @tweak arcticdolphin 08/12/2026 The arrow sits in a square cell that shows the button state.
+	Int stateIndex = 0;
+	if( BitIsSet( window->winGetStatus(), WIN_STATUS_ENABLED ) == FALSE ||
+			( listbox && GadgetListBoxKitScrollHasTravel( GadgetListBoxGetSlider( listbox ) ) == FALSE ) )
+		stateIndex = 3;
 	else if( BitIsSet( instData->getState(), WIN_STATE_SELECTED ) )
-		arrow = (KitScrollImage)(arrow + 2);
+		stateIndex = 2;
 	else if( BitIsSet( instData->getState(), WIN_STATE_HILITED ) )
-		arrow = (KitScrollImage)(arrow + 1);
+		stateIndex = 1;
+	arrow = (KitScrollImage)(arrow + stateIndex);
 
 	const Image *image = GadgetListBoxGetKitScrollImage( arrow );
-	if( image == nullptr )
+	const Image *cell = GadgetListBoxGetKitScrollImage( (KitScrollImage)(KIT_SCROLL_CELL + stateIndex) );
+	if( image == nullptr || cell == nullptr )
 	{
 		W3DGadgetPushButtonImageDraw( window, instData );
 		return;
@@ -445,6 +449,16 @@ void W3DGadgetPushButtonKitScrollArrowDraw( GameWindow *window,
 	window->winGetScreenPosition( &start.x, &start.y );
 	window->winGetSize( &size.x, &size.y );
 
+	Int cellX, cellSide;
+	GadgetListBoxGetKitScrollSpan( KIT_SCROLL_SPAN_CONTENT, start.x, size.x, &cellX, &cellSide );
+	if( cellSide > size.y )
+		cellSide = size.y;
+	// GenOnline @tweak arcticdolphin 09/12/2026 The cell sits on the thumb side of its button, so the free rows face the list frame.
+	Int cellY = start.y;
+	if( arrow < KIT_SCROLL_DOWN )
+		cellY += size.y - cellSide;
+	TheWindowManager->winDrawImage( cell, cellX, cellY, cellX + cellSide, cellY + cellSide );
+
 	// GenOnline @bugfix arcticdolphin 08/11/2026 The chevron centres on the column line the scroll thumb shares.
 	Int chevronX, chevronWidth;
 	GadgetListBoxGetKitScrollSpan( KIT_SCROLL_SPAN_CHEVRON, start.x, size.x, &chevronX, &chevronWidth );
@@ -453,7 +467,7 @@ void W3DGadgetPushButtonKitScrollArrowDraw( GameWindow *window,
 		chevronHeight = (image->getImageHeight() * chevronWidth + image->getImageWidth() / 2) / image->getImageWidth();
 	if( chevronHeight > size.y )
 		chevronHeight = size.y;
-	Int chevronY = start.y + (size.y - chevronHeight) / 2;
+	Int chevronY = cellY + (cellSide - chevronHeight) / 2;
 	TheWindowManager->winDrawImage( image, chevronX, chevronY, chevronX + chevronWidth, chevronY + chevronHeight );
 }
 
@@ -502,13 +516,31 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 
 		// GenOnline @tweak arcticdolphin 08/11/2026 A kit combo arrow lights with its whole field, never on its own.
 		GameWindow *combo = window->winGetParent();
-		if( BitIsSet( window->winGetStatus(), WIN_STATUS_ENABLED ) && GadgetComboBoxIsKitField( combo ) &&
-				GadgetComboBoxGetDropDownButton( combo ) == window )
+		if( GadgetComboBoxIsKitField( combo ) && GadgetComboBoxGetDropDownButton( combo ) == window )
 		{
-			if( GadgetComboBoxIsKitFieldLit( combo ) && GadgetButtonGetHiliteImage( window ) != nullptr )
-				image = GadgetButtonGetHiliteImage( window );
-			else
-				image = GadgetButtonGetEnabledImage( window );
+			const Bool enabled = BitIsSet( window->winGetStatus(), WIN_STATUS_ENABLED );
+			const Bool lit = enabled && GadgetComboBoxIsKitFieldLit( combo );
+			if( enabled )
+			{
+				if( lit && GadgetButtonGetHiliteImage( window ) != nullptr )
+					image = GadgetButtonGetHiliteImage( window );
+				else
+					image = GadgetButtonGetEnabledImage( window );
+			}
+			// GenOnline @tweak arcticdolphin 09/12/2026 A kit drop-down arrow takes the ComboFieldArrow art of its state, which closes the field edge.
+			const Image *kitArrow = TheMappedImageCollection->findImageByName( !enabled ? "ComboFieldArrowDisabled" : lit ? "ComboFieldArrowHilite" : "ComboFieldArrowEnabled" );
+			// GenOnline @tweak arcticdolphin 11/12/2026 The arrow of a combo that is typed in takes the TextEntryArrow art of its field state, so field and arrow read as one text field.
+			if( ( (ComboBoxData *)combo->winGetUserData() )->isEditable )
+			{
+				GameWindow *editBox = GadgetComboBoxGetEditBox( combo );
+				const Bool focused = editBox == TheWindowManager->winGetFocus() || combo == TheWindowManager->winGetFocus();
+				const Image *fieldArrow = TheMappedImageCollection->findImageByName( !enabled ? "TextEntryArrowDisabled"
+					: focused ? "TextEntryArrowFocus" : lit ? "TextEntryArrowHilite" : "TextEntryArrowEnabled" );
+				if( fieldArrow != nullptr )
+					kitArrow = fieldArrow;
+			}
+			if( kitArrow != nullptr )
+				image = kitArrow;
 		}
 #endif
 	}

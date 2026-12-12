@@ -56,8 +56,21 @@ const Real DEFAULT_AERO_FRICTION = 0.0f;
 // Air friction used to be completely separate and unclamped, so this constant must be split.
 // The fact it defaults to 0 shows it.
 const Real MIN_AERO_FRICTION = 0.00f;
+#if defined(GENONLINE)
+// GenOnline @bugfix arcticdolphin 09/12/2026 The friction floor is a fraction per base frame.
+const Real MIN_NON_AERO_FRICTION = 0.01f / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 const Real MIN_NON_AERO_FRICTION = 0.01f;
+#endif
 const Real MAX_FRICTION = 0.99f;
+#if defined(GENONLINE)
+// GenOnline @bugfix arcticdolphin 09/12/2026 The friction sources add up linearly per logic frame, so the retail clamp applies to the base frame sum and the decay compounds to it.
+static Real convertFrictionToLogicFrame(Real frictionPerFrame, Real minFrictionPerFrame)
+{
+	const Real f = clamp(minFrictionPerFrame * (Real)LOGICFRAMES_PER_BASEFRAME, frictionPerFrame * (Real)LOGICFRAMES_PER_BASEFRAME, MAX_FRICTION);
+	return 1.0f - ConvertBaseFrameFactorToFrameFactor(1.0f - f);
+}
+#endif
 
 #include "Common/CRCDebug.h"
 
@@ -102,9 +115,24 @@ static Real heightToSpeed(Real height)
 PhysicsBehaviorModuleData::PhysicsBehaviorModuleData()
 {
 	m_mass = DEFAULT_MASS;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The default frictions are fractions per base frame.
+	m_forwardFriction = DEFAULT_FORWARD_FRICTION / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 	m_forwardFriction = DEFAULT_FORWARD_FRICTION;
+#endif
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The default frictions are fractions per base frame.
+	m_lateralFriction = DEFAULT_LATERAL_FRICTION / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 	m_lateralFriction = DEFAULT_LATERAL_FRICTION;
+#endif
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The default frictions are fractions per base frame.
+	m_ZFriction = DEFAULT_Z_FRICTION / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 	m_ZFriction = DEFAULT_Z_FRICTION;
+#endif
 	m_aerodynamicFriction = DEFAULT_AERO_FRICTION;
 	m_centerOfMassOffset = 0.0f;
 	m_allowBouncing = false;
@@ -256,37 +284,53 @@ Bool PhysicsBehavior::isIgnoringCollisionsWith(ObjectID id) const
 //-------------------------------------------------------------------------------------------------
 Real PhysicsBehavior::getAerodynamicFriction() const
 {
+#if defined(GENONLINE)
+	return convertFrictionToLogicFrame(getPhysicsBehaviorModuleData()->m_aerodynamicFriction + m_extraFriction, MIN_AERO_FRICTION);
+#else
 	Real f = getPhysicsBehaviorModuleData()->m_aerodynamicFriction + m_extraFriction;
 	if (f < MIN_AERO_FRICTION) f = MIN_AERO_FRICTION;
 	if (f > MAX_FRICTION) f = MAX_FRICTION;
 	return f;
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
 Real PhysicsBehavior::getForwardFriction() const
 {
+#if defined(GENONLINE)
+	return convertFrictionToLogicFrame(getPhysicsBehaviorModuleData()->m_forwardFriction + m_extraFriction, MIN_NON_AERO_FRICTION);
+#else
 	Real f = getPhysicsBehaviorModuleData()->m_forwardFriction + m_extraFriction;
 	if (f < MIN_NON_AERO_FRICTION) f = MIN_NON_AERO_FRICTION;
 	if (f > MAX_FRICTION) f = MAX_FRICTION;
 	return f;
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
 Real PhysicsBehavior::getLateralFriction() const
 {
+#if defined(GENONLINE)
+	return convertFrictionToLogicFrame(getPhysicsBehaviorModuleData()->m_lateralFriction + m_extraFriction, MIN_NON_AERO_FRICTION);
+#else
 	Real f = getPhysicsBehaviorModuleData()->m_lateralFriction + m_extraFriction;
 	if (f < MIN_NON_AERO_FRICTION) f = MIN_NON_AERO_FRICTION;
 	if (f > MAX_FRICTION) f = MAX_FRICTION;
 	return f;
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
 Real PhysicsBehavior::getZFriction() const
 {
+#if defined(GENONLINE)
+	return convertFrictionToLogicFrame(getPhysicsBehaviorModuleData()->m_ZFriction + m_extraFriction, MIN_NON_AERO_FRICTION);
+#else
 	Real f = getPhysicsBehaviorModuleData()->m_ZFriction + m_extraFriction;
 	if (f < MIN_NON_AERO_FRICTION) f = MIN_NON_AERO_FRICTION;
 	if (f > MAX_FRICTION) f = MAX_FRICTION;
 	return f;
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -380,7 +424,12 @@ void PhysicsBehavior::applyFrictionalForces()
 {
 	if (getFlag(APPLY_FRICTION2D_WHEN_AIRBORNE) || !getObject()->isSignificantlyAboveTerrain())
 	{
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The ground rotation damping is a factor per base frame applied every logic frame.
+		applyYPRDamping(ConvertBaseFrameFactorToFrameFactor(1.0f - DEFAULT_LATERAL_FRICTION));
+#else
 		applyYPRDamping(1.0f - DEFAULT_LATERAL_FRICTION);
+#endif
 
 		if (m_vel.x || m_vel.y)
 		{
@@ -447,7 +496,12 @@ Bool PhysicsBehavior::handleBounce(Real oldZ, Real newZ, Real groundZ, Coord3D* 
 		bounceForce->z = getMass() * desiredAccelZ;
 
 		const Real DAMPING = 0.7f;
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The ground damping applies once per base frame.
+		applyYPRDamping(ConvertBaseFrameFactorToFrameFactor(DAMPING));
+#else
 		applyYPRDamping(DAMPING);
+#endif
 
 		if (vz < 0.0f)
 		{
@@ -470,7 +524,12 @@ Bool PhysicsBehavior::handleBounce(Real oldZ, Real newZ, Real groundZ, Coord3D* 
 //-------------------------------------------------------------------------------------------------
 inline Bool isVerySmall3D(const Coord3D& v)
 {
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The threshold is a speed per base frame.
+	const Real THRESH = 0.01f / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 	const Real THRESH = 0.01f;
+#endif
 	return (WWMath::Fabs(v.x) < THRESH && WWMath::Fabs(v.y) < THRESH && WWMath::Fabs(v.z) < THRESH);
 }
 
@@ -568,7 +627,12 @@ UpdateSleepTime PhysicsBehavior::update()
 		m_vel.z += m_accel.z;
 
 		// when vel gets tiny, just clamp to zero
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The threshold is a speed per base frame.
+		const Real THRESH = 0.001f / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 		const Real THRESH = 0.001f;
+#endif
 #if defined(GENONLINE)
 		// Info: At 60Hz, motive acceleration can be smaller than THRESH and must accumulate across frames.
 		if (LOGICFRAMES_PER_BASEFRAME == 1 || !isMotive())
@@ -750,7 +814,12 @@ UpdateSleepTime PhysicsBehavior::update()
 			if ((WWMath::Fabs(m_vel.x) <= TINY_DELTA || WWMath::Fabs(activeVelZ / m_vel.x) >= MIN_ANGLE_TAN) &&
 				(WWMath::Fabs(m_vel.y) <= TINY_DELTA || WWMath::Fabs(activeVelZ / m_vel.y) >= MIN_ANGLE_TAN))
 			{
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 09/12/2026 The fall damage factor is authored for speed per base frame.
+				Real damageAmt = netSpeed * (Real)LOGICFRAMES_PER_BASEFRAME * getMass() * d->m_fallHeightDamageFactor;
+#else
 				Real damageAmt = netSpeed * getMass() * d->m_fallHeightDamageFactor;
+#endif
 
 				DamageInfo damageInfo;
 				damageInfo.in.m_damageType = DAMAGE_FALLING;
@@ -1344,7 +1413,12 @@ void PhysicsBehavior::onCollide( Object *other, const Coord3D *loc, const Coord3
 		{
 			if (overlap > 5.0f)
 				overlap = 5.0f;
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 09/12/2026 The push apart is an acceleration authored per base frame squared.
+			factor = -overlap / (Real)(LOGICFRAMES_PER_BASEFRAME * LOGICFRAMES_PER_BASEFRAME);
+#else
 			factor = -overlap;
+#endif
 		}
 
 		force.x = factor * delta.x / dist;

@@ -63,6 +63,15 @@
 
 // PRIVATE PROTOTYPES /////////////////////////////////////////////////////////
 
+#if defined(GENONLINE)
+// GenOnline @tweak arcticdolphin 09/12/2026 Every box has the size of the box in an 18 unit row, so a taller window does not draw a larger box.
+static Int checkBoxSide( Int windowHeight )
+{
+	const Int inset = GameWindowManager::winScaleLayoutSize( 1 );
+	return (std::min)( GameWindowManager::winScaleLayoutSize( 16 ), windowHeight - 2 * inset );
+}
+#endif
+
 // drawCheckBoxText ===========================================================
 /** Draw the text for a checkbox */
 //=============================================================================
@@ -106,7 +115,12 @@ static void drawCheckBoxText( GameWindow *window, WinInstanceData *instData )
 	text->getSize( &width, &height );
 
 	// where to draw
+#if defined(GENONLINE)
+	// GenOnline @tweak arcticdolphin 09/12/2026 The text follows the box with the gap of an 18 unit row.
+	textPos.x = origin.x + checkBoxSide( size.y ) + GameWindowManager::winScaleLayoutSize( 6 );
+#else
 	textPos.x = origin.x + size.y;//(size.x / 2) - (width / 2);
+#endif
 	textPos.y = origin.y + (size.y / 2) - (height / 2);
 
 	// draw it
@@ -320,15 +334,13 @@ void W3DGadgetCheckBoxImageDraw( GameWindow *window, WinInstanceData *instData )
 	if( boxImage )
 	{
 
-#if defined(GENONLINE)
-		// GenOnline @tweak arcticdolphin 08/11/2026 The box inset scales with the screen height.
-		const Int boxInset = GameWindowManager::winScaleLayoutSize( 3 );
-#endif
 		start.x = origin.x + instData->m_imageOffset.x + checkOffsetFromLeft;
 #if defined(GENONLINE)
-		start.y = origin.y +  boxInset;
-		end.x = start.x + (size.y - 2 * boxInset);
-		end.y = start.y + (size.y - 2 * boxInset);
+		// GenOnline @tweak arcticdolphin 09/12/2026 The box keeps one size and sits in the middle of its window.
+		const Int side = checkBoxSide( size.y );
+		start.y = origin.y + (size.y - side) / 2;
+		end.x = start.x + side;
+		end.y = start.y + side;
 #else
 		start.y = origin.y +  3;
 		end.x = start.x + (size.y - 6);

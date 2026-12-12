@@ -14,6 +14,7 @@ set(DEPSI_GOOGLETEST_SRC
     Utility/stringex_memcchr_sse2_test.cpp
     Utility/stringex_memcchr_x86asm_test.cpp
     Utility/stringex_test.cpp
+    Utility/wchar_compat_test.cpp
 )
 
 add_library(depsi_googletest INTERFACE)

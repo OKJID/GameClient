@@ -227,6 +227,63 @@
             }
         },
         {
+            "name": "win32-vcpkg-bgfx",
+            "inherits": "win32-vcpkg",
+            "displayName": "Windows 32bit VCPKG Release (bgfx)",
+            "cacheVariables": {
+                "GGC_RENDER_BACKEND": "bgfx",
+                "GGC_BGFX_RENDERER": "dx11"
+            }
+        },
+        {
+            "name": "win32-vcpkg-bgfx-sdl3",
+            "inherits": "win32-vcpkg-bgfx",
+            "displayName": "Windows 32bit VCPKG Release (bgfx, SDL3)",
+            "cacheVariables": {
+                "SAGE_USE_SDL3": "ON",
+                "RTS_BUILD_GENERALS": "OFF",
+                "RTS_BUILD_GENERALS_TOOLS": "OFF",
+                "RTS_BUILD_ZEROHOUR_TOOLS": "OFF",
+                "RTS_BUILD_CORE_TOOLS": "OFF"
+            }
+        },
+        {
+            "name": "macos",
+            "inherits": "default-vcpkg",
+            "displayName": "macOS VCPKG Release (bgfx Metal, SDL3)",
+            "generator": "Ninja",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Darwin"
+            },
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "GGC_RENDER_BACKEND": "bgfx",
+                "GGC_BGFX_RENDERER": "metal",
+                "SAGE_USE_SDL3": "ON",
+                "RTS_GAMEMEMORY_ENABLE": "OFF",
+                "RTS_BUILD_OPTION_LEGACY_MEDIA": "OFF",
+                "RTS_BUILD_GENERALS": "OFF",
+                "RTS_BUILD_GENERALS_TOOLS": "OFF",
+                "RTS_BUILD_ZEROHOUR_TOOLS": "OFF",
+                "RTS_BUILD_CORE_TOOLS": "OFF"
+            }
+        },
+        {
+            "name": "linux",
+            "inherits": "macos",
+            "displayName": "Linux VCPKG Release (bgfx Vulkan, SDL3)",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            },
+            "cacheVariables": {
+                "GGC_BGFX_RENDERER": "vulkan"
+            }
+        },
+        {
             "name": "unix",
             "inherits": "default-vcpkg",
             "hidden": false,
@@ -395,6 +452,38 @@
             "configurePreset": "win32-vcpkg-generalsmd-openal",
             "displayName": "Build Windows 32bit VCPKG Zero Hour OpenAL Release",
             "description": "Build Windows 32bit VCPKG Zero Hour OpenAL Release",
+            "configuration": "Release",
+            "targets": ["z_generals"]
+        },
+        {
+            "name": "win32-vcpkg-bgfx",
+            "configurePreset": "win32-vcpkg-bgfx",
+            "displayName": "Build Windows 32bit VCPKG Release (bgfx)",
+            "description": "Build Windows 32bit VCPKG Release (bgfx)",
+            "configuration": "Release",
+            "targets": ["z_generals"]
+        },
+        {
+            "name": "win32-vcpkg-bgfx-sdl3",
+            "configurePreset": "win32-vcpkg-bgfx-sdl3",
+            "displayName": "Build Windows 32bit VCPKG Release (bgfx, SDL3)",
+            "description": "Build Windows 32bit VCPKG Release (bgfx, SDL3)",
+            "configuration": "Release",
+            "targets": ["z_generals"]
+        },
+        {
+            "name": "macos",
+            "configurePreset": "macos",
+            "displayName": "Build macOS VCPKG Release (bgfx Metal, SDL3)",
+            "description": "Build macOS VCPKG Release (bgfx Metal, SDL3)",
+            "configuration": "Release",
+            "targets": ["z_generals"]
+        },
+        {
+            "name": "linux",
+            "configurePreset": "linux",
+            "displayName": "Build Linux VCPKG Release (bgfx Vulkan, SDL3)",
+            "description": "Build Linux VCPKG Release (bgfx Vulkan, SDL3)",
             "configuration": "Release",
             "targets": ["z_generals"]
         },
@@ -633,6 +722,58 @@
                 {
                     "type": "build",
                     "name": "win32-vcpkg-debug"
+                }
+            ]
+        },
+        {
+            "name": "win32-vcpkg-bgfx",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "win32-vcpkg-bgfx"
+                },
+                {
+                    "type": "build",
+                    "name": "win32-vcpkg-bgfx"
+                }
+            ]
+        },
+        {
+            "name": "win32-vcpkg-bgfx-sdl3",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "win32-vcpkg-bgfx-sdl3"
+                },
+                {
+                    "type": "build",
+                    "name": "win32-vcpkg-bgfx-sdl3"
+                }
+            ]
+        },
+        {
+            "name": "macos",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "macos"
+                },
+                {
+                    "type": "build",
+                    "name": "macos"
+                }
+            ]
+        },
+        {
+            "name": "linux",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "linux"
+                },
+                {
+                    "type": "build",
+                    "name": "linux"
                 }
             ]
         },

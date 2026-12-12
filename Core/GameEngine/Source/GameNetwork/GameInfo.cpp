@@ -45,6 +45,9 @@
 #include "GameNetwork/LANAPICallbacks.h"	// for testing packet size
 #include "WWLib/strtok_r.h"
 #include "ICU/utf8.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineSlotValidation.h"
+#endif
 
 #ifdef __APPLE__
 #include <execinfo.h>
@@ -364,6 +367,11 @@ void GameInfo::reset()
 	m_useStats = TRUE;
 	m_surrendered = FALSE;
   m_oldFactionsOnly = FALSE;
+#if defined(GENONLINE)
+	m_maxCameraHeight = 0;
+	m_allowObservers = TRUE;
+	m_twelveSlotLobby = 1;
+#endif
 //	m_localIP = 0; // BGC - actually we don't want this to be reset since the m_localIP is
 										// set properly in the constructor of LANGameInfo which uses this as a base class.
 	m_mapCRC = 0;
@@ -1136,6 +1144,13 @@ static AsciiString buildGameInfoAsciiString(const GameInfo& game, const AsciiStr
 		game.getStartingCash().countMoney(), game.oldFactionsOnly() ? 'Y' : 'N' );
 #endif
 
+#if defined(GENONLINE)
+	// older parsers skip keys they do not know
+	AsciiString genOnlineOptions;
+	genOnlineOptions.format("CH=%d;AO=%c;", game.getMaxCameraHeight(), game.getAllowObservers() ? 'Y' : 'N');
+	optionsString.concat(genOnlineOptions);
+#endif
+
 	//add player info for each slot
 	optionsString.concat(slotListID);
 	optionsString.concat('=');
@@ -1238,6 +1253,31 @@ AsciiString GameInfoToAsciiString( const GameInfo *game )
 	return optionsString;
 }
 
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 11/12/2026 A LAN host asks before it seats a player whether the options still fit the packet.
+Bool GenOnlineLanOptionsFit( const GameInfo *game )
+{
+	if (!game)
+		return FALSE;
+	AsciiString playerNames[MAX_SLOTS];
+	Int playerNamesLength = 0;
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+	{
+		const GameSlot *slot = game->getConstSlot(i);
+		if (slot && slot->isHuman())
+		{
+			playerNames[i] = escapePlayerName(AsciiString(WideCharStringToMultiByte(slot->getName().str()).c_str()));
+			playerNamesLength += playerNames[i].getLength();
+		}
+	}
+	const AsciiString options = buildGameInfoAsciiString(*game, playerNames);
+	if (options.getLength() <= m_lanMaxOptionsLength)
+		return TRUE;
+	return truncatePlayerNames(*game, playerNames, m_lanMaxOptionsLength - (options.getLength() - playerNamesLength))
+		&& buildGameInfoAsciiString(*game, playerNames).getLength() <= m_lanMaxOptionsLength;
+}
+#endif
+
 static Int grabHexInt(const char *s)
 {
 	char tmp[5] = "0xff";
@@ -1261,6 +1301,10 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 	Int crc = 100;
 	Bool sawCRC = FALSE;
   Bool oldFactionsOnly = FALSE;
+#if defined(GENONLINE)
+	Int maxCameraHeight = 0;
+	Bool allowObservers = TRUE;
+#endif
 	Int useStats = TRUE;
   Money startingCash = TheGlobalData->m_defaultStartingCash;
   UnsignedShort restriction = 0; // Always the default
@@ -1386,6 +1430,19 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
       oldFactionsOnly = ( val.compareNoCase( "Y" ) == 0 );
       sawOldFactions = TRUE;
     }
+#if defined(GENONLINE)
+		else if (key.compare("CH") == 0)
+		{
+			// 0 keeps the default limit, any other value comes into the range a host can type
+			maxCameraHeight = atoi(val.str());
+			if (maxCameraHeight != 0)
+				maxCameraHeight = GenOnlineLobbyCameraHeightInRange(maxCameraHeight);
+		}
+		else if (key.compare("AO") == 0)
+		{
+			allowObservers = (val.compareNoCase("Y") == 0);
+		}
+#endif
 		else if (key.getLength() == 1 && *key.str() == slotListID)
 		{
 			sawSlotlist = true;
@@ -1790,6 +1847,10 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 		game->setSuperweaponRestriction(restriction);
 		game->setStartingCash(startingCash);
 		game->setOldFactionsOnly(oldFactionsOnly);
+#if defined(GENONLINE)
+		game->setMaxCameraHeight(maxCameraHeight);
+		game->setAllowObservers(allowObservers);
+#endif
 
 		return true;
 	}

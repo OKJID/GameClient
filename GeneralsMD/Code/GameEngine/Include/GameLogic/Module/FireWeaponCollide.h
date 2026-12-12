@@ -75,5 +75,8 @@ protected:
 private:
 	Weapon* m_collideWeapon;
 	Bool m_everFired;
+#if defined(GENONLINE)
+	UnsignedInt m_lastFireFrame;
+#endif
 
 };

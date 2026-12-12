@@ -164,7 +164,9 @@ WindowMsgHandledType GadgetComboBoxInput( GameWindow *window, UnsignedInt msg,
 
 				// --------------------------------------------------------------------
 				case KEY_DOWN:
+#if !defined(GENONLINE)
 				case KEY_RIGHT:
+#endif
 				case KEY_TAB:
 
 					if( BitIsSet( mData2, KEY_STATE_DOWN ) )
@@ -173,11 +175,33 @@ WindowMsgHandledType GadgetComboBoxInput( GameWindow *window, UnsignedInt msg,
 
 				// --------------------------------------------------------------------
 				case KEY_UP:
+#if !defined(GENONLINE)
 				case KEY_LEFT:
+#endif
 
 					if( BitIsSet( mData2, KEY_STATE_DOWN ) )
 						TheWindowManager->winPrevTab(window);
 					break;
+
+#if defined(GENONLINE)
+				// --------------------------------------------------------------------
+				// GenOnline @feature jawadyzbk 03/12/2026 An editable combo gives Left and Right to its edit box so the caret can move through the text.
+				case KEY_LEFT:
+				case KEY_RIGHT:
+				{
+					ComboBoxData *comboData = (ComboBoxData *)window->winGetUserData();
+					if( comboData != nullptr && comboData->isEditable && editBox != nullptr )
+						return TheWindowManager->winSendInputMsg( editBox, GWM_CHAR, mData1, mData2 );
+					if( BitIsSet( mData2, KEY_STATE_DOWN ) )
+					{
+						if( mData1 == KEY_LEFT )
+							TheWindowManager->winPrevTab(window);
+						else
+							TheWindowManager->winNextTab(window);
+					}
+					break;
+				}
+#endif
 
 				// --------------------------------------------------------------------
 				default:
@@ -382,11 +406,14 @@ void HideListBox(GameWindow * window)
 #if defined(GENONLINE)
 		// The open list can be wider than the field, so the closed size comes from the field and its button.
 		ComboBoxData *comboData = (ComboBoxData *)window->winGetUserData();
+		// GenOnline @bugfix arcticdolphin 09/12/2026 A hidden drop-down button adds no width, so an editable field keeps its size when its list closes.
 		if( comboData && comboData->dropDownButton )
 		{
 			ICoord2D buttonSize;
 			comboData->dropDownButton->winGetSize( &buttonSize.x, &buttonSize.y );
-			newSize.x = winSize.x + buttonSize.x;
+			newSize.x = winSize.x;
+			if( !comboData->dropDownButton->winIsHidden() )
+				newSize.x += buttonSize.x;
 		}
 #endif
 		window->winSetSize(newSize.x, winSize.y );
@@ -675,7 +702,13 @@ WindowMsgHandledType GadgetComboBoxSystem( GameWindow *window, UnsignedInt msg,
 				if( comboData->editBox )
 				{
 					comboData->editBox->winSetPosition(  0,  0 );
+#if defined(GENONLINE)
+					// GenOnline @bugfix arcticdolphin 08/12/2026 A hidden drop-down button reserves no width, so the edit box closes the right side of the field.
+					const Bool arrowHidden = comboData->dropDownButton != nullptr && comboData->dropDownButton->winIsHidden();
+					comboData->editBox->winSetSize( arrowHidden ? width : width - dropDownSize.x, height );
+#else
 					comboData->editBox->winSetSize( width - dropDownSize.x, height );
+#endif
 				}
 			}
 			break;
@@ -1252,6 +1285,10 @@ Bool GadgetComboBoxIsKitFieldLit( GameWindow *comboBox )
 
 	// GenOnline @tweak arcticdolphin 08/11/2026 A read-only edit box takes no mouse input, so also light the field when the mouse is inside the edit box and arrow.
 	if( TheMouse == nullptr || comboBox->winIsHidden() )
+		return FALSE;
+	// A field under a modal dialog or another window does not take the mouse, so it stays unlit.
+	GameWindow *region = TheWindowManager->winGetMouseRegion();
+	if( region != comboBox && !comboBox->winIsChild( region ) )
 		return FALSE;
 	const MouseIO *mouse = TheMouse->getMouseStatus();
 	Int left, top, right, bottom;

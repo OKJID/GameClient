@@ -9,13 +9,18 @@ else()
 endif()
 
 target_link_libraries(z_generals PRIVATE
-    comctl32
-    imm32
-    vfw32
-    winmm
     z_gameenginedevice
     zi_always
 )
+
+if(WIN32)
+    target_link_libraries(z_generals PRIVATE
+        comctl32
+        imm32
+        vfw32
+        winmm
+    )
+endif()
 
 # TODO Originally referred to build host and user, replace with git info perhaps?
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/GeneratedVersion.h
@@ -46,10 +51,24 @@ target_include_directories(z_generals PRIVATE
     ${CMAKE_CURRENT_BINARY_DIR}
 )
 
-target_sources(z_generals PRIVATE
-    WinMain.cpp
-    WinMain.h
-)
+if(SAGE_USE_SDL3)
+    # SDL3Main.cpp has a portable main(). The CRT calls it directly while the exe keeps the WINDOWS subsystem.
+    target_sources(z_generals PRIVATE SDL3Main.cpp)
+    target_link_libraries(z_generals PRIVATE sdl3lib)
+    if(MSVC)
+        target_link_options(z_generals PRIVATE "/ENTRY:mainCRTStartup")
+    endif()
+    if(WIN32)
+        add_custom_command(TARGET z_generals POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:SDL3::SDL3>" "$<TARGET_FILE_DIR:z_generals>"
+        )
+    endif()
+else()
+    target_sources(z_generals PRIVATE
+        WinMain.cpp
+        WinMain.h
+    )
+endif()
 
 # RC files optional for MinGW builds
 # Icon: LoadIcon() handles missing resource gracefully (uses default system icon)

@@ -45,7 +45,7 @@ std::string mapCacheJsonText( const MapCacheJsonMapVector &maps );
 /// Returns FALSE and no maps when the text is damaged or of another version.
 Bool parseMapCacheJsonText( const std::string &text, MapCacheJsonMapVector &outMaps );
 
-/// Adds the user maps of mapcache.json to the cache in place of the user MapCache.ini.
+/// Adds the maps of mapcache.json to the cache once, in place of the user MapCache.ini.
 void loadUserMapsFromMapCacheJson( MapCache &cache );
 
 /// The next sync writes mapcache.json even when no typed objects changed.
@@ -58,8 +58,5 @@ void syncMapCacheJson( MapCache &cache );
 
 /// Parses the cached map once when mapcache.json has no typed objects for it. Returns TRUE when it has them.
 Bool ensureMapTypedObjects( const AsciiString &mapName );
-
-/// Restores the start positions MapCache.ini cannot hold. Returns FALSE when mapcache.json has no current count for the map.
-Bool applyMapCacheJsonStarts( MapCache &cache, const AsciiString &mapKey, MapMetaData &md );
 
 #endif

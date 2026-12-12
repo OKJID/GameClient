@@ -159,10 +159,10 @@ static std::string CreateResponseFromOutcome(const GenOnlineRealtime::InvokeOutc
 	return j.dump();
 }
 
-// Sends a lobby change to the hub. A refusal shows in the lobby chat.
-// With bRestoreOnFailure a refusal of the service also puts the lobby it last sent back on screen. A transport failure keeps the local change.
+// Sends a lobby change to the hub. A refusal shows in the lobby chat and puts the lobby the service last sent back on screen,
+// so a refused change does not stay shown. A transport failure keeps the local change.
 template <class R>
-static void InvokeLobbyUpdate(const R& request, bool bRestoreOnFailure = false)
+static void InvokeLobbyUpdate(const R& request, bool bRestoreOnFailure = true)
 {
 	InvokeLobbyHub(request, [bRestoreOnFailure](const GenOnlineRealtime::InvokeOutcome& outcome)
 		{
@@ -316,6 +316,8 @@ static LobbyEntry LobbyEntryFromSummary(const GenOnlineRealtime::LobbySummary& s
 	lobbyEntry.members.push_back(host);
 	if (summary.slots.has_value())
 	{
+		// A join starts from this entry, so its members past slot 8 need the 12 slot game before the lobby state arrives.
+		lobbyEntry.slot_count = GenOnlineSlotCountForListedSlots(summary.slots->size());
 		for (const GenOnlineRealtime::LobbySummarySlot& slot : *summary.slots)
 		{
 			LobbyMemberEntry member;
@@ -366,7 +368,8 @@ static void LobbyEntryFromState(const GenOnlineRealtime::LobbyState& lobby, Lobb
 	lobbyEntry.friends_only = lobby.visibility == "friends";
 	lobbyEntry.region = lobby.region;
 
-	lobbyEntry.slot_count = lobby.slots.size() > GENONLINE_RETAIL_SLOTS ? GENONLINE_MAX_SLOTS : GENONLINE_RETAIL_SLOTS;
+	lobbyEntry.slot_count = GenOnlineSlotCountForListedSlots(lobby.slots.size());
+	lobbyEntry.twelve_slots = lobby.twelve_slots;
 	members.clear();
 	for (const GenOnlineRealtime::LobbySlot& slot : lobby.slots)
 	{
@@ -677,13 +680,11 @@ GenOnlineLobbyInterface::GenOnlineLobbyInterface()
 
 void GenOnlineLobbyInterface::SearchForLobbies(std::function<void()> onStartCallback, std::function<void(std::vector<LobbyEntry>)> onCompleteCallback)
 {
-	const bool lobbyListWasDirty = m_bLobbyListDirty.exchange(false);
+	m_bLobbyListDirty.store(false);
 	if (m_bSearchInProgress.exchange(true))
 	{
-		if (lobbyListWasDirty)
-		{
-			m_bLobbyListDirty.store(true);
-		}
+		// A search asked for during another one runs after it, so a new search text is never lost.
+		m_bLobbyListDirty.store(true);
 		return;
 	}
 

@@ -55,6 +55,9 @@ enum GOUIColorRole CPP_11(: Int)
 	GOUICOLOR_CHAT_TIME,			///< time and colon of a chat line
 	GOUICOLOR_CHAT_NAME,			///< name of a player without a role in a chat line
 	GOUICOLOR_CHAT_NAME_SELF,	///< name of the local player in a chat line
+	GOUICOLOR_POPUP_FILL,			///< backing of menus, cards and dialogs that open over a screen
+	GOUICOLOR_WINDOW_FILL,		///< backing of windows that stay open beside a screen
+	GOUICOLOR_PANEL_FILL,			///< backing of lists and cards that sit on a screen, the fill of the layout lists
 
 	GOUICOLOR_COUNT
 };

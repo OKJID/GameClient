@@ -188,9 +188,9 @@ HRESULT STDMETHODCALLTYPE Direct3D8::CheckDeviceFormat(UINT Adapter, D3DDEVTYPE 
 }
 HRESULT STDMETHODCALLTYPE Direct3D8::CheckDeviceMultiSampleType(UINT Adapter, D3DDEVTYPE DeviceType, D3DFORMAT SurfaceFormat, BOOL Windowed, D3DMULTISAMPLE_TYPE MultiSampleType)
 {
-	// Borderless fullscreen and a windowed D3D9Ex device present through the flip model, which has no multisampling, so the engine turns it off.
-	if (MultiSampleType != D3DMULTISAMPLE_NONE && ((!Windowed && GenOnlineD3D8To9IsBorderless()) || (Windowed && ProxyInterfaceEx != nullptr)))
-		return D3DERR_NOTAVAILABLE;
+	// Borderless fullscreen renders into a multisampled windowed target, so its support is that of a windowed device.
+	if (!Windowed && GenOnlineD3D8To9IsBorderless())
+		Windowed = TRUE;
 
 	return ProxyInterface->CheckDeviceMultiSampleType(Adapter, DeviceType, SurfaceFormat, Windowed, MultiSampleType, nullptr);
 }
@@ -265,13 +265,15 @@ HRESULT STDMETHODCALLTYPE Direct3D8::CreateDevice(UINT Adapter, D3DDEVTYPE Devic
 		}
 	}
 
-	GenOnlineD3D8To9Log("[RENDER] d3d9ex: device created ex=%d swap=%s windowed=%d %ux%u format=%d backbuffers=%u interval=0x%lX",
+	GenOnlineD3D8To9Log("[RENDER] d3d9ex: device created ex=%d swap=%s windowed=%d %ux%u format=%d backbuffers=%u interval=0x%lX samples=%d",
 		static_cast<int>(ProxyInterfaceEx != nullptr), SwapEffectName(PresentParams.SwapEffect), static_cast<int>(PresentParams.Windowed), PresentParams.BackBufferWidth, PresentParams.BackBufferHeight,
-		static_cast<int>(PresentParams.BackBufferFormat), PresentParams.BackBufferCount, static_cast<unsigned long>(PresentParams.PresentationInterval));
+		static_cast<int>(PresentParams.BackBufferFormat), PresentParams.BackBufferCount, static_cast<unsigned long>(PresentParams.PresentationInterval), static_cast<int>(pPresentationParameters->MultiSampleType));
 	if (ProxyInterfaceEx != nullptr)
 		LogAdapterMemory(ProxyInterfaceEx, Adapter);
 
-	*ppReturnedDeviceInterface = new Direct3DDevice8(this, DeviceInterface, DeviceInterfaceEx, BehaviorFlags, PresentParams.EnableAutoDepthStencil ? PresentParams.AutoDepthStencilFormat : D3DFMT_UNKNOWN, (PresentParams.Flags & D3DPRESENTFLAG_DISCARD_DEPTHSTENCIL) != 0);
+	Direct3DDevice8 *Device = new Direct3DDevice8(this, DeviceInterface, DeviceInterfaceEx, BehaviorFlags, PresentParams.EnableAutoDepthStencil ? PresentParams.AutoDepthStencilFormat : D3DFMT_UNKNOWN, (PresentParams.Flags & D3DPRESENTFLAG_DISCARD_DEPTHSTENCIL) != 0);
+	Device->CreateMsaaTarget(*pPresentationParameters, PresentParams);
+	*ppReturnedDeviceInterface = Device;
 
 	// Set default vertex declaration
 	DeviceInterface->SetFVF(D3DFVF_XYZ);

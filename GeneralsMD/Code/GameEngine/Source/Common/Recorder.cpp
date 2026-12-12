@@ -929,14 +929,9 @@ void RecorderClass::writeArgument(GameMessageArgumentDataType type, const GameMe
 			break;
 		case ARGUMENTDATATYPE_WIDECHAR:
 		{
-#ifdef __APPLE__
-			// Match the 16-bit width the reader expects and Windows writes;
-			// WideChar is 32-bit here, so writing it raw desyncs the stream.
-			UnsignedShort c16 = (UnsignedShort)arg.wChar;
-			m_file->write( &c16, sizeof(UnsignedShort) );
-#else
-			m_file->write( &(arg.wChar), sizeof(arg.wChar) );
-#endif
+			// GenOnline @fix bobtista 06/12/2026 Replays store wide characters as 2 bytes, the size of wchar_t on Windows.
+			const UnsignedShort codeUnit = (UnsignedShort)arg.wChar;
+			m_file->write( &codeUnit, sizeof(codeUnit) );
 			break;
 		}
 		default:
@@ -1706,14 +1701,10 @@ void RecorderClass::readArgument(GameMessageArgumentDataType type, GameMessage *
 			break;
 		}
 		case ARGUMENTDATATYPE_WIDECHAR: {
-			WideChar theid;
-#ifdef __APPLE__
-			UnsignedShort c16 = 0;
-			m_file->read(&c16, sizeof(UnsignedShort));
-			theid = (WideChar)c16;
-#else
-			m_file->read(&theid, sizeof(theid));
-#endif
+			// GenOnline @fix bobtista 06/12/2026 Replays store wide characters as 2 bytes, the size of wchar_t on Windows.
+			UnsignedShort codeUnit = 0;
+			m_file->read(&codeUnit, sizeof(codeUnit));
+			WideChar theid = (WideChar)codeUnit;
 			msg->appendWideCharArgument(theid);
 #ifdef DEBUG_LOGGING
 			if (m_doingAnalysis)

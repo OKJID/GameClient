@@ -40,6 +40,7 @@ public:
 
 	void update(); ///< Signal that the app/render update is done and wait for the fps limit if applicable.
 	void reset(); ///< Move the frame timing anchor to now and predict the next update time from the target frame rate. Call after a long blocking operation so its duration does not leak into the next frame delta.
+	void enablePerformanceLog(Bool enable); ///< Enable or disable one-second frame timing CSV output.
 
 	void setFramesPerSecondLimit( Int fps ); ///< Set the update fps limit.
 	Int  getFramesPerSecondLimit() const; ///< Get the update fps limit.
@@ -68,6 +69,9 @@ public:
 	void endGameSpeed(); ///< Restore the player's own logic time scale.
 	void setMatchFramesPerSecondLimit( Int fps ); ///< Apply the render limit of an online match and remember the player's own limit.
 	void endMatchFramesPerSecondLimit(); ///< Restore the player's own render limit after an online match.
+	Bool isFastForwardActive() const; ///< TRUE while the replay fast forward steps the logic once per drawn frame.
+	void setCaughtUpLogicFrames( Int frames ); ///< Set how many logic frames the catch-up loop ran since the last drawn frame.
+	Int getCaughtUpLogicFrames() const; ///< Get how many logic frames the catch-up loop ran since the last drawn frame.
 	void keepPlayerFramesPerSecondLimit(); ///< Keep a render limit the player chose during an online match after the match.
 	void keepPlayerLogicTimeScale(); ///< Keep a logic time scale the player chose during a game after the game.
 #endif
@@ -80,6 +84,9 @@ public:
 	Real getLogicFramePhase() const; ///< Get how far the current render step reaches into the current logic frame, in [0,1]. Used to interpolate render updates between logic updates.
 
 protected:
+
+	void flushPerformanceLogWindow();
+	void updatePerformanceLog();
 
 	FrameRateLimit m_frameRateLimit;
 
@@ -94,6 +101,10 @@ protected:
 
 	Real m_updateTime; ///< Last update delta time in seconds
 	Real m_logicFramePhase; ///< How far the current render step reaches into the current logic frame, ranging 0 to 1.
+	Real m_performanceLogElapsedSeconds;
+	Real m_performanceLogWindowSeconds;
+	Real m_performanceLogWindowMinMs;
+	Real m_performanceLogWindowMaxMs;
 
 	Bool m_enableFpsLimit;
 	Bool m_enableLogicTimeScale;
@@ -103,6 +114,7 @@ protected:
 
 #endif
 #if defined(GENONLINE)
+	Int m_caughtUpLogicFrames; ///< Logic frames the catch-up loop ran since the last drawn frame.
 	Int m_gameSpeedFps; ///< Game speed of the next skirmish in logic frames per second
 	Int m_savedLogicTimeScaleFPS; ///< The player's own logic time scale fps while the game speed runs
 	Bool m_savedEnableLogicTimeScale; ///< The player's own logic time scale state while the game speed runs
@@ -110,6 +122,9 @@ protected:
 	Int m_savedMaxFPS; ///< The player's own render limit while an online match applies its limit
 	Bool m_isMatchFpsLimitActive;
 #endif
+	Bool m_enablePerformanceLog;
+	UnsignedInt m_performanceLogFrameCount;
+	UnsignedInt m_performanceLogWindowFrames;
 };
 
 extern FramePacer* TheFramePacer;

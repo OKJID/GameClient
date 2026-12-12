@@ -69,6 +69,16 @@
 #include "GameClient/Display.h"
 #if defined(GENONLINE)
 #include "GameClient/DisplayStringManager.h"
+#include "Common/BuildAssistant.h"
+#include "Common/ThingTemplate.h"
+#include "Common/ThingFactory.h"
+#include "GameClient/ControlBar.h"
+#include "GameClient/Drawable.h"
+#include "GameClient/GadgetPushButton.h"
+#include "GameClient/InGameUI.h"
+#include "GameNetwork/GenOnline/NetworkMesh.h"
+#include "GameLogic/Module/ProductionUpdate.h"
+#include "GameLogic/Object.h"
 #endif
 #include "GameClient/GadgetProgressBar.h"
 #include "GameClient/GadgetStaticText.h"
@@ -233,12 +243,172 @@ LoadScreen::~LoadScreen()
 		TheWindowManager->winDestroy( m_loadScreen );
 }
 
+#if defined(GENONLINE)
+namespace
+{
+const ThingTemplate *findOpeningUnit(Object *factory)
+{
+	if (!factory || !factory->isLocallyControlled() || factory->isEffectivelyDead() ||
+		!factory->isKindOf(KINDOF_COMMANDCENTER))
+		return nullptr;
+	const CommandSet *commands = TheControlBar->findCommandSet(factory->getCommandSetString());
+	if (!commands)
+		return nullptr;
+	for (Int i = 0; i < MAX_COMMANDS_PER_SET; ++i)
+	{
+		const CommandButton *command = commands->getCommandButton(i);
+		if (command && command->getCommandType() == GUI_COMMAND_UNIT_BUILD &&
+			command->getThingTemplate() && command->getThingTemplate()->isKindOf(KINDOF_DOZER))
+			return command->getThingTemplate();
+	}
+	return nullptr;
+}
+
+void findOpeningFactory(Object *object, void *data)
+{
+	auto &factory = *static_cast<Object **>(data);
+	if (!factory && object->isKindOf(KINDOF_COMMANDCENTER))
+		factory = object;
+}
+}
+
+// The button shows as the load screen opens, for the starting worker of the local player's army.
+// The start money caps the orders here; the free queue slots and the money of the game cap them again when they are sent.
+void LoadScreen::showOpeningUnitQueue(GameInfo *game)
+{
+	if (!m_loadScreen || !game || !TheMouse || !ThePlayerTemplateStore || !TheThingFactory)
+		return;
+	const Int slotNum = game->getLocalSlotNum();
+	const GameSlot *slot = slotNum >= 0 ? game->getConstSlot(slotNum) : nullptr;
+	if (!slot || !slot->isHuman() || slot->getPlayerTemplate() < 0)
+		return;
+	const PlayerTemplate *army = ThePlayerTemplateStore->getNthPlayerTemplate(slot->getPlayerTemplate());
+	const ThingTemplate *unit = army ? TheThingFactory->findTemplate(army->getStartingUnit(0), FALSE) : nullptr;
+	if (!unit || !unit->isKindOf(KINDOF_DOZER))
+		return;
+
+	m_openingUnitCapacity = OPENING_UNIT_QUEUE_LIMIT;
+	const Int cost = unit->friend_getBuildCost();
+	if (cost > 0)
+		m_openingUnitCapacity = (std::min)(m_openingUnitCapacity, game->getStartingCash().countMoney() / static_cast<unsigned>(cost));
+	if (!m_openingUnitCapacity)
+		return;
+
+	Int width, height;
+	m_loadScreen->winGetSize(&width, &height);
+	WinInstanceData instance;
+	instance.init();
+	instance.m_style = GWS_PUSH_BUTTON | GWS_MOUSE_TRACK;
+	m_openingUnitButton = TheWindowManager->gogoGadgetPushButton(
+		m_loadScreen, WIN_STATUS_ENABLED | WIN_STATUS_IMAGE, width * 3 / 8, height * 91 / 100,
+		width / 4, height / 25, &instance, m_loadScreen->winGetFont(), TRUE);
+	if (!m_openingUnitButton)
+		return;
+
+	// the kit button art of the menus, three pieces per state
+	static const char *const enabled[] = { "Buttons-Left", "Buttons-Middle", "Buttons-Right" };
+	static const char *const hilite[] = { "Buttons-HiLite-Left", "Buttons-HiLite-Middle", "Buttons-HiLite-Right" };
+	static const char *const disabled[] = { "Buttons-Disabled-Left", "Buttons-Disabled-Middle", "Buttons-Disabled-Right" };
+	static const Int pieces[] = { 0, 5, 6 };
+	for (Int i = 0; i < 3; ++i)
+	{
+		m_openingUnitButton->winSetEnabledImage(pieces[i], TheMappedImageCollection->findImageByName(enabled[i]));
+		m_openingUnitButton->winSetHiliteImage(pieces[i], TheMappedImageCollection->findImageByName(hilite[i]));
+		m_openingUnitButton->winSetDisabledImage(pieces[i], TheMappedImageCollection->findImageByName(disabled[i]));
+	}
+	const Color black = GameMakeColor(0, 0, 0, 255);
+	m_openingUnitButton->winSetEnabledTextColors(GameMakeColor(255, 255, 255, 255), black);
+	m_openingUnitButton->winSetHiliteTextColors(GameMakeColor(209, 253, 4, 255), black);
+	m_openingUnitButton->winSetDisabledTextColors(GameMakeColor(128, 128, 128, 255), black);
+
+	UnicodeString label;
+	label.format(L"Queue %s (0/%u)", unit->getDisplayName().str(), m_openingUnitCapacity);
+	GadgetButtonSetText(m_openingUnitButton, label);
+	TheMouse->setVisibility(TRUE);
+}
+
+unsigned LoadScreen::takeOpeningUnitOrders(bool started)
+{
+	// The polling hook also returns true when its mesh has disappeared.
+	// Only the current match's completion marker authorizes the order.
+	// an online game also needs the current match's completion marker, skirmish and LAN start when the load ends
+	NetworkMesh *mesh = TheGameLogic->isInInternetGame() ? GenOnlineServicesManager::GetNetworkMesh() : nullptr;
+	if (!started || (TheGameLogic->isInInternetGame() && (!mesh || !mesh->HasCompletedSyncedStart())))
+	{
+		m_openingUnitQueue.cancel();
+		return 0;
+	}
+	return m_openingUnitQueue.consumeIfStarted(true);
+}
+
+void LoadScreen::submitOpeningUnitOrders(unsigned orders)
+{
+	if (!TheInGameUI || !TheControlBar || !ThePlayerList || !ThePlayerList->getLocalPlayer() ||
+		!(TheGameLogic->isInInternetGame() || TheGameLogic->isInLanGame() || TheGameLogic->isInSkirmishGame()) ||
+		TheGameEngine->getQuitting() || TheGameLogic->isQuitToDesktopRequested() ||
+		TheInGameUI->getSelectCount() != 1)
+		return;
+	Drawable *selected = TheInGameUI->getFirstSelectedDrawable();
+	Object *factory = selected ? selected->getObject() : nullptr;
+	const ThingTemplate *unit = findOpeningUnit(factory);
+	if (!unit || TheBuildAssistant->canMakeUnit(factory, unit) != CANMAKE_OK)
+		return;
+	ProductionUpdateInterface *production = factory->getProductionUpdateInterface();
+	if (!production)
+		return;
+
+	// the queue and the money of the game decide how many of the orders can run
+	Player *player = ThePlayerList->getLocalPlayer();
+	orders = (std::min)(orders, static_cast<unsigned>(production->getAvailableProductionSlots()));
+	const Int cost = unit->calcCostToBuild(player);
+	if (cost > 0)
+		orders = (std::min)(orders, player->getMoney()->countMoney() / static_cast<unsigned>(cost));
+
+	// The usual multiplayer start selected this Command Center for the player.
+	// Send the stock order through the message stream, not directly to production.
+	for (unsigned i = 0; i < orders; ++i)
+	{
+		GameMessage *message = TheMessageStream->appendMessage(GameMessage::MSG_QUEUE_UNIT_CREATE);
+		message->appendIntegerArgument(unit->getTemplateID());
+		message->appendIntegerArgument(production->requestUniqueUnitID());
+	}
+}
+#endif
+
 void LoadScreen::update( Int percent )
 {
 	TheGameEngine->serviceWindowsOS();
 	if (TheGameEngine->getQuitting() || (TheGameLogic && TheGameLogic->isQuitToDesktopRequested()))
 		return;	//don't bother with any of this if the player is exiting game.
 
+#if defined(GENONLINE)
+	if (m_openingUnitButton)
+	{
+		TheMouse->update();
+		for (Int i = 0; const MouseIO *mouse = TheMouse->processLoadScreenEvent(i); ++i)
+		{
+			const Bool inside = m_openingUnitButton->winPointInWindow(mouse->pos.x, mouse->pos.y);
+			if (mouse->leftEvent == GWM_LEFT_DOWN)
+				m_openingUnitPressed = inside;
+			if (mouse->leftEvent == GWM_LEFT_UP)
+			{
+				if (m_openingUnitPressed && inside && m_openingUnitQueue.request(m_openingUnitCapacity))
+				{
+					const unsigned count = m_openingUnitQueue.pending();
+					UnicodeString label;
+					if (count < m_openingUnitCapacity)
+						label.format(L"Queue another (%u/%u)", count, m_openingUnitCapacity);
+					else
+						label.format(L"Opening units queued: %u", count);
+					GadgetButtonSetText(m_openingUnitButton, label);
+					if (count == m_openingUnitCapacity)
+						m_openingUnitButton->winEnable(FALSE);
+				}
+				m_openingUnitPressed = FALSE;
+			}
+		}
+	}
+#endif
 	TheWindowManager->update();
 	TheDisplay->update();
 	// redraw all views, update the GUI
@@ -1560,6 +1730,9 @@ void MultiPlayerLoadScreen::init( GameInfo *game )
 
 
 	TheGameLogic->initTimeOutValues();
+#if defined(GENONLINE)
+	showOpeningUnitQueue(game);
+#endif
 }
 
 void MultiPlayerLoadScreen::reset()
@@ -1952,7 +2125,12 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
 			teamStr.format("Team:%d", slot->getTeamNumber() + 1);
 			if (slot->isAI() && slot->getTeamNumber() == -1)
 				teamStr = "Team:AI";
+#if defined(GENONLINE)
+			// GenOnline @feature arcticdolphin 08/12/2026 Retail strings stop at Team:4, so teams 5 and 6 of 12 slot games show the bare number.
+			GadgetStaticTextSetText(teamWin[netSlot], TheGameText->fetchOrSubstituteFormat(teamStr.str(), L"%d", slot->getTeamNumber() + 1));
+#else
 			GadgetStaticTextSetText(teamWin[netSlot], TheGameText->fetch(teamStr));
+#endif
 			teamWin[netSlot]->winSetEnabledTextColors(houseColor, m_playerNames[netSlot]->winGetEnabledTextBorderColor());
 		}
 
@@ -1990,6 +2168,9 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
 	}
 
 	TheGameLogic->initTimeOutValues();
+#if defined(GENONLINE)
+	showOpeningUnitQueue(game);
+#endif
 }
 
 void GameSpyLoadScreen::reset()

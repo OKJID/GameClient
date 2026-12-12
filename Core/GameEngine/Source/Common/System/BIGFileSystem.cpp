@@ -48,6 +48,7 @@
 
 #include "Utility/endian_compat.h"
 
+#include <cstdio>
 
 static const char BIGFileIdentifier[] = { 'B', 'I', 'G', 'F' };
 
@@ -278,6 +279,17 @@ void BIGFileSystem::closeAllFiles() {
 
 Bool BIGFileSystem::loadArchiveFilesFromDirectory(AsciiString dir, AsciiString fileMask, Bool overwrite) {
 
+	// GenOnline @bugfix bobtista 30/07/2026 Normalize external archive
+	// roots before getFileListInDirectory concatenates the root and filename.
+	// Environment paths without a trailing separator otherwise enumerate the
+	// directory but try to open "/path/to/dataINIZH.big".
+#if !defined(_WIN32)
+	if (!dir.isEmpty() && !dir.endsWith("/") && !dir.endsWith("\\"))
+	{
+		dir.concat('/');
+	}
+#endif
+
 	FilenameList filenameList;
 	TheLocalFileSystem->getFileListInDirectory(dir, "", fileMask, filenameList, TRUE);
 
@@ -362,6 +374,14 @@ Bool BIGFileSystem::loadArchiveFilesFromDirectory(AsciiString dir, AsciiString f
 					+ std::to_string(archiveFile->getShadowedFiles()) + " files shadowed");
 			}
 #endif
+		}
+		else {
+			// GenOnline @bugfix bobtista 11/07/2026 A failed mount used to be
+			// skipped silently in release builds; every asset in the archive then
+			// stayed unavailable for the whole run. Say so where a release build
+			// can see it.
+			std::fprintf(stderr, "[ggc] ARCHIVE MOUNT FAILED, contents unavailable this run: %s\n", (*it).str());
+			std::fflush(stderr);
 		}
 
 		it++;

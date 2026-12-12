@@ -182,8 +182,8 @@ void ShowUnderlyingGUIElements( Bool show, const char *layoutFilename, const cha
 void PopulateColorComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool isObserver)
 {
 #if defined(GENONLINE)
-	// GenOnline @feature arcticdolphin 28/11/2026 The colours past the retail eight belong to 12 slot games.
-	Int numColors = GenOnlineColorCount(myGame);
+	// GenOnline @feature arcticdolphin 28/11/2026 The colours past the retail eight belong to 12 slot games, where every player can pick any of them.
+	Int numColors = GenOnlineIsWideSlotCount(GenOnlineOfferedSlotCount(myGame)) ? TheMultiplayerSettings->getNumColors() : GenOnlineColorCount(myGame);
 #else
 	Int numColors = TheMultiplayerSettings->getNumColors();
 #endif
@@ -229,7 +229,11 @@ void PopulateColorComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myG
 		Bool foundColorName = FALSE;
 		colorName = TheGameText->fetch(def->getTooltipName().str(), &foundColorName);
 		if (!foundColorName)
-			colorName.format(L"%hs", def->getTooltipName().str());
+		{
+			// A colour name missing from the game text shows the part of its key after the colon.
+			const char *rawName = strchr(def->getTooltipName().str(), ':');
+			colorName.format(L"%hs", rawName != nullptr ? rawName + 1 : def->getTooltipName().str());
+		}
 #else
 		colorName = TheGameText->fetch(def->getTooltipName().str());
 #endif
@@ -316,7 +320,12 @@ UnsignedInt GetTeamUiColor(Int teamNumber)
 #endif
 void PopulateTeamComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool isObserver)
 {
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 11/12/2026 A game that keeps to the retail eight slots offers the retail four teams.
+	Int numTeams = GenOnlineOfferedSlotCount(myGame)/2;
+#else
 	Int numTeams = myGame->getSlotCount()/2;
+#endif
 	UnicodeString teamName;
 
 	GadgetComboBoxReset(comboArray[comboBox]);
@@ -336,8 +345,8 @@ void PopulateTeamComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGa
 		AsciiString teamStr;
 		teamStr.format("Team:%d", c + 1);
 #if defined(GENONLINE)
-		// GenOnline @feature arcticdolphin 28/11/2026 Retail strings stop at Team:4, so teams 5 and 6 of 12 slot games take a plain name.
-		teamName = TheGameText->fetchOrSubstituteFormat(teamStr.str(), L"Team %d", c + 1);
+		// GenOnline @feature arcticdolphin 28/11/2026 Retail strings stop at Team:4, so teams 5 and 6 of 12 slot games take the bare number the retail teams show.
+		teamName = TheGameText->fetchOrSubstituteFormat(teamStr.str(), L"%d", c + 1);
 #else
 		teamName = TheGameText->fetch(teamStr.str());
 #endif

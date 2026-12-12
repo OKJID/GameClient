@@ -338,6 +338,12 @@ inline std::string RestReportsPath()
 	return "/api/v1/reports";
 }
 
+// GET lists the reports of the caller, newest first (MyReportsResponse).
+inline std::string RestMyReportsPath()
+{
+	return "/api/v1/me/reports";
+}
+
 // DELETE deletes a message, staff only (ReasonBody).
 inline std::string RestMessagePath(const std::string& messageID)
 {
@@ -857,6 +863,36 @@ struct StaffReport : WireObject
 		v("created_at", created_at);
 		v("resolved_at", resolved_at);
 		v("resolution_note", resolution_note);
+	}
+};
+
+// A report of the caller. outcome is "open", "action_taken" or "no_action", and decided_at is absent while it is open.
+struct MyReport : WireObject
+{
+	int64_t id = 0;
+	std::string category;
+	std::string reported_at;
+	std::string outcome;
+	std::optional<std::string> decided_at;
+
+	template <class V> void Fields(V& v)
+	{
+		v("id", id);
+		v("category", category);
+		v("reported_at", reported_at);
+		v("outcome", outcome);
+		v("decided_at", decided_at);
+	}
+};
+
+// GET /api/v1/me/reports, at most 100. A decided report drops out 30 days after its decision.
+struct MyReportsResponse : WireObject
+{
+	std::vector<MyReport> reports;
+
+	template <class V> void Fields(V& v)
+	{
+		v("reports", reports);
 	}
 };
 

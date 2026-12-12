@@ -1037,7 +1037,12 @@ void Locomotor::setPhysicsOptions(Object* obj)
 	}
 
 	// crank up the friction in ultra-accurate mode to increase movement precision.
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The extra friction is a fraction per base frame.
+	const Real EXTRA_FRIC = 0.5f / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 	const Real EXTRA_FRIC = 0.5f;
+#endif
 	Real extraExtraFriction = getFlag(ULTRA_ACCURATE) ? EXTRA_FRIC : 0.0f;
 	physics->setExtraFriction(m_template->m_extra2DFriction + extraExtraFriction);
 	physics->setAllowAirborneFriction(getApply2DFrictionWhenAirborne());	// you'd think we wouldn't want friction in the air, but it's needed for realistic behavior.
@@ -1121,7 +1126,13 @@ void Locomotor::locoUpdate_moveTowardsPosition(Object* obj, const Coord3D& goalP
 		heightAboveSurface -= obj->getCarrierDeckHeight();
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The airborne height covers three base frames of falling.
+	const Real AIRBORNE_FRAMES = 3.0f * (Real)LOGICFRAMES_PER_BASEFRAME;
+	if (heightAboveSurface > -(AIRBORNE_FRAMES*AIRBORNE_FRAMES)*TheGlobalData->m_gravity)
+#else
 	if (heightAboveSurface > -(3*3)*TheGlobalData->m_gravity)
+#endif
 	{
 		// If we get high enough to stay up for 3 frames, then we left the ground.
 		treatAsAirborne = true;
@@ -1307,7 +1318,12 @@ void Locomotor::moveTowardsPositionTreads(Object* obj, PhysicsBehavior *physics,
 	Real slowDownDist = (actualSpeed/1.50f) * slowDownTime;
 
 	if (sqr(dx)+sqr(dy)<sqr(2*PATHFIND_CELL_SIZE_F) && angleCoeff > 0.05) {
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The speed cut applies once per base frame.
+		goalSpeed = actualSpeed*ConvertBaseFrameFactorToFrameFactor(0.6f);
+#else
 		goalSpeed = actualSpeed*0.6f;
+#endif
 	}
 
  	if (onPathDistToGoal < slowDownDist && !getFlag(IS_BRAKING) && !getFlag(NO_SLOW_DOWN_AS_APPROACHING_DEST))
@@ -1448,8 +1464,18 @@ void Locomotor::moveTowardsPositionWheels(Object* obj, PhysicsBehavior *physics,
 
 
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The braking lookahead adds one base frame.
+	Real slowDownTime = actualSpeed / getBraking() + (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 	Real slowDownTime = actualSpeed / getBraking() + 1.0f;
+#endif
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The braking lookahead adds one base frame of travel.
+	Real slowDownDist = (actualSpeed/1.5f) * slowDownTime + actualSpeed * (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 	Real slowDownDist = (actualSpeed/1.5f) * slowDownTime + actualSpeed;
+#endif
 	Real effectiveSlowDownDist = slowDownDist;
 	if (effectiveSlowDownDist < 1*PATHFIND_CELL_SIZE) {
 		effectiveSlowDownDist = 1*PATHFIND_CELL_SIZE;
@@ -2104,10 +2130,19 @@ void Locomotor::moveTowardsPositionThrust(Object* obj, PhysicsBehavior *physics,
 		{
 			maxForwardSpeed = 0.01f; // In some cases, this is 0, hack for now.  jba.
 		}
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The damping and the thrust compound over one base frame to the retail values and keep the same top speed.
+		const Real damping = 1.0f - ConvertBaseFrameFactorToFrameFactor(1.0f - clamp(0.0f, maxAccel / maxForwardSpeed * (Real)LOGICFRAMES_PER_BASEFRAME, 1.0f));
+		const Real thrustAccel = damping * maxForwardSpeed;
+		Vector3 curVel(physics->getVelocity()->x, physics->getVelocity()->y, physics->getVelocity()->z);
+
+		Vector3 accelVec = thrustDir * thrustAccel - curVel * damping;
+#else
 		Real damping = clamp(0.0f, maxAccel / maxForwardSpeed, 1.0f);
 		Vector3 curVel(physics->getVelocity()->x, physics->getVelocity()->y, physics->getVelocity()->z);
 
 		Vector3 accelVec = thrustDir * maxAccel - curVel * damping;
+#endif
 		//DEBUG_LOG(("accel %f (max %f) vel %f (max %f) damping %f",accelVec.Length(),maxAccel,curVel.Length(),maxForwardSpeed,damping));
 
 		Real mass = physics->getMass();
@@ -2161,7 +2196,12 @@ Real Locomotor::calcLiftToUseAtPt(Object* obj, PhysicsBehavior *physics, Real cu
 		maxAccel = (curVelZ < 0) ? maxNetLift : TheGlobalData->m_gravity;
 	// see how far we need to slow to dead stop, given max braking
 	Real desiredAccel;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The threshold is an acceleration per base frame squared.
+	const Real TINY_ACCEL = 0.001f / (Real)(LOGICFRAMES_PER_BASEFRAME * LOGICFRAMES_PER_BASEFRAME);
+#else
 	const Real TINY_ACCEL = 0.001f;
+#endif
 	if (WWMath::Fabs(maxAccel) > TINY_ACCEL)
 	{
 		Real deltaZ = preferredHeight - curZ;
@@ -2195,7 +2235,13 @@ Real Locomotor::calcLiftToUseAtPt(Object* obj, PhysicsBehavior *physics, Real cu
 			// but if we assume t=1, then
 			//	a=2(dz-v)
 			// then, plug it back in and see if t is really 1...
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 09/12/2026 The lift plan reaches the target height over one base frame.
+			const Real horizon = (Real)LOGICFRAMES_PER_BASEFRAME;
+			desiredAccel = 2.0f * (deltaZ - curVelZ * horizon) / (horizon * horizon);
+#else
 			desiredAccel = 2.0f * (deltaZ - curVelZ);
+#endif
 		}
 	}
 	else

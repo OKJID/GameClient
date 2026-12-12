@@ -79,12 +79,15 @@ void iconTooltip(GameWindow *window, WinInstanceData *, UnsignedInt)
 void iconDraw(GameWindow *window, WinInstanceData *instData)
 {
 	Bool isReport = FALSE;
+	Bool blocked = FALSE;
 	for (const Row &row : s_rows)
 	{
 		isReport = isReport || row.report == window;
+		blocked = blocked || (row.block == window && IsUserBlocked(row.user));
 	}
 	const Bool hovered = BitIsSet(instData->getState(), WIN_STATE_HILITED);
-	const char *imageName = isReport ? (hovered ? "GOReportHilite" : "GOReportEnabled") : (hovered ? "GOBlockHilite" : "GOBlockEnabled");
+	// a block in effect shows as the white art in the colour of a block, see GenOnlineDrawDockIcon
+	const char *imageName = isReport ? (hovered ? "GOReportHilite" : "GOReportEnabled") : (hovered && !blocked ? "GOBlockHilite" : "GOBlockEnabled");
 	const Image *image = TheMappedImageCollection->findImageByName(imageName);
 	if (image == nullptr)
 	{
@@ -97,7 +100,7 @@ void iconDraw(GameWindow *window, WinInstanceData *instData)
 	Int x, y, width, height;
 	window->winGetScreenPosition(&x, &y);
 	window->winGetSize(&width, &height);
-	TheWindowManager->winDrawImage(image, x, y, x + width, y + height);
+	TheWindowManager->winDrawImage(image, x, y, x + width, y + height, blocked ? GenOnlineIconOnColor(hovered) : 0xFFFFFFFF);
 }
 }
 

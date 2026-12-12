@@ -438,7 +438,12 @@ void ActiveBody::attemptDamage( DamageInfo *damageInfo )
 		// (object pointer loses scope as soon as atteptdamage's caller ends)
 		// m_lastDamageTimestamp is initialized to FFFFFFFFFF, so doing a < compare is problematic.
 		// jba.
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 Damage within the current or the previous base frame counts as one event.
+		if (TheGameLogic->getFrame() - m_lastDamageTimestamp >= (UnsignedInt)(2 * LOGICFRAMES_PER_BASEFRAME)) {
+#else
 		if (m_lastDamageTimestamp!=TheGameLogic->getFrame() && m_lastDamageTimestamp != TheGameLogic->getFrame()-1) {
+#endif
 			m_lastDamageInfo = *damageInfo;
 			m_lastDamageCleared = false;
 			m_lastDamageTimestamp = TheGameLogic->getFrame();

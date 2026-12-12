@@ -53,6 +53,9 @@
 #include "GameClient/Gadget.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/InGameUI.h"
+#if defined(GENONLINE)
+#include "GameClient/GadgetListBox.h"
+#endif
 
 // DEFINES ////////////////////////////////////////////////////////////////////
 
@@ -187,7 +190,12 @@ WindowMsgHandledType GadgetPushButtonInput( GameWindow *window,
 			else
 				buttonClick.setEventName("GUIClick");
 
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 09/12/2026 The hidden thumb and grey arrows of a list that fits stay silent.
+			if( TheAudio && GadgetListBoxIsIdleKitScrollPart( window ) == FALSE )
+#else
 			if( TheAudio )
+#endif
 			{
 				TheAudio->addAudioEvent( &buttonClick );
 			}

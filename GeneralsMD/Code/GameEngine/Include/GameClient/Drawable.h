@@ -628,9 +628,16 @@ protected:
 		Real m_prevTotalZ;
 
 		UnsignedInt m_syncTime;			///< WW3D sync time of the last calculation.
+#if defined(GENONLINE)
+		UnsignedInt m_baseFrame;		///< Logic base frame of the last calculation.
+#endif
 
 		PhysicsXformInfo() : m_totalPitch(0), m_totalRoll(0), m_totalYaw(0), m_totalZ(0),
-			m_prevTotalPitch(0), m_prevTotalRoll(0), m_prevTotalYaw(0), m_prevTotalZ(0), m_syncTime(~0u) { }
+			m_prevTotalPitch(0), m_prevTotalRoll(0), m_prevTotalYaw(0), m_prevTotalZ(0), m_syncTime(~0u)
+#if defined(GENONLINE)
+			, m_baseFrame(~0u)
+#endif
+			{ }
 
 		void setPrevTotals()
 		{
@@ -719,6 +726,9 @@ private:
 	StealthLookType m_stealthLook;
 
 	Int m_flashCount;           ///< number of times to flash the drawable
+#if defined(GENONLINE)
+	UnsignedInt m_lastFlashFrame = ~0u; ///< logic frame of the last flash
+#endif
 	Color m_flashColor;					///< color to flash the drawable
 
 	Matrix3D m_instance;				///< The instance matrix that holds the initial/default position & orientation

@@ -713,7 +713,12 @@ StateReturnType DozerActionDoActionState::update()
 												LOGICFRAMES_PER_SECOND;
 
 					// try to give it a little bit-o-health
+#if defined(GENONLINE)
+					// GenOnline @bugfix arcticdolphin 09/12/2026 The repair lock covers two base frames.
+					if ( ! goalObject->attemptHealingFromSoleBenefactor(health, dozer, ConvertBaseFramesToFrames(2)) )
+#else
 					if ( ! goalObject->attemptHealingFromSoleBenefactor(health, dozer, 2) )//this frame and the next
+#endif
 					{
 						// goalObject->setStatus( OBJECT_STATUS_UNDERGOING_REPAIR );
 						// This bit used to be set way back in DozerAIUpdate::privateRepair(), but it has been outmoded

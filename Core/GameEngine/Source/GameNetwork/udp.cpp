@@ -40,6 +40,10 @@
 #include <ctime>
 #endif
 
+#ifdef _WIN32
+typedef int socklen_t;
+#endif
+
 
 //-------------------------------------------------------------------------
 
@@ -49,6 +53,13 @@
 
 AsciiString GetWSAErrorString( Int error )
 {
+#ifndef _WIN32
+	// GenOnline @fix bobtista 09/06/2026 The WSA* error names are Windows-only; on
+	// other platforms socket errors are POSIX errno values, so report those instead.
+	AsciiString ret;
+	ret.format("%s (%d)", strerror(error), error);
+	return ret;
+#else
 	switch (error)
 	{
 		CASE(WSABASEERR)
@@ -111,6 +122,7 @@ AsciiString GetWSAErrorString( Int error )
 		}
 	}
 	return AsciiString::TheEmptyString; // will not be hit, ever.
+#endif
 }
 
 #undef CASE
@@ -310,7 +322,7 @@ Int UDP::Bind(UnsignedInt IP,UnsignedShort Port)
 #else
   int namelen=sizeof(addr);
 #endif
-  getsockname(fd, (struct sockaddr *)&addr, &namelen);
+  getsockname(fd, (struct sockaddr *)&addr, (socklen_t *)&namelen);
 
 #ifdef __APPLE__
   myIP = IP;
@@ -411,7 +423,7 @@ Int UDP::Read(unsigned char *msg,UnsignedInt len,sockaddr_in *from)
 
   if (from!=nullptr)
   {
-    retval=recvfrom(fd,(char *)msg,len,0,(struct sockaddr *)from,&alen);
+    retval=recvfrom(fd,(char *)msg,len,0,(struct sockaddr *)from,(socklen_t *)&alen);
     #ifdef _WIN32
     if (retval == SOCKET_ERROR)
 		{
@@ -549,7 +561,7 @@ UDP::sockStat UDP::GetStatus()
       return ALREADY;
     case EAGAIN:
       return AGAIN;
-#if EAGAIN != EWOULDBLOCK
+#if EWOULDBLOCK != EAGAIN
     case EWOULDBLOCK:
       return WOULDBLOCK;
 #endif
@@ -691,7 +703,7 @@ int UDP::GetInputBuffer()
 #endif
 
    retval=getsockopt(fd,SOL_SOCKET,SO_RCVBUF,
-     (char *)&arg,&len);
+     (char *)&arg,(socklen_t *)&len);
    return(arg);
 }
 
@@ -706,7 +718,7 @@ int UDP::GetOutputBuffer()
 #endif
 
    retval=getsockopt(fd,SOL_SOCKET,SO_SNDBUF,
-     (char *)&arg,&len);
+     (char *)&arg,(socklen_t *)&len);
    return(arg);
 }
 

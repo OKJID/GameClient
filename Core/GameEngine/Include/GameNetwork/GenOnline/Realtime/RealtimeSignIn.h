@@ -22,6 +22,7 @@
 
 #include "GameNetwork/GenOnline/Realtime/RealtimeMessages.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -410,7 +411,11 @@ struct OpenIdConfiguration
 	std::string authorization_endpoint;
 	std::string token_endpoint;
 	std::string revocation_endpoint;
+	// The name the environment goes by, shown on the loopback callback page and empty when the server names none.
+	std::string service_name;
 };
+
+constexpr size_t SERVICE_NAME_MAX_BYTES = 64;
 
 // An endpoint must be an https URL without credentials, query or fragment. When origin is a loopback
 // http origin, an http URL on a loopback host is accepted too. An https origin never takes http.
@@ -470,7 +475,60 @@ inline bool ParseOpenIdConfiguration(const std::string& body, const std::string&
 	// Without a revocation endpoint, logout only ends the session.
 	if (text("revocation_endpoint", out.revocation_endpoint) && !IsAcceptableEndpoint(out.revocation_endpoint, origin))
 		out.revocation_endpoint.clear();
+	// Display text only: control characters and an overlong name are refused, the page escapes the rest.
+	if (text("service_name", out.service_name) &&
+		(out.service_name.size() > SERVICE_NAME_MAX_BYTES || std::any_of(out.service_name.begin(), out.service_name.end(), [](char c) { return static_cast<unsigned char>(c) < 0x20 || c == 0x7f; })))
+		out.service_name.clear();
 	return true;
+}
+
+inline std::string EscapeHtml(const std::string& text)
+{
+	std::string out;
+	out.reserve(text.size());
+	for (char c : text)
+	{
+		switch (c)
+		{
+		case '&': out += "&amp;"; break;
+		case '<': out += "&lt;"; break;
+		case '>': out += "&gt;"; break;
+		case '"': out += "&quot;"; break;
+		case '\'': out += "&#39;"; break;
+		default: out += c; break;
+		}
+	}
+	return out;
+}
+
+// The self-contained page the loopback callback answers the browser with, in the colors of the portal,
+// where serviceName comes from the discovery document and may be empty.
+inline std::string CallbackPage(bool success, const std::string& title, const std::string& text, const std::string& serviceName)
+{
+	const std::string name = EscapeHtml(serviceName);
+	const std::string heading = EscapeHtml(title);
+	std::string page = R"(<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>)";
+	page += name.empty() ? heading : heading + " - " + name;
+	page += R"(</title><style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{display:flex;align-items:center;justify-content:center;padding:24px;background:#0E1416 radial-gradient(ellipse at top,#1A2427 0%,#0E1416 70%);color:#F2EDE0;font:16px/1.5 "IBM Plex Sans","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{width:100%;max-width:420px;padding:40px 32px 32px;background:#141C1F;border:1px solid #2C3B3F;border-top:3px solid #E3BA6C;border-radius:4px;text-align:center;box-shadow:0 24px 48px rgb(0 0 0/.45)}
+.brand{margin:0 0 28px;color:#E3BA6C;font:600 13px/1 Play,"IBM Plex Sans","Segoe UI",system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase}
+.icon{display:flex;align-items:center;justify-content:center;width:64px;height:64px;margin:0 auto 20px;border-radius:50%}
+.ok .icon{background:rgb(124 196 109/.14);color:#7CC46D}
+.fail .icon{background:rgb(201 88 74/.14);color:#F1B2A6}
+h1{margin:0 0 8px;font:600 24px/1.25 Play,"IBM Plex Sans","Segoe UI",system-ui,sans-serif}
+p{margin:0;color:#A9A396}
+</style></head><body><main class=")";
+	page += success ? "ok" : "fail";
+	page += "\">";
+	if (!name.empty())
+		page += "<p class=\"brand\">" + name + "</p>";
+	page += R"(<div class="icon" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">)";
+	page += success ? R"(<path d="M20 6 9 17l-5-5"/>)" : R"(<path d="M18 6 6 18M6 6l12 12"/>)";
+	page += "</svg></div><h1>" + heading + "</h1><p>" + EscapeHtml(text) + "</p></main></body></html>";
+	return page;
 }
 
 

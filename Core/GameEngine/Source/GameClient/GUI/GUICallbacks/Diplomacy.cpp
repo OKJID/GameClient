@@ -612,7 +612,12 @@ void PopulateInGameDiplomacyPopup()
 				teamStr.format("Team:%d", slot->getTeamNumber() + 1);
 				if (slot->isAI() && slot->getTeamNumber() == -1)
 					teamStr = "Team:AI";
+#if defined(GENONLINE)
+				// GenOnline @feature arcticdolphin 08/12/2026 Retail strings stop at Team:4, so teams 5 and 6 of 12 slot games show the bare number.
+				GadgetStaticTextSetText(staticTextTeam[rowNum], TheGameText->fetchOrSubstituteFormat(teamStr.str(), L"%d", slot->getTeamNumber() + 1) );
+#else
 				GadgetStaticTextSetText(staticTextTeam[rowNum], TheGameText->fetch(teamStr) );
+#endif
 			}
 			if (staticTextStatus[rowNum])
 			{

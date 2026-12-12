@@ -68,7 +68,7 @@ namespace
 	const Int TabHeight = 18;
 	const Int TitleHeight = 12;
 	const Int RowHeight = 12;
-	const Int PlayerRowHeight = 21;
+	const Int PlayerRowHeight = 24;
 	const Int SectionHeight = 11;
 	const Int LineHeight = 12;
 	const Int ButtonRowHeight = 14;
@@ -277,7 +277,7 @@ namespace
 	// The kit edge of a control at rest, which outlines the keyboard focus.
 	Color focusColor()
 	{
-		return GOUIColor(GOUICOLOR_LINE_HILITE, GameMakeColor(84, 95, 255, 255));
+		return GOUIColor(GOUICOLOR_LINE_HILITE, GameMakeColor(37, 52, 255, 255));
 	}
 
 	Color lineColor()
@@ -393,7 +393,7 @@ namespace
 		case GENONLINE_PANEL_COMMUNICATOR:
 			return TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlinePanelChat", L"Chat");
 		case GENONLINE_PANEL_DIPLOMACY:
-			return TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlinePanelDiplomacy", L"Diplomacy");
+			return TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlinePanelDiplomacy", L"Players");
 		default:
 			return TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlinePanelOptions", L"Options");
 		}
@@ -419,7 +419,7 @@ namespace
 		case GENONLINE_PANEL_COMMUNICATOR:
 			return TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlinePanelChatTip", L"Chat");
 		case GENONLINE_PANEL_DIPLOMACY:
-			return TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlinePanelDiplomacyTip", L"Diplomacy (Tab)");
+			return TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlinePanelDiplomacyTip", L"Players (Tab)");
 		default:
 			return TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlinePanelOptionsTip", L"Options (Insert)");
 		}
@@ -692,7 +692,8 @@ namespace
 			{
 				teamKey = "Team:AI";
 			}
-			row.team = TheGameText->fetch(teamKey);
+			// Retail strings stop at Team:4, so teams 5 and 6 of 12 slot games show the bare number.
+			row.team = TheGameText->fetchOrSubstituteFormat(teamKey.str(), L"%d", slot->getTeamNumber() + 1);
 			row.group = diplomacyGroup(slot->getTeamNumber(), isObserver);
 			s_diplomacyRows.push_back(row);
 		}
@@ -1153,7 +1154,7 @@ namespace
 		if (closeLit)
 		{
 			TheWindowManager->winFillRect(GameMakeColor(43, 52, 184, 160), 1.0f, close.left, close.top, close.right, close.bottom);
-			TheWindowManager->winOpenRect(GOUIColor(GOUICOLOR_LINE_HILITE, GameMakeColor(98, 109, 250, 255)), 1.0f, close.left, close.top, close.right, close.bottom);
+			TheWindowManager->winOpenRect(GOUIColor(GOUICOLOR_LINE_HILITE, GameMakeColor(37, 52, 255, 255)), 1.0f, close.left, close.top, close.right, close.bottom);
 		}
 		drawCentredText(FALSE, UnicodeString(L"\x00D7"), close, closeLit ? GenOnlineKitTextColor(TRUE) : dimColor());
 		const Int left = strip.left + scaleX(Inset);
@@ -1348,7 +1349,7 @@ namespace
 		}
 		UnicodeString part;
 		part.format(L"%ls ", text.str());
-		return x + drawText(TRUE, part, x, line.top, line.bottom, limit, color);
+		return x + drawText(FALSE, part, x, line.top, line.bottom, limit, color);
 	}
 
 	// The first line holds the colour, the side icon, the name in the player colour and the connection or the actions, the second
@@ -1393,7 +1394,7 @@ namespace
 			const PanelRect rect = iconRect(right, first.top, first.bottom);
 			addHit(rect, index, action);
 			const char* image = action == ACTION_MUTE ? "GODockChatMute" : (action == ACTION_BLOCK ? "GODockBlock" : "GODockReport");
-			GenOnlineDrawDockIcon(image, rect.contains(mouse->pos.x, mouse->pos.y), rect.left, rect.top, rect.right - rect.left);
+			GenOnlineDrawDockIcon(image, rect.contains(mouse->pos.x, mouse->pos.y), rect.left, rect.top, rect.right - rect.left, on);
 			if (focused && column == s_focusColumn)
 			{
 				TheWindowManager->winOpenRect(focusColor(), 1.0f, rect.left - 1, rect.top - 1, rect.right + 1, rect.bottom + 1);
@@ -1405,7 +1406,7 @@ namespace
 		Int x = row.left + inset + square + scaleX(3);
 		const Int limit = row.right - inset;
 		// The team is the header above the row and a player still in the game needs no state, so the line shows only what stands out.
-		x = drawPart(player.side, x, second, limit, dimColor());
+		x = drawPart(player.side, x, second, limit, GameMakeColor(255, 255, 255, 255));
 		if (player.state != GENONLINE_PLAYER_ALIVE)
 		{
 			x = drawPart(stateText(player.state), x, second, limit, stateColor(player.state));
@@ -2058,6 +2059,14 @@ namespace
 				closePanel();
 			}
 			return TRUE;
+		case KEY_LCTRL:
+		case KEY_RCTRL:
+		case KEY_LALT:
+		case KEY_RALT:
+		case KEY_LSHIFT:
+		case KEY_RSHIFT:
+			// the game keeps the modes of the modifier keys, so it sees their presses and releases while the panel is open
+			return FALSE;
 		default:
 			return !isPanelKey(key, state);
 		}

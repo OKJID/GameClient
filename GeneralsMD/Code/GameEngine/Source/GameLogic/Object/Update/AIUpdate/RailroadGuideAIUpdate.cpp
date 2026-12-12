@@ -91,7 +91,12 @@ RailroadBehaviorModuleData::RailroadBehaviorModuleData()
 	m_acceleration = 1.01f;
 	m_braking = 0.99f;
 	m_friction = 0.97f;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The default is given in base frames.
+	m_waitAtStationTime = ConvertBaseFramesToFrames(150);
+#else
 	m_waitAtStationTime = 150;
+#endif
 }
 
 
@@ -369,8 +374,17 @@ void RailroadBehavior::onCollide( Object *other, const Coord3D *loc, const Coord
 		if ( m_pullInfo.speed >= modData->m_killSpeedMin ) // they can grab on safely
 		{
 			other->kill();
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 09/12/2026 The train speed and the knock rates are kept per base frame, so they are halved where they become rates per logic frame.
+			theirPhys->setPitchRate(GameLogicRandomValueReal(-0.03f, 0.03f) / (Real)LOGICFRAMES_PER_BASEFRAME);
+#else
 			theirPhys->setPitchRate(GameLogicRandomValueReal(-0.03f, 0.03f));
+#endif
+#if defined(GENONLINE)
+			theirPhys->setRollRate(GameLogicRandomValueReal(-0.03f, 0.03f) / (Real)LOGICFRAMES_PER_BASEFRAME);
+#else
 			theirPhys->setRollRate(GameLogicRandomValueReal(-0.03f, 0.03f));
+#endif
 		}
 		else
 		{
@@ -380,7 +394,12 @@ void RailroadBehavior::onCollide( Object *other, const Coord3D *loc, const Coord
 			damageInfo.in.m_damageType = DAMAGE_CRUSH;
 			damageInfo.in.m_deathType = DEATH_CRUSHED;
 			damageInfo.in.m_sourceID = getObject()->getID();
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 09/12/2026 The train hits every logic frame of contact and the damage is authored per base frame.
+			damageInfo.in.m_amount = m_pullInfo.speed * 10 / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 			damageInfo.in.m_amount = m_pullInfo.speed * 10;			// hurt!
+#endif
 			other->attemptDamage( &damageInfo );
 		}
 	}
@@ -390,11 +409,20 @@ void RailroadBehavior::onCollide( Object *other, const Coord3D *loc, const Coord
 	other->setPosition(&heft);
 
 	delta.z = GameLogicRandomValueReal(0.05f, m_pullInfo.speed/10);	// for some fake heft
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The push repeats on every logic frame of contact, so it scales like an acceleration.
+	delta.scale(dot / (Real)(LOGICFRAMES_PER_BASEFRAME * LOGICFRAMES_PER_BASEFRAME));
+#else
 	delta.scale(dot);
+#endif
 
 
 	// This is a special check so that it won't hurl infantry clear across the map!
+#if defined(GENONLINE)
+	if( ! ( victimIsInfantry && theirPhys->getVelocityMagnitude() > 5.0f / (Real)LOGICFRAMES_PER_BASEFRAME ) )
+#else
 	if( ! ( victimIsInfantry && theirPhys->getVelocityMagnitude() > 5.0f ) )
+#endif
 		theirPhys->addVelocityTo( &delta );
 
 
@@ -412,7 +440,11 @@ void RailroadBehavior::onCollide( Object *other, const Coord3D *loc, const Coord
 	Real deviationCOG = cross.x * delta.x + cross.y * delta.y + cross.z * delta.z;
 
 	if (dot > 0)
+#if defined(GENONLINE)
+		theirPhys->setYawRate( deviationCOG * -0.06f * m_pullInfo.speed / (Real)LOGICFRAMES_PER_BASEFRAME);
+#else
 		theirPhys->setYawRate( deviationCOG * -0.06f * m_pullInfo.speed);
+#endif
 
 
 
@@ -700,7 +732,12 @@ UpdateSleepTime RailroadBehavior::update()
 
 		if ( m_conductorState == APPLY_BRAKES )
 		{
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 09/12/2026 The speed is kept in base frame units, so every change per logic frame covers half a base frame.
+			conductorPullInfo.speed *= ConvertBaseFrameFactorToFrameFactor(modData->m_braking);
+#else
 			conductorPullInfo.speed *= modData->m_braking;
+#endif
 			if (WWMath::Fabs(conductorPullInfo.speed) < 0.1f)
 			{
 				conductorPullInfo.speed = 0;
@@ -742,8 +779,16 @@ UpdateSleepTime RailroadBehavior::update()
 		}
 		else if ( m_conductorState == ACCELERATE )
 		{
+#if defined(GENONLINE)
+			conductorPullInfo.speed += 0.02f * conductorPullInfo.m_direction / (Real)LOGICFRAMES_PER_BASEFRAME; // push start multiplier
+#else
 			conductorPullInfo.speed += 0.02f * conductorPullInfo.m_direction; // push start multiplier
+#endif
+#if defined(GENONLINE)
+			conductorPullInfo.speed *= ConvertBaseFrameFactorToFrameFactor(modData->m_acceleration);
+#else
 			conductorPullInfo.speed *= modData->m_acceleration;
+#endif
 			if ( conductorPullInfo.speed > modData->m_speedMax)
 			{
 				conductorPullInfo.speed = modData->m_speedMax;

@@ -44,6 +44,7 @@
 
 extern "C" {
 	#include <libavcodec/avcodec.h>
+	#include <libavutil/pixdesc.h>
 	#include <libswscale/swscale.h>
 #ifdef __APPLE__
 	#include <libavutil/pixdesc.h>

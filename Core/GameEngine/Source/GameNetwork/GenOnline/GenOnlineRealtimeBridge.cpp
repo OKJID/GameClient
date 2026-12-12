@@ -32,6 +32,9 @@
 #include "GameClient/GenOnlineMenus.h"
 #include "GameClient/GenOnlineChatWrap.h"
 #include "Common/GOUIColors.h"
+#include "GameNetwork/GenOnline/CredentialStore.h"
+#include "GameNetwork/GenOnline/GenOnlinePermissionTicket.h"
+#include "GameLogic/GameLogic.h"
 
 #include <chrono>
 #include <format>
@@ -134,14 +137,131 @@ void FillChatAuthor(GenOnlineChatLineParts& parts, const GenOnlineRealtime::Memb
 	parts.nameColor = parts.roleColor;
 }
 
+namespace
+{
+	int64_t SignedInUserID();
+
+	GenOnlinePermissionTicket::Contents s_ticket;
+	bool s_hasTicket = false;
+	bool s_ticketLoaded = false;
+	// Each fetch and each forget starts a new generation, so an answer that arrives after a forget or a newer fetch is dropped.
+	uint64_t s_ticketGeneration = 0;
+
+	std::string TicketEnvironment()
+	{
+		switch (GenOnlineServicesManager::GetEnvironment())
+		{
+		case GenOnlineServicesManager::EEnvironment::DEV: return "dev";
+		case GenOnlineServicesManager::EEnvironment::TEST: return "test";
+		default: return "live";
+		}
+	}
+
+	int64_t UnixNowSeconds()
+	{
+		return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+	}
+
+	bool AcceptTicket(const std::string& text, const char* source, int64_t expectedUserID)
+	{
+		const std::string env = TicketEnvironment();
+		GenOnlinePermissionTicket::Contents contents;
+		const char* reason = "";
+		if (!GenOnlinePermissionTicket::Verify(text, GenOnlinePermissionTicket::BuiltInKeys(env), env, UnixNowSeconds(), contents, reason))
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] The %s permission ticket was refused: %s", source, reason);
+			return false;
+		}
+		if (expectedUserID >= 0 && contents.uid != expectedUserID)
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] The %s permission ticket was refused: another account", source);
+			return false;
+		}
+		s_ticket = contents;
+		s_hasTicket = true;
+		return true;
+	}
+
+	// The saved ticket only stands in for the live values while signed out and away from online play, an online game or lobby always follows the service.
+	const GenOnlinePermissionTicket::Contents* OfflineTicket()
+	{
+		GenOnlineAuthInterface* pAuth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
+		GenOnlineLobbyInterface* pLobby = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+		if ((pAuth != nullptr && pAuth->IsLoggedIn()) || (pLobby != nullptr && pLobby->IsInLobby())
+			|| (TheGameLogic != nullptr && TheGameLogic->getGameMode() == GAME_INTERNET))
+		{
+			return nullptr;
+		}
+		if (!s_ticketLoaded)
+		{
+			s_ticketLoaded = true;
+			std::string text;
+			if (ServiceConnection::LoadPermissionTicket(GenOnlineAuthInterface::CredentialServerKey(), text))
+			{
+				AcceptTicket(text, "saved", -1);
+			}
+		}
+		return s_hasTicket && s_ticket.expiresAt > UnixNowSeconds() ? &s_ticket : nullptr;
+	}
+}
+
 bool HasClientFeature(const char* szFeature)
 {
-	return szFeature != nullptr && std::find(s_features.begin(), s_features.end(), szFeature) != s_features.end();
+	if (szFeature == nullptr)
+	{
+		return false;
+	}
+	if (const GenOnlinePermissionTicket::Contents* pTicket = OfflineTicket())
+	{
+		return std::find(pTicket->features.begin(), pTicket->features.end(), szFeature) != pTicket->features.end();
+	}
+	return std::find(s_features.begin(), s_features.end(), szFeature) != s_features.end();
 }
 
 bool HasPermission(const char* szPermission)
 {
-	return szPermission != nullptr && std::find(s_permissions.begin(), s_permissions.end(), szPermission) != s_permissions.end();
+	if (szPermission == nullptr)
+	{
+		return false;
+	}
+	if (const GenOnlinePermissionTicket::Contents* pTicket = OfflineTicket())
+	{
+		return std::find(pTicket->permissions.begin(), pTicket->permissions.end(), szPermission) != pTicket->permissions.end();
+	}
+	return std::find(s_permissions.begin(), s_permissions.end(), szPermission) != s_permissions.end();
+}
+
+void FetchPermissionTicket()
+{
+	const uint64_t generation = ++s_ticketGeneration;
+	const int64_t userID = SignedInUserID();
+	CallRestWithRetry(RestMethod::Get, "/api/v1/me/permission-ticket", std::string(), [generation, userID](const RestOutcome& outcome)
+		{
+			if (generation != s_ticketGeneration || userID < 0 || SignedInUserID() != userID || !outcome.Succeeded())
+			{
+				return;
+			}
+			const nlohmann::json body = nlohmann::json::parse(outcome.body, nullptr, false);
+			if (!body.is_object() || !body.contains("ticket") || !body["ticket"].is_string())
+			{
+				NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] The permission ticket answer holds no ticket");
+				return;
+			}
+			const std::string text = body["ticket"].get<std::string>();
+			if (AcceptTicket(text, "new", userID))
+			{
+				s_ticketLoaded = true;
+				ServiceConnection::SavePermissionTicket(GenOnlineAuthInterface::CredentialServerKey(), text);
+			}
+		});
+}
+
+void ForgetPermissionTicket()
+{
+	++s_ticketGeneration;
+	s_hasTicket = false;
+	s_ticketLoaded = true;
+	ServiceConnection::DeletePermissionTicket(GenOnlineAuthInterface::CredentialServerKey());
 }
 
 namespace
@@ -541,6 +661,7 @@ void OnReady(const ReadyEvent& ready, bool bFirstReady)
 	s_badges = ready.badges;
 	s_permissions = ready.permissions;
 	s_features = ready.features.has_value() ? *ready.features : std::vector<std::string>();
+	FetchPermissionTicket();
 	GenOnlineRoomsInterface* pRooms = GenOnlineServicesManager::GetInterface<GenOnlineRoomsInterface>();
 	if (pRooms != nullptr)
 	{
@@ -691,14 +812,26 @@ void RegisterHandlers(HubSession& session)
 		{
 			s_features = event.features;
 			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] Client features changed, %d active", (int)s_features.size());
+			// The old ticket goes first, so a failed fetch leaves no stale grant behind.
+			ForgetPermissionTicket();
+			FetchPermissionTicket();
 		});
 	session.On<PermissionsUpdateEvent>([](const PermissionsUpdateEvent& event)
 		{
 			s_permissions = event.permissions;
 			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] Permissions changed, %d held", (int)s_permissions.size());
+			ForgetPermissionTicket();
+			FetchPermissionTicket();
 		});
-	session.On<ChannelMembersEvent>([](const ChannelMembersEvent& event)
+	session.On<ChannelMembersEvent>([](const ChannelMembersEvent& part)
 		{
+			static SnapshotJoiner<ChannelMembersEvent> s_joiner;
+			const ChannelMembersEvent* whole = s_joiner.Offer(part);
+			if (whole == nullptr)
+			{
+				return;
+			}
+			const ChannelMembersEvent& event = *whole;
 			GenOnlineRoomsInterface* pRooms = GenOnlineServicesManager::GetInterface<GenOnlineRoomsInterface>();
 			if (pRooms != nullptr)
 			{
@@ -820,8 +953,19 @@ void RegisterHandlers(HubSession& session)
 				pRooms->OnRealtimeMentionCreate(event);
 			}
 		});
-	session.On<ConversationsEvent>([](const ConversationsEvent& event)
+	session.On<MessageTranslationEvent>([](const MessageTranslationEvent& event)
 		{
+			AddChatTranslation(event);
+		});
+	session.On<ConversationsEvent>([](const ConversationsEvent& part)
+		{
+			static SnapshotJoiner<ConversationsEvent> s_joiner;
+			const ConversationsEvent* whole = s_joiner.Offer(part);
+			if (whole == nullptr)
+			{
+				return;
+			}
+			const ConversationsEvent& event = *whole;
 			GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
 			if (pSocial != nullptr)
 			{
@@ -917,6 +1061,16 @@ void RegisterHandlers(HubSession& session)
 			{
 				HandleModerationKick(notice.reason.value_or(std::string()));
 			}
+			else if (notice.channel_id.has_value())
+			{
+				GenOnlineRoomsInterface* pRooms = GenOnlineServicesManager::GetInterface<GenOnlineRoomsInterface>();
+				const std::string roomName = pRooms != nullptr ? ChannelNameOf(pRooms->GetRealtimeChannels(), *notice.channel_id) : *notice.channel_id;
+				const std::string text = RoomModerationNoticeText(notice, roomName, GenOnlineLocalTimeText);
+				if (!text.empty())
+				{
+					ShowRoomNotice(Wide(text), false);
+				}
+			}
 			else if (notice.action == "mute")
 			{
 				ApplyModerationNoticeToChatMute(notice);
@@ -926,6 +1080,14 @@ void RegisterHandlers(HubSession& session)
 			{
 				ApplyModerationNoticeToChatMute(notice);
 			}
+			else if (notice.action == "warn")
+			{
+				HandleModerationWarning(notice.sanction_id.value_or(0), notice.reason.value_or(std::string()));
+			}
+		});
+	session.On<ReportOutcomeEvent>([](const ReportOutcomeEvent& event)
+		{
+			HandleReportOutcome(event);
 		});
 	session.On<LobbyMemberMuteEvent>([](const LobbyMemberMuteEvent& event)
 		{
@@ -935,8 +1097,15 @@ void RegisterHandlers(HubSession& session)
 		{
 			GenOnlineLinkHealth::TheBoard().Apply(event);
 		});
-	session.On<FriendsEvent>([](const FriendsEvent& event)
+	session.On<FriendsEvent>([](const FriendsEvent& part)
 		{
+			static SnapshotJoiner<FriendsEvent> s_joiner;
+			const FriendsEvent* whole = s_joiner.Offer(part);
+			if (whole == nullptr)
+			{
+				return;
+			}
+			const FriendsEvent& event = *whole;
 			GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
 			if (pSocial != nullptr)
 			{

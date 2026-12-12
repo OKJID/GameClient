@@ -78,6 +78,8 @@ static GameWindow *staticTextMessage = nullptr;
 static GameWindow *buttonOk = nullptr;
 
 
+// GenOnline @fix bobtista 29/04/2026 Renamed from `pause` to avoid
+// colliding with the POSIX `pause()` function declared in <unistd.h>.
 static Bool s_pause = FALSE;
 //-----------------------------------------------------------------------------
 // PUBLIC FUNCTIONS ///////////////////////////////////////////////////////////

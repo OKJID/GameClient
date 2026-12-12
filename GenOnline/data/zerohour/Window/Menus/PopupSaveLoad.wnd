@@ -56,7 +56,7 @@ WINDOW
                  BOTTOMRIGHT: 676 514,
                  CREATIONRESOLUTION: 800 600;
     NAME = "PopupSaveLoad.wnd:MenuButtonFrame";
-    STATUS = ENABLED;
+    STATUS = HIDDEN+ENABLED;
     STYLE = USER;
     SYSTEMCALLBACK = "PassSelectedButtonsToParentSystem";
     INPUTCALLBACK = "[None]";
@@ -98,8 +98,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 548 477,
-                   BOTTOMRIGHT: 660 509,
+      SCREENRECT = UPPERLEFT: 560 469,
+                   BOTTOMRIGHT: 680 501,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupSaveLoad.wnd:ButtonBack";
       STATUS = ENABLED+IMAGE;
@@ -146,8 +146,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 292 477,
-                   BOTTOMRIGHT: 409 509,
+      SCREENRECT = UPPERLEFT: 312 469,
+                   BOTTOMRIGHT: 432 501,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupSaveLoad.wnd:ButtonLoad";
       STATUS = ENABLED+IMAGE;
@@ -194,8 +194,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 155 477,
-                   BOTTOMRIGHT: 281 509,
+      SCREENRECT = UPPERLEFT: 188 469,
+                   BOTTOMRIGHT: 308 501,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupSaveLoad.wnd:ButtonSave";
       STATUS = ENABLED+IMAGE;
@@ -242,8 +242,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 420 477,
-                   BOTTOMRIGHT: 532 509,
+      SCREENRECT = UPPERLEFT: 436 469,
+                   BOTTOMRIGHT: 556 501,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupSaveLoad.wnd:ButtonDelete";
       STATUS = ENABLED+IMAGE;
@@ -292,8 +292,8 @@ WINDOW
   CHILD
   WINDOW
     WINDOWTYPE = STATICTEXT;
-    SCREENRECT = UPPERLEFT: 143 54,
-                 BOTTOMRIGHT: 495 98,
+    SCREENRECT = UPPERLEFT: 140 54,
+                 BOTTOMRIGHT: 680 94,
                  CREATIONRESOLUTION: 800 600;
     NAME = "PopupSaveLoad.wnd:";
     STATUS = ENABLED;
@@ -341,8 +341,8 @@ WINDOW
   CHILD
   WINDOW
     WINDOWTYPE = SCROLLLISTBOX;
-    SCREENRECT = UPPERLEFT: 149 109,
-                 BOTTOMRIGHT: 677 457,
+    SCREENRECT = UPPERLEFT: 140 104,
+                 BOTTOMRIGHT: 680 463,
                  CREATIONRESOLUTION: 800 600;
     NAME = "PopupSaveLoad.wnd:ListboxGames";
     STATUS = ENABLED;
@@ -391,8 +391,8 @@ WINDOW
                   SCROLLBAR: 1,
                   MULTISELECT: 0,
                   COLUMNS: 3,
-                  COLUMNSWIDTH: 60,
-                  COLUMNSWIDTH: 20,
+                  COLUMNSWIDTH: 44,
+                  COLUMNSWIDTH: 36,
                   COLUMNSWIDTH: 20,
                   FORCESELECT: 1;
     LISTBOXENABLEDUPBUTTONDRAWDATA = IMAGE: VSliderUpButtonEnabled, COLOR: 0 0 0 126, BORDERCOLOR: 47 55 168 255,
@@ -553,8 +553,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 285 337,
-                   BOTTOMRIGHT: 409 369,
+      SCREENRECT = UPPERLEFT: 353 357,
+                   BOTTOMRIGHT: 473 389,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupSaveLoad.wnd:ButtonLoadConfirm";
       STATUS = ENABLED+IMAGE;
@@ -601,8 +601,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 429 337,
-                   BOTTOMRIGHT: 553 369,
+      SCREENRECT = UPPERLEFT: 477 357,
+                   BOTTOMRIGHT: 597 389,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupSaveLoad.wnd:ButtonLoadCancel";
       STATUS = ENABLED+IMAGE;
@@ -649,8 +649,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = STATICTEXT;
-      SCREENRECT = UPPERLEFT: 221 233,
-                   BOTTOMRIGHT: 609 321,
+      SCREENRECT = UPPERLEFT: 233 233,
+                   BOTTOMRIGHT: 597 349,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupSaveLoad.wnd:";
       STATUS = ENABLED;
@@ -746,8 +746,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 285 337,
-                   BOTTOMRIGHT: 409 369,
+      SCREENRECT = UPPERLEFT: 353 357,
+                   BOTTOMRIGHT: 473 389,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupSaveLoad.wnd:ButtonOverwriteConfirm";
       STATUS = ENABLED+IMAGE;
@@ -794,8 +794,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 429 337,
-                   BOTTOMRIGHT: 553 369,
+      SCREENRECT = UPPERLEFT: 477 357,
+                   BOTTOMRIGHT: 597 389,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupSaveLoad.wnd:ButtonOverwriteCancel";
       STATUS = ENABLED+IMAGE;
@@ -842,8 +842,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = STATICTEXT;
-      SCREENRECT = UPPERLEFT: 221 233,
-                   BOTTOMRIGHT: 609 321,
+      SCREENRECT = UPPERLEFT: 233 233,
+                   BOTTOMRIGHT: 597 349,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupSaveLoad.wnd:";
       STATUS = ENABLED;
@@ -939,8 +939,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 285 337,
-                   BOTTOMRIGHT: 409 369,
+      SCREENRECT = UPPERLEFT: 353 357,
+                   BOTTOMRIGHT: 473 389,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupSaveLoad.wnd:ButtonSaveDescConfirm";
       STATUS = ENABLED+IMAGE;
@@ -987,8 +987,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 429 337,
-                   BOTTOMRIGHT: 553 369,
+      SCREENRECT = UPPERLEFT: 477 357,
+                   BOTTOMRIGHT: 597 389,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupSaveLoad.wnd:ButtonSaveDescCancel";
       STATUS = ENABLED+IMAGE;
@@ -1035,8 +1035,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = STATICTEXT;
-      SCREENRECT = UPPERLEFT: 221 241,
-                   BOTTOMRIGHT: 609 293,
+      SCREENRECT = UPPERLEFT: 233 241,
+                   BOTTOMRIGHT: 597 293,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupSaveLoad.wnd:";
       STATUS = ENABLED;
@@ -1084,8 +1084,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = ENTRYFIELD;
-      SCREENRECT = UPPERLEFT: 233 293,
-                   BOTTOMRIGHT: 597 325,
+      SCREENRECT = UPPERLEFT: 233 299,
+                   BOTTOMRIGHT: 597 323,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupSaveLoad.wnd:EntryDesc";
       STATUS = ENABLED+IMAGE;
@@ -1185,8 +1185,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 285 337,
-                   BOTTOMRIGHT: 409 369,
+      SCREENRECT = UPPERLEFT: 353 357,
+                   BOTTOMRIGHT: 473 389,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupSaveLoad.wnd:ButtonDeleteConfirm";
       STATUS = ENABLED+IMAGE;
@@ -1233,8 +1233,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 429 337,
-                   BOTTOMRIGHT: 553 369,
+      SCREENRECT = UPPERLEFT: 477 357,
+                   BOTTOMRIGHT: 597 389,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupSaveLoad.wnd:ButtonDeleteCancel";
       STATUS = ENABLED+IMAGE;
@@ -1281,8 +1281,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = STATICTEXT;
-      SCREENRECT = UPPERLEFT: 221 233,
-                   BOTTOMRIGHT: 609 321,
+      SCREENRECT = UPPERLEFT: 233 233,
+                   BOTTOMRIGHT: 597 349,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupSaveLoad.wnd:";
       STATUS = ENABLED;

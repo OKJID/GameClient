@@ -4,7 +4,7 @@
   "description": "OpenAL Soft with the float sample loader the game's PCM streams use, WASAPI only.",
   "homepage": "https://github.com/kcat/openal-soft",
   "license": "LGPL-2.0-or-later AND BSD-3-Clause AND MIT",
-  "supports": "windows & !uwp",
+  "supports": "(windows & !uwp) | osx | linux",
   "dependencies": [
     {
       "name": "vcpkg-cmake",

@@ -1776,7 +1776,12 @@ void AIGroup::groupMoveToPosition( const Coord3D *p_posIn, Bool addWaypoint, Com
 						//Delay the mood check time (for autoacquire) until after the unit can stealth again.
 						UnsignedInt stealthFrames = stealth->getStealthDelay();
 						//Skew it a little due to having a large group selected.
+#if defined(GENONLINE)
+						// GenOnline @bugfix arcticdolphin 09/12/2026 The random delay keeps the retail base frame steps.
+						UnsignedInt randomFrames = GameLogicRandomFramesInBaseFrames( 0, LOGICFRAMES_PER_SECOND );
+#else
 						UnsignedInt randomFrames = GameLogicRandomValue( 0, LOGICFRAMES_PER_SECOND );
+#endif
 						ai->setNextMoodCheckTime( TheGameLogic->getFrame() + stealthFrames + randomFrames );
 					}
 				}
@@ -2122,7 +2127,12 @@ void AIGroup::groupIdle(CommandSourceType cmdSource)
 							//Delay the mood check time (for autoacquire) until after the unit can stealth again.
 							UnsignedInt stealthFrames = stealth->getStealthDelay();
 							//Skew it a little due to having a large group selected.
+#if defined(GENONLINE)
+							// GenOnline @bugfix arcticdolphin 09/12/2026 The random delay keeps the retail base frame steps.
+							UnsignedInt randomFrames = GameLogicRandomFramesInBaseFrames( 0, LOGICFRAMES_PER_SECOND );
+#else
 							UnsignedInt randomFrames = GameLogicRandomValue( 0, LOGICFRAMES_PER_SECOND );
+#endif
 							ai->setNextMoodCheckTime( TheGameLogic->getFrame() + stealthFrames + randomFrames );
 						}
 					}

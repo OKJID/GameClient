@@ -28,6 +28,12 @@
 #include <windows.h>
 #endif
 
+#if defined(__APPLE__)
+#include <sys/sysctl.h>
+#elif defined(__linux__)
+#include <sys/sysinfo.h>
+#endif
+
 #ifdef _UNIX
 # include <time.h>  // for time(), localtime() and timezone variable.
 #endif
@@ -895,9 +901,6 @@ void CPUDetectClass::Init_Processor_Features()
 	}
 }
 
-#ifdef __APPLE__
-extern "C" unsigned long long MacOS_GetTotalPhysicalMemory();
-#endif
 void CPUDetectClass::Init_Memory()
 {
 #ifdef WIN32
@@ -924,20 +927,33 @@ void CPUDetectClass::Init_Memory()
    TotalVirtualMemory      = mem.ullTotalVirtual;
    AvailableVirtualMemory  = mem.ullAvailVirtual;
 #endif // defined(_MSC_VER) && _MSC_VER < 1300
-#else // Match for #ifdef WIN32 at start of Init_Memory
 
-#ifndef __APPLE__
-#warning FIX Init_Memory()
 #else
-	unsigned long long physical_memory = MacOS_GetTotalPhysicalMemory();
-	TotalPhysicalMemory     = physical_memory;
-	AvailablePhysicalMemory = physical_memory; // Approximation
-	TotalPageMemory         = physical_memory;
-	AvailablePageMemory     = physical_memory;
-	TotalVirtualMemory      = physical_memory;
-	AvailableVirtualMemory  = physical_memory;
-#endif // __APPLE__
-
+#if defined(__APPLE__)
+	uint64_t total_memory = 0;
+	size_t total_size = sizeof(total_memory);
+	if (sysctlbyname("hw.memsize", &total_memory, &total_size, nullptr, 0) == 0)
+	{
+		TotalPhysicalMemory = total_memory;
+		AvailablePhysicalMemory = total_memory;
+		TotalPageMemory = total_memory;
+		AvailablePageMemory = total_memory;
+		TotalVirtualMemory = total_memory;
+		AvailableVirtualMemory = total_memory;
+	}
+#elif defined(__linux__)
+	struct sysinfo mem;
+	if (sysinfo(&mem) == 0)
+	{
+		const uint64_t unit = mem.mem_unit ? mem.mem_unit : 1;
+		TotalPhysicalMemory = uint64_t(mem.totalram) * unit;
+		AvailablePhysicalMemory = uint64_t(mem.freeram) * unit;
+		TotalPageMemory = uint64_t(mem.totalswap) * unit;
+		AvailablePageMemory = uint64_t(mem.freeswap) * unit;
+		TotalVirtualMemory = TotalPhysicalMemory + TotalPageMemory;
+		AvailableVirtualMemory = AvailablePhysicalMemory + AvailablePageMemory;
+	}
+#endif
 #endif // WIN32
 }
 

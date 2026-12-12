@@ -177,7 +177,7 @@ A reader can steer the local client's view. These commands change **client-side 
 - `MatchInfo` shows an opponent who chose a random side or start as random, as the game does. `LobbyState` in a LAN or online lobby carries no predictions when the local user joined as a player. In player mode and in such a lobby the network addresses of the other players are not sent.
 - `selected_object_ids` lists a selected enemy only while it is in sight.
 
-**Account access.** LAN and online games and their lobbies need a signed in Generals Online account, the `local_api` client feature of the service and a permission per capability, which the service grants per account or through a role. Without the account and the feature the pipe carries nothing there. Skirmish, single player, Generals Challenge and replay playback need no account and allow every capability.
+**Account access.** LAN and online games and their lobbies need a Generals Online account with a permission per capability, which the service grants per account or through a role. Signed out, the permissions of the last sign-in stay in force for 72 hours through a ticket the service signs, so a LAN game without a connection to the service keeps them. Without a permission the pipe carries nothing there. Skirmish, single player, Generals Challenge and replay playback need no account and allow every capability.
 
 | Permission | Allows |
 |---|---|
@@ -1139,8 +1139,8 @@ Sent right after the Hello and whenever the access of the readers changes. While
 | Value | Name | Meaning |
 |---|---|---|
 | 0 | `ACCESS_REASON_NONE` | the pipe is open |
-| 1 | `ACCESS_REASON_SIGNED_OUT` | a LAN or online session without a signed in Generals Online account |
-| 2 | `ACCESS_REASON_FEATURE_OFF` | the service has the local_api client feature switched off |
+| 1 | `ACCESS_REASON_SIGNED_OUT` | a LAN or online session without a signed in account and without a valid permission ticket |
+| 2 | `ACCESS_REASON_FEATURE_OFF` | the signed in account holds no local_api permission |
 
 #### enum `ResponseStatus`
 

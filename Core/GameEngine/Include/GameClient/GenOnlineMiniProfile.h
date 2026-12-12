@@ -57,5 +57,10 @@ void GenOnlineHidePlayerCard();
 void GenOnlineShowGameCard(int64_t gameID, const UnicodeString &title, const UnicodeString &subtitle, const UnicodeString &detail, const Image *map,
 	const std::vector<GenOnlineProfileLine> &lines, Int left, Int top, Int right, Int bottom);
 
+// Draws the card of a player without a frame as the header of a player menu and returns its height, where a paint of FALSE only measures
+// and the width is at least GenOnlinePlayerCardHeaderWidth().
+Int GenOnlineDrawPlayerCardHeader(const GenOnlinePlayerCardInfo &info, Int left, Int top, Int width, Bool paint);
+Int GenOnlinePlayerCardHeaderWidth();
+
 // TRUE while the hover card is drawn, which starts once its show delay passed.
 Bool GenOnlinePlayerCardShown();

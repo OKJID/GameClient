@@ -36,6 +36,12 @@ static std::string GetNetworkLogFolder()
 	const std::wstring root = GenOnlineClientFile::RootFolder();
 	if (!root.empty())
 	{
+#if !defined(_WIN32)
+		std::error_code error;
+		const std::filesystem::path folder = std::filesystem::path(root) / "logs";
+		std::filesystem::create_directories(folder, error);
+		return error ? std::string() : folder.string();
+#else
 		const std::wstring folder = root + L"\\logs";
 		NativeFileSystem::create_directories(folder);
 		const int len = WideCharToMultiByte(CP_ACP, 0, folder.c_str(), -1, nullptr, 0, nullptr, nullptr);
@@ -45,8 +51,18 @@ static std::string GetNetworkLogFolder()
 			WideCharToMultiByte(CP_ACP, 0, folder.c_str(), -1, narrow.data(), len, nullptr, nullptr);
 			return narrow;
 		}
+#endif
 	}
 	return std::string();
+}
+
+static std::string GetNetworkLogPath(const std::string& leaf)
+{
+#if !defined(_WIN32)
+	return (std::filesystem::path(GetNetworkLogFolder()) / leaf).string();
+#else
+	return GetNetworkLogFolder() + "\\" + leaf;
+#endif
 }
 
 static void AppendNetworkLogLine(std::string& strOut, const std::string& strLine)
@@ -230,14 +246,14 @@ void NetworkLog(ELogVerbosity logVerbosity, const char* fmt, ...)
 		GenOnlineAuthInterface* pAuthInterface = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
 		if (pAuthInterface != nullptr && pAuthInterface->GetUserID() != -1)
 		{
-			m_strNetworkLogFileName = std::format("{}\\{}_user_{}.log", GetNetworkLogFolder(), NETWORK_LOG_BASE_NAME, pAuthInterface->GetUserID());
+			m_strNetworkLogFileName = GetNetworkLogPath(std::format("{}_user_{}.log", NETWORK_LOG_BASE_NAME, pAuthInterface->GetUserID()));
 		}
 		else
 		{
 			return;
 		}
 #else
-		m_strNetworkLogFileName = std::format("{}\\{}.log", GetNetworkLogFolder(), NETWORK_LOG_BASE_NAME);
+		m_strNetworkLogFileName = GetNetworkLogPath(std::format("{}.log", NETWORK_LOG_BASE_NAME));
 #endif
 		m_networkLogBytes = GetLogFileSize(m_strNetworkLogFileName);
 		RotateNetworkLogIfNeeded();
@@ -264,7 +280,8 @@ void NetworkLog(ELogVerbosity logVerbosity, const char* fmt, ...)
 	va_end(args);
 
 	const std::string strTimestamp = GetUtcTimestampNow();
-	std::string strLogBuffer = std::format("[{}] {}", strTimestamp, static_cast<const char*>(buffer));
+	// a char array argument formats as the whole array on libc++ (macOS), the rest of the buffer included
+	std::string strLogBuffer = std::format("[{}] {}", strTimestamp, std::string_view(buffer));
 	strOutput += strLogBuffer;
 	strOutput += "\n";
 

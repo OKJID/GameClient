@@ -15,7 +15,7 @@
 #include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
-// Provide GetTickCount as windows.h does on Windows.
+// GenOnline @fix bobtista 17/11/2026 Provide GetTickCount as windows.h does on Windows.
 #include "Utility/time_compat.h"
 #include <locale.h>
 #if defined(__APPLE__)
@@ -116,7 +116,7 @@ inline int _wtoi(const wchar_t *str)
 // itoa is non-standard; some Win headers expose it. Provide a snprintf-backed
 // version so legacy callers keep working.
 #include <cstdio>
-// Take the destination as an array reference so the
+// GenOnline @bugfix bobtista 01/08/2026 Take the destination as an array reference so the
 // bound comes from the caller's buffer instead of an assumed 16 bytes. glibc's _FORTIFY_SOURCE
 // compares the snprintf bound against the known object size and aborts the process when the
 // bound is larger, so the fixed 16 killed every caller with a smaller buffer - notably the
@@ -213,6 +213,18 @@ typedef struct _FILETIME {
     DWORD dwHighDateTime;
 } FILETIME;
 
+#ifndef WS_POPUP
+#define WS_OVERLAPPED 0x00000000L
+#define WS_POPUP 0x80000000L
+#define WS_VISIBLE 0x10000000L
+#define WS_CAPTION 0x00C00000L
+#define WS_SYSMENU 0x00080000L
+#define WS_THICKFRAME 0x00040000L
+#define WS_MINIMIZEBOX 0x00020000L
+#define WS_MAXIMIZEBOX 0x00010000L
+#define WS_OVERLAPPEDWINDOW (WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX)
+#endif
+
 typedef union _LARGE_INTEGER {
     struct {
         DWORD LowPart;
@@ -285,7 +297,7 @@ typedef IDispatch *LPDISPATCH;
 #endif
 
 inline unsigned int GetDoubleClickTime() { return 500; }
-// The non-Win entry point
+// GenOnline @bugfix bobtista 30/04/2026 The non-Win entry point
 // (SDL3Main.cpp) populates g_compatCommandLine with the argv joined by
 // spaces so the engine's parseCommandLine helpers (which expect the
 // Win32 GetCommandLineA single-string format) see the actual flags.
@@ -293,11 +305,11 @@ inline unsigned int GetDoubleClickTime() { return 500; }
 // a no-op on macOS, leaving audio + rendering in their default modes.
 extern const char *g_compatCommandLine;
 inline const char *GetCommandLineA() { return g_compatCommandLine != nullptr ? g_compatCommandLine : ""; }
-// The Windows CRT declares __argc and __argv in
+// GenOnline @fix bobtista 11/09/2026 The Windows CRT declares __argc and __argv in
 // stdlib.h. SDL3Main.cpp defines them on POSIX for the command-line parser.
 extern int __argc;
 extern char **__argv;
-// Return an empty string instead of leaving the buffer
+// GenOnline @bugfix bobtista 12/11/2026 Return an empty string instead of leaving the buffer
 // uninitialized. Callers parse the buffer without checking the result, and the compiler turned
 // the uninitialized read in LogClass::LogClass into a trap that crashed before main.
 inline DWORD GetModuleFileName(HMODULE, char *filename, DWORD size)
@@ -668,6 +680,9 @@ inline DWORD GetModuleFileNameW(HMODULE, wchar_t *filename, DWORD size)
 #endif
 #ifndef MB_ICONINFORMATION
 #define MB_ICONINFORMATION 0x00000040
+#endif
+#ifndef MB_TOPMOST
+#define MB_TOPMOST         0x00040000
 #endif
 #ifndef MB_SYSTEMMODAL
 #define MB_SYSTEMMODAL     0x00001000
@@ -1055,6 +1070,21 @@ typedef struct GUID {
 #define HWND_TOPMOST ((HWND)(intptr_t)-1)
 #endif
 
+#ifndef HWND_NOTOPMOST
+#define HWND_NOTOPMOST ((HWND)(intptr_t)-2)
+#endif
+
+#ifndef SWP_NOSIZE
+#define SWP_NOSIZE 0x0001
+#define SWP_NOMOVE 0x0002
+#define SWP_NOACTIVATE 0x0010
+#define SWP_FRAMECHANGED 0x0020
+#endif
+
+#ifndef LOAD_LIBRARY_SEARCH_SYSTEM32
+#define LOAD_LIBRARY_SEARCH_SYSTEM32 0x00000800
+#endif
+
 #ifndef INVALID_FILE_ATTRIBUTES
 #define INVALID_FILE_ATTRIBUTES 0xFFFFFFFFu
 #endif
@@ -1108,7 +1138,7 @@ typedef struct GUID {
 
 static inline char *_strdup(const char *src)
 {
-    // Match Windows _strdup semantics: return NULL for NULL input.
+    // GenOnline @bugfix bobtista 23/07/2026 Match Windows _strdup semantics: return NULL for NULL input.
     // BSD/glibc strdup(NULL) dereferences NULL and crashes.
     if (src == nullptr)
     {
@@ -1161,7 +1191,7 @@ static inline char *strupr(char *src)
     return src;
 }
 
-// GetCurrentDirectory and GetFileAttributes are provided by file_compat.h.
+// GenOnline @fix bobtista 29/04/2026 GetCurrentDirectory and GetFileAttributes are provided by file_compat.h.
 
 static inline HMODULE LoadLibrary(const char *path)
 {
@@ -1169,6 +1199,7 @@ static inline HMODULE LoadLibrary(const char *path)
 }
 
 static inline HMODULE LoadLibraryA(const char *path) { return LoadLibrary(path); }
+static inline HMODULE LoadLibraryEx(const char *path, HANDLE, DWORD) { return LoadLibrary(path); }
 static inline FARPROC GetProcAddress(HMODULE module, const char *name)
 {
     return reinterpret_cast<FARPROC>(::dlsym(module, name));
@@ -1197,12 +1228,22 @@ static inline LONG GetWindowLong(HWND, int)
     return 0;
 }
 
+static inline LONG_PTR GetWindowLongPtr(HWND, int)
+{
+    return 0;
+}
+
+static inline LONG_PTR SetWindowLongPtr(HWND, int, LONG_PTR)
+{
+    return 0;
+}
+
 static inline BOOL AdjustWindowRect(LPRECT, DWORD, BOOL)
 {
     return TRUE;
 }
 
-// Machine and user identity, backed by gethostname
+// GenOnline @fix bobtista 14/08/2026 Machine and user identity, backed by gethostname
 // and getlogin_r. The size is reported back the way each Win32 call documents it: excluding the
 // terminator for GetComputerName, including it for GetUserName. Callers pass either DWORD* or
 // unsigned long*, which are the same type on Win32 but not here, so both are accepted.
@@ -1389,7 +1430,7 @@ static inline int _finite(double value)
     return std::isfinite(value) ? 1 : 0;
 }
 
-// Win32 names used by the Generals Online client code.
+// GenOnline @fix bobtista 03/12/2026 Win32 names used by the Generals Online client code.
 #ifndef _snprintf
 #define _snprintf snprintf
 #endif
@@ -1430,6 +1471,22 @@ static inline BOOL IsDBCSLeadByte(unsigned char)
 #endif
 
 #define GetCurrentDirectoryA GetCurrentDirectory
+
+static inline DWORD GetEnvironmentVariableA(const char *name, char *buffer, DWORD size)
+{
+    const char *value = getenv(name);
+    if (value == nullptr)
+    {
+        return 0;
+    }
+    const size_t length = strlen(value);
+    if (buffer == nullptr || length + 1 > size)
+    {
+        return static_cast<DWORD>(length + 1);
+    }
+    memcpy(buffer, value, length + 1);
+    return static_cast<DWORD>(length);
+}
 #define DeleteFileA DeleteFile
 
 #ifndef MOVEFILE_REPLACE_EXISTING
@@ -1446,7 +1503,7 @@ static inline BOOL MoveFileExA(const char *from, const char *to, DWORD)
 
 #define _set_se_translator(translator) ((void)(translator))
 
-// libc++ has no utc_clock yet. The client uses it for elapsed times and
+// GenOnline @fix bobtista 03/12/2026 libc++ has no utc_clock yet. The client uses it for elapsed times and
 // timestamps, so the system clock stands in. It runs without leap seconds, about 27 seconds behind utc_clock.
 #include <chrono>
 #if !defined(__cpp_lib_chrono) || __cpp_lib_chrono < 201907L

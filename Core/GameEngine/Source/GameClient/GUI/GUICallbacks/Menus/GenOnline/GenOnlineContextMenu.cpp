@@ -21,10 +21,10 @@
 namespace
 {
 // These sizes are layout units of the 800x600 screen.
-const Int MENU_INSET = 3;
-const Int TEXT_PADDING = 6;
+const Int MENU_INSET = 4;
+const Int TEXT_PADDING = 8;
 const Int MENU_MIN_WIDTH = 80;
-const Int SHADOW_OFFSET = 3;
+const Int SHADOW_OFFSET = 4;
 
 Int scaleX(Int units)
 {
@@ -73,16 +73,78 @@ Bool isDestructive(GameWindow *button)
 	return FALSE;
 }
 
+// The menu of a player shows the card of that player in place of the title, so the entries and the panel move to fit the card each frame as its stats arrive.
+Bool layoutCard(GameWindow *window, GenOnlinePlayerCardInfo &info, Int &cardHeight)
+{
+	if (!GenOnlineContextMenuPlayer(window, &info.user, &info.name))
+	{
+		return FALSE;
+	}
+	Int width, height;
+	window->winGetSize(&width, &height);
+	const Int insetX = scaleX(MENU_INSET);
+	const Int insetY = scaleY(MENU_INSET);
+	const Int innerWidth = (std::max)(width - 2 * insetX, GenOnlinePlayerCardHeaderWidth());
+	cardHeight = GenOnlineDrawPlayerCardHeader(info, 0, 0, innerWidth, FALSE);
+	Int rowTop = height;
+	Bool anyRow = FALSE;
+	for (GameWindow *child = window->winGetChild(); child != nullptr; child = child->winGetNext())
+	{
+		if (!child->winIsHidden())
+		{
+			Int childX, childY;
+			child->winGetPosition(&childX, &childY);
+			rowTop = (std::min)(rowTop, childY);
+			anyRow = TRUE;
+		}
+	}
+	const Int shift = insetY + cardHeight + insetY - rowTop;
+	const Int grow = innerWidth + 2 * insetX - width;
+	if (!anyRow || (shift == 0 && grow == 0))
+	{
+		return TRUE;
+	}
+	for (GameWindow *child = window->winGetChild(); child != nullptr; child = child->winGetNext())
+	{
+		Int childX, childY;
+		child->winGetPosition(&childX, &childY);
+		child->winSetPosition(childX, childY + shift);
+		if (grow != 0 && BitIsSet(child->winGetStyle(), GWS_PUSH_BUTTON))
+		{
+			Int childWidth, childHeight;
+			child->winGetSize(&childWidth, &childHeight);
+			child->winSetSize(childWidth + grow, childHeight);
+		}
+	}
+	window->winSetSize(width + grow, height + shift);
+	Int x, y;
+	window->winGetPosition(&x, &y);
+	window->winSetPosition((std::max)(0, (std::min)(x, (Int)TheDisplay->getWidth() - (width + grow))), (std::max)(0, (std::min)(y, (Int)TheDisplay->getHeight() - (height + shift))));
+	return TRUE;
+}
+
 void drawMenuPanel(GameWindow *window, WinInstanceData *instData)
 {
+	GenOnlinePlayerCardInfo card;
+	Int cardHeight = 0;
+	const Bool hasCard = layoutCard(window, card, cardHeight);
 	Int x, y, width, height;
 	window->winGetScreenPosition(&x, &y);
 	window->winGetSize(&width, &height);
 	const Int shadow = scaleX(SHADOW_OFFSET);
 	TheWindowManager->winFillRect(GameMakeColor(0, 0, 0, 128), 1.0f, x + shadow, y + shadow, x + width + shadow, y + height + shadow);
-	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 242), 1.0f, x, y, x + width, y + height);
+	TheWindowManager->winFillRect(GOUIColor(GOUICOLOR_POPUP_FILL, GameMakeColor(0, 0, 0, 240)), 1.0f, x, y, x + width, y + height);
 	const Color line = GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 55, 168, 255));
 	GadgetListBoxDrawKitFrame(line, x, y, width, height);
+
+	if (hasCard)
+	{
+		const Int insetX = scaleX(MENU_INSET);
+		const Int insetY = scaleY(MENU_INSET);
+		GenOnlineDrawPlayerCardHeader(card, x + insetX, y + insetY, width - 2 * insetX, TRUE);
+		TheWindowManager->winFillRect(line, 1.0f, x + insetX, y + insetY + cardHeight, x + width - insetX, y + insetY + cardHeight + (std::max)(1, scaleY(1) / 2));
+		return;
+	}
 
 	DisplayString *title = instData->getTextDisplayString();
 	if (title == nullptr || title->getTextLength() == 0)

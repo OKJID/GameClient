@@ -201,6 +201,11 @@ void W3DRopeDraw::doDrawModule(const Matrix3D* transformMtx)
 		}
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The rope rates are per logic frame, so the rope advances once per logic frame.
+	if (WW3D::Get_Sync_Frame_Time() == 0)
+		return;
+#endif
 	m_curWobblePhase += m_wobbleRate;
 	if (m_curWobblePhase > 2*PI)
 		m_curWobblePhase -= 2*PI;

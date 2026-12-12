@@ -55,6 +55,13 @@
 
 class AsciiString;
 
+// GenOnline @bugfix bobtista 10/06/2026 Portable wide vswprintf that keeps MSVC %s/%c
+// semantics on every platform. Standard libc vswprintf treats %s/%c as narrow (char*) and
+// %S/%C as wide, the opposite of MSVC. Game format strings (including localized .csf text)
+// use MSVC semantics (%s == wide), so on non-Windows a wide argument would be truncated at
+// its first embedded NUL byte. This rewrites the conversion specifiers before formatting.
+Int formatStringW(WideChar* buf, size_t bufCount, const WideChar* format, va_list args);
+
 // -----------------------------------------------------
 /**
 	UnicodeString is the fundamental double-byte string type used in the Generals
@@ -87,7 +94,12 @@ private:
 	// add a ctor/dtor, 'cuz they won't ever be called.
 	struct UnicodeStringData
 	{
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 07/12/2026 The map cache holds more than 65535 copies of one template name, which overflows a 16 bit count.
+		unsigned int	m_refCount;						// reference count
+#else
 		unsigned short	m_refCount;						// reference count
+#endif
 		unsigned short	m_numCharsAllocated;  // length of data allocated
 		// WideChar m_stringdata[];
 

@@ -192,8 +192,8 @@ void OpenALAudioManager::openDevice()
         setOn(false, AudioAffect_All);
         return;
     }
-    // OutputRate stays the decode rate of streams and movies, while the device mixes at the rate of the endpoint.
-    if (!m_device.open(0)) {
+    // GenOnline @bugfix arcticdolphin 09/12/2026 Mixing at OutputRate resamples 22050 Hz effects at the exact 2x ratio Miles used, which avoids the aliasing of a 48000 Hz mix.
+    if (!m_device.open(m_audioSettings->m_outputRate)) {
         DEBUG_LOG(("OpenAL audio device initialization failed: 0x%x", m_device.getLastError()));
         setOn(false, AudioAffect_All);
         m_provider = PROVIDER_ERROR;
@@ -782,19 +782,9 @@ void OpenALAudioManager::playRequest(AudioRequest &request, bool forced)
         if (pool(*victim->event) == resource && used > 0)
             --used;
     }
-    if (used >= capacity(resource)) {
-        Voice *replacement = nullptr;
-        if (info->m_soundType == AT_Music) {
-            for (auto &previous : m_voices) {
-                if (matches(*previous, AudioAffect_Music) &&
-                    std::find(victims.begin(), victims.end(), previous.get()) == victims.end()) {
-                    replacement = previous.get();
-                    break;
-                }
-            }
-        }
-        if (replacement == nullptr)
-            replacement = lowestPriority(event);
+    // Miles opens a new stream for every music and speech request and never enforces StreamCount.
+    if (resource != ResourcePool::Streams && used >= capacity(resource)) {
+        Voice *replacement = lowestPriority(event);
         if (replacement == nullptr || std::find(victims.begin(), victims.end(), replacement) != victims.end())
             return;
         victims.push_back(replacement);

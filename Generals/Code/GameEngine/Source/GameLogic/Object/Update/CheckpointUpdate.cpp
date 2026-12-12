@@ -52,7 +52,12 @@ m_maxMinorRadius(0)
 	m_maxMinorRadius = getObject()->getGeometryInfo().getMinorRadius();
 
 	// bias a random amount so everyone doesn't spike at once
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The random delay keeps the retail base frame steps.
+	m_enemyScanDelay += GameLogicRandomFramesInBaseFrames(0, getCheckpointUpdateModuleData()->m_enemyScanDelayTime);
+#else
 	m_enemyScanDelay += GameLogicRandomValue(0, getCheckpointUpdateModuleData()->m_enemyScanDelayTime);
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------

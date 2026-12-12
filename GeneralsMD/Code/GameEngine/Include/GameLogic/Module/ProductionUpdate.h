@@ -164,6 +164,9 @@ public:
 	virtual void cancelAndRefundAllProduction() = 0;
 
 	virtual UnsignedInt getProductionCount() const = 0;
+#if defined(GENONLINE)
+	virtual UnsignedInt getAvailableProductionSlots() const = 0;
+#endif
 
 	virtual const ProductionEntry *firstProduction() const = 0;
 	virtual const ProductionEntry *nextProduction( const ProductionEntry *p ) const = 0;
@@ -220,6 +223,15 @@ public:
 	virtual void cancelAndRefundAllProduction() override;									///< cancel and refund anything in the production queue
 
 	virtual UnsignedInt getProductionCount() const override { return m_productionCount; }    ///< return # of things in the production queue
+
+#if defined(GENONLINE)
+	UnsignedInt getAvailableProductionSlots() const override
+	{
+		const Int maximum = getProductionUpdateModuleData()->m_maxQueueEntries;
+		return maximum > 0 && static_cast<UnsignedInt>(maximum) > m_productionCount
+			? static_cast<UnsignedInt>(maximum) - m_productionCount : 0;
+	}
+#endif
 
 	// walking the production list from outside
 	virtual const ProductionEntry *firstProduction() const override { return m_productionQueue; }

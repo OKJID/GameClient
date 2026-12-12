@@ -115,8 +115,18 @@ ParachuteContain::ParachuteContain( Thing *thing, const ModuleData *moduleData )
 	const ParachuteContainModuleData* d = getParachuteContainModuleData();
 	if (d)
 	{
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The sway steps per base frame, so its rate is per base frame.
+		m_pitchRate = GameLogicRandomValueReal(-d->m_pitchRateMax, d->m_pitchRateMax) * (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 		m_pitchRate = GameLogicRandomValueReal(-d->m_pitchRateMax, d->m_pitchRateMax);
+#endif
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The sway steps per base frame, so its rate is per base frame.
+		m_rollRate = GameLogicRandomValueReal(-d->m_rollRateMax, d->m_rollRateMax) * (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 		m_rollRate = GameLogicRandomValueReal(-d->m_rollRateMax, d->m_rollRateMax);
+#endif
 	}
 
 	getObject()->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_PARACHUTING ) );
@@ -388,11 +398,19 @@ UpdateSleepTime ParachuteContain::update()
 				const Real ROLL_STIFFNESS =  locomotor->getRollStiffness();
 				const Real PITCH_DAMPING = locomotor->getPitchDamping() + altitudeDamping;
 				const Real ROLL_DAMPING = locomotor->getRollDamping() + altitudeDamping;
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 09/12/2026 The sway spring is authored per base frame.
+				if (TheGameLogic->IsBaseFrame())
+				{
+#endif
 				m_pitchRate += ((-PITCH_STIFFNESS * m_pitch) + (-PITCH_DAMPING * m_pitchRate));		// spring/damper
 				m_rollRate += ((-ROLL_STIFFNESS * m_roll) + (-ROLL_DAMPING * m_rollRate));		// spring/damper
 
 				m_pitch += m_pitchRate;
 				m_roll += m_rollRate;
+#if defined(GENONLINE)
+				}
+#endif
 
 				if( m_isLandingOverrideSet )
 				{

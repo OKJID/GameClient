@@ -570,7 +570,12 @@ Int GameWindowManager::winIsDigit( Int c )
 Int GameWindowManager::winIsAscii( Int c )
 {
 
+#if defined(_WIN32)
 	return iswascii( c );
+#else
+	// GenOnline @fix bobtista 05/12/2026 glibc has no iswascii so the 7-bit range is tested directly.
+	return ( c & ~0x7F ) == 0;
+#endif
 
 }
 

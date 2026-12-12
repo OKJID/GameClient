@@ -408,7 +408,12 @@ void MissileAIUpdate::doPrelaunchState()
 //-------------------------------------------------------------------------------------------------
 void MissileAIUpdate::doKillSelfState()
 {
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The contrail hold is authored in base frames.
+	if (m_stateTimestamp > TheGameLogic->getFrame()-ConvertBaseFramesToFrames(3)) {
+#else
 	if (m_stateTimestamp > TheGameLogic->getFrame()-3) {
+#endif
 		// Hold in this state 2 frames to let the contrail catch up. jba.
 		return;
 	}

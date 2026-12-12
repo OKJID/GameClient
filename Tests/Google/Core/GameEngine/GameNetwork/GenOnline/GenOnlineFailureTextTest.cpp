@@ -124,6 +124,7 @@ TEST(GenOnlineFailureText, EveryServiceCodeHasItsText)
 		{ "session.not_registered", L"Your online session is not ready yet. Please wait a moment and try again." },
 		{ "moderation.banned", L"You are banned from Generals Online." },
 		{ "chat.muted", L"You are muted and cannot send messages." },
+		{ "chat.room_locked", L"This room is locked. Only staff can post in it." },
 		{ "chat.not_friends", L"You can only send messages to your friends." },
 		{ "agreements.owed", L"Please accept the current Generals Online agreements first. Sign in again to see them." },
 		{ "channel.unavailable", L"That room is not available." },

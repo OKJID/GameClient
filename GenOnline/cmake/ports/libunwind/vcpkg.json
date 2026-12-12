@@ -1,0 +1,7 @@
+{
+  "name": "libunwind",
+  "version": "1.8.3",
+  "port-version": 1,
+  "description": "System libunwind (libunwind-dev). The GitHub source archive of v1.8.3 no longer matches the pinned hash.",
+  "supports": "linux"
+}

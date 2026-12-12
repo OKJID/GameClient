@@ -1,6 +1,6 @@
 #pragma once
 
-// Start numbering at 1 so DIK_NUMPAD0 does not collide with KEY_NONE (0) in KeyDefs.h.
+// GenOnline @bugfix bobtista 28/05/2026 Start numbering at 1 so DIK_NUMPAD0 does not collide with KEY_NONE (0) in KeyDefs.h.
 enum DInputKeys
 {
   // keypad keys ----------------------------------------------------------------
@@ -110,7 +110,7 @@ enum DInputKeys
   DIK_NUMPADENTER,
   DIK_NUMPADSLASH,
 
-  // KeyDefs.h #ifndef-fallback defines
+  // GenOnline @bugfix bobtista 05/06/2026 KeyDefs.h #ifndef-fallback defines
   // DIK_OEM_102 as 0x56, which collides with this enum's auto-numbered DIK_RSHIFT
   // (also 0x56). Provide a unique enum value and alias the macro below so KeyDefs.h
   // skips its fallback and KEY_102 no longer equals KEY_RSHIFT.

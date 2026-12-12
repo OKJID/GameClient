@@ -47,7 +47,15 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
-#ifndef __APPLE__
+// GenOnline @fix bobtista 29/04/2026 IMEManager is a Win-only IME
+// (asian input) integration tied to ImmCreateContext / WM_IME_* messages.
+// Stub the public surface on non-Win; SDL3 will eventually provide a portable
+// composition path.
+#if !defined(_WIN32) && !defined(__APPLE__)
+#include "GameClient/IMEManager.h"
+IMEManagerInterface *TheIMEManager = nullptr;
+IMEManagerInterface *CreateIMEManagerInterface() { return nullptr; }
+#elif !defined(__APPLE__)
 
 #include "mbstring.h"
 

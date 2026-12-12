@@ -64,7 +64,11 @@
 #ifndef TGA_USES_WWLIB_FILE_CLASSES
 #include "WWDebug/wwdebug.h"
 #endif
+#ifdef _WIN32
 #include <malloc.h>
+#else
+#include <cstdlib>
+#endif
 #include <memory.h>
 #include "Utility/stringex.h"
 #ifdef TGA_USES_WWLIB_FILE_CLASSES
@@ -115,6 +119,8 @@ long TGAHeader::ImageBufferSize() const
 	}
 	return pixel_count * depth_bytes;
 }
+static_assert(sizeof(TGA2Footer) == 26, "TGA 2.0 footer must match on-disk size.");
+static_assert(sizeof(TGA2Extension) == 495, "TGA 2.0 extension must match on-disk size.");
 
 /****************************************************************************
 *

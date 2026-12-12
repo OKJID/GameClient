@@ -36,8 +36,26 @@
 #include "W3DDevice/GameClient/W3DSnow.h"
 #include "W3DDevice/GameClient/W3DTerrainParticles.h"
 #include "WW3D2/camera.h"
+#include "WW3D2/Renderer.h"
 #include "WW3D2/textureatlas.h"
 
+
+static const float WATER_WAKE_SIZE_BOOST = 2.0f;
+static const float WATER_WAKE_COLOR_BOOST = 1.5f;
+
+static bool needsWaterWakeCompensation(ParticleSystem *sys)
+{
+	const ParticleSystemTemplate *particleTemplate = sys != nullptr ? sys->getTemplate() : nullptr;
+	if (particleTemplate == nullptr)
+	{
+		return false;
+	}
+
+	const AsciiString name = particleTemplate->getName();
+	return name.compareNoCase("BattleShipWaterRipples") == 0
+		|| name.compareNoCase("AirCarrierWaterRipples") == 0
+		|| name.compareNoCase("AmphibWaveRest") == 0;
+}
 
 //------------------------------------------------------------------------------ Performance Timers
 //#include "Common/PerfMetrics.h"
@@ -231,6 +249,8 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 	// Number of particles/points being rendered.
 	UnsignedInt pointCount = 0;
 
+	const Bool useShaderPipeline = Renderer::Has_Shader_Pipeline();
+
 	ParticleSystemManager::ParticleSystemList &particleSysList = TheParticleSystemManager->getAllParticleSystems();
 	for( ParticleSystemManager::ParticleSystemListIt it = particleSysList.begin(); it != particleSysList.end(); ++it)
 	{
@@ -359,6 +379,19 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 			sizeArray[pointCount] = psize;
 
 			RGBAArray[pointCount] = getVertexColor(*p->getColor(), p->getAlpha(), shaderType, useSharedBlendMode);
+
+			if (useShaderPipeline && needsWaterWakeCompensation(sys))
+			{
+				sizeArray[pointCount] *= WATER_WAKE_SIZE_BOOST;
+				RGBAArray[pointCount].X = MIN(1.0f, RGBAArray[pointCount].X * WATER_WAKE_COLOR_BOOST);
+				RGBAArray[pointCount].Y = MIN(1.0f, RGBAArray[pointCount].Y * WATER_WAKE_COLOR_BOOST);
+				RGBAArray[pointCount].Z = MIN(1.0f, RGBAArray[pointCount].Z * WATER_WAKE_COLOR_BOOST);
+			}
+
+			if (useShaderPipeline && !useSharedBlendMode && shaderType == ParticleSystemInfo::ADDITIVE)
+			{
+				RGBAArray[pointCount].W = 1.0f;
+			}
 
 			m_uvRects[pointCount] = uvRect;
 			angleArray[pointCount] = (uint8)(p->getAngle() * 255.0f / (2.0f * PI));

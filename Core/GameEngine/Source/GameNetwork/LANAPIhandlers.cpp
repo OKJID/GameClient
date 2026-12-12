@@ -39,6 +39,7 @@
 #include "GameNetwork/LANAPI.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameClient/MapUtil.h"
+#include <algorithm>
 
 
 void LANAPI::handleRequestLocations( LANMessage *msg, UnsignedInt senderIP )
@@ -272,6 +273,7 @@ void LANAPI::handleRequestJoin( LANMessage *msg, UnsignedInt senderIP )
 	}
 	LANMessage reply;
 	fillInLANMessage( &reply );
+	UnicodeString incomingName = lanWideStrToUnicode(msg->name);
 	if (!m_inLobby && m_currentGame && m_currentGame->getIP(0) == m_localIP)
 	{
 		if (m_currentGame->isGameInProgress())
@@ -286,6 +288,18 @@ void LANAPI::handleRequestJoin( LANMessage *msg, UnsignedInt senderIP )
 		{
 			int player;
 			Bool canJoin = true;
+#if defined(GENONLINE)
+			// shortcut: a kept out player reads that the game is full, give it a reason of its own once no older client joins LAN games
+			if (std::find(m_keptOut.begin(), m_keptOut.end(), senderIP) != m_keptOut.end())
+			{
+				reply.messageType = LANMessage::MSG_JOIN_DENY;
+				lanWideStrCopy(reply.GameNotJoined.gameName, m_currentGame->getName().str(), ARRAY_SIZE(reply.GameNotJoined.gameName));
+				reply.GameNotJoined.reason = LANAPIInterface::RET_GAME_FULL;
+				reply.GameNotJoined.gameIP = m_localIP;
+				reply.GameNotJoined.playerIP = senderIP;
+				canJoin = false;
+			}
+#endif
 
 			// see if the CRCs match
 #if defined(RTS_DEBUG)
@@ -354,7 +368,6 @@ void LANAPI::handleRequestJoin( LANMessage *msg, UnsignedInt senderIP )
 			// should not be in a player name. It should also not consist of only space characters.
 			if (canJoin)
 			{
-				UnicodeString incomingName = lanWideStrToUnicode(msg->name);
 				if (ContainsInvalidChars(incomingName.str()) || !ContainsAnyReadableChars(incomingName.str()))
 				{
 					// Just deny with a duplicate name reason, for backwards compatibility with retail
@@ -372,7 +385,7 @@ void LANAPI::handleRequestJoin( LANMessage *msg, UnsignedInt senderIP )
 			for (player = 0; canJoin && player<MAX_SLOTS; ++player)
 			{
 				LANGameSlot *slot = m_currentGame->getLANSlot(player);
-				if (slot->isHuman() && slot->getName().compare(lanWideStrToUnicode(msg->name).str()) == 0)
+				if (slot->isHuman() && slot->getName().compare(incomingName.str()) == 0)
 				{
 					// just deny duplicates
 					reply.messageType = LANMessage::MSG_JOIN_DENY;
@@ -391,6 +404,24 @@ void LANAPI::handleRequestJoin( LANMessage *msg, UnsignedInt senderIP )
 			{
 				if (m_currentGame->getLANSlot(player)->isOpen())
 				{
+#if defined(GENONLINE)
+					// GenOnline @feature arcticdolphin 11/12/2026 The options of 12 players do not fit the LAN packet, so a 12 slot game takes a player only while they still fit.
+					if (GenOnlineIsWideSlotCount(m_currentGame->getSlotCount()))
+					{
+						const LANGameSlot openSlot = *m_currentGame->getLANSlot(player);
+						LANGameSlot trial;
+						trial.setState(SLOT_PLAYER, incomingName);
+						trial.setIP(senderIP);
+						m_currentGame->setSlot(player, trial);
+						const Bool fits = GenOnlineLanOptionsFit(m_currentGame);
+						m_currentGame->setSlot(player, openSlot);
+						if (!fits)
+						{
+							player = MAX_SLOTS;
+							break;
+						}
+					}
+#endif
 					// OK, add him in.
 					reply.messageType = LANMessage::MSG_JOIN_ACCEPT;
 					lanWideStrCopy(reply.GameJoined.gameName, m_currentGame->getName().str(), ARRAY_SIZE(reply.GameJoined.gameName));
@@ -399,15 +430,15 @@ void LANAPI::handleRequestJoin( LANMessage *msg, UnsignedInt senderIP )
 					reply.GameJoined.playerIP = senderIP;
 
 					LANGameSlot newSlot;
-					newSlot.setState(SLOT_PLAYER, lanWideStrToUnicode(msg->name));
+					newSlot.setState(SLOT_PLAYER, incomingName);
 					newSlot.setIP(senderIP);
 					newSlot.setPort(NETWORK_BASE_PORT_NUMBER);
 					newSlot.setLastHeard(timeGetTime());
 					newSlot.setSerial(msg->GameToJoin.serial);
 					m_currentGame->setSlot(player,newSlot);
-					DEBUG_LOG(("LANAPI::handleRequestJoin - added player %ls at ip 0x%08x to the game", lanWideStrToUnicode(msg->name).str(), senderIP));
+					DEBUG_LOG(("LANAPI::handleRequestJoin - added player %ls at ip 0x%08x to the game", incomingName.str(), senderIP));
 
-					OnPlayerJoin(player, lanWideStrToUnicode(msg->name));
+					OnPlayerJoin(player, incomingName);
 					responseIP = 0;
 
 					break;

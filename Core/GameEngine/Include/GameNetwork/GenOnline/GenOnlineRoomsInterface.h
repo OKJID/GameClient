@@ -271,6 +271,9 @@ public:
 
 	int GetCurrentRoomIndex() const { return m_CurrentRoomIndex; }
 	std::optional<int> GetEffectiveRoomID() const { return m_EffectiveRoomID; }
+	// The room of the last channel list, or null when the list no longer holds it.
+	const GenOnlineRealtime::ChannelInfo* GetRealtimeChannel(int roomID) const;
+	const std::vector<GenOnlineRealtime::ChannelInfo>& GetRealtimeChannels() const { return m_vecRealtimeChannels; }
 
 	// The realtime hub sends the rooms with Ready and the members as events.
 	void SetRealtimeRooms(const std::vector<GenOnlineRealtime::ChannelInfo>& rooms);

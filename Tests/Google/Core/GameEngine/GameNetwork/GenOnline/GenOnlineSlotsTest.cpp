@@ -126,6 +126,14 @@ TEST(GenOnlineSlots, ReplayMagicFollowsSlotCount)
 	EXPECT_EQ(GenOnlineReplaySlots("GENR10"), 0);
 }
 
+// A lobby list entry and a lobby state both size the game from the slots the service lists.
+TEST(GenOnlineSlots, LobbySlotCountFollowsListedSlots)
+{
+	EXPECT_EQ(GENONLINE_MAX_SLOTS, GenOnlineSlotCountForListedSlots(12));
+	EXPECT_EQ(GENONLINE_RETAIL_SLOTS, GenOnlineSlotCountForListedSlots(8));
+	EXPECT_EQ(GENONLINE_RETAIL_SLOTS, GenOnlineSlotCountForListedSlots(0));
+}
+
 TEST(GenOnlineSlots, UnknownSlotCountFallsBackToEight)
 {
 	NetworkSlots slots(10);
@@ -153,6 +161,14 @@ TEST(GenOnlineSlots, LayoutNameFollowsSlotCount)
 	ASSERT_TRUE(GenOnlineSlotLayoutName(name, sizeof(name), "Diplomacy.wnd", 12));
 	EXPECT_STREQ(name, "Diplomacy12.wnd");
 	EXPECT_FALSE(GenOnlineSlotLayoutName(name, 8, "Diplomacy.wnd", 12));
+}
+
+TEST(GenOnlineSlots, LayoutSlotCountFollowsFileName)
+{
+	EXPECT_EQ(GenOnlineLayoutSlotCount("Menus/SkirmishGameOptionsMenu.wnd"), 8);
+	EXPECT_EQ(GenOnlineLayoutSlotCount("Menus/SkirmishGameOptionsMenu12.wnd"), 12);
+	EXPECT_EQ(GenOnlineLayoutSlotCount("Window\\Menus\\LanGameOptionsMenu12.wnd"), 12);
+	EXPECT_EQ(GenOnlineLayoutSlotCount("2.wnd"), 8);
 }
 
 TEST(GenOnlineSlots, RelayKeepsRetailByteInEightSlotGame)
@@ -277,6 +293,68 @@ protected:
 
 }
 
+TEST_F(GenOnlineGameInfoString, ShownSlotsGrowOnlyWhenASlotPastEightIsUsed)
+{
+	SkirmishGameInfo game;
+	fill(game, 12);
+	GameSlot closed;
+	closed.setState(SLOT_CLOSED);
+	for (Int i = GENONLINE_RETAIL_SLOTS; i < 12; ++i)
+		game.setSlot(i, closed);
+	EXPECT_EQ(GenOnlineShownSlotCount(&game), 8);
+
+	GameSlot open;
+	open.setState(SLOT_OPEN);
+	game.setSlot(9, open);
+	EXPECT_EQ(GenOnlineShownSlotCount(&game), 12);
+
+	SkirmishGameInfo retail;
+	fill(retail, 8);
+	EXPECT_EQ(GenOnlineShownSlotCount(&retail), 8);
+	EXPECT_EQ(GenOnlineShownSlotCount(nullptr), 8);
+}
+
+TEST_F(GenOnlineGameInfoString, ColorsPastEightStaySelectableWhileASlotHoldsOne)
+{
+	for (Int i = 0; i < 12; ++i)
+	{
+		char name[16];
+		snprintf(name, sizeof(name), "Color%d", i);
+		TheMultiplayerSettings->newMultiplayerColorDefinition(AsciiString(name));
+	}
+	SkirmishGameInfo game;
+	fill(game, 12);
+	GameSlot closed;
+	closed.setState(SLOT_CLOSED);
+	for (Int i = GENONLINE_RETAIL_SLOTS; i < 12; ++i)
+		game.setSlot(i, closed);
+	EXPECT_EQ(GenOnlineColorCount(&game), 8);
+
+	game.getSlot(0)->setColor(10);
+	EXPECT_EQ(GenOnlineColorCount(&game), 12);
+}
+
+TEST_F(GenOnlineGameInfoString, ColorCountAfterCloseIgnoresOpenSlots)
+{
+	for (Int i = 0; i < 12; ++i)
+	{
+		char name[16];
+		snprintf(name, sizeof(name), "Color%d", i);
+		TheMultiplayerSettings->newMultiplayerColorDefinition(AsciiString(name));
+	}
+	SkirmishGameInfo game;
+	fill(game, 12);
+	GameSlot closed;
+	closed.setState(SLOT_CLOSED);
+	for (Int i = GENONLINE_RETAIL_SLOTS; i < 12; ++i)
+		game.setSlot(i, closed);
+	GameSlot open;
+	open.setState(SLOT_OPEN);
+	game.setSlot(9, open);
+	EXPECT_EQ(GenOnlineColorCount(&game), 12);
+	EXPECT_EQ(GenOnlineColorCount(&game, TRUE), 8);
+}
+
 TEST_F(GenOnlineGameInfoString, EightSlotStringKeepsRetailSlotList)
 {
 	SkirmishGameInfo game;
@@ -305,6 +383,24 @@ TEST_F(GenOnlineGameInfoString, TwelveSlotStringRoundTrips)
 	EXPECT_EQ(parsed.getSlotCount(), 12);
 	EXPECT_TRUE(parsed.getSlot(11)->isAI());
 	EXPECT_STREQ(GameInfoToAsciiString(&parsed).str(), options.str());
+}
+
+// The LAN packet holds the options of eight players with long names, twelve players never fit.
+TEST_F(GenOnlineGameInfoString, LanOptionsFitEightPlayersButNotTwelve)
+{
+	SkirmishGameInfo game;
+	fill(game, 12);
+	for (Int i = 0; i < 12; ++i)
+	{
+		GameSlot human;
+		UnicodeString name;
+		name.format(L"LongPlayer%02d", i);
+		human.setState(SLOT_PLAYER, name, 0x0A000001 + i);
+		game.setSlot(i, human);
+		if (i < 8)
+			EXPECT_TRUE(GenOnlineLanOptionsFit(&game)) << "players " << i + 1;
+	}
+	EXPECT_FALSE(GenOnlineLanOptionsFit(&game));
 }
 
 TEST_F(GenOnlineGameInfoString, SlotListOfOtherLengthIsRefused)

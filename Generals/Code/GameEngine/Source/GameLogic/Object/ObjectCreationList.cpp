@@ -1113,7 +1113,12 @@ protected:
 				DUMPREAL(m_extraFriction);
 
 				// if omitted from INI, calc it based on intensity.
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 09/12/2026 Only the fallback spin is per base frame because the parsed rates are already per logic frame.
+				Real spinRate		= m_spinRate >= 0.0f ? m_spinRate : (PI/32.0f) * m_dispositionIntensity / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 				Real spinRate		= m_spinRate >= 0.0f ? m_spinRate : (PI/32.0f) * m_dispositionIntensity;
+#endif
 
 				// Treat these as overrides.
 				Real yawRate		= m_yawRate		>= 0.0f ? m_yawRate		: spinRate;
@@ -1128,9 +1133,6 @@ protected:
 				Real yaw = GameLogicRandomValueReal( -yawRate, yawRate );
 				Real roll = GameLogicRandomValueReal( -rollRate, rollRate );
 				Real pitch = GameLogicRandomValueReal( -pitchRate, pitchRate );
-#if defined(GENONLINE)
-				yaw /= (Real)LOGICFRAMES_PER_BASEFRAME; roll /= (Real)LOGICFRAMES_PER_BASEFRAME; pitch /= (Real)LOGICFRAMES_PER_BASEFRAME;
-#endif
 				DUMPREAL(yaw);
 				DUMPREAL(roll);
 				DUMPREAL(pitch);

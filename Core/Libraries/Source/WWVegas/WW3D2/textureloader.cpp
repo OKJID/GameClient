@@ -47,6 +47,7 @@
 #include "ww3d.h"
 #include "assetmgr.h"
 #include "dx8wrapper.h"
+#include "Renderer.h"
 #include "dx8caps.h"
 #include "missingtexture.h"
 #include "WWLib/TARGA.h"
@@ -57,14 +58,174 @@
 #include "ddsfile.h"
 #include "bitmaphandler.h"
 #include "WWDebug/wwprofile.h"
-#if defined(GENONLINE) && !defined(__APPLE__)
+#if defined(GENONLINE) && !defined(GGC_RENDER_BACKEND_BGFX) && !defined(__APPLE__)
 #include "GenOnlineD3D8To9.h"
+#endif
+#if defined(GGC_RENDER_BACKEND_BGFX)
+#include "DXTUtils.h"
+#include <algorithm>
+#include <cstring>
 #endif
 
 bool TextureLoader::TextureLoadSuspended;
 int TextureLoader::TextureInactiveOverrideTime = 0;
 
 #define USE_MANAGED_TEXTURES
+
+#if defined(GGC_RENDER_BACKEND_BGFX)
+namespace
+{
+	bool Get_CPU_Texture_Snapshot_Staging_Layout(
+		WW3DFormat format,
+		unsigned int width,
+		unsigned int height,
+		unsigned int &pitch,
+		unsigned int &rows)
+	{
+		switch (format)
+		{
+			case WW3D_FORMAT_R5G6B5:
+			case WW3D_FORMAT_A1R5G5B5:
+			case WW3D_FORMAT_A4R4G4B4:
+			case WW3D_FORMAT_A8:
+			case WW3D_FORMAT_L8:
+			case WW3D_FORMAT_A8R8G8B8:
+			case WW3D_FORMAT_X8R8G8B8:
+			{
+				const unsigned int bytes_per_pixel = Get_Bytes_Per_Pixel(format);
+				if (bytes_per_pixel == 0)
+				{
+					return false;
+				}
+				pitch = width * bytes_per_pixel;
+				rows = height;
+				return true;
+			}
+
+			case WW3D_FORMAT_DXT1:
+			case WW3D_FORMAT_DXT2:
+			case WW3D_FORMAT_DXT3:
+			case WW3D_FORMAT_DXT4:
+			case WW3D_FORMAT_DXT5:
+				pitch = DXT_SurfacePitch(width, format == WW3D_FORMAT_DXT1 ? 8 : 16);
+				rows = DXT_SurfaceRows(height);
+				return true;
+
+			default:
+				return false;
+		}
+	}
+
+	bool Is_CPU_Texture_Snapshot_Staging_Format(WW3DFormat format)
+	{
+		unsigned int pitch = 0;
+		unsigned int rows = 0;
+		return Get_CPU_Texture_Snapshot_Staging_Layout(format, 4, 4, pitch, rows);
+	}
+
+	unsigned int Get_CPU_Texture_Staging_Level_Count(unsigned int width, unsigned int height, unsigned int requested)
+	{
+		unsigned int all_levels = 1;
+		for (unsigned int size = std::max(width, height); size > 1; size >>= 1)
+		{
+			++all_levels;
+		}
+		if (all_levels > MIP_LEVELS_MAX)
+		{
+			all_levels = MIP_LEVELS_MAX;
+		}
+		if (requested == MIP_LEVELS_ALL || requested > all_levels)
+		{
+			return all_levels;
+		}
+		return requested;
+	}
+
+	bool Build_CPU_Texture_Thumbnail(
+		const StringClass& filename,
+		const Vector3& hsv_shift,
+		std::vector<TextureBaseClass::TextureMipSnapshot> &mips)
+	{
+		ThumbnailClass* thumb = ThumbnailManagerClass::Peek_Thumbnail_Instance_From_Any_Manager(filename);
+		if (!thumb)
+		{
+			return false;
+		}
+
+		WWASSERT(thumb->Get_Format()==WW3D_FORMAT_A4R4G4B4);
+		const WW3DFormat dest_format = Get_Valid_Texture_Format(WW3D_FORMAT_A4R4G4B4, false);
+
+		const unsigned int level_count = Get_CPU_Texture_Staging_Level_Count(thumb->Get_Width(), thumb->Get_Height(), MIP_LEVELS_ALL);
+		mips.clear();
+		mips.resize(level_count);
+		unsigned int width = thumb->Get_Width();
+		unsigned int height = thumb->Get_Height();
+		for (unsigned int level = 0; level < level_count; ++level)
+		{
+			TextureBaseClass::TextureMipSnapshot &mip = mips[level];
+			unsigned int pitch = 0;
+			unsigned int rows = 0;
+			if (!Get_CPU_Texture_Snapshot_Staging_Layout(dest_format, width, height, pitch, rows))
+			{
+				mips.clear();
+				return false;
+			}
+			mip.Width = width;
+			mip.Height = height;
+			mip.Pitch = pitch;
+			mip.Format = dest_format;
+			mip.Data.assign(size_t(pitch) * rows, 0);
+			width = std::max(1u, width >> 1);
+			height = std::max(1u, height >> 1);
+		}
+
+		unsigned char *src_surface = thumb->Peek_Bitmap();
+		unsigned src_pitch = thumb->Get_Width() * 2;
+		WW3DFormat src_format = thumb->Get_Format();
+		Vector3 hsv = hsv_shift;
+		for (unsigned int level = 0; level + 1 < level_count; ++level)
+		{
+			BitmapHandlerClass::Copy_Image_Generate_Mipmap(
+				mips[level].Width,
+				mips[level].Height,
+				&mips[level].Data[0],
+				mips[level].Pitch,
+				dest_format,
+				src_surface,
+				src_pitch,
+				src_format,
+				&mips[level + 1].Data[0],
+				mips[level + 1].Pitch,
+				hsv);
+			hsv = Vector3(0.0f, 0.0f, 0.0f);
+			src_format = dest_format;
+			src_surface = &mips[level].Data[0];
+			src_pitch = mips[level].Pitch;
+		}
+
+		if (level_count == 1)
+		{
+			BitmapHandlerClass::Copy_Image(
+				&mips[0].Data[0],
+				mips[0].Width,
+				mips[0].Height,
+				mips[0].Pitch,
+				dest_format,
+				thumb->Peek_Bitmap(),
+				thumb->Get_Width(),
+				thumb->Get_Height(),
+				thumb->Get_Width() * 2,
+				thumb->Get_Format(),
+				nullptr,
+				0,
+				false,
+				hsv_shift);
+		}
+
+		return true;
+	}
+}
+#endif
 
 ////////////////////////////////////////////////////////////////////////////////
 //
@@ -285,7 +446,7 @@ static bool Is_Format_Compressed(WW3DFormat texture_format,bool allow_compressio
 
 	bool compressed=false;
 	if (texture_format!=WW3D_FORMAT_UNKNOWN) {
-		if (!DX8Wrapper::Get_Current_Caps()->Support_DXTC() || !allow_compression) {
+		if (!Renderer::Supports_DXTC() || !allow_compression) {
 			WWASSERT(texture_format!=WW3D_FORMAT_DXT1);
 			WWASSERT(texture_format!=WW3D_FORMAT_DXT2);
 			WWASSERT(texture_format!=WW3D_FORMAT_DXT3);
@@ -305,7 +466,7 @@ static bool Is_Format_Compressed(WW3DFormat texture_format,bool allow_compressio
 	// defined as non-compressed.
 	compressed|=(
 		texture_format==WW3D_FORMAT_UNKNOWN &&
-		DX8Wrapper::Get_Current_Caps()->Support_DXTC() &&
+		Renderer::Supports_DXTC() &&
 		allow_compression);
 
 	return compressed;
@@ -318,9 +479,16 @@ static bool Is_Format_Compressed(WW3DFormat texture_format,bool allow_compressio
 //
 ////////////////////////////////////////////////////////////////////////////////
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+static unsigned s_mainRenderThreadId = 0;
+
+#endif
 void TextureLoader::Init()
 {
 	WWASSERT(!_TextureLoadThread.Is_Running());
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	s_mainRenderThreadId = ThreadClass::_Get_Current_Thread_ID();
+#endif
 
 	ThumbnailManagerClass::Init();
 
@@ -342,7 +510,11 @@ void TextureLoader::Deinit()
 
 bool TextureLoader::Is_DX8_Thread()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return (ThreadClass::_Get_Current_Thread_ID() == s_mainRenderThreadId);
+#else
 	return (ThreadClass::_Get_Current_Thread_ID() == DX8Wrapper::_Get_Main_Thread_ID());
+#endif
 }
 
 
@@ -359,7 +531,7 @@ void TextureLoader::Validate_Texture_Size
 	unsigned& depth
 )
 {
-	const D3DCAPS8& dx8caps=DX8Wrapper::Get_Current_Caps()->Get_DX8_Caps();
+	const RenderTextureLimits limits=Renderer::Get_Texture_Limits();
 
 	unsigned poweroftwowidth = 1;
 	while (poweroftwowidth < width)
@@ -379,20 +551,20 @@ void TextureLoader::Validate_Texture_Size
 		poweroftwodepth <<= 1;
 	}
 
-	if (poweroftwowidth>dx8caps.MaxTextureWidth)
+	if (poweroftwowidth>limits.max_width)
 	{
-		poweroftwowidth=dx8caps.MaxTextureWidth;
+		poweroftwowidth=limits.max_width;
 	}
-	if (poweroftwoheight>dx8caps.MaxTextureHeight)
+	if (poweroftwoheight>limits.max_height)
 	{
-		poweroftwoheight=dx8caps.MaxTextureHeight;
+		poweroftwoheight=limits.max_height;
 	}
-	if (poweroftwodepth>dx8caps.MaxVolumeExtent)
+	if (poweroftwodepth>limits.max_volume_extent)
 	{
-		poweroftwodepth=dx8caps.MaxVolumeExtent;
+		poweroftwodepth=limits.max_volume_extent;
 	}
 
-	const unsigned maxTextureAspectRatio = dx8caps.MaxTextureAspectRatio;
+	const unsigned maxTextureAspectRatio = limits.max_aspect_ratio;
 	if (maxTextureAspectRatio != 0)
 	{
 		if (poweroftwowidth>poweroftwoheight)
@@ -630,6 +802,86 @@ IDirect3DSurface8* TextureLoader::Load_Surface_Immediate(
 	return d3d_surface;
 }
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+bool TextureLoader::Load_Surface_Image_Immediate(
+	const StringClass& filename,
+	WW3DFormat texture_format,
+	bool allow_compression,
+	SurfaceClass::SurfaceImageData &image)
+{
+	(void)allow_compression;
+	image.Data.clear();
+
+	Targa targa;
+	bool loaded = !TARGA_ERROR_HANDLER(targa.Open(filename, TGA_READMODE),filename);
+	WW3DFormat src_format = WW3D_FORMAT_UNKNOWN;
+	WW3DFormat dest_format = WW3D_FORMAT_UNKNOWN;
+	unsigned src_bpp=0;
+	char palette[256*4];
+	if (loaded)
+	{
+		targa.Header.ImageDescriptor ^= TGAIDF_YORIGIN;
+		Get_WW3D_Format(dest_format,src_format,src_bpp,targa);
+		if (texture_format!=WW3D_FORMAT_UNKNOWN)
+		{
+			dest_format=texture_format;
+		}
+		targa.SetPalette(palette, sizeof(palette));
+		loaded = !TARGA_ERROR_HANDLER(targa.Load(filename, TGAF_IMAGE, false),filename);
+	}
+
+	if (!loaded || src_format==WW3D_FORMAT_UNKNOWN)
+	{
+		std::vector<TextureBaseClass::TextureMipSnapshot> mips;
+		MissingTexture::Build_CPU_Texture_Mips(mips);
+		image.Format = mips[0].Format;
+		image.Width = mips[0].Width;
+		image.Height = mips[0].Height;
+		image.Pitch = mips[0].Pitch;
+		image.Data.swap(mips[0].Data);
+		return true;
+	}
+
+	const unsigned width=targa.Header.Width;
+	const unsigned height=targa.Header.Height;
+	if (src_format==WW3D_FORMAT_A1R5G5B5 || src_format==WW3D_FORMAT_R5G6B5 || src_format==WW3D_FORMAT_A4R4G4B4 ||
+		src_format==WW3D_FORMAT_P8 || src_format==WW3D_FORMAT_L8)
+	{
+		dest_format=WW3D_FORMAT_A8R8G8B8;
+	}
+	dest_format=Get_Valid_Texture_Format(dest_format,false);
+	if (Get_Bytes_Per_Pixel(dest_format)==0 ||
+		dest_format==WW3D_FORMAT_DXT1 || dest_format==WW3D_FORMAT_DXT2 || dest_format==WW3D_FORMAT_DXT3 ||
+		dest_format==WW3D_FORMAT_DXT4 || dest_format==WW3D_FORMAT_DXT5)
+	{
+		dest_format=WW3D_FORMAT_A8R8G8B8;
+	}
+
+	image.Format = dest_format;
+	image.Width = width;
+	image.Height = height;
+	image.Pitch = width * Get_Bytes_Per_Pixel(dest_format);
+	image.Data.assign(size_t(image.Pitch) * height, 0);
+
+	BitmapHandlerClass::Copy_Image(
+		&image.Data[0],
+		width,
+		height,
+		image.Pitch,
+		dest_format,
+		(unsigned char*)targa.GetImage(),
+		width,
+		height,
+		width*src_bpp,
+		src_format,
+		(unsigned char*)targa.GetPalette(),
+		targa.Header.CMapDepth>>3,
+		false);
+
+	return true;
+}
+#endif
+
 
 void TextureLoader::Request_Thumbnail(TextureBaseClass *tc)
 {
@@ -639,9 +891,16 @@ void TextureLoader::Request_Thumbnail(TextureBaseClass *tc)
 	FastCriticalSectionClass::LockClass lock(_ForegroundCriticalSection);
 
 	// Has a Direct3D texture already been loaded?
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (tc->Has_CPU_Texture_Mips())
+	{
+		return;
+	}
+#else
 	if (tc->Peek_D3D_Base_Texture()) {
 		return;
 	}
+#endif
 
 	TextureLoadTaskClass *task = tc->ThumbnailLoadTask;
 
@@ -971,6 +1230,26 @@ void TextureLoader::Load_Thumbnail(TextureBaseClass *tc)
 	// All D3D operations must run from main thread
 	WWASSERT(Is_DX8_Thread());
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (tc->Get_Asset_Type()==TextureBaseClass::TEX_REGULAR)
+	{
+		std::vector<TextureBaseClass::TextureMipSnapshot> mips;
+		const bool has_thumbnail = Build_CPU_Texture_Thumbnail(tc->Get_Full_Path(), tc->Get_HSV_Shift(), mips);
+		if (!has_thumbnail)
+		{
+			MissingTexture::Build_CPU_Texture_Mips(mips);
+		}
+		tc->Set_CPU_Texture_Snapshot(std::move(mips));
+		tc->Mark_Missing_Texture(!has_thumbnail);
+		tc->LastAccessed = WW3D::Get_Sync_Time();
+		if (Renderer::Is_Initialized())
+		{
+			Renderer::Invalidate_Cached_Texture(tc);
+		}
+	}
+	return;
+#endif
+
 	// load thumbnail texture
 	IDirect3DTexture8 *d3d_texture = Load_Thumbnail(tc->Get_Full_Path(),tc->Get_HSV_Shift());
 
@@ -1042,6 +1321,9 @@ TextureLoadTaskClass::TextureLoadTaskClass()
 		LockedSurfacePtr[i]		= nullptr;
 		LockedSurfacePitch[i]	= 0;
 	}
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	UseCPUTextureSnapshotStaging = false;
+#endif
 }
 
 
@@ -1145,6 +1427,10 @@ void TextureLoadTaskClass::Init(TextureBaseClass* tc, TaskType type, PriorityTyp
 		LockedSurfacePtr[i]		= nullptr;
 		LockedSurfacePitch[i]	= 0;
 	}
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	UseCPUTextureSnapshotStaging = false;
+	StagedCPUTextureMips.clear();
+#endif
 
 	switch (Type)
 	{
@@ -1172,6 +1458,10 @@ void TextureLoadTaskClass::Deinit()
 	for (int i = 0; i < MIP_LEVELS_MAX; ++i) {
 		WWASSERT(LockedSurfacePtr[i] == nullptr);
 	}
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	UseCPUTextureSnapshotStaging = false;
+	StagedCPUTextureMips.clear();
+#endif
 
 	if (Texture) {
 		switch (Type) {
@@ -1242,7 +1532,11 @@ bool TextureLoadTaskClass::Begin_Load()
 bool TextureLoadTaskClass::Load()
 {
 	WWMEMLOG(MEM_TEXTURE);
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	WWASSERT(UseCPUTextureSnapshotStaging);
+#else
 	WWASSERT(Peek_D3D_Texture());
+#endif
 
 	bool loaded = false;
 
@@ -1304,7 +1598,7 @@ void TextureLoadTaskClass::Apply_Missing_Texture()
 	WWASSERT(TextureLoader::Is_DX8_Thread());
 	WWASSERT(!D3DTexture);
 
-#if defined(GENONLINE) && !defined(__APPLE__)
+#if defined(GENONLINE) && !defined(GGC_RENDER_BACKEND_BGFX) && !defined(__APPLE__)
 	// GenOnline @feature arcticdolphin 02/12/2026 The release log names the textures that show the missing texture instead.
 	static unsigned failures = 0;
 	if (GenOnlineD3D8To9ShouldLogFailure(++failures))
@@ -1312,6 +1606,14 @@ void TextureLoadTaskClass::Apply_Missing_Texture()
 		DX8Wrapper::GenOnline_Log("[RENDER] texture %s shows the missing texture (failure %u)", Texture != nullptr ? Texture->Get_Full_Path().str() : "?", failures);
 	}
 #endif
+
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	UseCPUTextureSnapshotStaging = false;
+	StagedCPUTextureMips.clear();
+	Apply_CPU_Missing_Texture(true);
+	return;
+#endif
+
 	D3DTexture = MissingTexture::_Get_Missing_Texture();
 	Apply(true);
 }
@@ -1319,6 +1621,17 @@ void TextureLoadTaskClass::Apply_Missing_Texture()
 
 void TextureLoadTaskClass::Apply(bool initialize)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (UseCPUTextureSnapshotStaging)
+	{
+		Commit_CPU_Texture_Staging(initialize);
+	}
+	else
+	{
+		Apply_CPU_Missing_Texture(initialize);
+	}
+	return;
+#endif
 	WWASSERT(D3DTexture);
 
 	// Verify that none of the mip levels are locked
@@ -1574,6 +1887,10 @@ bool TextureLoadTaskClass::Begin_Compressed_Load()
 
 	Apply_Mip_Reduction(MipLevelCount, Reduction, Width, Height, orig_mip_count);
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	UseCPUTextureSnapshotStaging = Texture->As_TextureClass() != nullptr && Is_CPU_Texture_Snapshot_Staging_Format(Format);
+	return UseCPUTextureSnapshotStaging;
+#else
 	D3DTexture	= DX8Wrapper::_Create_DX8_Texture
 	(
 		Width,
@@ -1589,6 +1906,7 @@ bool TextureLoadTaskClass::Begin_Compressed_Load()
 
 	// Texture creation can fail, e.g. when out of memory
 	return D3DTexture != nullptr;
+#endif
 }
 
 bool TextureLoadTaskClass::Begin_Uncompressed_Load()
@@ -1644,6 +1962,11 @@ bool TextureLoadTaskClass::Begin_Uncompressed_Load()
 		Format = Get_Valid_Texture_Format(Format, false);
 	}
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	MipLevelCount = Texture->MipLevelCount;
+	UseCPUTextureSnapshotStaging = Texture->As_TextureClass() != nullptr && Is_CPU_Texture_Snapshot_Staging_Format(Format);
+	return UseCPUTextureSnapshotStaging;
+#else
 	D3DTexture = DX8Wrapper::_Create_DX8_Texture
 	(
 		Width,
@@ -1658,11 +1981,17 @@ bool TextureLoadTaskClass::Begin_Uncompressed_Load()
 	);
 
 	return D3DTexture != nullptr;
+#endif
 }
 
 
 void TextureLoadTaskClass::Lock_Surfaces()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	MipLevelCount = Get_CPU_Texture_Staging_Level_Count(Width, Height, MipLevelCount);
+	Allocate_CPU_Texture_Staging();
+	return;
+#endif
 	MipLevelCount = D3DTexture->GetLevelCount();
 
 	for (unsigned int i = 0; i < MipLevelCount; ++i)
@@ -1686,6 +2015,13 @@ void TextureLoadTaskClass::Lock_Surfaces()
 
 void TextureLoadTaskClass::Unlock_Surfaces()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	for (unsigned int i = 0; i < MipLevelCount; ++i)
+	{
+		LockedSurfacePtr[i] = nullptr;
+	}
+	return;
+#endif
 	for (unsigned int i = 0; i < MipLevelCount; ++i)
 	{
 		if (LockedSurfacePtr[i])
@@ -1909,6 +2245,96 @@ unsigned int TextureLoadTaskClass::Get_Locked_Surface_Pitch(unsigned int level) 
 	return LockedSurfacePitch[level];
 }
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+void TextureLoadTaskClass::Allocate_CPU_Texture_Staging()
+{
+	WWASSERT(UseCPUTextureSnapshotStaging);
+	WWASSERT(MipLevelCount > 0 && MipLevelCount <= MIP_LEVELS_MAX);
+
+	StagedCPUTextureMips.clear();
+	StagedCPUTextureMips.resize(MipLevelCount);
+
+	unsigned int width = Width;
+	unsigned int height = Height;
+
+	for (unsigned int level = 0; level < MipLevelCount; ++level)
+	{
+		TextureBaseClass::TextureMipSnapshot &mip = StagedCPUTextureMips[level];
+		unsigned int pitch = 0;
+		unsigned int rows = 0;
+		const bool valid_layout = Get_CPU_Texture_Snapshot_Staging_Layout(Format, width, height, pitch, rows);
+		WWASSERT(valid_layout);
+		(void)valid_layout;
+
+		mip.Width = width;
+		mip.Height = height;
+		mip.Pitch = pitch;
+		mip.Format = Format;
+		mip.Data.assign(size_t(mip.Pitch) * rows, 0);
+		LockedSurfacePtr[level] = &mip.Data[0];
+		LockedSurfacePitch[level] = mip.Pitch;
+
+		width = std::max(1u, width >> 1);
+		height = std::max(1u, height >> 1);
+	}
+}
+
+void TextureLoadTaskClass::Commit_CPU_Texture_Staging(bool initialize)
+{
+	WWASSERT(UseCPUTextureSnapshotStaging);
+	WWASSERT(Texture != nullptr);
+
+	TextureClass *texture = Texture->As_TextureClass();
+	WWASSERT(texture != nullptr);
+	texture->TextureFormat = Format;
+	if (!StagedCPUTextureMips.empty())
+	{
+		Texture->Width = StagedCPUTextureMips[0].Width;
+		Texture->Height = StagedCPUTextureMips[0].Height;
+	}
+	Texture->Set_CPU_Texture_Snapshot(std::move(StagedCPUTextureMips));
+	StagedCPUTextureMips.clear();
+	Texture->Mark_Missing_Texture(false);
+	if (initialize)
+	{
+		Texture->Initialized = true;
+	}
+	Texture->LastAccessed = WW3D::Get_Sync_Time();
+	if (Renderer::Is_Initialized())
+	{
+		Renderer::Invalidate_Cached_Texture(texture);
+	}
+	UseCPUTextureSnapshotStaging = false;
+}
+
+void TextureLoadTaskClass::Apply_CPU_Missing_Texture(bool initialize)
+{
+	WWASSERT(Texture != nullptr);
+
+	std::vector<TextureBaseClass::TextureMipSnapshot> mips;
+	MissingTexture::Build_CPU_Texture_Mips(mips);
+	WWASSERT(!mips.empty());
+	TextureClass *texture = Texture->As_TextureClass();
+	if (initialize)
+	{
+		if (texture != nullptr)
+		{
+			texture->TextureFormat = mips[0].Format;
+		}
+		Texture->Width = mips[0].Width;
+		Texture->Height = mips[0].Height;
+		Texture->Initialized = true;
+	}
+	Texture->Set_CPU_Texture_Snapshot(std::move(mips));
+	Texture->Mark_Missing_Texture(true);
+	Texture->LastAccessed = WW3D::Get_Sync_Time();
+	if (Renderer::Is_Initialized())
+	{
+		Renderer::Invalidate_Cached_Texture(Texture);
+	}
+}
+#endif
+
 
 
 
@@ -2098,6 +2524,9 @@ void CubeTextureLoadTaskClass::Unlock_Surfaces()
 
 bool CubeTextureLoadTaskClass::Begin_Compressed_Load()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return false;
+#endif
 	unsigned orig_width,orig_height,orig_depth,orig_mip_count,orig_reduction;
 	WW3DFormat orig_format;
 	if (!Get_Texture_Information
@@ -2145,6 +2574,9 @@ bool CubeTextureLoadTaskClass::Begin_Compressed_Load()
 
 bool CubeTextureLoadTaskClass::Begin_Uncompressed_Load()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return false;
+#endif
 	unsigned orig_width,orig_height,orig_depth,orig_mip_count,orig_reduction;
 	WW3DFormat orig_format;
 	if (!Get_Texture_Information
@@ -2404,6 +2836,9 @@ void VolumeTextureLoadTaskClass::Unlock_Surfaces()
 
 bool VolumeTextureLoadTaskClass::Begin_Compressed_Load()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return false;
+#endif
 	unsigned orig_width,orig_height,orig_depth,orig_mip_count,orig_reduction;
 	WW3DFormat orig_format;
 	if (!Get_Texture_Information
@@ -2453,6 +2888,9 @@ bool VolumeTextureLoadTaskClass::Begin_Compressed_Load()
 
 bool VolumeTextureLoadTaskClass::Begin_Uncompressed_Load()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return false;
+#endif
 	unsigned orig_width,orig_height,orig_depth,orig_mip_count,orig_reduction;
 	WW3DFormat orig_format;
 	if (!Get_Texture_Information

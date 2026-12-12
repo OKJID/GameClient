@@ -39,7 +39,7 @@
 #include "Common/MultiplayerSettings.h"
 #include "Common/PlayerTemplate.h"
 #if defined(GENONLINE)
-#include "Common/Version.h"
+#include "Common/version.h"
 #else
 #include "Common/version.h"
 #endif
@@ -86,6 +86,7 @@
 #include "GameNetwork/GenOnline/GenOnlineLobbyInterface.h"
 #include "GameClient/GenOnlineMenus.h"
 #include "GameNetwork/GenOnline/GenOnlineAnticheatKind.h"
+#include "GameNetwork/GenOnline/GenOnlineGameFolder.h"
 #include "GameNetwork/GenOnline/GenOnlineDefines.h"
 #include "GameClient/GenOnlineUIKit.h"
 #include "GameClient/GenOnlineMiniProfile.h"
@@ -410,6 +411,21 @@ static Bool lobbyMatchesSearch(const LobbyEntry& lobby, const std::wstring& lowe
 		|| toLowerWide(lobbyMapDisplayName(lobby).str()).find(lowerSearch) != std::wstring::npos;
 }
 
+// GenOnline @feature arcticdolphin 09/12/2026 The Filters menu of the lobby hides the games that fail its toggles.
+static Bool lobbyPassesFilter(const LobbyEntry& lobby)
+{
+	GenOnlineLobbyFilterFacts facts;
+	facts.currentPlayers = lobby.current_players;
+	facts.maxPlayers = lobby.max_players;
+	facts.passworded = lobby.passworded;
+	facts.easyAnticheat = ParseAnticheatKind(lobby.anticheat) == EAnticheatKind::Eac;
+	facts.ranked = lobby.track_stats;
+	facts.game = lobby.game;
+	facts.name = lobby.name;
+	facts.map = to_utf8(lobbyMapDisplayName(lobby).str());
+	return GenOnlineLobbyPassesFilter(GenOnlineServicesManager::Settings.Lobby_Filter(), facts, GenOnlineGameFolder::RunningGameKey());
+}
+
 #else
 		if (windowSortBuddies)
 		{
@@ -548,7 +564,7 @@ static GameWinDrawFunc s_gameListDraw = nullptr;
 #if defined(GENONLINE)
 static Int LatencyBars(Int ms)
 {
-	return ms < 50 ? 5 : ms < 90 ? 4 : ms < 130 ? 3 : ms < 200 ? 2 : 1;
+	return ms < 80 ? 5 : ms < 150 ? 4 : ms < 250 ? 3 : ms < 400 ? 2 : 1;
 }
 #endif
 
@@ -636,7 +652,7 @@ static void gameTooltip(GameWindow *window,
 		return;
 	}
 	// GenOnline @feature arcticdolphin 04/12/2026 Columns with a short tooltip of their own hide the game card.
-	if (col == COLUMN_PING || col == COLUMN_NUMPLAYERS || col == COLUMN_PASSWORD || col == COLUMN_GAME || col == COLUMN_ANTICHEAT || col == COLUMN_USE_STATS)
+	if (col == COLUMN_PING || col == COLUMN_NUMPLAYERS || col == COLUMN_PASSWORD || col == COLUMN_GAME || col == COLUMN_ANTICHEAT || col == COLUMN_USE_STATS || col == COLUMN_OBSERVER)
 	{
 		GenOnlineHidePlayerCard();
 	}
@@ -699,6 +715,12 @@ static void gameTooltip(GameWindow *window,
 	{
 		TheMouse->setCursorTooltip( lobbyEntry.game == "generals" ? TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOGameGenerals", L"Generals")
 			: lobbyEntry.game == "zerohour" ? TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOGameZeroHour", L"Zero Hour") : UnicodeString::TheEmptyString, 10, nullptr, 2.0f );
+		return;
+	}
+	// GenOnline @feature arcticdolphin 09/12/2026 The eye column tells that the lobby takes observers.
+	if (col == COLUMN_OBSERVER)
+	{
+		TheMouse->setCursorTooltip( lobbyEntry.allow_observers ? TheGameText->FETCH_OR_SUBSTITUTE("TOOLTIP:GOObserversAllowed", L"Observers allowed") : UnicodeString::TheEmptyString, 10, nullptr, 2.0f );
 		return;
 	}
 	// GenOnline @feature arcticdolphin 22/11/2026 The shield column names the anti-cheat the lobby requires.
@@ -1943,20 +1965,20 @@ void RefreshGameListBox( GameWindow *win, Bool showMap )
 
 				populateBuddyGames(vecLobbies);
 
-				if (!theLobbySearchText.isEmpty())
+				if (!theLobbySearchText.isEmpty() || GenOnlineServicesManager::Settings.Lobby_Filter().ActiveCount() > 0)
 				{
 					const std::wstring lowerSearch = toLowerWide(theLobbySearchText.str());
 					std::vector<LobbyEntry> matching;
 					matching.reserve(vecLobbies.size());
 					for (const LobbyEntry& lobby : vecLobbies)
 					{
-						if (lobbyMatchesSearch(lobby, lowerSearch))
+						if (lobbyMatchesSearch(lobby, lowerSearch) && lobbyPassesFilter(lobby))
 							matching.push_back(lobby);
 					}
 					vecLobbies = matching;
 					if (vecLobbies.empty())
 					{
-						GenOnlineSetGameListEmptyText(UnicodeString(L"No lobbies match your search"));
+						GenOnlineSetGameListEmptyText(UnicodeString(L"No lobbies match your search and filters"));
 						GadgetListBoxSetSelected(win, -1);
 						clearBuddyGames();
 						return;
@@ -2266,3 +2288,10 @@ void playerTemplateListBoxTooltip(GameWindow *wndListBox, WinInstanceData *instD
 	// use no tooltip delay here
 	TheMouse->setCursorTooltip(ustringTooltip, 0);
 }
+
+#if defined(GENONLINE)
+void GenOnlineAlignGameListHeaders()
+{
+	alignGameListHeaders(listboxLobbyGamesLarge);
+}
+#endif

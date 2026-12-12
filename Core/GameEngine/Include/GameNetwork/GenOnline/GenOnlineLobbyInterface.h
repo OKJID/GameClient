@@ -90,7 +90,9 @@ struct LobbyEntry
 	bool map_official = false;
 	int current_players = 0;
 	int max_players = 0;
-	int slot_count = GENONLINE_RETAIL_SLOTS; // the service sends 12 slots for a 12 slot lobby only
+	int slot_count = GENONLINE_RETAIL_SLOTS;
+	// Whether the user who made the lobby held the twelve slot permission, unknown from an older service.
+	std::optional<bool> twelve_slots;
 	bool vanilla_teams = false;
 	uint32_t starting_cash = 0;
 	bool limit_superweapons = false;

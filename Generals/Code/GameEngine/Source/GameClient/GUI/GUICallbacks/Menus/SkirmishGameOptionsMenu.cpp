@@ -58,6 +58,7 @@
 #if defined(GENONLINE)
 #include "GameClient/MapPreviewIcons.h"
 #include "Common/FramePacer.h"
+#include "GameClient/GenOnlineUIKit.h"
 #endif
 #include "GameClient/Mouse.h"
 #include "GameClient/GameWindowTransitions.h"
@@ -68,6 +69,10 @@
 #include "GameClient/MessageBox.h"
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/GUIUtil.h"
+#if defined(GENONLINE)
+#include "GameClient/GenOnlineStartingCash.h"
+#include "GameNetwork/GenOnline/GenOnlineDefines.h"
+#endif
 #include "GameNetwork/IPEnumeration.h"
 #include "WWDownload/Registry.h"
 #if defined(GENONLINE)
@@ -144,6 +149,12 @@ static GameWindow *buttonSelectMap = nullptr;
 #if defined(GENONLINE)
 // GenOnline @feature arcticdolphin 02/12/2026 The starting cash combo box exists in the GenOnline layout.
 static GameWindow *comboBoxStartingCash = nullptr;
+#if defined(GENONLINE)
+static Bool s_startingCashFocused = FALSE;
+static GameWindow *cameraHeightLabel = nullptr;
+static GameWindow *textEntryCameraHeight = nullptr;
+static Bool s_cameraHeightFocused = FALSE;
+#endif
 #endif
 static GameWindow *textEntryMapDisplay = nullptr;
 static GameWindow *buttonReset = nullptr;
@@ -771,6 +782,10 @@ void positionAdditionalImages( MapMetaData *mmd, GameWindow *mapWindow, Bool for
 
 void positionStartSpots( AsciiString mapName, GameWindow *buttonMapStartPositions[], GameWindow *mapWindow)
 {
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 11/12/2026 The setup screens show the supply and tech icons of the map under it, like the map select.
+	GenOnlineMapLegendShowForPreview(mapWindow, mapName);
+#endif
 	AsciiString lowerMap = mapName;
 	lowerMap.toLower();
 	std::map<AsciiString, MapMetaData>::iterator it = TheMapCache->find(lowerMap);
@@ -926,7 +941,11 @@ void updateMapStartSpots( GameInfo *myGame, GameWindow *buttonMapStartPositions[
 				GadgetButtonSetText(buttonMapStartPositions[gs->getApparentStartPos()], TheGameText->fetch(displayNumber));
 #if defined(GENONLINE)
 				// GenOnline @feature arcticdolphin 21/11/2026 Colour the start position number by team.
-				GadgetTextEntrySetTextColor(buttonMapStartPositions[gs->getApparentStartPos()], (gs->getTeamNumber() >= 0) ? GetTeamUiColor(gs->getTeamNumber()) : GameMakeColor(255, 255, 255, 255));
+				// GenOnline @bugfix arcticdolphin 08/12/2026 The load screen has 8 start position buttons, so a 12 player map start past them has no button to colour.
+				if (buttonMapStartPositions[gs->getApparentStartPos()] != nullptr)
+				{
+					GadgetTextEntrySetTextColor(buttonMapStartPositions[gs->getApparentStartPos()], (gs->getTeamNumber() >= 0) ? GetTeamUiColor(gs->getTeamNumber()) : GameMakeColor(255, 255, 255, 255));
+				}
 #endif
 			}
 		}
@@ -935,6 +954,11 @@ void updateMapStartSpots( GameInfo *myGame, GameWindow *buttonMapStartPositions[
 			if(gs->getStartPos() >=0 && gs->getStartPos() < mmd.m_numPlayers && gs->getPlayerTemplate() > PLAYERTEMPLATE_MIN )
 			{
 				AsciiString displayNumber;
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 08/12/2026 A layout with fewer start position buttons than the map has starts skips the extra starts.
+				if (buttonMapStartPositions[gs->getStartPos()] == nullptr)
+					continue;
+#endif
 				displayNumber.format("NUMBER:%d",i + 1);
 				GadgetButtonSetText(buttonMapStartPositions[gs->getStartPos()], TheGameText->fetch(displayNumber));
 				//added start position tooltip
@@ -1075,15 +1099,13 @@ static void handleStartingCashSelection()
 
 	if (myGame && comboBoxStartingCash)
 	{
-		Int selIndex = -1;
-		GadgetComboBoxGetSelectedPos(comboBoxStartingCash, &selIndex);
-		if (selIndex < 0)
-		{
-			return;
-		}
-
+		// the field takes a typed amount, an empty field keeps the current one
+		UnsignedInt value = GenOnlineStartingCashParse(GadgetComboBoxGetText(comboBoxStartingCash));
+		if (value == 0)
+			value = myGame->getStartingCash().countMoney();
+		GenOnlineStartingCashShow(comboBoxStartingCash, value);
 		Money startingCash;
-		startingCash.deposit( (UnsignedInt)(uintptr_t)GadgetComboBoxGetItemData( comboBoxStartingCash, selIndex ), FALSE, FALSE );
+		startingCash.deposit( value, FALSE, FALSE );
 		myGame->setStartingCash( startingCash );
 	}
 }
@@ -1149,6 +1171,13 @@ void InitSkirmishGameGadgets()
 	if (comboBoxStartingCash)
 	{
 		PopulateStartingCashComboBox(comboBoxStartingCash, TheSkirmishGameInfo);
+		GenOnlineStartingCashSetup(comboBoxStartingCash);
+		s_startingCashFocused = FALSE;
+		cameraHeightLabel = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, TheNameKeyGenerator->nameToKey( "SkirmishGameOptionsMenu.wnd:MaxCameraHeightLabel" ) );
+		textEntryCameraHeight = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, TheNameKeyGenerator->nameToKey( "SkirmishGameOptionsMenu.wnd:TextEntryMaxCameraHeight" ) );
+		s_cameraHeightFocused = FALSE;
+		GenOnlineCameraFieldSetup( cameraHeightLabel, textEntryCameraHeight );
+		GenOnlineCameraFieldShow( textEntryCameraHeight, TheSkirmishGameInfo->getMaxCameraHeight() );
 	}
 #endif
 
@@ -1355,6 +1384,11 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
   TheSkirmishGameInfo->init();
   TheSkirmishGameInfo->clearSlotList();
 	TheSkirmishGameInfo->reset();
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 11/12/2026 The game has the slots of the layout the shell opened.
+	const Int layoutSlots = GenOnlineLayoutSlotCount(layout->getFilename().str());
+	TheSkirmishGameInfo->setSlotCount(layoutSlots);
+#endif
   Int localIP = TheSkirmishGameInfo->getSlot(0)->getIP();
 	TheSkirmishGameInfo->setLocalIP(localIP);
 
@@ -1383,6 +1417,11 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	TheSkirmishGameInfo->setSlot(1, gSlot);
 
 	ParseAsciiStringToGameInfo(TheSkirmishGameInfo, prefs.getSlotList());
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 11/12/2026 The saved slot list can come from a game with the other slot count.
+	if (TheSkirmishGameInfo->getSlotCount() != layoutSlots)
+		TheSkirmishGameInfo->setSlotCount(layoutSlots);
+#endif
 	TheSkirmishGameInfo->setSeed(GetTickCount());
 
 	UnsignedInt isPreorder = 0;
@@ -1422,16 +1461,8 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	// GenOnline @feature arcticdolphin 02/12/2026 The combo box shows the starting cash of the skirmish game info.
 	if (comboBoxStartingCash)
 	{
-		Int itemCount = GadgetComboBoxGetLength(comboBoxStartingCash);
-		for (Int index = 0; index < itemCount; index++)
-		{
-			Int value = (Int)(intptr_t)GadgetComboBoxGetItemData(comboBoxStartingCash, index);
-			if (value == TheSkirmishGameInfo->getStartingCash().countMoney())
-			{
-				GadgetComboBoxSetSelectedPos(comboBoxStartingCash, index, TRUE);
-				break;
-			}
-		}
+		if (TheWindowManager->winGetFocus() != GadgetComboBoxGetEditBox(comboBoxStartingCash))
+			GenOnlineStartingCashShow(comboBoxStartingCash, TheSkirmishGameInfo->getStartingCash().countMoney());
 	}
 #endif
 
@@ -1453,6 +1484,13 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	sliderGameSpeed->winSetTooltipFunc( gameSpeedTooltip );
 	if( sliderGameSpeed->winGetChild() != nullptr )
 		sliderGameSpeed->winGetChild()->winSetTooltipFunc( gameSpeedTooltip );
+	// GenOnline @tweak arcticdolphin 09/12/2026 The column headings take the look of the lobby section labels as on the online setup screen.
+	for (const char *heading : { "StaticTextPlayers", "StaticTextColor", "StaticTextFaction", "StaticTextTeam", "StaticTextMapPreview" })
+	{
+		AsciiString name;
+		name.format("SkirmishGameOptionsMenu.wnd:%s", heading);
+		GenOnlineMakeKitSectionLabel(TheWindowManager->winGetWindowFromId(parentSkirmishGameOptions, TheNameKeyGenerator->nameToKey(name)));
+	}
 #endif
 	setFPSTextBox(sliderPos);
 	buttonStart->winSetText(TheGameText->fetch("GUI:Start"));
@@ -1545,6 +1583,17 @@ void SkirmishGameOptionsMenuShutdown( WindowLayout *layout, void *userData )
 //-------------------------------------------------------------------------------------------------
 void SkirmishGameOptionsMenuUpdate( WindowLayout * layout, void *userData)
 {
+#if defined(GENONLINE)
+	if (GenOnlineStartingCashLeft(comboBoxStartingCash, s_startingCashFocused))
+		handleStartingCashSelection();
+	if (GenOnlineFieldLeft(textEntryCameraHeight, s_cameraHeightFocused) && TheSkirmishGameInfo != nullptr)
+	{
+		const Int current = TheSkirmishGameInfo->getMaxCameraHeight() > 0 ? TheSkirmishGameInfo->getMaxCameraHeight() : GENONLINE_DEFAULT_LOBBY_CAMERA_ZOOM;
+		TheSkirmishGameInfo->setMaxCameraHeight( GenOnlineCameraFieldRead( textEntryCameraHeight, current ) );
+		GenOnlineCameraFieldShow( textEntryCameraHeight, TheSkirmishGameInfo->getMaxCameraHeight() );
+	}
+#endif
+
 	if (TheGameLogic->isInShellGame() && TheGameLogic->getFrame() == 1)
 	{
 		SignalUIInteraction(SHELL_SCRIPT_HOOK_SKIRMISH_ENTERED_FROM_GAME);
@@ -1720,7 +1769,12 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 				{
 					sandboxOk = FALSE;
 					//buttonBack->winEnable( false );
+#if defined(GENONLINE)
+					// GenOnline @feature arcticdolphin 11/12/2026 A 12 slot game shows the 12 start positions of the 12 row layout.
+					skirmishMapSelectLayout = TheWindowManager->winCreateLayout( GenOnlineLayoutForSlots("Menus/SkirmishMapSelectMenu.wnd", skirmishSlots()) );
+#else
 					skirmishMapSelectLayout = TheWindowManager->winCreateLayout( "Menus/SkirmishMapSelectMenu.wnd" );
+#endif
 					skirmishMapSelectLayout->runInit();
 					skirmishMapSelectLayout->hide( FALSE );
 					skirmishMapSelectLayout->bringForward();

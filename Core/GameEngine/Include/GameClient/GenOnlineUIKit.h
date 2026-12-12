@@ -33,16 +33,22 @@ void GenOnlineDrawKitStripTab(Int x, Int y, Int width, Int height, Bool first, B
 // Draws the lit row art of the lists with its accent bar, full under the mouse and faint for a row that is only chosen.
 void GenOnlineDrawKitRow(Int left, Int top, Int right, Int bottom, Bool underMouse);
 
+// The ready box of a setup row: a thin kit frame with a crown for the host or a tick for a ready player.
+void GenOnlineDrawReadyBox(Int left, Int top, Int box, Bool host, Bool ready);
+
 // Returns white, or the hover colour of the theme for the text and icon of a lit control.
 Color GenOnlineKitTextColor(Bool lit);
 
 // Plays the click of the layout push buttons for a custom drawn control the player presses.
 void GenOnlinePlayKitClick();
 
+// Gives a static text the look of the lobby section labels: the small label font, the muted colour and upper case text.
+void GenOnlineMakeKitSectionLabel(GameWindow *label);
+
 // Makes a text entry a search field: the hint shows while it is empty, and a clear button at its right end empties it and
 // sends GEM_UPDATE_TEXT to its owner, as typing does, so the owner filters again. The hint is kept as the window text.
 void GenOnlineMakeKitSearchField(GameWindow *entry, const UnicodeString &hint);
-// Shows the hint in an empty text field as the search fields do, without their clear button.
+// Shows the hint in an empty text field as the search fields do.
 void GenOnlineSetKitFieldHint(GameWindow *entry, const UnicodeString &hint);
 
 // Gives a text entry created with WIN_STATUS_IMAGE the field art of the layout text entries.

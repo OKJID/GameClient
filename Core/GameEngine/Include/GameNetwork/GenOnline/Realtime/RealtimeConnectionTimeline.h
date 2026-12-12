@@ -104,6 +104,19 @@ public:
 		return m_events;
 	}
 
+	// The last connected state of this attempt, empty when the attempt never connected.
+	std::string LastConnectedState() const
+	{
+		for (auto it = m_events.rbegin(); it != m_events.rend(); ++it)
+		{
+			if (it->state == "connected_direct" || it->state == "connected_relay")
+			{
+				return it->state;
+			}
+		}
+		return std::string();
+	}
+
 private:
 	std::vector<ConnectionReportEvent> m_events;
 };

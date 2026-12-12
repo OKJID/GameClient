@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Non-Win stub for the legacy
+// GenOnline @fix bobtista 29/04/2026 Non-Win stub for the legacy
 // WWLib RegistryClass. The real implementation is Win-registry only; this
 // gives DX8Wrapper / W3DDisplay something to link against on macOS/Linux.
 // Render-device persistence is rerouted through registry-unix's RegistryIni

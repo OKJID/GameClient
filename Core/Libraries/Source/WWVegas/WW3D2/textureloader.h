@@ -63,6 +63,14 @@ public:
 		WW3DFormat surface_format,		// Pass WW3D_FORMAT_UNKNOWN if you don't care
 		bool allow_compression);
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	static bool Load_Surface_Image_Immediate(
+		const StringClass& filename,
+		WW3DFormat surface_format,
+		bool allow_compression,
+		SurfaceClass::SurfaceImageData &image);
+#endif
+
 	static void	Request_Thumbnail(TextureBaseClass* tc);
 
 	// Adds a loading task to the system. The task if processed in a separate
@@ -246,6 +254,15 @@ class TextureLoadTaskClass : public TextureLoadTaskListNodeClass
 		virtual void			Unlock_Surfaces			();
 
 		void						Apply							(bool initialize);
+
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		void						Allocate_CPU_Texture_Staging();
+		void						Commit_CPU_Texture_Staging(bool initialize);
+		void						Apply_CPU_Missing_Texture(bool initialize);
+
+		bool						UseCPUTextureSnapshotStaging;
+		std::vector<TextureBaseClass::TextureMipSnapshot> StagedCPUTextureMips;
+#endif
 
 		TextureBaseClass*		Texture;
 		IDirect3DBaseTexture8*	D3DTexture;

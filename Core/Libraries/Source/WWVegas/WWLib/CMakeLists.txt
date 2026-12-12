@@ -156,12 +156,28 @@ if(WIN32)
         WWCOMUtil.cpp
         WWCOMUtil.h
     )
+else()
+    list(APPEND WWLIB_SRC
+        registry.h
+        registry_unix_stub.cpp
+    )
+endif()
+
+if(GGC_RENDER_BACKEND STREQUAL "bgfx")
+    list(APPEND WWLIB_SRC
+        GgcRuntimeFlags.cpp
+        GgcRuntimeFlags.h
+    )
 endif()
 
 add_library(core_wwlib STATIC)
 set_target_properties(core_wwlib PROPERTIES OUTPUT_NAME wwlib)
 
 target_sources(core_wwlib PRIVATE ${WWLIB_SRC})
+
+target_include_directories(core_wwlib PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+)
 
 target_precompile_headers(core_wwlib PRIVATE
     [["Precompiled/BasePrecomp.h"]] # Must be first

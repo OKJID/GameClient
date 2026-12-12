@@ -680,7 +680,12 @@ public:
 			if (m_ropes[i].ropeDrawable)
 			{
 				const UnsignedInt ROPE_EXPIRATION_TIME = LOGICFRAMES_PER_SECOND * 5;
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 09/12/2026 The kick is one second of gravity.
+				const Real initialSpeed = TheGlobalData->m_gravity * (Real)LOGICFRAMES_PER_SECOND;
+#else
 				const Real initialSpeed = TheGlobalData->m_gravity * 30;	// give it a little kick
+#endif
 				setRopeSpeed(m_ropes[i].ropeDrawable, initialSpeed, d->m_ropeDropSpeed, TheGlobalData->m_gravity);
 				m_ropes[i].ropeDrawable->setExpirationDate(now + ROPE_EXPIRATION_TIME);
 				m_ropes[i].ropeDrawable = nullptr; // we're done with it, so null it so we won't save it

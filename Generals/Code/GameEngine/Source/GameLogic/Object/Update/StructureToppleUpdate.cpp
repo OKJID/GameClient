@@ -235,7 +235,7 @@ UpdateSleepTime StructureToppleUpdate::update()
 	// The building is in the process of falling over.
 #if defined(GENONLINE)
 	// The fall integrates once per base frame because the acceleration and decay values are authored per base frame.
-	if (m_toppleState == TOPPLESTATE_TOPPLING && TheGameLogic->HasLegacyFrameAdvanced()) {
+	if (m_toppleState == TOPPLESTATE_TOPPLING && TheGameLogic->IsBaseFrame()) {
 #else
 	if (m_toppleState == TOPPLESTATE_TOPPLING) {
 #endif

@@ -16,6 +16,11 @@ if(SOURCE_PATH MATCHES " ")
     message(FATAL_ERROR "FFmpeg does not build in a path with spaces: ${SOURCE_PATH}")
 endif()
 
+if(VCPKG_TARGET_IS_OSX OR VCPKG_TARGET_IS_LINUX)
+    include("${CMAKE_CURRENT_LIST_DIR}/unix.cmake")
+    return()
+endif()
+
 vcpkg_find_acquire_program(NASM)
 get_filename_component(nasm_dir "${NASM}" DIRECTORY)
 vcpkg_acquire_msys(MSYS_ROOT)

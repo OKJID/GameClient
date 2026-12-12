@@ -75,6 +75,8 @@ struct TempIndexStruct
 	float z;
 };
 
+static RenderSortedBatchState Make_Render_Backend_Sorted_State(const RenderStateStruct& render_state);
+
 bool operator <(const TempIndexStruct &l, const TempIndexStruct &r) { return l.z < r.z; }
 bool operator <=(const TempIndexStruct &l, const TempIndexStruct &r) { return l.z <= r.z; }
 bool operator >(const TempIndexStruct &l, const TempIndexStruct &r) { return l.z > r.z; }
@@ -162,6 +164,7 @@ public:
 	unsigned short polygon_count;			// Polygon count to process (3 indices = one polygon)
 	unsigned short min_vertex_index;		// First index used in the vb
 	unsigned short vertex_count;			// Number of vertices used in vb
+	RenderSortedBatchState render_backend_state;
 };
 
 typedef std::list<SortingNodeStruct*> SortingNodeStructList;
@@ -215,7 +218,7 @@ void SortingRendererClass::Insert_Triangles(
 	unsigned short vertex_count)
 {
 	if (!WW3D::Is_Sorting_Enabled()) {
-		DX8Wrapper::Draw_Triangles(start_index,polygon_count,min_vertex_index,vertex_count);
+		Renderer::Draw_Triangles(start_index,polygon_count,min_vertex_index,vertex_count);
 		return;
 	}
 
@@ -227,7 +230,7 @@ void SortingRendererClass::Insert_Triangles(
 
 	SortingNodeStruct* state=Get_Sorting_Struct();
 
-	DX8Wrapper::Get_Render_State(state->sorting_state);
+	Renderer::Capture_Legacy_Render_State_For_Sorted_Draw(state->sorting_state);
 
  	WWASSERT(
 		((state->sorting_state.index_buffer_type==BUFFER_TYPE_SORTING || state->sorting_state.index_buffer_type==BUFFER_TYPE_DYNAMIC_SORTING) &&
@@ -238,6 +241,7 @@ void SortingRendererClass::Insert_Triangles(
 	state->polygon_count=polygon_count;
 	state->min_vertex_index=min_vertex_index;
 	state->vertex_count=vertex_count;
+	state->render_backend_state = Make_Render_Backend_Sorted_State(state->sorting_state);
 
 	if (bounding_sphere.Is_Valid())
 	{
@@ -306,7 +310,7 @@ void Release_Refs(SortingNodeStruct* state)
 	}
 	REF_PTR_RELEASE(state->sorting_state.index_buffer);
 	REF_PTR_RELEASE(state->sorting_state.material);
-	for (i=0;i<DX8Wrapper::Get_Current_Caps()->Get_Max_Textures_Per_Pass();++i)
+	for (i=0;i<Renderer::Get_Max_Textures_Per_Pass();++i)
 	{
 		REF_PTR_RELEASE(state->sorting_state.Textures[i]);
 	}
@@ -355,6 +359,60 @@ void SortingRendererClass::Insert_To_Sorting_Pool(SortingNodeStruct* state)
 // ----------------------------------------------------------------------------
 //static unsigned prevLight = 0xffffffff;
 
+static RenderLight Make_Render_Backend_Light(const RenderStateStruct & render_state, int index)
+{
+	const auto & light = render_state.Lights[index];
+	RenderLight rb_light;
+	rb_light.type = light.Type;
+	rb_light.position[0] = light.Position.x;
+	rb_light.position[1] = light.Position.y;
+	rb_light.position[2] = light.Position.z;
+	rb_light.direction[0] = light.Direction.x;
+	rb_light.direction[1] = light.Direction.y;
+	rb_light.direction[2] = light.Direction.z;
+	rb_light.diffuse[0] = light.Diffuse.r;
+	rb_light.diffuse[1] = light.Diffuse.g;
+	rb_light.diffuse[2] = light.Diffuse.b;
+	rb_light.diffuse[3] = light.Diffuse.a;
+	rb_light.ambient[0] = light.Ambient.r;
+	rb_light.ambient[1] = light.Ambient.g;
+	rb_light.ambient[2] = light.Ambient.b;
+	rb_light.ambient[3] = light.Ambient.a;
+	rb_light.specular[0] = light.Specular.r;
+	rb_light.specular[1] = light.Specular.g;
+	rb_light.specular[2] = light.Specular.b;
+	rb_light.specular[3] = light.Specular.a;
+	rb_light.range = light.Range;
+	rb_light.falloff = light.Falloff;
+	rb_light.attenuation[0] = light.Attenuation0;
+	rb_light.attenuation[1] = light.Attenuation1;
+	rb_light.attenuation[2] = light.Attenuation2;
+	rb_light.theta = light.Theta;
+	rb_light.phi = light.Phi;
+	return rb_light;
+}
+
+static RenderSortedBatchState Make_Render_Backend_Sorted_State(const RenderStateStruct& render_state)
+{
+	static_assert(sizeof(render_state.world) == sizeof(Matrix4x4), "sorted matrix snapshot must match Matrix4x4 for reinterpret_cast");
+	RenderSortedBatchState rb_state;
+	rb_state.shader = &render_state.shader;
+	rb_state.material = render_state.material;
+	for (unsigned i = 0; i < MAX_TEXTURE_STAGES; ++i)
+	{
+		rb_state.textures[i] = render_state.Textures[i];
+	}
+	rb_state.world = &reinterpret_cast<const Matrix4x4&>(render_state.world);
+	rb_state.view = &reinterpret_cast<const Matrix4x4&>(render_state.view);
+	const bool use_lights = (render_state.material != nullptr && render_state.material->Get_Lighting());
+	for (int i = 0; i < 4; ++i)
+	{
+		rb_state.lights.lights[i] = Make_Render_Backend_Light(render_state, i);
+		rb_state.lights.enabled[i] = use_lights && render_state.LightEnable[i];
+	}
+	return rb_state;
+}
+
 static bool Same_Render_State(const RenderStateStruct& a, const RenderStateStruct& b)
 {
 	if (a.shader.Get_Bits() != b.shader.Get_Bits() || a.material != b.material)
@@ -362,7 +420,7 @@ static bool Same_Render_State(const RenderStateStruct& a, const RenderStateStruc
 		return false;
 	}
 
-	for (int i = 0; i < DX8Wrapper::Get_Current_Caps()->Get_Max_Textures_Per_Pass(); ++i)
+	for (int i = 0; i < Renderer::Get_Max_Textures_Per_Pass(); ++i)
 	{
 		if (a.Textures[i] != b.Textures[i])
 		{
@@ -386,51 +444,9 @@ static bool Same_Render_State(const RenderStateStruct& a, const RenderStateStruc
 	return true;
 }
 
-static void Apply_Render_State(RenderStateStruct& render_state)
+static void Apply_Render_State(SortingNodeStruct* state)
 {
-	DX8Wrapper::Set_Shader(render_state.shader);
-
-	DX8Wrapper::Set_Material(render_state.material);
-
-	for (int i=0;i<DX8Wrapper::Get_Current_Caps()->Get_Max_Textures_Per_Pass();++i)
-	{
-		DX8Wrapper::Set_Texture(i,render_state.Textures[i]);
-	}
-
-	DX8Wrapper::_Set_DX8_Transform(D3DTS_WORLD,render_state.world);
-	DX8Wrapper::_Set_DX8_Transform(D3DTS_VIEW,render_state.view);
-
-
-	if (!render_state.material->Get_Lighting())
-		return;	//no point changing lights if they are ignored.
-  //prevLight = render_state.lightsHash;
-
-	if (render_state.LightEnable[0]) {
-		DX8Wrapper::Set_DX8_Light(0,&render_state.Lights[0]);
-		if (render_state.LightEnable[1]) {
-			DX8Wrapper::Set_DX8_Light(1,&render_state.Lights[1]);
-			if (render_state.LightEnable[2]) {
-				DX8Wrapper::Set_DX8_Light(2,&render_state.Lights[2]);
-				if (render_state.LightEnable[3]) {
-					DX8Wrapper::Set_DX8_Light(3,&render_state.Lights[3]);
-				}
-				else {
-					DX8Wrapper::Set_DX8_Light(3,nullptr);
-				}
-			}
-			else {
-				DX8Wrapper::Set_DX8_Light(2,nullptr);
-			}
-		}
-		else {
-			DX8Wrapper::Set_DX8_Light(1,nullptr);
-		}
-	}
-	else {
-		DX8Wrapper::Set_DX8_Light(0,nullptr);
-	}
-
-
+	Renderer::Apply_Sorted_Batch_State(state->render_backend_state);
 }
 
 // ----------------------------------------------------------------------------
@@ -541,6 +557,7 @@ void SortingRendererClass::Flush_Sorting_Pool()
 	// TheSuperHackers @fix stephanmeesters 10/06/2026
 	// Split rendering into chunks to prevent a crash when exceeding the 16-bit index buffer limit.
 	constexpr const unsigned MAX_INDEX_CHUNK = 65535;
+	Renderer::Begin_Sorted_Batch_Pass();
 	unsigned chunkOffset = 0;
 	while (chunkOffset < overlapping_polygon_count)
 	{
@@ -562,10 +579,10 @@ void SortingRendererClass::Flush_Sorting_Pool()
 
 		// Set index buffer and render!
 
-		DX8Wrapper::Set_Index_Buffer(dyn_ib_access,0); // Override with this buffer (do something to prevent need for this!)
-		DX8Wrapper::Set_Vertex_Buffer(dyn_vb_access); // Override with this buffer (do something to prevent need for this!)
+		Renderer::Set_Index_Buffer(dyn_ib_access,0); // Override with this buffer (do something to prevent need for this!)
+		Renderer::Set_Vertex_Buffer(dyn_vb_access); // Override with this buffer (do something to prevent need for this!)
 
-		DX8Wrapper::Apply_Render_State_Changes();
+		Renderer::Apply_Render_State_Changes();
 
 		// TheSuperHackers @performance stephanmeesters 21/11/2026 Batch consecutive triangles of different nodes when they share the same render state.
 		unsigned start = chunkOffset;
@@ -583,13 +600,14 @@ void SortingRendererClass::Flush_Sorting_Pool()
 				}
 			}
 
-			Apply_Render_State(start_node->sorting_state);
-			DX8Wrapper::Draw_Triangles((start - chunkOffset) * 3, end - start, 0, overlapping_vertex_count);
+			Apply_Render_State(start_node);
+			Renderer::Draw_Triangles((start - chunkOffset) * 3, end - start, 0, overlapping_vertex_count);
 			start = end;
 		}
 
 		chunkOffset += chunkCount;
 	}
+	Renderer::End_Sorted_Batch_Pass();
 
 	// Release all references and return nodes back to the clean list for the frame...
 	for (unsigned node_id=0;node_id<overlapping_node_count;++node_id) {
@@ -632,21 +650,23 @@ void SortingRendererClass::Flush()
 			Insert_To_Sorting_Pool(state);
 		}
 		else {
-			DX8Wrapper::Set_Render_State(state->sorting_state);
-			DX8Wrapper::Draw_Triangles(state->start_index,state->polygon_count,state->min_vertex_index,state->vertex_count);
-			DX8Wrapper::Release_Render_State();
+			Renderer::Restore_Legacy_Render_State_For_Sorted_Draw(state->sorting_state);
+			Renderer::Begin_Sorted_Batch_Pass();
+			Renderer::Draw_Triangles(state->start_index,state->polygon_count,state->min_vertex_index,state->vertex_count);
+			Renderer::End_Sorted_Batch_Pass();
+			Renderer::Release_Legacy_Render_State_For_Sorted_Draw();
 			Release_Refs(state);
 			clean_list.push_front(state);
 		}
 	}
 
-	bool old_enable=DX8Wrapper::_Is_Triangle_Draw_Enabled();
-	DX8Wrapper::_Enable_Triangle_Draw(_EnableTriangleDraw);
+	bool old_enable=Renderer::Is_Triangle_Draw_Enabled();
+	Renderer::Set_Triangle_Draw_Enabled(_EnableTriangleDraw);
 	Flush_Sorting_Pool();
-	DX8Wrapper::_Enable_Triangle_Draw(old_enable);
+	Renderer::Set_Triangle_Draw_Enabled(old_enable);
 
-	DX8Wrapper::Set_Index_Buffer(nullptr,0);
-	DX8Wrapper::Set_Vertex_Buffer(nullptr);
+	Renderer::Set_Index_Buffer(nullptr,0);
+	Renderer::Set_Vertex_Buffer(nullptr);
 	total_sorting_vertices=0;
 
 	DynamicIBAccessClass::_Reset(false);

@@ -58,6 +58,9 @@ IDirect3DSurface8* MissingTexture::_Create_Missing_Surface()
 
 void MissingTexture::_Init()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return;
+#endif
 	WWASSERT(!_MissingTexture);
 
 	IDirect3DTexture8* tex=DX8Wrapper::_Create_DX8_Texture
@@ -130,9 +133,55 @@ void MissingTexture::_Init()
 
 void MissingTexture::_Deinit()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return;
+#endif
 	_MissingTexture->Release();
 	_MissingTexture=nullptr;
 }
+
+#if defined(GGC_RENDER_BACKEND_BGFX)
+void MissingTexture::Build_CPU_Texture_Mips(std::vector<TextureBaseClass::TextureMipSnapshot> &mips)
+{
+	const unsigned kMissingPixel = 0x7FFF00FF;
+	unsigned width = missing_image_width;
+	unsigned height = missing_image_height;
+	mips.clear();
+
+	while (width > 0 && height > 0)
+	{
+		TextureBaseClass::TextureMipSnapshot mip;
+		mip.Width = width;
+		mip.Height = height;
+		mip.Pitch = width * sizeof(kMissingPixel);
+		mip.Format = WW3D_FORMAT_A8R8G8B8;
+		mip.Data.resize(size_t(mip.Pitch) * height);
+
+		for (unsigned y = 0; y < height; ++y)
+		{
+			unsigned char *row = &mip.Data[size_t(mip.Pitch) * y];
+			for (unsigned x = 0; x < width; ++x)
+			{
+				memcpy(row + x * sizeof(kMissingPixel), &kMissingPixel, sizeof(kMissingPixel));
+			}
+		}
+
+		mips.push_back(std::move(mip));
+		if (width == 1 && height == 1)
+		{
+			break;
+		}
+		if (width > 1)
+		{
+			width >>= 1;
+		}
+		if (height > 1)
+		{
+			height >>= 1;
+		}
+	}
+}
+#endif
 
 unsigned int missing_image_palette[]={
 0x7F040204,0x7F048AC4,0x7F84829C,0x7FFC0204,0x7F0442AB,0x7FFCFE04,0x7F444244,0x7F0462FC,

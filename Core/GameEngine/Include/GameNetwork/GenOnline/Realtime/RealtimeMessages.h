@@ -620,6 +620,8 @@ struct LobbyState : WireObject
 	// "public" or "friends".
 	std::string visibility;
 	bool has_password = false;
+	// Whether the user who made the lobby held the twelve slot permission. An older service leaves it out.
+	std::optional<bool> twelve_slots;
 	MapReference map;
 	std::string region;
 	std::string anticheat;
@@ -641,6 +643,7 @@ struct LobbyState : WireObject
 		v("state", state);
 		v("visibility", visibility);
 		v("has_password", has_password);
+		v("twelve_slots", twelve_slots);
 		v("map", map);
 		v("region", region);
 		v("anticheat", anticheat);
@@ -681,6 +684,7 @@ struct Playlist : WireObject
 	bool allow_teams = false;
 	Nullable<int> team_size;
 	bool allow_army_selection = false;
+	bool require_easy_anticheat = false;
 	int64_t grace_period_s = 0;
 	std::vector<PlaylistMap> maps;
 
@@ -694,6 +698,7 @@ struct Playlist : WireObject
 		v("allow_teams", allow_teams);
 		v("team_size", team_size);
 		v("allow_army_selection", allow_army_selection);
+		v("require_easy_anticheat", require_easy_anticheat);
 		v("grace_period_s", grace_period_s);
 		v("maps", maps);
 	}
@@ -1528,6 +1533,12 @@ struct ChannelInfo : WireObject
 	// Null for a top level channel.
 	Nullable<int64_t> parent_id;
 	bool show_all_matches = false;
+	// A player who is not staff posts at most once per this many seconds. Absent while slow mode is off.
+	std::optional<int64_t> slow_mode_s;
+	// True while only staff may post. Absent while the room is open.
+	std::optional<bool> locked;
+	// "generals" or "zerohour" for a room of one game, absent for a room of both.
+	std::optional<std::string> game;
 
 	template <class V> void Fields(V& v)
 	{
@@ -1535,6 +1546,9 @@ struct ChannelInfo : WireObject
 		v("name", name);
 		v("parent_id", parent_id);
 		v("show_all_matches", show_all_matches);
+		v("slow_mode_s", slow_mode_s);
+		v("locked", locked);
+		v("game", game);
 	}
 };
 
@@ -1706,17 +1720,60 @@ struct ModerationNoticeEvent : WireObject
 {
 	static constexpr const char* EVENT = "ModerationNotice";
 
-	// "kick", "ban", "mute" or "unmute". An unmute lifts a mute early, a natural expiry sends nothing.
+	// "kick", "ban", "mute", "unmute" or "warn". An unmute lifts a mute early, a natural expiry sends nothing.
+	// A warning restricts nothing and arrives again at every sign-in until AcknowledgeWarning names its sanction_id.
 	std::string action;
 	// Absent when staff gave no reason.
 	std::optional<std::string> reason;
 	std::optional<std::string> expires_at;
+	// Present only for a warning.
+	std::optional<int64_t> sanction_id;
+	// Present only for a mute in one chat room, which leaves every other chat open.
+	std::optional<std::string> channel_id;
 
 	template <class V> void Fields(V& v)
 	{
 		v("action", action);
 		v("reason", reason);
 		v("expires_at", expires_at);
+		v("sanction_id", sanction_id);
+		v("channel_id", channel_id);
+	}
+};
+
+struct AcknowledgeWarningRequest : WireObject
+{
+	static constexpr const char* METHOD = "AcknowledgeWarning";
+	static constexpr bool EXPECTS_RESULT = true;
+
+	int64_t sanction_id = 0;
+
+	template <class V> void Fields(V& v)
+	{
+		v("sanction_id", sanction_id);
+	}
+};
+
+// Staff decided a report of the local player. It never names the reported player or the sanction, and it is sent once,
+// live, so a player who is offline at the decision only sees it in GET /api/v1/me/reports.
+struct ReportOutcomeEvent : WireObject
+{
+	static constexpr const char* EVENT = "ReportOutcome";
+
+	int64_t report_id = 0;
+	std::string category;
+	std::string reported_at;
+	// "action_taken" or "no_action".
+	std::string outcome;
+	std::string decided_at;
+
+	template <class V> void Fields(V& v)
+	{
+		v("report_id", report_id);
+		v("category", category);
+		v("reported_at", reported_at);
+		v("outcome", outcome);
+		v("decided_at", decided_at);
 	}
 };
 
@@ -1741,11 +1798,21 @@ struct ChannelMembersEvent : WireObject
 
 	int64_t channel_id = 0;
 	std::vector<Member> members;
+	// A snapshot in parts numbers them from 0 and sets more on every part except the last, while a whole snapshot leaves both out.
+	std::optional<int> part;
+	std::optional<bool> more;
 
 	template <class V> void Fields(V& v)
 	{
 		v("channel_id", channel_id);
 		v("members", members);
+		v("part", part);
+		v("more", more);
+	}
+
+	void Append(const ChannelMembersEvent& next)
+	{
+		members.insert(members.end(), next.members.begin(), next.members.end());
 	}
 };
 
@@ -1832,6 +1899,30 @@ struct MessageDeleteEvent : ChannelMessageArgument
 	static constexpr const char* EVENT = "MessageDelete";
 };
 
+// The English text of a channel, lobby or match line in another language. Only staff who may read the chat logs receive it.
+// A match line has no id the game knows, so author_id and content identify it.
+struct MessageTranslationEvent : WireObject
+{
+	static constexpr const char* EVENT = "MessageTranslation";
+
+	std::string channel_id;
+	std::string message_id;
+	int64_t author_id = 0;
+	std::string content;
+	std::string language;
+	std::string translation;
+
+	template <class V> void Fields(V& v)
+	{
+		v("channel_id", channel_id);
+		v("message_id", message_id);
+		v("author_id", author_id);
+		v("content", content);
+		v("language", language);
+		v("translation", translation);
+	}
+};
+
 struct Conversation : WireObject
 {
 	// "dm:<user id>" or "group:<id>".
@@ -1869,12 +1960,31 @@ struct ConversationsEvent : WireObject
 	std::vector<Group> groups;
 	// Open clan invites of the user, left out by a service without clans.
 	std::optional<std::vector<GroupInvite> > invites;
+	// A snapshot in parts numbers them from 0 and sets more on every part except the last, while a whole snapshot leaves both out.
+	std::optional<int> part;
+	std::optional<bool> more;
 
 	template <class V> void Fields(V& v)
 	{
 		v("conversations", conversations);
 		v("groups", groups);
 		v("invites", invites);
+		v("part", part);
+		v("more", more);
+	}
+
+	void Append(const ConversationsEvent& next)
+	{
+		conversations.insert(conversations.end(), next.conversations.begin(), next.conversations.end());
+		groups.insert(groups.end(), next.groups.begin(), next.groups.end());
+		if (next.invites.has_value())
+		{
+			if (!invites.has_value())
+			{
+				invites.emplace();
+			}
+			invites->insert(invites->end(), next.invites->begin(), next.invites->end());
+		}
 	}
 };
 
@@ -2221,6 +2331,9 @@ struct FriendsEvent : WireObject
 	std::vector<Member> incoming;
 	std::vector<Member> outgoing;
 	std::vector<Member> blocked;
+	// A snapshot in parts numbers them from 0 and sets more on every part except the last, while a whole snapshot leaves both out.
+	std::optional<int> part;
+	std::optional<bool> more;
 
 	template <class V> void Fields(V& v)
 	{
@@ -2228,6 +2341,16 @@ struct FriendsEvent : WireObject
 		v("incoming", incoming);
 		v("outgoing", outgoing);
 		v("blocked", blocked);
+		v("part", part);
+		v("more", more);
+	}
+
+	void Append(const FriendsEvent& next)
+	{
+		friends.insert(friends.end(), next.friends.begin(), next.friends.end());
+		incoming.insert(incoming.end(), next.incoming.begin(), next.incoming.end());
+		outgoing.insert(outgoing.end(), next.outgoing.begin(), next.outgoing.end());
+		blocked.insert(blocked.end(), next.blocked.begin(), next.blocked.end());
 	}
 };
 
@@ -2723,6 +2846,47 @@ struct ModuleScanRequestEvent : WireObject
 	{
 		v("scan_id", scan_id);
 	}
+};
+
+// The client sends this header at connect so the service may split a snapshot into parts.
+constexpr const char* JOINS_SNAPSHOT_PARTS_HEADER = "X-GenOnline-Chunked-Snapshots: 1";
+
+// Joins the parts of a snapshot event because a snapshot list has no size limit and the service sends a long one in several events.
+template <class E>
+class SnapshotJoiner
+{
+public:
+	// Returns the whole snapshot once its last part arrives and drops one with a missing part, since it would show fewer entries than the service holds.
+	const E* Offer(const E& part)
+	{
+		const int index = part.part.value_or(0);
+		if (index == 0)
+		{
+			m_whole = part;
+			m_next = 1;
+		}
+		else if (index == m_next)
+		{
+			m_whole.Append(part);
+			++m_next;
+		}
+		else
+		{
+			m_next = -1;
+			return nullptr;
+		}
+
+		if (part.more.value_or(false))
+		{
+			return nullptr;
+		}
+		m_next = -1;
+		return &m_whole;
+	}
+
+private:
+	E m_whole;
+	int m_next = -1;
 };
 
 } // namespace GenOnlineRealtime

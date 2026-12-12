@@ -101,7 +101,12 @@ AutoHealBehavior::AutoHealBehavior( Thing *thing, const ModuleData* moduleData )
 		// start these guys with random phasings so that we don't
 		// have all of 'em check on the same frame.
 		UnsignedInt delay = getAutoHealBehaviorModuleData()->m_healingDelay;
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The random delay keeps the retail base frame steps.
+		setWakeFrame(getObject(), UPDATE_SLEEP(GameLogicRandomFramesInBaseFrames(1, delay)));
+#else
 		setWakeFrame(getObject(), UPDATE_SLEEP(GameLogicRandomValue(1, delay)));
+#endif
 	}
 	else
 	{

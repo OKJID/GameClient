@@ -8,6 +8,11 @@ if(NOT WIN32 AND NOT APPLE)
     include_directories(BEFORE "${CMAKE_SOURCE_DIR}/Core/Libraries/Source/WWVegas/compat/win32_shims")
 endif()
 
+# GameSpy defines min and max macros, and libstdc++ headers break on them. Its headers are wrapped to remove them.
+if(UNIX AND NOT APPLE)
+    include_directories(BEFORE "$<$<COMPILE_LANGUAGE:CXX>:${CMAKE_SOURCE_DIR}/Core/Libraries/Source/WWVegas/compat/gamespy_wrap>")
+endif()
+
 # Off Windows the registry reads and writes an INI file, and the legacy RegistryClass is a stub.
 if(NOT WIN32 AND NOT APPLE)
     cmake_language(DEFER CALL target_sources core_wwlib PRIVATE

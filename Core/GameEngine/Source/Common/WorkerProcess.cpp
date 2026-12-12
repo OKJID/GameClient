@@ -19,6 +19,28 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 #include "Common/WorkerProcess.h"
 
+// GenOnline @fix bobtista 29/04/2026 The whole worker-process flow
+// uses Win Job Objects and CreateProcess(). Stub on non-Win — the engine only
+// uses this for tools (e.g. mapcache rebuild) which we don't ship on macOS.
+#ifndef _WIN32
+WorkerProcess::WorkerProcess()
+	: m_processHandle(nullptr)
+	, m_readHandle(nullptr)
+	, m_jobHandle(nullptr)
+	, m_exitcode(0)
+	, m_isDone(true)
+{
+}
+bool WorkerProcess::startProcess(UnicodeString /*command*/) { return false; }
+void WorkerProcess::update() {}
+bool WorkerProcess::isRunning() const { return false; }
+bool WorkerProcess::isDone() const { return m_isDone; }
+DWORD WorkerProcess::getExitCode() const { return m_exitcode; }
+AsciiString WorkerProcess::getStdOutput() const { return m_stdOutput; }
+void WorkerProcess::kill() {}
+bool WorkerProcess::fetchStdOutput() { return true; }
+#else
+
 // We need Job-related functions, but these aren't defined in the Windows-headers that VC6 uses.
 // So we define them here and load them dynamically.
 #if defined(_MSC_VER) && _MSC_VER < 1300
@@ -255,4 +277,6 @@ bool WorkerProcess::fetchStdOutput() { return true; }
 void WorkerProcess::update() { m_isDone = true; }
 void WorkerProcess::kill() { m_isDone = false; }
 #endif
+
+#endif // _WIN32 (worker-process Win body)
 

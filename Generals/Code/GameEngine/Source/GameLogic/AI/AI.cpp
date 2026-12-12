@@ -365,7 +365,7 @@ void AI::update()
 {
 	// Do pathfinding.
 #if defined(GENONLINE)
-	if (TheGameLogic->HasLegacyFrameAdvanced())
+	if (TheGameLogic->IsBaseFrame())
 	{
 		m_pathfinder->processPathfindQueue();
 	}

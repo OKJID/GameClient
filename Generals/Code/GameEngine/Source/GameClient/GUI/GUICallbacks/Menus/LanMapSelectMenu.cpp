@@ -209,7 +209,9 @@ void LanMapSelectMenuInit( WindowLayout *layout, void *userData )
 		if (TheMapCache)
 			TheMapCache->updateCache();
 #if defined(GENONLINE)
-		mapSelectList.init( parent, "LanMapSelectMenu.wnd", MapSelectOptions(), &mapSelectFilter, TheLAN->GetMyGame()->getMap() );
+		MapSelectOptions options;
+		options.m_maxPlayers = TheLAN->GetMyGame()->getSlotCount();
+		mapSelectList.init( parent, "LanMapSelectMenu.wnd", options, &mapSelectFilter, TheLAN->GetMyGame()->getMap() );
 #else
 		populateMapListbox( mapList, usesSystemMapDir, TRUE, TheLAN->GetMyGame()->getMap() );
 #endif
@@ -295,6 +297,19 @@ WindowMsgHandledType LanMapSelectMenuInput( GameWindow *window, UnsignedInt msg,
 // GenOnline @feature arcticdolphin 21/11/2026 The effect of the OK path on the lobby: the map, its checksum and size, and the start spots and slots adjusting to it.
 static void applySelectedMap( AsciiString asciiMap )
 {
+	// GenOnline @feature arcticdolphin 11/12/2026 A player suggests the map in the chat, where the host takes it with a double click.
+	if (!TheLAN->AmIHost())
+	{
+		asciiMap.toLower();
+		std::map<AsciiString, MapMetaData>::iterator suggested = TheMapCache->find(asciiMap);
+		if (suggested != TheMapCache->end())
+		{
+			UnicodeString text;
+			text.format(L"suggests %ls", suggested->second.m_displayName.str());
+			TheLAN->RequestChat(text, LANAPIInterface::LANCHAT_EMOTE);
+		}
+		return;
+	}
 	TheLAN->GetMyGame()->setMap( asciiMap );
 	asciiMap.toLower();
 	std::map<AsciiString, MapMetaData>::iterator it = TheMapCache->find(asciiMap);

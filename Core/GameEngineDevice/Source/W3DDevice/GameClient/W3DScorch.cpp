@@ -25,6 +25,7 @@
 #include "W3DDevice/GameClient/TerrainTex.h"
 #include "W3DDevice/GameClient/WorldHeightMap.h"
 #include "WW3D2/dx8wrapper.h"
+#include "WW3D2/Renderer.h"
 
 W3DScorch::W3DScorch(bool deduplicateScorches)
   : m_vertexScorch(nullptr)
@@ -122,12 +123,12 @@ void W3DScorch::drawScorches(WorldHeightMap& map)
 	{
 		return;
 	}
-	DX8Wrapper::Set_Index_Buffer(m_indexScorch, 0);
-	DX8Wrapper::Set_Vertex_Buffer(m_vertexScorch);
-	DX8Wrapper::Set_Shader(ShaderClass::_PresetAlphaShader);
+	Renderer::Set_Index_Buffer(m_indexScorch, 0);
+	Renderer::Set_Vertex_Buffer(m_vertexScorch);
+	Renderer::Set_Shader(ShaderClass::_PresetAlphaShader);
 
-	DX8Wrapper::Set_Texture(0, m_scorchTexture);
-	DX8Wrapper::Draw_Triangles(0, m_curNumScorchIndices / 3, 0, m_curNumScorchVertices);
+	Renderer::Set_Texture(0, m_scorchTexture);
+	Renderer::Draw_Triangles(0, m_curNumScorchIndices / 3, 0, m_curNumScorchVertices);
 }
 
 static Real getMapHeight(WorldHeightMap& map, Int x, Int y)
@@ -231,6 +232,15 @@ W3DScorch::WriteScorchResult W3DScorch::writeScorchToBuffer(const TScorch& scorc
 			curVb->x = X;
 			curVb->y = Y;
 			curVb->z = theZ;
+			if (Renderer::Has_Shader_Pipeline())
+			{
+				const Real dx = (X - loc.X) / radius;
+				const Real dy = (Y - loc.Y) / radius;
+				if (dx * dx + dy * dy > 1.0f)
+				{
+					curVb->diffuse = diffuse & 0x00FFFFFF;
+				}
+			}
 			curVb++;
 			m_curNumScorchVertices++;
 		}

@@ -60,7 +60,7 @@ if(MINGW)
 endif()
 
 # Find/Add build dependencies and stubs shared by all projects
-if((WIN32 OR "${CMAKE_SYSTEM}" MATCHES "Windows") AND ${CMAKE_SIZEOF_VOID_P} EQUAL 4)
+if(((WIN32 OR "${CMAKE_SYSTEM}" MATCHES "Windows") AND ${CMAKE_SIZEOF_VOID_P} EQUAL 4) OR (NOT WIN32 AND GGC_RENDER_BACKEND STREQUAL "bgfx"))
     include(cmake/dx8.cmake)
 endif()
 
@@ -85,6 +85,13 @@ if(RTS_BUILD_OPTION_PROFILE_TRACY)
     include(cmake/tracy.cmake)
 else()
     add_library(core_profile_tracy INTERFACE)
+endif()
+
+# Must come after config.cmake, which sets IS_VS6_BUILD, and before Core, which selects the backend sources.
+include(cmake/render-backend.cmake)
+
+if(SAGE_USE_SDL3)
+    include(cmake/sdl3.cmake)
 endif()
 
 if(RTS_BUILD_OPTION_TESTS)

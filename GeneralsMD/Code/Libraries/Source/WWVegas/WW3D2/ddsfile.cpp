@@ -25,7 +25,12 @@
 #include "dx8wrapper.h"
 #include "bitmaphandler.h"
 #include "colorspace.h"
+#ifdef _WIN32
 #include <ddraw.h>
+#else
+#define DDSCAPS2_CUBEMAP 0x00000200L
+#define DDSCAPS2_VOLUME 0x00200000L
+#endif
 
 // ----------------------------------------------------------------------------
 

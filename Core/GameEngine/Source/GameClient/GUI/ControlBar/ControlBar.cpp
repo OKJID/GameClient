@@ -1493,6 +1493,14 @@ void ControlBar::update()
 
 
 	// check flashing
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The update runs every render, so each flash frame of 10 base frames steps only once.
+	static UnsignedInt s_lastFlashFrame = ~0u;
+	const UnsignedInt flashFrame = TheGameClient->getFrame();
+	const Bool flashStep = flashFrame % ConvertBaseFramesToFrames(10) == 0 && flashFrame != s_lastFlashFrame;
+	if (flashStep)
+		s_lastFlashFrame = flashFrame;
+#endif
 	if( m_flash )
 	{
 		// go through all the command buttons to see which one needs to flash
@@ -1504,7 +1512,11 @@ void ControlBar::update()
 				const CommandButton *commandButton = (const CommandButton *)GadgetButtonGetData(button);
 				if( commandButton != nullptr )
 				{
+#if defined(GENONLINE)
+					if( commandButton->getFlashCount() > 0 && flashStep )
+#else
 					if( commandButton->getFlashCount() > 0 && TheGameClient->getFrame() % 10 == 0 )
+#endif
 					{
 						if( commandButton->getFlashCount() % 2 == 0 )
 						{
@@ -2184,7 +2196,19 @@ void ControlBar::switchToContext( ControlBarContext context, Drawable *draw )
 	// save a pointer for the currently selected drawable
 	m_currentSelectedDrawable = draw;
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 10/12/2026 A selection change leaves the keyboard with a focused text field so typed letters never reach the hotkeys.
+	GameWindow *focus = TheWindowManager->winGetFocus();
+	Bool typing = focus != nullptr && BitIsSet( focus->winGetStyle(), GWS_ENTRY_FIELD );
+	// GenOnline @bugfix arcticdolphin 10/12/2026 A field inside a context parent is hidden by the switch without a focus loss message so it releases focus here.
+	for( GameWindow *owner = focus; typing && owner; owner = owner->winGetParent() )
+		for( Int i = 0; i < NUM_CONTEXT_PARENTS; ++i )
+			if( m_contextParent[ i ] == owner )
+				typing = FALSE;
+	if (!typing && IsInGameChatActive() == FALSE && TheGameLogic && !TheGameLogic->isInShellGame()) {
+#else
 	if (IsInGameChatActive() == FALSE && TheGameLogic && !TheGameLogic->isInShellGame()) {
+#endif
 		TheWindowManager->winSetFocus( nullptr );
 	}
 

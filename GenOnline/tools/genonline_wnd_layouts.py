@@ -41,7 +41,7 @@ in 800x600 units.
   field takes the list's left edge and the button its right edge. The button takes the field's top
   and height when both are within 3 units. Menus only.
 - Titles: the screen title of a ruler menu (the large or Title template static text above the first
-  header line in the frame) moves to TITLE_LEFT, the most common title edge, is centred vertically
+  header line in the frame) moves TITLE_INSET inside the ruler box, the left edge of the content, is centred vertically
   between the frame top and the line, and draws left aligned. Menus only.
 - Overrides: GenOnline/tools/wnd_fixes.py sets absolute rects last; the rules never move those windows.
 - Headings: GenOnline/tools/wnd_fixes.py HEADINGS names column headings that then take their column window's left
@@ -52,8 +52,9 @@ in 800x600 units.
   of the list width less LIST_SCROLL_COLUMN, rounded down), an optional corner cell over the scroll bar to the list's
   right edge and the sort arrow, keeping its size, HEADER_ARROW_INSET inside the right end of the first sorting cell
   (the first push button that takes input, else the first cell), centred vertically.
-- Combo heights: after the rules, a menu combo box taller than COMBO_HEIGHT with a font of at most 10 pt shrinks to
-  it about its centre (an odd difference rounds the top down), and so does every combo box, entry field and push button
+- Combo heights: after the rules, a menu combo box taller than COMBO_HEIGHT and an entry field of any other height, with
+  a font of at most 10 pt, take COMBO_HEIGHT about their centre (an odd difference rounds the top down), and so does
+  every combo box, entry field and push button
   of that font with the same parent, top and bottom, so a row keeps one height; a check box keeps the kit control height,
   so every check box of a menu has one size; a square push button (an
   icon like refresh) stays square on its left edge. Lists, sliders and labels stay; the drop-down button, edit box and
@@ -98,6 +99,9 @@ in 800x600 units.
   info block texts and shield, the option row labels, combos and password entry, the scroll arrows) before the overrides so those get rects too.
   Templates the Generals retail layout lacks are skipped there; generals_missing_controls adds those windows from the Zero Hour layout.
 - Setup chat: the chat list of the online game setup screen holds SETUP_CHAT_ROWS rows instead of the retail 100.
+- Dialog headings: a dialog of GenOnline/tools/wnd_fixes.py DIALOG_HEADERS takes the heading band of the sign-in dialog,
+  DIALOG_HEADER_HEIGHT tall across its frame top with the title in it, and its content moves under the band. The pass runs
+  last in both game builds.
 - Hidden windows: GenOnline/tools/wnd_fixes.py HIDDEN_WINDOWS names the communicator buttons the ruler user section replaces. They get HIDDEN and stay in
   the layout for the code's lookups, in both games.
 - Blank layouts: a layout in GenOnline/tools/wnd_fixes.py BLANK_LAYOUTS (the GameSpy login forms GO replaces with its sign-in
@@ -145,7 +149,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from wnd_fixes import BLANK_LAYOUTS, FIXES, GENERALS_FIXES, GENERALS_HIDDEN_WINDOWS, HEADINGS, HIDDEN_WINDOWS, LIST_HEADERS, SLOTS, WELCOME_COMMUNITY, WINDOW_FILLS, WINDOW_NAMES, _GENERALS_ADDED, _setup_rects  # noqa: E402
+from wnd_fixes import BLANK_LAYOUTS, DIALOG_HEADER_HEIGHT, DIALOG_HEADERS, DIALOG_HEIGHTS, DIALOG_WIDTHS, FIXES, GENERALS_FIXES, GENERALS_HIDDEN_WINDOWS, HEADINGS, HIDDEN_WINDOWS, LIST_HEADERS, SLOTS, WELCOME_COMMUNITY, WINDOW_FILLS, WINDOW_NAMES, _GENERALS_ADDED, _setup_rects  # noqa: E402
 import wnd_yaml  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -156,7 +160,7 @@ ZERO_HOUR_DATA = DATA / "zerohour"
 # rects, images and callbacks in Zero Hour and Generals. Every other layout is a Zero Hour retail layout or a GenOnline copy of
 # a retail layout that differs between the games, so it belongs to the Zero Hour folder and has a Generals version.
 CORE_LAYOUTS = {
-    "GenOnlineRCMessageMenu.wnd", "GenOnlineRCRemoveMenu.wnd", "GenOnlineRCReportMenu.wnd", "GenOnlineSanctionDialog.wnd", "MainMenuVersion.wnd", "ProxyLogin.wnd",
+    "GenOnlineRCMessageMenu.wnd", "GenOnlineRCRemoveMenu.wnd", "GenOnlineRCReportMenu.wnd", "GenOnlineSanctionDialog.wnd", "GenOnlineMyReportsDialog.wnd", "MainMenuVersion.wnd", "ProxyLogin.wnd",
     "GenOnlineMapSelectMenu.wnd",
     "GenOnlineCustomLobby.wnd",
     "GenOnlineLoginProfile.wnd",
@@ -194,7 +198,8 @@ REVIEW = Path(__file__).resolve().parent / "wnd_review.md"
 RETAIL_BIG = Path("C:/Program Files (x86)/Steam/steamapps/common/Command & Conquer Generals - Zero Hour/WindowZH.big")
 RETAIL_BIG_GENERALS = Path("C:/Program Files (x86)/Steam/steamapps/common/Command & Conquer Generals - Zero Hour/ZH_Generals/Window.big")
 GENERALS_DATA = DATA / "generals"
-# The load screens keep the retail layouts, so the generator leaves them out and the retail archives supply them.
+# The load screens keep the retail layouts, so the generator leaves them out and the retail archives supply them, except for
+# the two online ones that get the start position buttons of 12 player maps in load_screens_with_twelve_markers.
 RETAIL_LOAD_SCREENS = {"ChallengeLoadScreen.wnd", "GameSpyLoadScreen.wnd", "MultiplayerLoadScreen.wnd", "ShellGameLoadScreen.wnd",
                        "SinglePlayerLoadScreen.wnd"}
 # The hand made GenOnline layouts the Generals build starts from, they have no retail layout. Alpha is a Zero Hour only image
@@ -215,10 +220,19 @@ RULER_IMAGE = "MainMenuRuler"
 RULER_FRAME = (41, 41, 759, 559)  # retail content frame inside the ruler
 # box drawn in the ruler art per game, frames sit on it (the gap to the ticks is in the art). Zero Hour draws the wide
 # ruler of ImprovedMenus (data/zerohour/Art/Textures/GenOnline_MainMenuRuler.tga), Generals its retail ruler
-# the Zero Hour box puts the frame line on the guide line of the wide ruler art, whose centre runs at 30.4, 41.4, 769.6 and 559.2
-RULER_BOXES = {"zerohour": (30, 41, 770, 560), "generals": (41, 41, 759, 559)}
+# the Zero Hour box puts the frame line on the guide line of the wide ruler art, whose centre runs at 27.7, 36.9, 771.9 and 562.5
+# the wide ruler art has bands of 69 pixels on every side at 1920x1080, 27 units across and 36 units down
+# the kit frame draws inside its rect, so a box ends one unit after the core of the guide line on the right and bottom, which is unit 772 and 563 for Zero Hour and 759 and 559 for Generals
+RULER_BOXES = {"zerohour": (27, 36, 773, 564), "generals": (41, 41, 760, 560)}
 RULER_BOX = RULER_BOXES["zerohour"]
+# the dialog fill key, which W3DGameWinDefaultDraw shows in the PopupFill colour of the theme at this alpha
+DIALOG_FILL = (7, 10, 24, 240)
+SCREEN_FILL = (2, 2, 2, 190)   # the content frame of a screen on the ruler
+PANEL_FILL = (0, 0, 0, 126)    # a panel on a screen, the fill of the retail lists and the PanelFill of GOUIColors.ini
 RULER_SLACK = 6                   # a content frame lies within this of RULER_FRAME or RULER_BOX
+# content in a ruler frame ends this much higher than the frame scale puts it, because a unit is 2.4 pixels across and
+# 1.8 pixels down on a 16:9 screen, so the bottom margin then matches the side margins
+RULER_CONTENT_LIFT = 2
 SIBLING_SLACK = 10                # a frame sibling maps along when it lies within the old box plus this
 
 LABEL_REACH = 40
@@ -232,9 +246,9 @@ VERTICAL_INSET = 16        # top and bottom insets only even out when both are t
 BORDERED_KINDS = {"COMBOBOX", "ENTRYFIELD", "PUSHBUTTON", "RADIOBUTTON"}
 MIN_GAP = 2                # stacked or side by side bordered controls keep at least this gap
 MIN_HEIGHT = 18            # a stack gap never shrinks a control below this height
-# closed menu combo box height, the edit box draws its text 5 units below its top (W3DTextEntry), so below 22 the
-# descenders of the 10 pt GO font reach the bottom line up to 1600x900 (18 fits once that text is centred)
-COMBO_HEIGHT = 20
+# closed menu combo box and entry field height, the edit box draws its text 5 units below its top (W3DTextEntry), so 22
+# keeps the descenders of the 10 pt GO font off the bottom line at every resolution
+COMBO_HEIGHT = 22
 COMBO_FONT = 10            # combos with a larger font keep their height
 COLUMN_REACH = 8           # neighbouring columns of one row are at most this far apart
 # list header cells: the engine sizes list columns from the width less the kit scroll bar column
@@ -250,12 +264,14 @@ SETUP_LAYOUTS = {
 }
 # layouts whose player rows, chat and sidebar take their rects from wnd_fixes.py FIXES, so setup_rows only applies the row fonts
 SETUP_FIXED_LAYOUTS = {"Window/Menus/GameSpyGameOptionsMenu.wnd"}
+# layouts with no settings row under the player rows, the Generals skirmish and LAN screens; main fills it for Generals
+SETUP_NO_SETTINGS_ROW = set()
 ENGINE_SLOTS = SLOTS       # slots of the games the layout is for; the menus only look up rows below the slot count
 SLOT_ROWS = SLOTS          # player rows the layouts lay out, 8 for the retail named layouts and 12 for the 12 row variants
 SHOW_EXTRA_ROWS = False    # rows past ENGINE_SLOTS ship hidden until the engine has more slots; their space stays
-# Player rows keep the retail 24 unit pitch with 22 unit combos, 12 rows fit with COMBO_HEIGHT combos; a 2 unit gap is between rows.
-SETUP_COMBO_HEIGHT = COMBO_HEIGHT if SLOTS > 8 else 22
-ROW_PITCH = SETUP_COMBO_HEIGHT + 2  # top to top distance of the player rows: the SETUP_COMBO_HEIGHT combos and a 2 unit gap
+# Player rows are 22 unit combos, or COMBO_HEIGHT combos so 12 rows fit, stacked with no gap because players found gaps too busy.
+SETUP_COMBO_HEIGHT = 20 if SLOTS > 8 else 22
+ROW_PITCH = SETUP_COMBO_HEIGHT  # top to top distance of the player rows, which touch
 SETUP_ROW_KINDS = ("COMBOBOX", "ENTRYFIELD", "STATICTEXT")  # row windows that take the row height and font
 SETUP_TEMPLATE = "GOComboBoxEntry"  # header template of the row text, the same as every other menu combo box
 SETUP_FONT = 10            # its point size, also written as the FONT size the template replaces
@@ -318,8 +334,8 @@ PLAYER_ROWS = {} if SLOTS <= 8 else {
         ("StaticTextPlayer{}", "StaticTextObserver{}", "StaticTextUnitsBuilt{}", "StaticTextUnitsLost{}",
          "StaticTextUnitsDestroyed{}", "StaticTextBuildingsBuilt{}", "StaticTextBuildingsLost{}",
          "StaticTextBuildingsDestroyed{}", "StaticTextResources{}", "GameWindowWinner{}", "ButtonReport{}", "ButtonBlock{}"),
-        pitch=19, hidden=True,
-        keep_aspect=("GameWindowWinner{}",)),
+        pitch=22, hidden=True, move=("StaticTextWarSchool",), tops=("ListboxWarschoolAdvice", "ListboxChatWindowScoreScreen"),
+        keep_aspect=("GameWindowWinner{}", "ButtonReport{}", "ButtonBlock{}")),
     "Window/Diplomacy.wnd": PlayerRows(
         ("StaticTextPlayer{}", "StaticTextSide{}", "StaticTextTeam{}", "StaticTextStatus{}", "ButtonMute{}",
          "ButtonUnMute{}", "ButtonReport{}", "ButtonBlock{}"), pitch=26, grow_parents=True, bottoms=("Parent",), move=("ButtonHide",),
@@ -337,9 +353,13 @@ PLAYER_ROWS = {} if SLOTS <= 8 else {
 TWELVE_SLOT_LAYOUTS = {
     "Window/Menus/GenOnlineGameOptionsMenu.wnd", "Window/Menus/GenOnlineMapSelectMenu.wnd", "Window/Menus/ScoreScreen.wnd",
     "Window/Diplomacy.wnd", "Window/Menus/DisconnectScreen.wnd", "Window/Menus/MapTransferScreen.wnd",
+    *(f"Window/Menus/{mode}{screen}.wnd" for mode in ("Skirmish", "Lan") for screen in ("GameOptionsMenu", "MapSelectMenu")),
 }
 # the Generals build has these variants only, its retail score, diplomacy, disconnect and map transfer rows keep 8 rows
-GENERALS_TWELVE_SLOT_LAYOUTS = {"Window/Menus/GenOnlineGameOptionsMenu.wnd"}
+GENERALS_TWELVE_SLOT_LAYOUTS = {
+    "Window/Menus/GenOnlineGameOptionsMenu.wnd",
+    *(f"Window/Menus/{mode}{screen}.wnd" for mode in ("Skirmish", "Lan") for screen in ("GameOptionsMenu", "MapSelectMenu")),
+}
 
 
 def twelve_slot_name(name):
@@ -350,7 +370,7 @@ def twelve_slot_name(name):
 
 # shared left edge of the ruler menu titles: the most common one (GameSpy game options and WOL welcome
 # at 44, LAN game options and quick match at 45, LAN lobby 47, Skirmish 48, SaveLoad 55)
-TITLE_LEFT = 44
+TITLE_INSET = 6  # a screen title starts this far inside the ruler box, on the left edge of the content under it
 TITLE_FONT = 16            # a static text this large, or with the Title template, can be a title
 TITLE_TEMPLATE = "Title"
 
@@ -436,7 +456,7 @@ MENU_RULES = ("frame", "edges", "labels", "spacing", "insets", "gaps", "columns"
 IN_GAME_RULES = ("edges", "labels", "spacing")
 KEPT_RULES = ("rows",)     # equal rows within STRICT only
 
-# retail blue family and the retail Generals frame gold -> the frame line #2F37A8, which the engine shows in the colour of the theme
+# retail blue family and the retail Generals frame gold -> the frame key (47, 55, 168), which the engine shows in the colour of the theme
 COLOR_REMAP = {
     (47, 55, 168): (47, 55, 168),
     (49, 55, 168): (47, 55, 168),
@@ -452,15 +472,30 @@ KIT_LINE = (47, 55, 168)
 # windows the online setup screen adds as copies of its own windows: (new name, template, STATUS flags, [(pattern, replacement)]);
 # the rects come from FIXES. The info list gets its rows from the menu code
 # added windows that load before every sibling, because the engine hit tests the last loaded child first and a frame on top takes the clicks of the controls inside it
-SETUP_BACK_WINDOWS = {"PanelGame"}
+SETUP_BACK_WINDOWS = set()
 TOOLTIP_LINE_RE = r'^[ \t]*TOOLTIPTEXT[ \t]*=[ \t]*"[^"]*";\r?\n'
 
+# the supply and tech icons under the map of a setup screen, drawn by the menu code
+MAP_SYMBOLS_WINDOW = ("StaticTextMapSymbols", "StaticTextMapPreview", "ENABLED+NOINPUT+NOFOCUS",
+                      [(r'^[ \t]*TEXT[ \t]*=[ \t]*"[^"]*";\r?\n', ""),
+                       (r'FONT[ \t]*=[ \t]*NAME:[ \t]*"[^"]*",[ \t]*SIZE:[ \t]*\d+', 'FONT = NAME: "Arial", SIZE: 10')])
+
 SETUP_ADDED_WINDOWS = {
+    # the options of the online setup on the skirmish and LAN screens: Limit Armies in Zero Hour, since Generals has no generals'
+    # armies to limit, the camera height and, on LAN, the observer seats; the menu code sets the label text
+    **{f"Window/Menus/{menu}.wnd": (
+        ("CheckBoxLimitArmies", "CheckboxLimitSuperweapons", "ENABLED+IMAGE",
+         [(r'"TOOLTIP:LimitSuperweapons"', '"TOOLTIP:LimitArmies"'), (r'"GUI:LimitSuperweapons"', '"GUI:LimitArmies"')]),
+        ("MaxCameraHeightLabel", "TextEntryMapDisplay", "ENABLED", []),
+        MAP_SYMBOLS_WINDOW,
+        ("TextEntryMaxCameraHeight", entry, "ENABLED+IMAGE", []),
+        *((("CheckBoxAllowObservers", "CheckboxLimitSuperweapons", "ENABLED+IMAGE",
+            [(TOOLTIP_LINE_RE, ""), (r'"GUI:LimitSuperweapons"', '"GUI:AllowObservers"')]),) if menu == "LanGameOptionsMenu" else ()))
+       for menu, entry in (("SkirmishGameOptionsMenu", "TextEntryPlayerName"), ("LanGameOptionsMenu", "TextEntryChat"))},
     "Window/Menus/GameSpyGameOptionsMenu.wnd": (
         *(("Button" + kind + str(i), "ButtonEmote", "ENABLED+HIDDEN+NOFOCUS", [])
           for i in range(8) for kind in ("Kick", "Ban")),
-        ("PanelGame", "LINE", "ENABLED+NOINPUT+NOFOCUS",
-         [(r'(^[ \t]*ENABLEDDRAWDATA[ \t]*=[ \t]*IMAGE: NoImage, COLOR: 0 0 0 0, BORDERCOLOR: )\d+ \d+ \d+', r"\g<1>%d %d %d" % KIT_LINE)]),
+        MAP_SYMBOLS_WINDOW,
         # the Edit button of the Game panel header, its text is set by the menu code
         ("ButtonEditLobby", "ButtonSelectMap", "ENABLED+IMAGE",
          [(TOOLTIP_LINE_RE, ""), (r'^[ \t]*TEXT[ \t]*=[ \t]*"[^"]*";\r?\n', ""),
@@ -500,10 +535,14 @@ SETUP_ADDED_WINDOWS = {
     **{f"Window/Menus/{menu}.wnd": tuple((button, "ButtonStats", "ENABLED+IMAGE+HIDDEN", [(r'^([ \t]*TEXT[ \t]*=[ \t]*)"GUI:Stats";', r'\g<1>"";')])
                                        for button in ("ButtonKick", "ButtonMute", "ButtonBan"))
        for menu in ("RCBuddiesMenu", "RCNonBuddiesMenu")},
+    # the My reports row of the menu of the local player
+    "Window/Menus/RCLocalPlayerMenu.wnd": (
+        ("ButtonReports", "ButtonStats", "ENABLED+IMAGE", [(r'^([ \t]*TEXT[ \t]*=[ \t]*)"GUI:Stats";', r'\g<1>"";')]),
+    ),
 }
 
 # kit colours of the menu colour fixes (kit_colors), the colours of the kit art (GenOnline/tools/genonline_ui_kit.py BUTTON_STATES)
-KIT_HILITE = (98, 109, 250)          # the control edge
+KIT_HILITE = (98, 109, 250)          # the control edge key, the engine shows the LineHilite colour of the theme for it
 KIT_DISABLED_LINE = (78, 80, 115)
 KIT_BUTTON_FILL = (7, 10, 24)
 KIT_HILITE_FILL = (43, 52, 184)
@@ -841,12 +880,18 @@ def map_frames(ctx, root):
         def fy(v):
             return _round(RULER_BOX[1] + (v - old[1]) * sy)
 
+        content_sy = Fraction(RULER_BOX[3] - RULER_CONTENT_LIFT - RULER_BOX[1], old[3] - old[1])
+
+        def fy_content(v):
+            return _round(RULER_BOX[1] + (v - old[1]) * content_sy)
+
         before = {}
         for mover in movers:
             for win in (mover, *mover.walk()):
                 if win.rect is not None:
                     before[id(win)] = win.rect
-                    win.rect = _keep_square(win.rect, (fx(win.rect[0]), fy(win.rect[1]), fx(win.rect[2]), fy(win.rect[3])))
+                    gy = fy if win is frame or win.rect[3] >= old[3] else fy_content
+                    win.rect = _keep_square(win.rect, (fx(win.rect[0]), gy(win.rect[1]), fx(win.rect[2]), gy(win.rect[3])), sy)
                     if win.rect != before[id(win)]:
                         ctx.touch("frame", [win])
         # mapping both edges can make equal sizes differ by one, give them their scaled size again,
@@ -1386,7 +1431,7 @@ def _title_item(frame, title):
 
 
 def align_titles(ctx, root):
-    """Move each screen title to TITLE_LEFT, centre it in its header band and draw it left aligned."""
+    """Move each screen title TITLE_INSET inside the ruler box, centre it in its header band and draw it left aligned."""
     changed = 0
     ctx.uncentred = []
     for frame, title, top, bottom in screen_titles(root):
@@ -1397,9 +1442,9 @@ def align_titles(ctx, root):
         r = title.rect
         h = min(r[3] - r[1], bottom - top)  # text centres in its rect, so a taller title fills the band
         y0 = (top + bottom - h + 1) // 2
-        changed += _try(ctx, frame, [(item, (TITLE_LEFT, y0, TITLE_LEFT + r[2] - r[0], y0 + h))], "titles")
+        changed += _try(ctx, frame, [(item, (RULER_BOX[0] + TITLE_INSET, y0, RULER_BOX[0] + TITLE_INSET + r[2] - r[0], y0 + h))], "titles")
         ctx.notes.append(f"titles: {_short(title)} {title.original} -> {title.rect}")
-        if title.rect[0] == TITLE_LEFT:
+        if title.rect[0] == RULER_BOX[0] + TITLE_INSET:
             ctx.uncentred += [w for w in item if w.centered and w.centered[0]]
     return changed
 
@@ -1418,18 +1463,22 @@ def _named(root, fixes):
     return by_name
 
 
-def _square(rect):
-    """The square of rect's height on rect's centre."""
-    side = rect[3] - rect[1]
-    if rect[2] - rect[0] == side:
+def _square(rect, side=None):
+    """The square of side, rect's height by default, on rect's horizontal centre and at rect's top."""
+    if side is None:
+        side = rect[3] - rect[1]
+    if rect[2] - rect[0] == side and rect[3] - rect[1] == side:
         return rect
     x0 = (rect[0] + rect[2] - side + 1) // 2
-    return (x0, rect[1], x0 + side, rect[3])
+    return (x0, rect[1], x0 + side, rect[1] + side)
 
 
-def _keep_square(old, new):
-    """new, or for a square old rect (an icon button, a map preview, a portrait) new made square on its centre."""
-    return _square(new) if old[2] - old[0] == old[3] - old[1] else new
+def _keep_square(old, new, scale=None):
+    """new, or for a square old rect (an icon button, a map preview, a portrait) new made square on its centre. A mapped
+    square takes its side scaled by scale, because mapping both edges can round its height up on one row and not the next."""
+    if old[2] - old[0] != old[3] - old[1]:
+        return new
+    return _square(new, None if scale is None else _round((old[3] - old[1]) * scale))
 
 
 def _on_ruler_box(rect):
@@ -1438,8 +1487,10 @@ def _on_ruler_box(rect):
     sx = Fraction(RULER_BOX[2] - RULER_BOX[0], old[2] - old[0])
     sy = Fraction(RULER_BOX[3] - RULER_BOX[1], old[3] - old[1])
     x0, y0, x1, y1 = rect
+    if y1 < old[3]:
+        sy = Fraction(RULER_BOX[3] - RULER_CONTENT_LIFT - RULER_BOX[1], old[3] - old[1])
     return _keep_square(rect, (_round(RULER_BOX[0] + (x0 - old[0]) * sx), _round(RULER_BOX[1] + (y0 - old[1]) * sy),
-                               _round(RULER_BOX[0] + (x1 - old[0]) * sx), _round(RULER_BOX[1] + (y1 - old[1]) * sy)))
+                               _round(RULER_BOX[0] + (x1 - old[0]) * sx), _round(RULER_BOX[1] + (y1 - old[1]) * sy)), sy)
 
 
 def apply_overrides(ctx, root, fixes):
@@ -1610,14 +1661,175 @@ def name_windows(text, name):
 
 
 def window_fills(text, name):
-    """The layout with the WINDOW_FILLS colour in the first enabled draw slot of each listed window."""
-    fills = WINDOW_FILLS.get(name, {})
+    """The layout with DIALOG_FILL and no image in the first enabled draw slot of its DIALOG_HEADERS frame, or of the
+    WINDOW_FILLS windows that stand in for it."""
+    fills = set(WINDOW_FILLS.get(name, ()))
+    if not fills and name in DIALOG_HEADERS:
+        fills = {DIALOG_HEADERS[name][0]}
     edits = []
     for win in parse_windows(text).walk():
-        if win.name in fills:
+        if win.name and (win.name in fills or win.name.split(":")[-1] in fills):
             first = _own_slots(text, win)["ENABLED"][0]
-            start, end = first.start("color"), first.end("ca")
-            edits.append((start, end, _renumbered(text[start:end], fills[win.name])))
+            start, end = first.start(), first.end("ca")
+            value = text[start:end]
+            image = re.match(r"IMAGE:[ \t]*[^,\s]+", value)
+            value = "IMAGE: NoImage" + value[image.end():]
+            colour = re.search(r"\d+[ \t]+\d+[ \t]+\d+[ \t]+\d+$", value)
+            value = value[:colour.start()] + _renumbered(colour.group(0), DIALOG_FILL)
+            edits.append((start, end, value))
+    for start, end, value in sorted(edits, reverse=True):
+        text = text[:start] + value + text[end:]
+    return text
+
+
+def screen_fills(text, name):
+    """The layout with SCREEN_FILL on its ruler frame and PANEL_FILL on the dark see through panels inside it, so every
+    screen backs its frame and its panels alike. Save and Load is a retail screen on the ruler and takes it too."""
+    if not _uses_go_templates(name) and (name or "").lower() != "window/menus/saveload.wnd":
+        return text
+    root = parse_windows(text)
+    frames = [w for w in root.walk() if w.rect == RULER_BOX and w.kind == "USER"]
+    if not frames:
+        return text
+    edits = []
+    for win in {id(w): w for f in frames for w in (f, *f.walk())}.values():
+        if win.kind != "USER" or win.block is None or not win.name:
+            continue
+        callback = DRAW_CALLBACK_RE.search(text, win.block[0], _own_end(win))
+        if "IMAGE" in win.status or (callback and callback["callback"] not in DEFAULT_DRAWS):
+            continue
+        first = (_own_slots(text, win).get("ENABLED") or [None])[0]
+        if first is None or max(_rgb(first, "color")) > 2 or not 100 <= int(first["ca"]) <= 230:
+            continue
+        fill = SCREEN_FILL if win.rect == RULER_BOX else PANEL_FILL
+        start, end = first.start("color"), first.end("ca")
+        edits.append((start, end, _renumbered(text[start:end], fill)))
+    for start, end, value in sorted(edits, reverse=True):
+        text = text[:start] + value + text[end:]
+    return text
+
+
+SCREEN_TITLE_POINT = 16  # the point size of a screen heading, also the fallback font when the GOTitle template is missing
+SCREEN_TITLE_FONT_RE = re.compile(r'(FONT = NAME: "[^"]*", SIZE: )\d+(, BOLD: \d+;(?:(?!WINDOWTYPE|FONT =).)*?HEADERTEMPLATE = "GOTitle")', re.S)
+
+
+def heading_fonts(text, name):
+    """The layout with its GOTitle headings at SCREEN_TITLE_POINT, so the font of the layout matches the template."""
+    if not _uses_go_templates(name):
+        return text
+    return SCREEN_TITLE_FONT_RE.sub(lambda m: f"{m[1]}{SCREEN_TITLE_POINT}{m[2]}", text)
+
+
+HEADING_BAND = 32  # height of the title band of a ruler screen, from the frame top to its header line
+HEADING_KEEP = 32  # a window up to this tall keeps its height when the content stretches into the freed band
+
+
+def _heading_split(windows, line, bottom):
+    """The row under the header line where the content gives up the band height: it crosses tall windows only and the
+    widest span of them, so the windows above it move up whole, the windows below it stay and the crossed ones grow."""
+    small = [w for w in windows if w.rect[3] - w.rect[1] <= HEADING_KEEP]
+    best = None
+    for y in range(line + 1, bottom):
+        crossed = [w for w in windows if w.rect[1] < y < w.rect[3]]
+        if not crossed or any(w.rect[3] - w.rect[1] <= HEADING_KEEP for w in crossed):
+            continue
+        # a row between two touching small windows, such as stacked stat rows, would open a gap in the stack
+        above = [w for w in small if y - 2 <= w.rect[3] <= y]
+        if any(b.rect[1] - a.rect[3] <= 2 and y <= b.rect[1] and a.rect[0] < b.rect[2] and b.rect[0] < a.rect[2]
+               for a in above for b in small if b.rect[1] >= y and b is not a):
+            continue
+        score = sum(w.rect[2] - w.rect[0] for w in crossed)
+        if best is None or score >= best[0]:
+            best = (score, y)
+    return None if best is None else best[1]
+
+
+def compact_heading(text, name):
+    """The layout with the title band of each ruler screen HEADING_BAND tall. The content under the header line moves up
+    whole above a split row and keeps its place below it, so row spacing stays exact. Without such a row the content
+    stretches up and keeps its bottom: tall windows grow, the others keep their height on their stretched top."""
+    root = parse_windows(text)
+    edits = {}
+    for frame, title, top, line in screen_titles(root):
+        if title is None or line - top <= HEADING_BAND:
+            continue
+        new_line = top + HEADING_BAND
+        bottom = frame.rect[3]
+        k = Fraction(bottom - new_line, bottom - line)
+        titles = {id(w) for w in _title_item(frame, title)}
+        content = [w for w in frame.walk() if w.rect is not None and id(w) not in titles and w.rect[3] <= bottom
+                   and w.rect[1] >= line and w is not frame]
+        split = _heading_split(content, line, bottom)
+        cut = line - new_line
+
+        def stretch(y, bottom_edge=False, split=split, cut=cut, k=k, new_line=new_line, line=line):
+            if split is not None:
+                # a bottom edge on the split row belongs to the window above it, which moves up whole
+                return y - cut if y < split or (bottom_edge and y == split) else y
+            return _round(new_line + (y - line) * k)
+
+        for w in frame.walk():
+            if w.rect is None or id(w) in titles or w.rect[3] > bottom:
+                continue
+            if top < w.rect[1] < line:
+                # a control in the band, such as a filter or refresh button, centres in the new band
+                h = w.rect[3] - w.rect[1]
+                edits[w.spans[1]] = (top + new_line - h + 1) // 2
+                edits[w.spans[3]] = (top + new_line - h + 1) // 2 + h
+                continue
+            if w.rect[1] < line:
+                continue
+            x0, y0, x1, y1 = w.rect
+            ny0 = stretch(y0)
+            ny1 = ny0 + (y1 - y0) if y1 - y0 <= HEADING_KEEP and split is None else stretch(y1, True)
+            edits[w.spans[1]] = ny0
+            edits[w.spans[3]] = ny1
+        h = min(title.rect[3] - title.rect[1], HEADING_BAND)
+        y0 = (top + new_line - h + 1) // 2
+        for w in _title_item(frame, title):
+            edits[w.spans[1]] = y0
+            edits[w.spans[3]] = y0 + h
+    for (start, end), value in sorted(edits.items(), key=lambda e: e[0], reverse=True):
+        text = text[:start] + str(value) + text[end:]
+    return text
+
+
+HONOR_COLUMNS = 10  # battle honors per row of the persona popup, its list fits ten medals across
+# COLUMNSWIDTH percentages of lists that get other columns than the retail layout gives them
+LIST_COLUMNS = {
+    "Window/Menus/PopupPlayerInfo.wnd": ("PopupPlayerInfo.wnd:ListboxInfo", [100 // HONOR_COLUMNS] * HONOR_COLUMNS),
+    # the LAN games list shows game, map and players like the online one, the menu code fills them
+    "Window/Menus/LanLobbyMenu.wnd": ("LanLobbyMenu.wnd:ListboxGames", [44, 40, 16]),
+    # replays and saved games both show name, map and date, the menu code fills them
+    "Window/Menus/ReplayMenu.wnd": ("ReplayMenu.wnd:ListboxReplayFiles", [44, 36, 20]),
+    "Window/Menus/SaveLoad.wnd": ("SaveLoad.wnd:ListboxGames", [44, 36, 20]),
+    "Window/Menus/PopupSaveLoad.wnd": ("PopupSaveLoad.wnd:ListboxGames", [44, 36, 20]),
+}
+
+
+def honor_columns(text, name):
+    """The layout with the LIST_COLUMNS columns in its list."""
+    if name not in LIST_COLUMNS:
+        return text
+    window, widths = LIST_COLUMNS[name]
+    pattern = re.compile(r"(?P<indent>[ \t]*)COLUMNS: \d+,(?P<nl>\r?\n)(?:[ \t]*COLUMNSWIDTH: \d+,\r?\n)*")
+    m = pattern.search(text, text.index(window + '"'))
+    indent, newline = m["indent"], m["nl"]
+    value = f"{indent}COLUMNS: {len(widths)},{newline}" + "".join(f"{indent}COLUMNSWIDTH: {w},{newline}" for w in widths)
+    return text[:m.start()] + value + text[m.end():]
+
+
+def clear_black_text_borders(text):
+    """The layout with no border on a static text that draws no fill and a black border, which only showed as nothing
+    on the retail black frames."""
+    edits = []
+    for win in parse_windows(text).walk():
+        if win.kind != "STATICTEXT" or win.block is None:
+            continue
+        for slots in _own_slots(text, win).values():
+            first = slots[0] if slots else None
+            if first is not None and first["ca"] == "0" and _rgb(first, "border") == (0, 0, 0) and first["ba"] != "0":
+                edits.append((first.start("ba"), first.end("ba"), "0"))
     for start, end, value in sorted(edits, reverse=True):
         text = text[:start] + value + text[end:]
     return text
@@ -1869,8 +2081,9 @@ def kit_colors(text, name):
 
 
 def compact_combos(text, name):
-    """Shrink the menu combo boxes taller than COMBO_HEIGHT about their centre, with the entry fields and push buttons that
-    share their row; a square push button keeps its left edge and stays square. A check box keeps the kit control height."""
+    """Shrink the menu combo boxes taller than COMBO_HEIGHT and size every entry field to COMBO_HEIGHT about their centre,
+    with the combo boxes, entry fields and push buttons that share their row; a square push button keeps its left edge and
+    stays square. A check box keeps the kit control height."""
     if not _uses_go_templates(name) or _rules(name) != MENU_RULES:
         return text
     root = parse_windows(text)
@@ -1878,6 +2091,8 @@ def compact_combos(text, name):
     for parent in (root, *root.walk()):
         small = [w for w in parent.children if w.rect is not None and w.font_size <= COMBO_FONT]
         rows = {w.rect[1::2] for w in small if w.kind == "COMBOBOX" and w.rect[3] - w.rect[1] > COMBO_HEIGHT}
+        # an entry field takes the combo height too, so fields and drop-downs of a menu have one height
+        rows |= {w.rect[1::2] for w in small if w.kind == "ENTRYFIELD" and w.rect[3] - w.rect[1] != COMBO_HEIGHT}
         for win in small:
             if win.kind in ("COMBOBOX", "ENTRYFIELD", "PUSHBUTTON") and win.rect[1::2] in rows:
                 y0, y1 = win.rect[1::2]
@@ -1999,7 +2214,7 @@ def setup_rows(text, name):
     if name not in SETUP_LAYOUTS:
         return text
     if name in SETUP_FIXED_LAYOUTS:
-        return _setup_fonts(text, name)
+        return _setup_fonts(_setup_row_pitch(text), name)
     root = parse_windows(text)
     slots = {}
     for win in root.walk():
@@ -2048,6 +2263,23 @@ def setup_rows(text, name):
     below = [w for w in frame.children if id(w) not in rows and w.rect[1] > old_bottom]
     above = [w for w in frame.children if id(w) not in rows and w.rect[1] <= old_bottom]
     bands = _bands(below)
+    if name in SETUP_NO_SETTINGS_ROW:
+        rows_bottom = max([tops[-1] + height] + [w.rect[3] for w in above])
+        band_top, band_bottom, first = bands[0]
+        dy = rows_bottom + SECTION_GAP - band_top
+        for win in first:
+            x0, y0, x1, y1 = win.rect
+            # a panel that reaches the bottom of the band keeps its bottom, so the band under it stays where it is
+            keep = y1 == band_bottom
+            _place(win, (x0, y0 + dy, x1, y1 if keep else y1 + dy), edits)
+            for w in win.walk():
+                if w is not win:
+                    _place(w, _moved(w.rect, 0, dy), edits)
+            if keep:
+                _fit_child_rows(win, edits)
+        for (start, end), value in sorted(edits, reverse=True):
+            text = text[:start] + value + text[end:]
+        return _setup_fonts(text, name)
     if len(bands) < 3:
         raise ValueError(f"{name}: expected a settings band, a panel band and a fixed band under the player rows")
     (top, bottom, settings), (stretch_top, stretch_bottom, stretch), (fixed_top, _, _) = bands[:3]
@@ -2068,6 +2300,43 @@ def setup_rows(text, name):
     for (start, end), value in sorted(edits, reverse=True):
         text = text[:start] + value + text[end:]
     return _setup_fonts(text, name)
+
+
+def _setup_row_pitch(text):
+    """The player rows of a fixed setup screen back on a whole unit pitch after the ruler scaling, which rounds their tops
+    unevenly, with the chat SECTION_GAP under the last row."""
+    root = parse_windows(text)
+    frame = next(w for w in root.walk() if w.name.split(":")[-1] == "ComboBoxColor0").parent
+    rows = {}
+    for win in frame.children:
+        m = SLOT_NAME_RE.match(win.name.split(":")[-1])
+        if m:
+            rows.setdefault(int(m["index"]), []).append(win)
+    tops = {i: min(w.rect[1] for w in ws) for i, ws in rows.items()}
+    first, last = min(tops), max(tops)
+    pitch = _round(Fraction(tops[last] - tops[first], last - first))
+    anchor = next(w for w in rows[last] if w.name.endswith(f"ComboBoxColor{last}"))
+    old_bottom = anchor.rect[3]
+    # each column takes the height most of its rows have, so a row the scaling rounded one unit taller lines up again
+    heights = {}
+    for ws in rows.values():
+        for w in ws:
+            heights.setdefault(SLOT_NAME_RE.match(w.name.split(":")[-1])["base"], []).append(w.rect[3] - w.rect[1])
+    height = {base: max(set(hs), key=hs.count) for base, hs in heights.items()}
+    edits = []
+    for i, ws in rows.items():
+        dy = tops[first] + (i - first) * pitch - tops[i]
+        for w in ws:
+            x0, y0, x1, y1 = _moved(w.rect, 0, dy)
+            _place(w, (x0, y0, x1, y0 + height[SLOT_NAME_RE.match(w.name.split(":")[-1])["base"]]), edits)
+    new_bottom = anchor.rect[3]
+    for win in frame.children:
+        if win.kind in ("LISTBOX", "SCROLLLISTBOX") and win.rect[1] >= old_bottom and win.rect[1] - old_bottom <= SECTION_GAP * 2:
+            x0, y0, x1, y1 = win.rect
+            _place(win, (x0, new_bottom + SECTION_GAP, x1, y1), edits)
+    for (start, end), value in sorted(edits, reverse=True):
+        text = text[:start] + value + text[end:]
+    return text
 
 
 def _setup_fonts(text, name):
@@ -2399,13 +2668,171 @@ def setup_chat_length(text, name):
     raise ValueError(f"{name}: no {SETUP_CHAT_LIST} window")
 
 
+DIALOG_HEADER_SOURCE = ("Window/Menus/GOSignInDialog.wnd", "GOSignInDialog.wnd:Header")
+DIALOG_CONTENT_GAP = 8     # the gap of the sign-in dialog between its heading band and its content
+DIALOG_TITLE_INSET = 2     # the title of the sign-in dialog sits this far inside the band sides
+TITLE_FONT_RE = re.compile(r'(?m)^(?P<lead>[ \t]*FONT[ \t]*=[ \t]*)NAME:[^;]*;')
+CENTERED_VALUE_RE = re.compile(r"(?m)(STATICTEXTDATA[ \t]*=[ \t]*CENTERED:[ \t]*)\d+")
+
+
+def _dialog_header_block(rect, name, indent, newline):
+    """The heading band window of the sign-in dialog at rect under name, indented for its new parent."""
+    source = (SOURCES / DIALOG_HEADER_SOURCE[0]).read_text(encoding="latin-1")
+    win = _named(parse_windows(source), {DIALOG_HEADER_SOURCE[1]: None})[DIALOG_HEADER_SOURCE[1]]
+    start, end = win.block
+    block = source[start:end]
+    for (s0, e0), value in sorted(zip(win.spans, rect), reverse=True):
+        block = block[:s0 - start] + str(value) + block[e0 - start:]
+    block = block.replace(f'"{DIALOG_HEADER_SOURCE[1]}"', f'"{name}"', 1)
+    own = re.match(r"[ \t]*", block).group(0)
+    lines = [indent + line[len(own):] if line.startswith(own) else line for line in block.splitlines()]
+    return newline.join(lines) + newline
+
+
+def narrow_dialog(text, name):
+    """The layout with its DIALOG_WIDTHS dialog narrowed to its width around the frame centre. Every window inside the frame
+    scales along, a square one keeps its size on its scaled centre."""
+    entry = DIALOG_WIDTHS.get(name) if name else None
+    if not entry:
+        return text
+    root = parse_windows(text)
+    frame = next((w for w in root.walk() if w.name and w.name.split(":")[-1] == entry[0]), None)
+    if frame is None or frame.rect[2] - frame.rect[0] <= entry[1]:
+        return text
+    fx0, fy0, fx1, fy1 = frame.rect
+    k = Fraction(entry[1], fx1 - fx0)
+    centre = Fraction(fx0 + fx1, 2)
+    container = frame if frame.children else frame.parent
+    windows = [frame] + [w for w in container.walk() if w.rect and _within(w.rect, frame.rect, 0)]
+    if frame.parent is not root and frame.parent.rect == frame.rect:
+        windows.append(frame.parent)
+    edits = []
+    for w in {id(w): w for w in windows}.values():
+        x0, y0, x1, y1 = w.rect
+        if x1 - x0 == y1 - y0 and w is not frame:
+            mid = _round(centre + (Fraction(x0 + x1, 2) - centre) * k)
+            nx0 = mid - (x1 - x0) // 2
+            nx1 = nx0 + (x1 - x0)
+        else:
+            nx0, nx1 = _round(centre + (x0 - centre) * k), _round(centre + (x1 - centre) * k)
+        if w is frame:
+            nx0 = _round(centre) - entry[1] // 2
+            nx1 = nx0 + entry[1]
+        edits += [(w.spans[0], nx0), (w.spans[2], nx1)]
+    for (start, end), value in sorted(edits, key=lambda e: e[0], reverse=True):
+        text = text[:start] + str(value) + text[end:]
+    return text
+
+
+def shorten_dialog(text, name):
+    """The layout with its DIALOG_HEIGHTS dialog at its height around the frame centre. The tallest text or list loses the
+    height, the windows under it move up with the frame bottom and the rest keep their place in the frame."""
+    entry = DIALOG_HEIGHTS.get(name) if name else None
+    if not entry:
+        return text
+    root = parse_windows(text)
+    frame = next((w for w in root.walk() if w.name and w.name.split(":")[-1] == entry[0]), None)
+    if frame is None or frame.rect[3] - frame.rect[1] <= entry[1]:
+        return text
+    fy0, fy1 = frame.rect[1], frame.rect[3]
+    cut = fy1 - fy0 - entry[1]
+    container = frame if frame.children else frame.parent
+    windows = {id(w): w for w in [frame] + [w for w in container.walk() if w.rect and _within(w.rect, frame.rect, 0)]}
+    if frame.parent is not root and frame.parent.rect == frame.rect:
+        windows[id(frame.parent)] = frame.parent
+    body = [w for w in windows.values() if w.kind in ("STATICTEXT", "LISTBOX", "SCROLLLISTBOX") and w.rect[3] < fy1]
+    if not body:
+        return text
+    tallest = max(body, key=lambda w: w.rect[3] - w.rect[1])
+    split = tallest.rect[3]
+    if tallest.rect[3] - tallest.rect[1] <= cut:
+        return text
+    lift = cut // 2
+    edits = []
+    for w in windows.values():
+        y0, y1 = w.rect[1], w.rect[3]
+        # the text and the windows around it lose the height, a window beside or under it moves up whole
+        if _within(tallest.rect, w.rect, 0):
+            ny0, ny1 = y0, y1 - cut
+        elif y1 >= split:
+            ny0, ny1 = y0 - cut, y1 - cut
+        else:
+            ny0, ny1 = y0, y1
+        edits += [(w.spans[1], ny0 + lift), (w.spans[3], ny1 + lift)]
+    for (start, end), value in sorted(edits, key=lambda e: e[0], reverse=True):
+        text = text[:start] + str(value) + text[end:]
+    return text
+
+
+def dialog_headers(text, name):
+    """Give a DIALOG_HEADERS dialog the heading of the GenOnline dialogs: a bordered band DIALOG_HEADER_HEIGHT tall across
+    the frame top with the title left aligned in the button font, the old title lines dropped and the content moved to
+    DIALOG_CONTENT_GAP under the band. The frame and the windows as large as it take the change of height. It runs last, after
+    the windows the game builds add, so it moves them too."""
+    entry = DIALOG_HEADERS.get(name) if name else None
+    if not entry:
+        return text
+    root = parse_windows(text)
+    found = {w.name.split(":")[-1]: w for w in root.walk() if w.name}
+    frame, title = found.get(entry[0]), found.get(entry[1])
+    close = found.get(entry[2]) if len(entry) > 2 else None
+    if frame is None or title is None or title.children:
+        return text
+    hidden = {h.split(":")[-1] for h in HIDDEN_WINDOWS.get(name, ())}
+    fx0, fy0, fx1, fy1 = frame.rect
+    band = (fx0, fy0, fx1, fy0 + DIALOG_HEADER_HEIGHT)
+    container = frame if frame.children else frame.parent
+    inside = [w for w in container.walk() if w is not frame and w.rect and _within(w.rect, frame.rect, 0)]
+    # an old title line or box spans the frame width at the title and holds nothing
+    lines = [w for w in inside if w.kind == "USER" and not w.children and w.rect[1] <= title.rect[3] + 2
+             and (w.rect[2] - w.rect[0]) * 10 >= (fx1 - fx0) * 9]
+    whole = [w for w in inside if w.rect == frame.rect]
+    moved = [w for w in inside if w is not title and w is not close and w not in lines and w not in whole]
+    shown = [w for w in moved if w.name.split(":")[-1] not in hidden] or moved
+    if not moved:
+        return text
+    dy = band[3] + DIALOG_CONTENT_GAP - min(w.rect[1] for w in shown)
+    edits = []
+    for w in moved:
+        edits += [(w.spans[1], w.rect[1] + dy), (w.spans[3], w.rect[3] + dy)]
+    for w in [frame, *whole] + ([frame.parent] if frame.parent.rect == frame.rect and frame.parent is not root else []):
+        edits.append((w.spans[3], w.rect[3] + dy))
+    t0, t1 = title.block
+    head = text[t0:t1]
+    head = TITLE_FONT_RE.sub(lambda m: m["lead"] + 'NAME: "Generals", SIZE: 15, BOLD: 0;', head, count=1)
+    template = (GENONLINE_TEMPLATE_PREFIX if _uses_go_templates(name) else "") + "MainButton"
+    head = HEADER_RE.sub(lambda m: m["lead"] + template, head, count=1)
+    head = CENTERED_VALUE_RE.sub(lambda m: m.group(1) + "0", head, count=1)
+    rect = (fx0 + DIALOG_TITLE_INSET, fy0, fx1 - DIALOG_TITLE_INSET, band[3])
+    if close is not None:
+        # the close button keeps its size, centred on the band height at its right end
+        size = close.rect[3] - close.rect[1]
+        inset = (DIALOG_HEADER_HEIGHT - size) // 2
+        box = (fx1 - inset - (close.rect[2] - close.rect[0]), fy0 + inset, fx1 - inset, fy0 + inset + size)
+        edits += list(zip(close.spans, box))
+        rect = (rect[0], rect[1], box[0] - DIALOG_TITLE_INSET, rect[3])
+    for (s0, e0), value in sorted(zip(title.spans, rect), reverse=True):
+        head = head[:s0 - t0] + str(value) + head[e0 - t0:]
+    indent = re.match(r"[ \t]*", head).group(0)
+    newline = "\r\n" if head.endswith("\r\n") else "\n"
+    header_name = title.name.rsplit(":", 1)[0] + ":DialogHeader"
+    edits.append(((t0, t1), _dialog_header_block(band, header_name, indent, newline) + indent + "CHILD" + newline + head))
+    for w in lines:
+        start, end = w.block
+        child = text.rfind("\n", 0, start - 1) + 1
+        edits.append(((child, end), ""))
+    for (start, end), value in sorted(edits, key=lambda e: e[0], reverse=True):
+        text = text[:start] + str(value) + text[end:]
+    return text
+
+
 def finish(text, name):
     """The fixes after alignment: combo heights, GO header templates, hover images, map preview frames, button groups,
     the game setup rows, the kit colours, the blank layouts and the hidden windows."""
     text = compact_combos(text, name)
     text = setup_chat_length(text, name)
     text = button_group_borders(map_preview_borders(hilite_images(go_templates(text, name))))
-    text = window_fills(kit_colors(player_rows(setup_rows(welcome_stat_labels(text, name), name), name), name), name)
+    text = compact_heading(heading_fonts(honor_columns(clear_black_text_borders(screen_fills(window_fills(kit_colors(player_rows(setup_rows(welcome_stat_labels(text, name), name), name), name), name), name)), name), name), name)
     return hide_windows(blank_layout(text, name), name)
 
 
@@ -2509,14 +2936,26 @@ def build(retail, game="zerohour"):
                     out = generals_community_panel(out)
                 if name.lower() in GENERALS_RECTS:
                     out = generals_moved_windows(out, name)
+                if name.lower() == "window/menus/skirmishmapselectmenu.wnd":
+                    # a popup keeps its place on screen, so its rects are not moved onto the ruler
+                    out = generals_moved_windows(out, name, {name.lower(): _map_select_rects(generals=True)})
+                elif "mapselectmenu" in name.lower():
+                    pass  # the Generals LAN map select is the retail list popup, with none of these windows
+                elif name.lower() in ZEROHOUR_RECTS:
+                    out = generals_moved_windows(out, name, {name.lower(): _on_generals_ruler(ZEROHOUR_RECTS[name.lower()])})
                 if name.lower() in GENERALS_CONTROLS:
                     out = generals_missing_controls(out, name)
+                out = dialog_headers(shorten_dialog(narrow_dialog(out, name), name), name)
                 results.append((name, text, out, info))
             except (ValueError, KeyError, IndexError) as error:
                 GENERALS_FAILURES.append((name, str(error)))
             continue
         out, info = align(add_setup_windows(remap_colors(text), name), name)
-        results.append((name, text, finish(out, name), info))
+        out = finish(out, name)
+        if name.lower() in ZEROHOUR_RECTS:
+            out = generals_moved_windows(out, name, ZEROHOUR_RECTS)
+        out = dialog_headers(shorten_dialog(narrow_dialog(out, name), name), name)
+        results.append((name, text, out, info))
     return [genonline_copy(r) for r in results]
 
 
@@ -2609,7 +3048,7 @@ def write_review(results, path=REVIEW):
         "- Other in-game layouts get only the edge, label and equal row rules.",
         "- Labels skip horizontal sliders: the track draws from the top of the slider rect at a fixed pixel size.",
         "- WOLCustomLobby ButtonRefresh sat 30 units left of its parent in retail; scaling with the frame makes that 31.",
-        f"- Titles: the ruler menu titles (GameSpy and LAN game options, LAN lobby, SaveLoad, Skirmish, WOL quick match and welcome) share left edge {TITLE_LEFT} and centre between the frame top and the first header line; the Skirmish title draws left aligned now (it was centred). No title found in GameSpyLoginProfile, NetworkDirectConnect and ReplayMenu (no header line, the title sits in a panel), ScoreScreen (its header band holds column labels) and WOLCustomLobby.",
+        f"- Titles: the ruler menu titles (GameSpy and LAN game options, LAN lobby, SaveLoad, Skirmish, WOL quick match and welcome) share the left edge of their content and centre between the frame top and the first header line; the Skirmish title draws left aligned now (it was centred). No title found in GameSpyLoginProfile, NetworkDirectConnect and ReplayMenu (no header line, the title sits in a panel), ScoreScreen (its header band holds column labels) and WOLCustomLobby.",
         "- The title no longer counts as frame content for the inset rule, which gives SaveLoad and WOL quick match back their retail insets (content 2 units up and 2 units left).",
         f"- Stack gaps: the touching player rows of the Skirmish, LAN and GameSpy game options grids and the Options detail radios get a {MIN_GAP} unit gap at the same pitch; each control is 2 units shorter.",
         f"- Column gaps: LAN game options columns are {MIN_GAP} units apart (were 1, 3, 1), Skirmish 3 (were 3, 3, 2); GameSpy is already even, and its last row, which also holds Select Map, is skipped.",
@@ -2760,12 +3199,343 @@ HOST_POPUP_RECTS = {
     "ButtonCreateGame": (239, 379, 397, 411), "ButtonCancel": (403, 379, 561, 411),
 }
 
+# The grid of the full screen menus, as the online setup screen ends up after every rule: the retail frame, which matches the
+# rulers of the background, content 6 in from its sides, headings on one line, and four button slots along the bottom.
+SCREEN_LEFT, SCREEN_RIGHT = 33, 767
+SCREEN_TITLE = (33, 36, 382, 68)
+SCREEN_HEADING = (76, 92)
+SCREEN_CONTENT_TOP, SCREEN_CONTENT_BOTTOM = 94, 513
+SCREEN_COLUMN_GAP = 6
+SCREEN_BUTTONS = ((33, 212), (218, 397), (403, 582), (588, 767))
+SCREEN_BUTTON_Y = (519, 556)
+SCREEN_LINE = (27, 68, 773, 69)
+SCREEN_LIST_TOP = 76
+# Popups and panels: content 12 in from the sides, 120 by 32 buttons 4 apart along the bottom right, 16 above the bottom edge.
+POPUP_INSET, POPUP_BOTTOM = 12, 16
+POPUP_BUTTON_W, POPUP_BUTTON_H, POPUP_BUTTON_GAP = 120, 32, 4
+
+
+def popup_buttons(frame, count):
+    """The rects of count buttons along the bottom right of a popup frame, left to right."""
+    right, bottom = frame[2] - POPUP_INSET, frame[3] - POPUP_BOTTOM
+    lefts = [right - (count - i) * POPUP_BUTTON_W - (count - 1 - i) * POPUP_BUTTON_GAP for i in range(count)]
+    return [(left, bottom - POPUP_BUTTON_H, left + POPUP_BUTTON_W, bottom) for left in lefts]
+
+
+def screen_button(slot):
+    """The rect of one of the four button slots along the bottom of a full screen menu."""
+    return (*SCREEN_BUTTONS[slot][:1], SCREEN_BUTTON_Y[0], SCREEN_BUTTONS[slot][1], SCREEN_BUTTON_Y[1])
+
+
+def _skirmish_rects():
+    """The Zero Hour skirmish setup on the grid of the online setup screen (SCREEN_*), for 8 or 12 rows (SLOTS), by window
+    NAME suffix, TEXT key or current rect. Under the player rows one box holds the battle honors and the career stats, the
+    map column fills the same height, and both end above the buttons."""
+    # 8 rows get a gap so the box under them keeps the height of the 12 row screen
+    pitch, row_h = (22, 20) if SLOTS <= 8 else (20, 20)
+    top, bottom = SCREEN_CONTENT_TOP, SCREEN_CONTENT_BOTTOM
+    heading = SCREEN_HEADING
+    left_end, right_start = 536, 542
+    box_top = top + SLOTS * pitch + SCREEN_COLUMN_GAP
+    stats_top = box_top + (bottom - box_top - 115) // 2
+    columns = ((SCREEN_LEFT, 241), (241, 301), (301, 450), (450, left_end))
+    rects = {
+        "StaticTextTitle": SCREEN_TITLE,
+        "StaticTextPlayers": (columns[0][0], heading[0], columns[0][1], heading[1]),
+        "StaticTextColor": (columns[1][0], heading[0], columns[1][1], heading[1]),
+        "StaticTextFaction": (columns[2][0], heading[0], columns[2][1], heading[1]),
+        "StaticTextTeam": (columns[3][0], heading[0], columns[3][1], heading[1]),
+        **_map_column_rects("GUI:StartingMoney"),
+        # the game speed has a row of its own under the starting cash: label, slider and its value
+        "StaticTextBattleHonors1": (542, 406, 640, 426), "SliderGameSpeed": (644, 406, 727, 426),
+        "StaticTextGameSpeed": (731, 406, SCREEN_RIGHT, 426),
+        # the career stats frame and the battle honors frame keep no name of their own, so they are found by where the rules above leave them;
+        # the honors half sits behind the list and the stats half holds the stats, so the two read as one box with a divider
+        (44, 348 if SLOTS <= 8 else 393, 286, 509): (298, box_top, left_end, bottom),
+        (295, 348 if SLOTS <= 8 else 393, 758, 509): (SCREEN_LEFT, box_top, 299, bottom),
+        "ListboxInfo": (SCREEN_LEFT + 4, box_top + 4, 295, bottom - 4),
+        "ButtonStart": screen_button(0), "ButtonBack": screen_button(3),
+    }
+    for row, stat in enumerate(("BestStreak", "Streak", "Wins", "Losses")):
+        stat_top = stats_top + row * 29
+        rects["StaticText" + stat] = (310, stat_top, 470, stat_top + 28)
+        rects["StaticText" + stat + "Value"] = (470, stat_top, 524, stat_top + 28)
+    for i in range(SLOTS):
+        row_top = top + i * pitch
+        for column, name in zip(columns, ("TextEntryPlayerName" if i == 0 else f"ComboBoxPlayer{i}", f"ComboBoxColor{i}",
+                                          f"ComboBoxPlayerTemplate{i}", f"ComboBoxTeam{i}")):
+            rects[name] = (column[0], row_top, column[1], row_top + row_h)
+    return rects
+
+
+def _map_column_rects(cash_label):
+    """The map column of the skirmish and LAN setup screens: the map, its name, Select Map, the starting cash and the
+    superweapon limit, filling the column from the headings to the bottom of the content."""
+    left, right, bottom = 542, SCREEN_RIGHT, SCREEN_CONTENT_BOTTOM
+    return {
+        "StaticTextMapPreview": (left, SCREEN_HEADING[0], right, SCREEN_HEADING[1]),
+        # the map of the online setup: 148 units square, centred over the column
+        "MapWindow": (580, SCREEN_CONTENT_TOP, 728, SCREEN_CONTENT_TOP + 148),
+        # the supply and tech icons of the map, as in the map select
+        "StaticTextMapSymbols": (left, 245, right, 259),
+        "TextEntryMapDisplay": (left, 262, right, 282), "ButtonSelectMap": (left, 286, right, 310),
+        # the starting cash and the camera height side by side, each label over its field
+        cash_label: (left, 316, 652, 333), "MaxCameraHeightLabel": (656, 316, right, 333),
+        "ComboBoxStartingCash": (left, 334, 652, 356), "TextEntryMaxCameraHeight": (656, 334, right, 356),
+        # one row for each limit
+        "CheckboxLimitSuperweapons": (left, 362, right, 380), "CheckBoxLimitArmies": (left, 382, right, 400),
+        "CheckBoxAllowObservers": (left, 402, right, 420),
+    }
+
+
+def _lan_rects():
+    """The LAN game setup on the grid of the online setup screen (SCREEN_*), for 8 or 12 rows (SLOTS): the accept box in
+    the place of the status cell, the player rows, the chat under them and the map column of the skirmish setup."""
+    top, heading = SCREEN_CONTENT_TOP, SCREEN_HEADING
+    columns = ((55, 241), (241, 301), (301, 430), (430, 536))
+    chat_top = top + SLOTS * 20 + SCREEN_COLUMN_GAP
+    rects = {
+        "StaticTextTitle": SCREEN_TITLE,
+        "ListboxChatWindowLanGame": (SCREEN_LEFT, chat_top, 536, 482),
+        "TextEntryChat": (SCREEN_LEFT, 489, 501, 511), "ButtonEmote": (505, 489, 536, 511),
+        "ButtonStart": screen_button(0), "ButtonBack": screen_button(3),
+        # the starting cash label has neither a name nor a text key of its own
+        **_map_column_rects((134, 302, 234, 327) if SLOTS <= 8 else (134, 346, 234, 371)),
+    }
+    for column, name in zip(columns, ("StaticTextPlayers", "StaticTextColor", "StaticTextFaction", "StaticTextTeam")):
+        rects[name] = (column[0], heading[0], column[1], heading[1])
+    for i in range(SLOTS):
+        row_top = top + i * 20
+        rects[f"ButtonAccept{i}"] = (35, row_top + 2, 51, row_top + 18)
+        for column, name in zip(columns, (f"ComboBoxPlayer{i}", f"ComboBoxColor{i}", f"ComboBoxPlayerTemplate{i}", f"ComboBoxTeam{i}")):
+            rects[name] = (column[0], row_top, column[1], row_top + 20)
+    return rects
+
+
+def _score_rects():
+    """The Zero Hour score screen on the grid of the full screen menus (SCREEN_*): the table stretched sideways from the
+    winner icons to the Block buttons so it spans the content width, the chat and the advice text across that width, the
+    chat entry like the lobbies, and the four buttons in the slots."""
+    old_left, old_right = 33, 733
+
+    def stretch(rect):
+        scale = (SCREEN_RIGHT - SCREEN_LEFT) / (old_right - old_left)
+        left, right = (SCREEN_LEFT + round((x - old_left) * scale) for x in rect[0::2])
+        return (left, rect[1], right, rect[3])
+
+    def keep_width(rect):
+        # icons and icon buttons keep their size and move with their centre
+        centre = stretch(rect)
+        middle = (centre[0] + centre[2]) // 2
+        half = (rect[2] - rect[0]) // 2
+        return (middle - half, rect[1], middle - half + rect[2] - rect[0], rect[3])
+
+    full = lambda rect: (SCREEN_LEFT, rect[1], SCREEN_RIGHT, rect[3])
+    rects = {
+        "ListboxChatWindowScoreScreen": full, "ListboxWarschoolAdvice": full, "StaticTextWarSchool": full,
+        "TextEntryChat": (SCREEN_LEFT, 489, 732, 511), "ButtonEmote": (736, 489, SCREEN_RIGHT, 511),
+        "ButtonSaveReplay": screen_button(0), "ButtonBuddy": screen_button(1),
+        "ButtonContinue": screen_button(2), "ButtonOk": screen_button(3),
+        "StaticTextPlayerName": stretch,
+    }
+    for head, row, picture in SCORE_STAT_COLUMNS:
+        rects["StaticText" + head] = stretch
+        rects["Cameo" + picture] = keep_width
+        for n in range(12):
+            rects[f"StaticText{row}{n}"] = stretch
+    for n in range(12):
+        rects[f"StaticTextPlayer{n}"] = stretch
+        rects[f"StaticTextObserver{n}"] = stretch
+        for icon in ("ButtonReport", "ButtonBlock", "GameWindowWinner"):
+            rects[f"{icon}{n}"] = keep_width
+    return rects
+
+
+def _list_screen_rects(title, line, buttons, **extra):
+    """A full screen menu that is a list over the content area with its buttons in the slots: the title, the line under it,
+    and buttons as (window NAME suffix, slot) pairs."""
+    rects = {title: SCREEN_TITLE, line: SCREEN_LINE, **extra}
+    for name, slot in buttons:
+        rects[name] = screen_button(slot)
+    return rects
+
+
+DIRECT_CONNECT_FRAME = (130, 116, 681, 384)
+
+
+def _map_select_rects(generals=False):
+    """The map select popup on the popup grid: 12 in from the sides, a left column for the tabs, search and list, a right
+    column for the count, preview and legend, and OK and Back along the bottom right."""
+    frame = (130, 105, 670, 495)
+    left, right = (frame[0] + POPUP_INSET, 470), (476, frame[2] - POPUP_INSET)
+    ok, back = popup_buttons(frame, 2)
+    bottom = ok[1] - 6
+    if generals:
+        # the Generals popup keeps its own rows: search and the player filter on top, tabs and the map count under them
+        return {
+            "TextEntryMapSearch": (left[0], 141, left[1], 163), "ComboBoxMapPlayers": (right[0], 141, right[1], 163),
+            "ButtonTabMapsAll": (left[0], 169, 198, 189), "StaticTextMapCount": (right[0], 169, right[1], 189),
+            "ButtonHeaderMap": (left[0] + 8, 195, 346, 213), "ListboxMap": (left[0], 215, left[1], bottom),
+            "WinMapPreview": (right[0], 195, right[1], bottom - 40), "StaticTextMapLegend": (right[0], bottom - 34, right[1], bottom),
+            "ButtonOK": ok, "ButtonBack": back,
+        }
+    return {
+        "TextEntryMapSearch": (left[0], 169, 370, 191), "ComboBoxMapPlayers": (376, 169, left[1], 191),
+        "ButtonTabMapsAll": (left[0], 141, 206, 165),
+        "ButtonHeaderMap": (left[0] + 8, 194, 346, 212),
+        "ListboxMap": (left[0], 214, left[1], bottom),
+        "StaticTextMapCount": (right[0], 141, right[1], 165),
+        "WinMapPreview": (right[0], 194, right[1], bottom - 40),
+        # the map name over its icons
+        "StaticTextMapLegend": (right[0], bottom - 34, right[1], bottom),
+        "ButtonOK": ok, "ButtonBack": back,
+    }
+
+
+def _popup_replay_rects():
+    """Save Replay on the popup grid: the list and the name entry span the inset, Save and Back sit at the bottom right. The
+    rects are in the retail frame, which dialog_headers then lifts by 20 under its header band."""
+    frame = (128, 52, 692, 522)
+    left, right = frame[0] + POPUP_INSET, frame[2] - POPUP_INSET
+    save, back = popup_buttons(frame, 2)
+    entry = (left, save[1] - 28, right, save[1] - 6)
+    return {"ListboxGames": (left, 108, right, entry[1] - 6), "TextEntryReplayName": entry, "ButtonSave": save,
+            "ButtonBack": back, "MenuButtonFrame": None}
+
+
+def _popup_save_load_rects():
+    """The in-game save and load popup and its four confirm boxes on the popup grid."""
+    frame = (128, 52, 692, 517)
+    left, right = frame[0] + POPUP_INSET, frame[2] - POPUP_INSET
+    save, load, delete, back = popup_buttons(frame, 4)
+    rects = {"GUI:SelectAGame": (left, 54, right, 94), "ListboxGames": (left, 104, right, save[1] - 6), "ButtonSave": save,
+             "ButtonLoad": load, "ButtonDelete": delete, "ButtonBack": back, "MenuButtonFrame": None}
+    box = (221, 233, 609, 405)
+    ok, cancel = popup_buttons(box, 2)
+    for kind, text in (("Load", "GUI:LoadGameConfirmation"), ("Overwrite", "GUI:OverwriteSaveConfirmation"),
+                       ("SaveDesc", "GUI:EnterSaveDesc"), ("Delete", "GUI:ConfirmDelete")):
+        rects[f"Button{kind}Confirm"], rects[f"Button{kind}Cancel"] = ok, cancel
+        rects[text] = (box[0] + POPUP_INSET, 241 if kind == "SaveDesc" else box[1], box[2] - POPUP_INSET,
+                       293 if kind == "SaveDesc" else ok[1] - 8)
+    rects["EntryDesc"] = (box[0] + POPUP_INSET, 299, box[2] - POPUP_INSET, 323)
+    return rects
+
+
+def _difficulty_rects():
+    """The skirmish difficulty popup: the three choices stacked above OK and Cancel at the bottom right of its box."""
+    box = (224, 180, 512, 368)
+    ok, cancel = popup_buttons(box, 2)
+    mid = (box[0] + box[2]) // 2
+    rects = {"GUI:SelectDifficulty": (box[0] + POPUP_INSET, 190, box[2] - POPUP_INSET, 218), "ButtonOk": ok,
+             "ButtonCancel": cancel}
+    for row, name in enumerate(("Easy", "Medium", "Hard")):
+        rects[f"RadioButton{name}"] = (mid - 76, 222 + 30 * row, mid + 76, 250 + 30 * row)
+    return rects
+
+
+def _challenge_rects():
+    """The challenge menu on the standard frame: its general markers sit on a backdrop picture, so everything inside the
+    retail frame moves with it (markers keep their size), then the title, line and buttons take the standard places."""
+    old, new = (41, 40, 760, 561), (27, 36, 773, 564)
+    fx = lambda x: round(new[0] + (x - old[0]) * (new[2] - new[0]) / (old[2] - old[0]))
+    fy = lambda y: round(new[1] + (y - old[1]) * (new[3] - new[1]) / (old[3] - old[1]))
+    fixed = {(46, 44, 496, 76): SCREEN_TITLE, (42, 76, 760, 77): SCREEN_LINE, (382, 503, 554, 539): screen_button(2),
+             (576, 503, 748, 539): screen_button(3), old: new, (42, 76, 759, 557): (28, 69, 772, 563)}
+
+    def move(rect):
+        if rect in fixed:
+            return fixed[rect]
+        if rect[:2] == (0, 0):
+            return rect
+        x, y = fx(rect[0]), fy(rect[1])
+        if rect[2] - rect[0] == rect[3] - rect[1] == 27:  # a general's marker keeps its size
+            return (x, y, x + 27, y + 27)
+        return (x, y, fx(rect[2]), fy(rect[3]))
+
+    class Every(dict):
+        def __contains__(self, key):
+            return True
+
+        def __missing__(self, key):
+            return move
+
+    return Every()
+
+
+def _direct_connect_rects():
+    """The direct connect panel by the popup rules: the title and its line, the three fields with their labels down the
+    left, and Host, Join and Back along the bottom right."""
+    left, top, right = DIRECT_CONNECT_FRAME[0] + POPUP_INSET, DIRECT_CONNECT_FRAME[1], DIRECT_CONNECT_FRAME[2] - POPUP_INSET
+    rects = {"StaticWindowLabel": (left, top + 4, right, top + 32), "Line": (DIRECT_CONNECT_FRAME[0], top + 36, DIRECT_CONNECT_FRAME[2], top + 37)}
+    for row, (label, field) in enumerate((("StaticPlayerNameDescription", "EditPlayerName"), ("StaticLocalIPDescription", "StaticLocalIP"),
+                                          ("StaticRemoteIPDescription", "ComboboxRemoteIP"))):
+        row_top = top + 48 + row * 52
+        rects[label] = (left, row_top, left + 300, row_top + 20)
+        rects[field] = (left, row_top + 22, left + 300, row_top + 44)
+    for name, rect in zip(("ButtonHost", "ButtonJoin", "ButtonBack"), popup_buttons(DIRECT_CONNECT_FRAME, 3)):
+        rects[name] = rect
+    return rects
+
+
+def _on_generals_ruler(rects):
+    """A ZEROHOUR_RECTS table for the Generals pack: each rect moved from the Zero Hour ruler box onto the Generals one, so
+    a Generals screen keeps the same grid scaled to its own ruler art."""
+    zh, gen = RULER_BOXES["zerohour"], RULER_BOXES["generals"]
+    fx = lambda x: round(gen[0] + (x - zh[0]) * (gen[2] - gen[0]) / (zh[2] - zh[0]))
+    fy = lambda y: round(gen[1] + (y - zh[1]) * (gen[3] - gen[1]) / (zh[3] - zh[1]))
+    move = lambda r: None if r is None else (fx(r[0]), fy(r[1]), fx(r[2]), fy(r[3]))
+
+    class Mapped(dict):
+        def __contains__(self, key):
+            return key in rects
+
+        def __getitem__(self, key):
+            value = rects[key]
+            return (lambda rect: move(value(rect))) if callable(value) else move(value)
+
+    return Mapped()
+
+
+# Zero Hour windows that take a final rect after every rule, per layout by window NAME suffix, TEXT key or current rect.
+ZEROHOUR_RECTS = {
+    # The skirmish setup takes the grid of the online setup in _setup_rects: the player rows on the left with the battle
+    # honors in the place of the chat, the map, the options and the career stats in the column of the Game panel.
+    "window/menus/skirmishgameoptionsmenu.wnd": _skirmish_rects(),
+    "window/menus/langameoptionsmenu.wnd": _lan_rects(),
+    "window/menus/scorescreen.wnd": _score_rects(),
+    "window/menus/replaymenu.wnd": _list_screen_rects(
+        "GUI:LoadReplay", "Line", (("ButtonLoadReplay", 0), ("ButtonDeleteReplay", 1), ("ButtonCopyReplay", 2), ("ButtonBack", 3)),
+        ListboxReplayFiles=(SCREEN_LEFT, SCREEN_LIST_TOP, SCREEN_RIGHT, SCREEN_CONTENT_BOTTOM)),
+    "window/menus/saveload.wnd": _list_screen_rects(
+        "GUI:SelectAGame", "line", (("ButtonSave", 0), ("ButtonLoad", 1), ("ButtonDelete", 2), ("ButtonBack", 3)),
+        ListboxGames=(SCREEN_LEFT, SCREEN_LIST_TOP, SCREEN_RIGHT, SCREEN_CONTENT_BOTTOM),
+        MenuButtonFrame=(SCREEN_LEFT, SCREEN_BUTTON_Y[0], SCREEN_RIGHT, SCREEN_BUTTON_Y[1])),
+    "window/menus/networkdirectconnect.wnd": _direct_connect_rects(),
+    "window/menus/challengemenu.wnd": _challenge_rects(),
+    "window/menus/popupreplay.wnd": _popup_replay_rects(),
+    "window/menus/popupsaveload.wnd": _popup_save_load_rects(),
+    "window/menus/difficultyselect.wnd": _difficulty_rects(),
+    **{name: _map_select_rects() for name in (
+        "window/menus/skirmishmapselectmenu.wnd", "window/menus/lanmapselectmenu.wnd", "window/menus/wolmapselectmenu.wnd")},
+    # one chat row on every lobby: entry to 732, emote 736..767
+    **{name: {"TextEntryChat": (SCREEN_LEFT, 489, 732, 511), "ButtonEmote": (736, 489, SCREEN_RIGHT, 511)}
+       for name in ("window/menus/lanlobbymenu.wnd", "window/menus/wolcustomlobby.wnd")},
+    # the LAN lobby like the online one: no section headings or Game Info box, the lists from under the title line and the clear
+    # button inside the name field; the client hides the dropped windows, the dock then sizes the sections
+    "window/menus/lanlobbymenu.wnd": {"StaticTextPlayerName": (470, 41, 538, 63), "TextEntryChat": (SCREEN_LEFT, 489, 732, 511), "ButtonEmote": (736, 489, SCREEN_RIGHT, 511),
+                                      "TextEntryPlayerName": (542, 41, SCREEN_RIGHT, 63), "ListboxGames": (SCREEN_LEFT, 76, 536, 301),
+                                      "ListboxPlayers": (542, 76, SCREEN_RIGHT, 301), "ListboxChatWindowLanLobby": (SCREEN_LEFT, 307, SCREEN_RIGHT, 482)},
+}
+
 GENERALS_CONTROLS = {
     # The starting cash of a Generals game sits under the Select Map button, the list under it moves down by GENERALS_RECTS.
+    # the starting cash and its label, and on LAN the observer seats, in the places of the Zero Hour map column
     "window/menus/skirmishgameoptionsmenu.wnd": ("Menus/SkirmishGameOptionsMenu.wnd", "SubParent", {
-        "ComboBoxStartingCash": (548, 328, 715, 348)}),
+        "GUI:StartingMoney": None, "ComboBoxStartingCash": None}),
     "window/menus/langameoptionsmenu.wnd": ("Menus/LanGameOptionsMenu.wnd", "GadgetParent", {
-        "ComboBoxStartingCash": (546, 316, 714, 336)}),
+        "GUI:StartingMoney": None, "ComboBoxStartingCash": None,
+        # Generals has neither limit, so the observer seats take the first limit row
+        "CheckBoxAllowObservers": (537, 362, 754, 380)}),
     "window/diplomacy.wnd": ("Diplomacy.wnd", "InGameParent", {
         **{f"ButtonReport{row}": (420, 94 + 32 * row, 490, 118 + 32 * row) for row in range(8)},
         **{f"ButtonBlock{row}": (494, 94 + 32 * row, 564, 118 + 32 * row) for row in range(8)}}),
@@ -2803,9 +3573,10 @@ GENERALS_RECTS = {
 TEXT_KEY_RE = re.compile(r'^[ \t]*TEXT[ \t]*=[ \t]*"(?P<key>[^"]*)"', re.M)
 
 
-def generals_moved_windows(text, retail_name):
-    """The Generals layout with the windows of GENERALS_RECTS moved."""
-    rects = GENERALS_RECTS[retail_name.lower()]
+def generals_moved_windows(text, retail_name, table=None):
+    """The layout with the windows of GENERALS_RECTS, or of table, moved, and those with the rect None hidden. An unnamed window with no
+    text of its own is keyed by its rect. A rect may be a function of the window's current rect."""
+    rects = (GENERALS_RECTS if table is None else table)[retail_name.lower()]
     names = GENERALS_NAMES.get(retail_name.lower(), {})
     for win in sorted(parse_windows(text).walk(), key=lambda w: w.block[0], reverse=True):
         key = win.name.split(":")[-1]
@@ -2813,8 +3584,15 @@ def generals_moved_windows(text, retail_name):
             own = text[win.block[0]:win.block[1]]
             match = TEXT_KEY_RE.search(own)
             key = match.group("key") if match and not win.children else key
-        if key in rects:
-            text = text[:win.block[0]] + with_rect(text[win.block[0]:], rects[key])
+        if key not in rects and win.rect in rects:
+            key = win.rect
+        if key in rects and rects[key] is None:
+            status = STATUS_LINE_RE.search(text, win.block[0], win.block[1])
+            if status and "HIDDEN" not in status["flags"]:
+                text = text[:status.start("flags")] + "HIDDEN+" + text[status.start("flags"):]
+        elif key in rects:
+            rect = rects[key](win.rect) if callable(rects[key]) else rects[key]
+            text = text[:win.block[0]] + with_rect(text[win.block[0]:], rect)
         if key in names and win.name.endswith(":"):
             text = text[:win.block[0]] + text[win.block[0]:].replace(f'NAME = "{win.name}";', f'NAME = "{win.name}{names[key]}";', 1)
     return text
@@ -2838,6 +3616,11 @@ def generals_missing_controls(text, retail_name):
     zero_hour_file, parent_name, controls = GENERALS_CONTROLS[retail_name.lower()]
     zero_hour = (ZERO_HOUR_DATA / "Window" / zero_hour_file).read_bytes().decode("latin-1")
     zero_windows = {w.name.split(":")[-1]: w for w in parse_windows(zero_hour).walk()}
+    # an unnamed Zero Hour window is found by its TEXT key
+    for w in parse_windows(zero_hour).walk():
+        match = TEXT_KEY_RE.search(zero_hour, w.block[0], w.block[1])
+        if w.name.endswith(":") and match and not w.children:
+            zero_windows.setdefault(match.group("key"), w)
     root = parse_windows(text)
     parent = next((w for w in root.walk() if w.name.split(":")[-1] == parent_name), None)
     if parent is None or not parent.children:
@@ -2890,6 +3673,28 @@ def output_root(name, game="zerohour"):
     return CORE_DATA if path.startswith("Window/Menus/") and base in CORE_LAYOUTS else ZERO_HOUR_DATA
 
 
+def load_screens_with_twelve_markers(retail):
+    """The retail online load screens with the start position buttons 8 to 11 copied from button 7, for maps of 12 players."""
+    results = []
+    for name, raw in sorted(read_big(retail).items()):
+        base = name.rsplit("/", 1)[-1]
+        if base not in ("GameSpyLoadScreen.wnd", "MultiplayerLoadScreen.wnd"):
+            continue
+        text = raw.decode("latin-1")
+        lines = text.split("\r\n")
+        key = f'"{base}:ButtonMapStartPosition7"'
+        named = next(i for i, line in enumerate(lines) if key in line)
+        first = max(i for i in range(named) if lines[i].strip() == "WINDOW") - 1
+        indent = lines[first + 1][:len(lines[first + 1]) - len(lines[first + 1].lstrip())]
+        last = next(i for i in range(named, len(lines)) if lines[i] == indent + "END")
+        block = lines[first:last + 1]
+        copies = [[line.replace("StartPosition7", f"StartPosition{n}") for line in block] for n in range(8, 12)]
+        lines[last + 1:last + 1] = [line for copy in copies for line in copy]
+        info = {"frame": False, "stats": Counter(), "notes": [], "changes": [], "uncentred": []}
+        results.append((name, text, "\r\n".join(lines), info))
+    return results
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="fail when the committed layouts are out of date")
@@ -2906,9 +3711,18 @@ def main():
         FIXES.update(GENERALS_FIXES)
         HEADINGS.clear()
         LIST_HEADERS.clear()
-        SETUP_LAYOUTS.clear()
+        # the Generals skirmish and LAN setup screens keep their retail rows and get player rows in their 12 row variants only
+        SETUP_LAYOUTS.intersection_update(GENERALS_TWELVE_SLOT_LAYOUTS if SLOTS > 8 else ())
+        SETUP_NO_SETTINGS_ROW.update(SETUP_LAYOUTS)
+        if SLOTS > 8:
+            # the 12 player rows already push the list under them below the starting cash
+            for name in SETUP_LAYOUTS:
+                GENERALS_RECTS.pop(name.lower(), None)
         HIDDEN_WINDOWS.update(GENERALS_HIDDEN_WINDOWS)
-        PLAYER_ROWS.clear()
+        # the Generals edit game dialog has other unnamed windows and no rects to place them
+        WINDOW_NAMES.pop("Window/Menus/PopupHostGame.wnd", None)
+        for name in [n for n in PLAYER_ROWS if SLOTS <= 8 or n not in GENERALS_TWELVE_SLOT_LAYOUTS]:
+            del PLAYER_ROWS[name]
     if SLOTS <= 8 and not args.report:
         # the 12 row variants are a second run with 12 slots, they share no table with this one
         variants = subprocess.run([sys.executable, __file__, *sys.argv[1:]], env={**os.environ, "GENONLINE_WND_SLOTS": "12"})
@@ -2922,6 +3736,8 @@ def main():
     if args.game == "generals":
         results = [r for r in results if r[0].rsplit("/", 1)[-1] in GENERALS_LAYOUTS]
         results += generals_core_rulers()
+    if SLOTS <= 8:
+        results += load_screens_with_twelve_markers(args.retail)
     if SLOTS > 8:
         wanted = GENERALS_TWELVE_SLOT_LAYOUTS if args.game == "generals" else TWELVE_SLOT_LAYOUTS
         results = [(twelve_slot_name(name), text, out, info) for name, text, out, info in results if name in wanted]

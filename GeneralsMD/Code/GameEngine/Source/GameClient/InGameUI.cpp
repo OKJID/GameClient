@@ -66,8 +66,12 @@
 #include "GameClient/GameWindowID.h"
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/Keyboard.h"
 #include "GameClient/VideoPlayer.h"
 #include "GameClient/Mouse.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineModeration.h"
+#endif
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/View.h"
 #if defined(GENONLINE)
@@ -1902,6 +1906,21 @@ void InGameUI::update()
 	//USE_PERF_TIMER(InGameUI_update)
 	Int i;
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 11/12/2026 Force attack (CTRL), waypoints (ALT) and prefer selection (SHIFT) end when
+	// their key is up. A window that held the keyboard, such as the in-game panel, the disconnect screen or a chat line, could
+	// keep the release from the game and leave the mode on, so a click attacked or set a waypoint instead of selecting.
+	if (TheKeyboard != nullptr)
+	{
+		if (m_forceAttackMode && !TheKeyboard->isCtrl())
+			setForceAttackMode(false);
+		if (m_waypointMode && !TheKeyboard->isAlt())
+			setWaypointMode(false);
+		if (m_preferSelection && !TheKeyboard->isShift())
+			setPreferSelectionMode(false);
+	}
+#endif
+
 	/// @todo make sure this code gets called even when the UI is not being drawn
 	if ( m_videoStream && m_videoBuffer )
 	{
@@ -1968,13 +1987,21 @@ void InGameUI::update()
 #endif
 #if defined(GENONLINE)
 	const int messageTimeoutChat = GetOnlineGameHooks()->getChatMessageLifeSeconds() * LOGICFRAMES_PER_SECOND;
-	const int messageTimeoutStandard = (m_messageDelayMS / LOGICFRAMES_PER_SECOND / MSEC_PER_SECOND) * LOGICFRAMES_PER_BASEFRAME;
+	const int messageTimeoutStandard = REAL_TO_INT_CEIL( ConvertDurationFromMsecsToFrames( (Real)m_messageDelayMS ) );
 #else
 	// TheSuperHackers @bugfix bobtista 13/08/2026 Convert milliseconds to logic frames
 	const int messageTimeout = REAL_TO_INT_CEIL( ConvertDurationFromMsecsToFrames( (Real)m_messageDelayMS ) );
 #endif
 	UnsignedByte r, g, b, a;
 	Int amount;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The fades are authored per base frame, so they step once per base frame of real time, also while the logic is frozen.
+	static Real s_fadeClock = 0.0f;
+	s_fadeClock += TheFramePacer->getBaseOverUpdateFpsRatio();
+	const Bool fadeStep = s_fadeClock >= 1.0f;
+	if (fadeStep)
+		s_fadeClock = min(s_fadeClock - 1.0f, 1.0f);
+#endif
 	for( i = MAX_UI_MESSAGES - 1; i >= 0; i-- )
 	{
 
@@ -1983,7 +2010,7 @@ void InGameUI::update()
 		const int messageTimeout = (m_uiMessages[i].isChat && messageTimeoutChat >= 0) ? messageTimeoutChat : messageTimeoutStandard;
 #endif
 #if defined(GENONLINE)
-		if (currLogicFrame - m_uiMessages[i].timestamp > messageTimeout)
+		if (fadeStep && currLogicFrame - m_uiMessages[i].timestamp > messageTimeout)
 #else
 		if( currLogicFrame - m_uiMessages[ i ].timestamp > messageTimeout )
 #endif
@@ -1993,7 +2020,11 @@ void InGameUI::update()
 			GameGetColorComponents( m_uiMessages[ i ].color, &r, &g, &b, &a );
 
 			// start fading the alpha on this color down
+#if defined(GENONLINE)
+			amount = REAL_TO_INT( ((currLogicFrame - m_uiMessages[ i ].timestamp) / LOGICFRAMES_PER_BASEFRAME * 0.01f) );
+#else
 			amount = REAL_TO_INT( ((currLogicFrame - m_uiMessages[ i ].timestamp) * 0.01f) );
+#endif
 			if( a - amount < 0 )
 				a = 0;
 			else
@@ -2016,19 +2047,32 @@ void InGameUI::update()
 	if( m_militarySubtitle )		// if we have a subtitle, work on it
 	{
 		// if the timeis frozen by a script, then we still want the text to display
+#if defined(GENONLINE)
+		if(TheScriptEngine->isTimeFrozenScript() && fadeStep)
+		{
+			m_militarySubtitle->lifetime -= LOGICFRAMES_PER_BASEFRAME;
+			m_militarySubtitle->blockBeginFrame -= LOGICFRAMES_PER_BASEFRAME;
+			m_militarySubtitle->incrementOnFrame -= LOGICFRAMES_PER_BASEFRAME;
+		}
+#else
 		if(TheScriptEngine->isTimeFrozenScript())
 		{
 			m_militarySubtitle->lifetime--;
 			m_militarySubtitle->blockBeginFrame--;
 			m_militarySubtitle->incrementOnFrame--;
 		}
+#endif
 		// if it's time to remove the subtitle, Then remove it
 		if((Int)m_militarySubtitle->lifetime < (Int)currLogicFrame)
 		{
 			//steal colins fade from above :)
 			GameGetColorComponents( m_militarySubtitle->color, &r, &g, &b, &a );
 			// start fading the alpha on this color down
+#if defined(GENONLINE)
+			amount = fadeStep ? REAL_TO_INT( ((currLogicFrame - m_militarySubtitle->lifetime ) / LOGICFRAMES_PER_BASEFRAME * 0.1f) ) : 0;
+#else
 			amount = REAL_TO_INT( ((currLogicFrame - m_militarySubtitle->lifetime ) * 0.1f) );
+#endif
 			if( a - amount < 0 )
 			{
 				removeMilitarySubtitle();
@@ -2042,7 +2086,12 @@ void InGameUI::update()
 		else
 		{
 			// trigger whether or not we should draw the block
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 09/12/2026 The caption cursor blink is authored in base frames.
+			if( m_militarySubtitle->blockBeginFrame + ConvertBaseFramesToFrames(9) < currLogicFrame )
+#else
 			if( m_militarySubtitle->blockBeginFrame + 9 < currLogicFrame )
+#endif
 			{
 				m_militarySubtitle->blockBeginFrame = currLogicFrame;
 				m_militarySubtitle->blockDrawn = !m_militarySubtitle->blockDrawn;
@@ -2093,9 +2142,18 @@ void InGameUI::update()
 					static AudioEventRTS click("MilitarySubtitlesTyping");
 					TheAudio->addAudioEvent(&click);
 					if(TheGlobalLanguageData)
+#if defined(GENONLINE)
+						// GenOnline @bugfix arcticdolphin 09/12/2026 The caption speed is authored in base frames.
+						m_militarySubtitle->incrementOnFrame = currLogicFrame + ConvertBaseFramesToFrames(TheGlobalLanguageData->m_militaryCaptionSpeed);
+#else
 						m_militarySubtitle->incrementOnFrame = currLogicFrame + TheGlobalLanguageData->m_militaryCaptionSpeed;
+#endif
 					else
+#if defined(GENONLINE)
+						m_militarySubtitle->incrementOnFrame = currLogicFrame + ConvertBaseFramesToFrames(m_militaryCaptionSpeed);
+#else
 						m_militarySubtitle->incrementOnFrame = currLogicFrame + m_militaryCaptionSpeed;
+#endif
 
 				}
 				// increment the index
@@ -3038,7 +3096,19 @@ void InGameUI::createCommandHint( const GameMessage *msg )
 	setRadiusCursorNone();
   if ( TheGlobalData->m_doubleClickAttackMove )
   {
+#if defined(GENONLINE)
+    // GenOnline @bugfix arcticdolphin 09/12/2026 The hint length counts base frames, so it counts down once per base frame at any render rate.
+    static Real s_guardHintClock = 0.0f;
+    s_guardHintClock += TheFramePacer->getBaseOverUpdateFpsRatio();
+    if ( s_guardHintClock >= 1.0f )
+    {
+      s_guardHintClock = min( s_guardHintClock - 1.0f, 1.0f );
+      --m_duringDoubleClickAttackMoveGuardHintTimer;
+    }
+    if ( m_duringDoubleClickAttackMoveGuardHintTimer > 0 )
+#else
     if ( --m_duringDoubleClickAttackMoveGuardHintTimer > 0 )
+#endif
     {
       setMouseCursor(Mouse::FORCE_ATTACK_GROUND);
 		  setRadiusCursor(RADIUSCURSOR_GUARD_AREA,
@@ -4078,6 +4148,11 @@ void InGameUI::disregardDrawable( Drawable *draw )
 //-------------------------------------------------------------------------------------------------
 /** This is called after the WindowManager has drawn the menus. */
 //-------------------------------------------------------------------------------------------------
+#if defined(GENONLINE)
+// GenOnline @bugfix arcticdolphin 11/12/2026 The bottom of the HUD row at the top left, kept so the messages of the next frame start under it.
+static Int s_hudRowBottom = 0;
+#endif
+
 void InGameUI::postWindowDraw()
 {
 	Int hudOffsetX = 0;
@@ -4097,6 +4172,15 @@ void InGameUI::postWindowDraw()
 	{
 		drawSystemTime(hudOffsetX, hudOffsetY);
 	}
+#if defined(GENONLINE)
+	s_hudRowBottom = 0;
+	if (hudOffsetX > 0 && m_renderFpsString != nullptr)
+	{
+		Int width, height;
+		m_renderFpsString->getSize(&width, &height);
+		s_hudRowBottom = kHudAnchorY + height;
+	}
+#endif
 
 	if ( (m_gameTimePointSize > 0) && !TheGameLogic->isInShellGame() && TheGameLogic->isInGame() )
 	{
@@ -4135,6 +4219,14 @@ void InGameUI::postDraw()
 
 		x = m_messagePosition.x;
 		y = m_messagePosition.y;
+#if defined(GENONLINE)
+		y = (std::max)(y, s_hudRowBottom);
+#endif
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 09/12/2026 Staff hovering a chat line see its English text as the cursor tooltip.
+		const MouseIO *mouse = TheMouse->getMouseStatus();
+		UnicodeString hoveredTranslation;
+#endif
 		for( i = MAX_UI_MESSAGES - 1; i >= 0; i-- )
 		{
 
@@ -4147,6 +4239,18 @@ void InGameUI::postDraw()
 
 				// draw the text
 				m_uiMessages[ i ].displayString->draw( x, y, m_uiMessages[ i ].color, dropColor );
+#if defined(GENONLINE)
+				if( m_uiMessages[ i ].isChat && hoveredTranslation.isEmpty() )
+				{
+					Int width = 0;
+					Int height = 0;
+					m_uiMessages[ i ].displayString->getSize( &width, &height );
+					if( mouse->pos.x >= x && mouse->pos.x < x + width && mouse->pos.y >= y && mouse->pos.y < y + height )
+					{
+						hoveredTranslation = MatchChatTranslationOfLine( m_uiMessages[ i ].fullText );
+					}
+				}
+#endif
 
 				// increment text spot to next location
 				if (GameFont *font = m_uiMessages[ i ].displayString->getFont())
@@ -4158,6 +4262,12 @@ void InGameUI::postDraw()
 
 		}
 
+#if defined(GENONLINE)
+		if( !hoveredTranslation.isEmpty() )
+		{
+			TheMouse->setCursorTooltip( hoveredTranslation, -1, nullptr );
+		}
+#endif
 	}
 
 	if( m_militarySubtitle )

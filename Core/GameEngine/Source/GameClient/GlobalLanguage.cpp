@@ -66,6 +66,9 @@
 #if defined(GENONLINE)
 #include "GameNetwork/GenOnline/GenOnlineInclude.h"
 #endif
+#if defined(GENONLINE) && !defined(_WIN32)
+#include "WW3D2/render2dsentence.h"
+#endif
 
 //-----------------------------------------------------------------------------
 // DEFINES ////////////////////////////////////////////////////////////////////
@@ -218,7 +221,6 @@ struct UIFontFile
 static const UIFontFile UIFontFiles[] =
 {
 	{ "Fonts\\IBMPlexSans-Regular.ttf", "IBM Plex Sans", FW_NORMAL },
-	{ "Fonts\\IBMPlexSansCondensed-SemiBold.ttf", "IBM Plex Sans Cond SmBld", FW_SEMIBOLD },
 	{ "Fonts\\IBMPlexSans-Bold.ttf", "IBM Plex Sans", FW_BOLD },
 };
 
@@ -302,10 +304,32 @@ void GlobalLanguage::registerUIFonts()
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "UI font: IBM Plex Sans registered, the retail UI faces draw with it");
 }
 #else
-// GenOnline @fix bobtista 03/12/2026 Register the UI fonts with CoreText on macOS and fontconfig on Linux.
+// GenOnline @fix bobtista 07/12/2026 Off Windows the glyph renderer creates the GO UI faces from the font bytes with CoreText or FreeType.
 void GlobalLanguage::registerUIFonts()
 {
-	NetworkLog(ELogVerbosity::LOG_RELEASE, "UI font: the font files are not registered on this platform, the retail fonts stay");
+	for (Int fileIndex = 0; fileIndex < (Int)ARRAY_SIZE(UIFontFiles); ++fileIndex)
+	{
+		const UIFontFile &fontFile = UIFontFiles[fileIndex];
+		File *file = TheFileSystem->openFile(fontFile.path, File::READ | File::BINARY);
+		if (file == nullptr)
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "UI font: %s is missing, the retail fonts stay", fontFile.path);
+			return;
+		}
+
+		const Int size = file->size();
+		char *data = file->readEntireAndClose();
+		const Bool registered = data != nullptr && size > 0 && FontCharsClass::Register_UI_Font_Data(fontFile.face, fontFile.weight, data, size);
+		delete[] data;
+		if (!registered)
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "UI font: %s could not be registered, the retail fonts stay", fontFile.path);
+			return;
+		}
+	}
+
+	m_uiFontRegistered = TRUE;
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "UI font: IBM Plex Sans registered, the retail UI faces draw with it");
 }
 #endif
 #endif

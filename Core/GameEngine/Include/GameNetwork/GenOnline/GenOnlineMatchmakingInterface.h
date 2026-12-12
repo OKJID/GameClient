@@ -21,6 +21,7 @@ struct PlaylistEntry
 	bool AllowTeams = false;
 	int TeamSize = -1;
 	bool AllowArmySelection = false;
+	bool RequireEasyAnticheat = false;
 	uint16_t GracePeriodAtMinPlayersMSec = 0;
 	std::vector<PlaylistMapEntry> Maps = std::vector<PlaylistMapEntry>();
 };

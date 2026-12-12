@@ -506,7 +506,8 @@ namespace
 			if (needsAccount)
 			{
 				mask = 0;
-				for (Int i = 0; signedIn && i < LOCAL_API_PERMISSION_COUNT; ++i)
+				// Signed out, HasPermission answers from the permission ticket of the last sign-in.
+				for (Int i = 0; i < LOCAL_API_PERMISSION_COUNT; ++i)
 				{
 					if (GenOnlineRealtimeBridge::HasPermission(s_permissionNames[i]))
 					{
@@ -514,6 +515,7 @@ namespace
 					}
 				}
 			}
+			const Bool accountHasAccess = mask != 0;
 			const Bool playerMode = LocalApiGatedPlayerIndex() >= 0;
 			if (playerMode)
 			{
@@ -525,13 +527,9 @@ namespace
 			m_playerMode = playerMode;
 
 			Int reason = localapi::ACCESS_REASON_NONE;
-			if (needsAccount && !signedIn)
+			if (needsAccount && !accountHasAccess)
 			{
-				reason = localapi::ACCESS_REASON_SIGNED_OUT;
-			}
-			else if (needsAccount && !GenOnlineRealtimeBridge::HasClientFeature("local_api"))
-			{
-				reason = localapi::ACCESS_REASON_FEATURE_OFF;
+				reason = signedIn ? localapi::ACCESS_REASON_FEATURE_OFF : localapi::ACCESS_REASON_SIGNED_OUT;
 			}
 			const Bool changed = reason != m_reason || mask != m_sentMask || modeChanged;
 			m_reason = reason;

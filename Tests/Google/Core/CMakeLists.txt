@@ -13,6 +13,7 @@ set(COREI_GOOGLETEST_SRC
     GameEngine/GameClient/GenOnlineDefaultKeysTest.cpp
     GameEngine/GameClient/GenOnlineInGamePanelTest.cpp
     GameEngine/GameClient/GenOnlineLobbyRoomTest.cpp
+    GameEngine/GameClient/GenOnlineLobbyDockTest.cpp
     GameEngine/GameClient/GenOnlineMapCacheJsonTest.cpp
     GameEngine/GameClient/GenOnlineMotdImagesTest.cpp
     GameEngine/GameClient/GenOnlineMotdTest.cpp
@@ -20,16 +21,22 @@ set(COREI_GOOGLETEST_SRC
     GameEngine/GameClient/GenOnlineScrollScaleTest.cpp
     GameEngine/GameClient/GenOnlineTransitionMissingWindowTest.cpp
     GameEngine/GameClient/GenOnlineWhisperParseTest.cpp
+    GameEngine/GameLogic/GenOnlineFireIntervalTest.cpp
+    GameEngine/GameLogic/GenOnlineLogicRateTest.cpp
     GameEngine/GameLogic/PathfindHierarchyTest.cpp
     GameEngine/GameLogic/PathfindTieBreakingTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineSlotValidationTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineLocalApiPipeTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineFailureTextTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlinePermissionTicketTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineConnectionTimelineTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlinePluginRolesTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineProbeRequestTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineProxyFallbackTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineSignInDiscoveryTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineRealtimeTimeoutTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineRealtimeRecordSizeTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineSnapshotPartsTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineClientFileGameFolderTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineGameFolderRuleTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineClientFileOverlayTest.cpp
@@ -37,7 +44,12 @@ set(COREI_GOOGLETEST_SRC
     GameEngine/GameNetwork/GenOnline/GenOnlinePresenceTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineCameraDefaultViewTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineModerationKickTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineModerationWarningTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineReportOutcomeTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineChatMuteTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineCredentialStoreTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineChatTranslationsTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineLiveControlsTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineChannelChatAuthorTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineOlderHistoryTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineLinkHealthTest.cpp
@@ -71,6 +83,8 @@ set(COREI_GOOGLETEST_SRC
     GameEngine/GameNetwork/GenOnline/GenOnlineMenuTextColorTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineHoverCardRuleTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineRealtimeEventLogTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineRealtimeReadyOrderTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineLobbyFilterTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineLobbyGameTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineCreateLobbySettingsTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineSlotsTest.cpp

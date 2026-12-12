@@ -649,7 +649,12 @@ void WaveGuideUpdate::doDamage()
 					toppleVector.x = obj->getPosition()->x - m_transformedShapePoints[ i ].x;
 					toppleVector.y = obj->getPosition()->y - m_transformedShapePoints[ i ].y;
 					toppleVector.z = 0;
+#if defined(GENONLINE)
+					// GenOnline @bugfix arcticdolphin 09/12/2026 The wave topple force is authored per base frame.
+					obj->topple( &toppleVector, modData->m_toppleForce / (Real)LOGICFRAMES_PER_BASEFRAME, TOPPLE_OPTIONS_NO_BOUNCE |
+#else
 					obj->topple( &toppleVector, modData->m_toppleForce, TOPPLE_OPTIONS_NO_BOUNCE |
+#endif
 																															TOPPLE_OPTIONS_NO_FX );
 
 					// do a lot of water damage
@@ -780,7 +785,12 @@ UpdateSleepTime WaveGuideUpdate::update()
 		m_activeFrame = TheGameLogic->getFrame();
 
 	// if we're waiting for a delay check it and get out of here
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 Elapsed time counts whole base frames because the delay has fractional base frames.
+	if( (TheGameLogic->getFrame() - m_activeFrame) / LOGICFRAMES_PER_BASEFRAME < ConvertFramesToBaseFramesReal(modData->m_waveDelay) )
+#else
 	if( TheGameLogic->getFrame() - m_activeFrame < modData->m_waveDelay )
+#endif
 		return UPDATE_SLEEP_NONE;
 
 	// get our position

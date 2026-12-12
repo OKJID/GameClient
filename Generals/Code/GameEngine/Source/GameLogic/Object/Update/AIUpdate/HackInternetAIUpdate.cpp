@@ -308,7 +308,12 @@ StateReturnType UnpackingState::onEnter()
 
 	Real variationFactor = ai->getPackUnpackVariationFactor();
 	Real variation = GameLogicRandomValueReal( 1.0f - variationFactor, 1.0f + variationFactor );
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The time varies in whole base frames as in retail.
+	m_framesRemaining = MultiplyFramesInBaseFrames( ai->getUnpackTime(), variation );
+#else
 	m_framesRemaining = ai->getUnpackTime() * variation; //In frames
+#endif
 	owner->getDrawable()->setAnimationLoopDuration( m_framesRemaining );
 
 	return STATE_CONTINUE;
@@ -396,7 +401,12 @@ StateReturnType PackingState::onEnter()
 
 	Real variationFactor = ai->getPackUnpackVariationFactor();
 	Real variation = GameLogicRandomValueReal( 1.0f - variationFactor, 1.0f + variationFactor );
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The time varies in whole base frames as in retail.
+	m_framesRemaining = MultiplyFramesInBaseFrames( ai->getPackTime(), variation );
+#else
 	m_framesRemaining = ai->getPackTime() * variation; //In frames
+#endif
 	owner->getDrawable()->setAnimationLoopDuration( m_framesRemaining );
 	return STATE_CONTINUE;
 }

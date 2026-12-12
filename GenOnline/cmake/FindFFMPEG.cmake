@@ -22,7 +22,8 @@ endif()
 find_path(FFMPEG_INCLUDE_DIR libavcodec/avcodec.h HINTS "${FFMPEG_ROOT}/include" ${_ffmpeg_paths})
 set(FFMPEG_LIBRARIES)
 set(_ffmpeg_required FFMPEG_INCLUDE_DIR)
-foreach(_component avformat avcodec avutil swscale swresample)
+# Dependency order, so a single-pass linker resolves the static libraries.
+foreach(_component avformat avcodec swscale swresample avutil)
     find_library(FFMPEG_${_component}_LIBRARY NAMES ${_component}
         HINTS "${FFMPEG_ROOT}/lib" "${FFMPEG_ROOT}/bin" ${_ffmpeg_paths})
     list(APPEND _ffmpeg_required FFMPEG_${_component}_LIBRARY)

@@ -333,6 +333,10 @@ void W3DTankDraw::doDrawModule(const Matrix3D* transformMtx)
 	// kick debris higher the faster we move
 	Coord3D velMult;
 	velMag = (Real)sqrt( velMag );
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 08/12/2026 The dust scales with the speed per base frame, the unit its multipliers are written for.
+	velMag *= (Real)LOGICFRAMES_PER_BASEFRAME;
+#endif
 
 	velMult.x = 0.5f * velMag + 0.1f;
 	if (velMult.x > 1.0f)

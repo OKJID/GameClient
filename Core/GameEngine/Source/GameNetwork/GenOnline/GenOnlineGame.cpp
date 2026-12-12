@@ -105,6 +105,8 @@ void GenOnlineGame::SyncWithLobby(LobbyEntry& lobby)
 	// observers
 	setAllowObservers(lobby.allow_observers);
 
+	setTwelveSlotLobby(lobby.twelve_slots.has_value() ? (*lobby.twelve_slots ? 1 : 0) : -1);
+
 	setHasPassword(lobby.passworded);
 
 	setExeCRC(lobby.exe_crc);
@@ -390,7 +392,7 @@ void GenOnlineGame::launchGame(void)
 		TheNetwork = nullptr;
 		setGameInProgress(FALSE);
 		UnicodeString error;
-		error.translate("Could not establish authenticated game connections. This transport may not support player authentication.");
+		error.translate("The match could not start because the connection to another player did not finish setting up.");
 		if (!TheGlobalData->m_headless)
 		{
 			GSMessageBoxOk(TheGameText->fetch("GUI:Error"), error);

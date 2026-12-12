@@ -4812,7 +4812,7 @@ void ScriptEngine::update()
 #endif
 #endif
 #if defined(GENONLINE)
-	const bool legacyFrameAdvanced = TheGameLogic->HasLegacyFrameAdvanced();
+	const bool isBaseFrame = TheGameLogic->IsBaseFrame();
 #endif
 	if (m_firstUpdate) {
 		createNamedCache();
@@ -4863,7 +4863,7 @@ void ScriptEngine::update()
 			// If counter has any time left, decrement.  Counters go to -1 and stop.
 			if (m_counters[i].value >= 0) {
 #if defined(GENONLINE)
-				if (legacyFrameAdvanced) {
+				if (isBaseFrame) {
 					m_counters[i].value--;
 				}
 #else
@@ -5728,9 +5728,22 @@ void ScriptEngine::setFade( ScriptAction *pAction )
 	m_curFadeFrame = 0;
 	m_minFade = pAction->getParameter(0)->getReal();
 	m_maxFade = pAction->getParameter(1)->getReal();
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 Script fade frame counts are authored in base frames.
+	m_fadeFramesIncrease = ConvertBaseFramesToFrames(pAction->getParameter(2)->getInt());
+#else
 	m_fadeFramesIncrease = pAction->getParameter(2)->getInt();
+#endif
+#if defined(GENONLINE)
+	m_fadeFramesHold = ConvertBaseFramesToFrames(pAction->getParameter(3)->getInt());
+#else
 	m_fadeFramesHold = pAction->getParameter(3)->getInt();
+#endif
+#if defined(GENONLINE)
+	m_fadeFramesDecrease = ConvertBaseFramesToFrames(pAction->getParameter(4)->getInt());
+#else
 	m_fadeFramesDecrease = pAction->getParameter(4)->getInt();
+#endif
 	m_curFadeValue = m_minFade;
 	if( m_fadeFramesIncrease == 0 )
 	{
@@ -5750,7 +5763,12 @@ void ScriptEngine::setSway( ScriptAction *pAction )
 	m_breezeInfo.m_directionVec.y = Cos(m_breezeInfo.m_direction);
 	m_breezeInfo.m_intensity = pAction->getParameter(1)->getReal();
 	m_breezeInfo.m_lean = pAction->getParameter(2)->getReal();
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The script gives the period in base frames.
+	m_breezeInfo.m_breezePeriod = (Short)min(ConvertBaseFramesToFrames(pAction->getParameter(3)->getInt()), 32767);
+#else
 	m_breezeInfo.m_breezePeriod = pAction->getParameter(3)->getInt();
+#endif
 	if (m_breezeInfo.m_breezePeriod<1)
 		m_breezeInfo.m_breezePeriod = 1;
 	m_breezeInfo.m_randomness = pAction->getParameter(4)->getReal();
@@ -6235,7 +6253,12 @@ void ScriptEngine::checkConditionsForTeamNames(Script *pScript)
 
 	if (pScript->getDelayEvalSeconds()>0) {
 		// Offset by a random number of frames
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The random delay keeps the retail base frame steps.
+		pScript->setFrameToEvaluate(GameLogicRandomFramesInBaseFrames(0,2*LOGICFRAMES_PER_SECOND));
+#else
 		pScript->setFrameToEvaluate(GameLogicRandomValue(0,2*LOGICFRAMES_PER_SECOND));
+#endif
 	} else {
 		pScript->setFrameToEvaluate(0);
 	}
@@ -7209,7 +7232,12 @@ void ScriptEngine::setSequentialTimer(Object *obj, Int frameCount)
 
 		if (seqScript->m_objectID == id) {
 			// this is it.
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 09/12/2026 Script frame counts are authored in base frames, and zero or less keeps its special meaning.
+			seqScript->m_framesToWait = frameCount > 0 ? ConvertBaseFramesToFrames(frameCount) : frameCount;
+#else
 			seqScript->m_framesToWait = frameCount;
+#endif
 			return;
 		}
 	}
@@ -7230,7 +7258,11 @@ void ScriptEngine::setSequentialTimer(Team *team, Int frameCount)
 
 		if (seqScript->m_teamToExecOn == team) {
 			// this is it.
+#if defined(GENONLINE)
+			seqScript->m_framesToWait = frameCount > 0 ? ConvertBaseFramesToFrames(frameCount) : frameCount;
+#else
 			seqScript->m_framesToWait = frameCount;
+#endif
 			return;
 		}
 	}

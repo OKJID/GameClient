@@ -137,7 +137,7 @@ public:
 
 #if defined(GENONLINE)
 	UnsignedInt getFrameLegacy(void);
-	bool HasLegacyFrameAdvanced(void);
+	bool IsBaseFrame(void);
 
 
 #endif
@@ -540,7 +540,7 @@ inline Bool GameLogic::isInInteractiveGame() const { return rts::isInteractiveGa
 
 // The base frame derives from the saved logic frame, so it stays correct after loading a save game.
 inline UnsignedInt GameLogic::getFrameLegacy(void) { return m_frame / LOGICFRAMES_PER_BASEFRAME; }
-inline bool GameLogic::HasLegacyFrameAdvanced(void) { return (m_frame % LOGICFRAMES_PER_BASEFRAME) == 0; }
+inline bool GameLogic::IsBaseFrame(void) { return (m_frame % LOGICFRAMES_PER_BASEFRAME) == 0; }
 #endif
 inline UnsignedShort GameLogic::getSuperweaponRestriction() const { return m_superweaponRestriction; }
 

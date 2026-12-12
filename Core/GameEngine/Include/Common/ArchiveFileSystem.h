@@ -213,6 +213,9 @@ public:
 	/// BIGs of the game folders that are not retail and not excluded by data.exclude, which are mounted above the data packs
 	const std::vector<AsciiString>& getGameFolderArchives() const { return m_gameFolderArchives; }
 
+	/// TRUE when the archive that provides the file is a GO menu layout archive at ARCHIVE_PRIORITY_GENONLINE_GUI
+	Bool isGenOnlineMenuFile(const AsciiString& filename) const;
+
 #endif
 	ArchiveFile* getArchiveFile(const AsciiString& filename, FileInstance instance = 0) const;
 	ArchivedDirectoryInfo* friend_getArchivedDirectoryInfo(const Char* directory);

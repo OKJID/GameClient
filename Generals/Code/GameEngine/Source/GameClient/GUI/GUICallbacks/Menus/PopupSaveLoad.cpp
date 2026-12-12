@@ -60,6 +60,9 @@
 #include "GameClient/Shell.h"
 #include "GameLogic/GameLogic.h"
 #include "GameClient/GameWindowTransitions.h"
+#if defined(GENONLINE)
+#include "GameClient/GenOnlineListView.h"
+#endif
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
 static NameKeyType buttonBackKey					= NAMEKEY_INVALID;
@@ -173,6 +176,13 @@ void SaveLoadMenuInit( WindowLayout *layout, void *userData )
 	editDesc = TheWindowManager->winGetWindowFromId( parent, NAMEKEY( "PopupSaveLoad.wnd:EntryDesc" ) );
 	// get the listbox that will have the save games in it
 	listboxGames = TheWindowManager->winGetWindowFromId( nullptr, listboxGamesKey );
+#if defined(GENONLINE)
+	{
+		static const GenOnlineListColumn columns[] = { { "GUI:GOHeaderName", L"Name" }, { "GUI:GOHeaderMap", L"Map" },
+			{ "GUI:GOHeaderDate", L"Date" } };
+		GenOnlineListViewAttach(listboxGames, columns, ARRAY_SIZE(columns), "GUI:GOSearchSavesHint", L"Search saved games...", TRUE, 2, TRUE);
+	}
+#endif
 	DEBUG_ASSERTCRASH( listboxGames != nullptr, ("SaveLoadMenuInit - Unable to find games listbox") );
 
 	// populate the listbox with the save games on disk
@@ -236,6 +246,13 @@ void SaveLoadMenuFullScreenInit( WindowLayout *layout, void *userData )
 	deleteConfirm = TheWindowManager->winGetWindowFromId( parent, NAMEKEY( "SaveLoad.wnd:DeleteConfirmParent" ) );
 	// get the listbox that will have the save games in it
 	listboxGames = TheWindowManager->winGetWindowFromId( nullptr, listboxGamesKey );
+#if defined(GENONLINE)
+	{
+		static const GenOnlineListColumn columns[] = { { "GUI:GOHeaderName", L"Name" }, { "GUI:GOHeaderMap", L"Map" },
+			{ "GUI:GOHeaderDate", L"Date" } };
+		GenOnlineListViewAttach(listboxGames, columns, ARRAY_SIZE(columns), "GUI:GOSearchSavesHint", L"Search saved games...", TRUE, 2, TRUE);
+	}
+#endif
 	DEBUG_ASSERTCRASH( listboxGames != nullptr, ("SaveLoadMenuInit - Unable to find games listbox") );
 
 	// populate the listbox with the save games on disk
@@ -257,6 +274,9 @@ void SaveLoadMenuFullScreenInit( WindowLayout *layout, void *userData )
 //-------------------------------------------------------------------------------------------------
 void SaveLoadMenuShutdown( WindowLayout *layout, void *userData )
 {
+#if defined(GENONLINE)
+	GenOnlineListViewDetach();
+#endif
 
 	Bool popImmediate = *(Bool *)userData;
 	if( popImmediate )

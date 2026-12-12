@@ -51,6 +51,9 @@
 #include "GameClient/ShellHooks.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/GameInfoWindow.h"
+#if defined(GENONLINE)
+#include "GameClient/GenOnlineLanLobby.h"
+#endif
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GadgetListBox.h"
 #include "GameClient/GadgetTextEntry.h"
@@ -511,6 +514,9 @@ void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 	//TheWindowManager->winSetFocus( parentLanLobby );
 	TheWindowManager->winSetFocus( textEntryChat );
 	CreateLANGameInfoWindow(staticTextGameInfo);
+#if defined(GENONLINE)
+	GenOnlineLanLobbyInit(textEntryPlayerName, listboxGames, listboxPlayers, listboxChatWindow, textEntryChat, buttonChat);
+#endif
 
 	//TheShell->showShellMap(FALSE);
 	//shellmapOn = FALSE;
@@ -575,6 +581,9 @@ void LanLobbyMenuShutdown( WindowLayout *layout, void *userData )
 	prefs.write();
 
 	DestroyGameInfoWindow();
+#if defined(GENONLINE)
+	GenOnlineLanLobbyShutdown();
+#endif
 	// hide menu
 	//layout->hide( TRUE );
 
@@ -743,7 +752,7 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 
 					if (rowSelected >= 0)
 					{
-						LANGameInfo * theGame = TheLAN->LookupGameByListOffset(rowSelected);
+						LANGameInfo * theGame = GenOnlineLanGameAtRow(listboxGames, rowSelected);
 						if (theGame)
 						{
 							TheLAN->RequestGameJoin(theGame);
@@ -766,7 +775,7 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 						HideGameInfoWindow(TRUE);
 						break;
 					}
-					LANGameInfo * theGame = TheLAN->LookupGameByListOffset(rowSelected);
+					LANGameInfo * theGame = GenOnlineLanGameAtRow(listboxGames, rowSelected);
 					if (theGame)
 						RefreshGameInfoWindow(theGame, theGame->getName());
 					else
@@ -817,7 +826,7 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 
 					if (rowSelected >= 0)
 					{
-						LANGameInfo * theGame = TheLAN->LookupGameByListOffset(rowSelected);
+						LANGameInfo * theGame = GenOnlineLanGameAtRow(listboxGames, rowSelected);
 						if (theGame)
 						{
 							TheLAN->RequestGameJoin(theGame);

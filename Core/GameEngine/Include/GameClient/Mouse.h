@@ -248,6 +248,11 @@ public:
 #if defined(GENONLINE)
 		// GenOnline @feature arcticdolphin 08/11/2026 Pointing hand the shell menus show over clickable controls.
 		HAND,
+		// GenOnline @feature arcticdolphin 10/12/2026 Text beam over text fields, move over drag handles and resize over splitters.
+		TEXT,
+		MOVE,
+		RESIZE_HORIZONTAL,
+		RESIZE_VERTICAL,
 #endif
 
 
@@ -293,6 +298,10 @@ public:
 
 	virtual void draw() override;													///< draw the mouse
 	virtual void setPosition( Int x, Int y );						///< set the mouse position
+#if defined(SAGE_USE_SDL3)
+	// TheSuperHackers @bugfix bobtista 04/12/2026 SDL3 sends no motion event for a stationary cursor, so a backend reads the real cursor position instead of assuming the origin.
+	virtual void syncPositionToSystemCursor() { setPosition( 0, 0 ); }
+#endif
 	virtual void setCursor( MouseCursor cursor ) = 0;		///< set mouse cursor
 
 	void initCapture(); ///< called once to unlock the mouse capture functionality
@@ -305,6 +314,9 @@ public:
 #endif
 
 	// access methods for the mouse data
+#if defined(GENONLINE)
+	const MouseIO *processLoadScreenEvent(Int index); ///< Read UI-only input without writing game messages.
+#endif
 	const MouseIO *getMouseStatus() { return &m_currMouse; }							///< get current mouse status
 
   Int  getCursorTooltipDelay() { return m_tooltipDelay; }

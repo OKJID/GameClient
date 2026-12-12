@@ -43,11 +43,15 @@
 #include "GameClient/Gadget.h"
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GameWindowManager.h"
+#include "GameClient/ShellHooks.h"
 #include "GameNetwork/GenOnline/GenOnlineMatchUploads.h"
 #include "GameClient/GenOnlineInGamePanel.h"
+#include "GameClient/GenOnlineMyReportsDialog.h"
 #include <steam/isteamnetworkingsockets.h>
 
 static bool g_bTearDownGenOnlineRequested = false;
+// The shell map counts login and logout hooks, so a logout is only signalled after a login.
+static bool g_bShellLoginSignalled = false;
 // The Logging Out box shows until the teardown is done or this time has passed.
 static constexpr int LOGOUT_BOX_MAX_MS = 15000;
 static bool g_bLogoutBoxShown = false;
@@ -127,6 +131,12 @@ static void CloseLogoutBox()
 	g_logoutResultBody.clear();
 }
 
+void SignalGenOnlineShellLogin()
+{
+	g_bShellLoginSignalled = true;
+	SignalUIInteraction(SHELL_SCRIPT_HOOK_GENERALS_ONLINE_LOGIN);
+}
+
 void TearDownGenOnline()
 {
 	if (GenOnlineServicesManager::GetInstance() == nullptr)
@@ -178,6 +188,7 @@ void TearDownGenOnline()
 	}
 
 	GameSpyCloseAllOverlays();
+	GenOnlineCloseMyReportsDialog();
 	if (HasPendingMatchUploads())
 	{
 		StartUploadDrain();
@@ -240,6 +251,12 @@ void GenOnlineGameHooks::onEngineUpdate()
 			if (bWasDraining)
 			{
 				ShowLoggingOutBox();
+			}
+
+			if (g_bShellLoginSignalled)
+			{
+				g_bShellLoginSignalled = false;
+				SignalUIInteraction(SHELL_SCRIPT_HOOK_GENERALS_ONLINE_LOGOUT);
 			}
 
 			// The sockets and threads close on a worker thread so the game keeps drawing.
@@ -412,7 +429,7 @@ const char *GenOnlineGameHooks::getOverlayLayout( Int overlay, const char *gameS
 		{
 			// A 12 slot lobby shows the 12 start position markers of the 12 row layout.
 			static AsciiString mapSelectLayout;
-			mapSelectLayout = GenOnlineLayoutForGame("Menus/GenOnlineMapSelectMenu.wnd", TheGenOnlineGame);
+			mapSelectLayout = GenOnlineLayoutForSlots("Menus/GenOnlineMapSelectMenu.wnd", TheGenOnlineGame ? TheGenOnlineGame->getSlotCount() : GENONLINE_RETAIL_SLOTS);
 			return mapSelectLayout.str();
 		}
 		case GSOVERLAY_BUDDY:

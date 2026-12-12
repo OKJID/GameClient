@@ -65,6 +65,10 @@
 #include "Win32Device/GameClient/Win32Mouse.h"
 #endif
 #include "W3DDevice/GameClient/W3DMouse.h"
+#if defined(SAGE_USE_SDL3)
+#include "SDL3Device/GameClient/SDL3Keyboard.h"
+#include "SDL3Device/GameClient/SDL3Mouse.h"
+#endif
 #include "W3DDevice/GameClient/W3DSnow.h"
 
 class ThingTemplate;
@@ -160,7 +164,12 @@ protected:
 
 };
 
-#ifndef __APPLE__
+#if defined(__APPLE__)
+// macOS: defined in Platform/MacOS/Source/Input/MacOSGameClientFactory.cpp
+#elif defined(SAGE_USE_SDL3)
+inline Keyboard *W3DGameClient::createKeyboard() { return NEW SDL3Keyboard; }
+inline Mouse *W3DGameClient::createMouse() { return NEW SDL3Mouse; }
+#else
 inline Keyboard *W3DGameClient::createKeyboard() { return NEW DirectInputKeyboard; }
 inline Mouse *W3DGameClient::createMouse()
 {
@@ -169,6 +178,4 @@ inline Mouse *W3DGameClient::createMouse()
 	TheWin32Mouse = mouse;   ///< global cheat for the WndProc()
 	return mouse;
 }
-#else
-// macOS: defined in Platform/MacOS/Source/Input/MacOSGameClientFactory.cpp
 #endif

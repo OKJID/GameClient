@@ -140,19 +140,23 @@ static const char *const s_kitScrollImageNames[KIT_SCROLL_IMAGE_COUNT] =
 	"GOScrollDownHilite",
 	"GOScrollDownPushed",
 	"GOScrollDownDisabled",
-	"GOScrollLine"
+	"GOScrollLine",
+	"GOScrollCell",
+	"GOScrollCellHilite",
+	"GOScrollCellPushed",
+	"GOScrollCellDisabled"
 };
 
 static const Image *s_kitScrollImages[KIT_SCROLL_IMAGE_COUNT];
 
-// GenOnline @tweak arcticdolphin 08/11/2026 A slim kit scroll column with square arrow boxes.
-static const Int KIT_SCROLL_COLUMN_WIDTH = 14;
-// shortest kit thumb, the retail GADGET_SIZE thumb scaled from the 21 unit column to the kit column
-static const Int KIT_SCROLL_THUMB_MIN_HEIGHT = 11;
+// GenOnline @tweak arcticdolphin 09/12/2026 The kit scroll column has the retail width in screen pixels at every resolution, with square arrow boxes.
+static const Int KIT_SCROLL_COLUMN_WIDTH = 21;
+// shortest kit thumb in screen pixels, the retail GADGET_SIZE thumb
+static const Int KIT_SCROLL_THUMB_MIN_HEIGHT = 22;
 // GenOnline @tweak arcticdolphin 08/11/2026 The kit pill fills its channel, like the kit slider fill.
-static const Int KIT_SCROLL_CHANNEL_WIDTH = 6;
-// GenOnline @bugfix arcticdolphin 08/11/2026 Kit scroll chevrons take the same share of their square as the combo arrow chevron.
-static const Real KIT_SCROLL_CHEVRON_SHARE = 0.526f;
+static const Int KIT_SCROLL_CHANNEL_WIDTH = 5;
+// GenOnline @tweak arcticdolphin 09/12/2026 The solid scroll arrow takes the share of its cell that the retail arrow takes.
+static const Real KIT_SCROLL_CHEVRON_SHARE = 0.44f;
 // GenOnline @tweak arcticdolphin 08/11/2026 Compact kit combo drop-down rows trim an eighth of the font height off their blank top.
 static const Int KIT_COMBO_ROW_TRIM_DIVISOR = 8;
 // rows of a colour drawn list start this far into it (W3DGadgetListBoxDraw)
@@ -163,36 +167,13 @@ static Bool sameKitFrameRGB( Color a, Color b )
 	return (a & 0x00FFFFFF) == (b & 0x00FFFFFF);
 }
 
-// GenOnline @feature arcticdolphin 08/11/2026 A kit combo drop-down scroll column is as wide as the combo arrow button above it.
-static void fitKitComboScrollColumn( GameWindow *listbox, ListboxData *list )
-{
-	GameWindow *button = GadgetComboBoxGetDropDownButton( listbox->winGetParent() );
-	if( button == nullptr || list->upButton == nullptr || list->downButton == nullptr || list->slider == nullptr )
-		return;
-
-	ICoord2D buttonSize, upSize, downSize, sliderSize;
-	button->winGetSize( &buttonSize.x, &buttonSize.y );
-	list->upButton->winGetSize( &upSize.x, &upSize.y );
-	list->downButton->winGetSize( &downSize.x, &downSize.y );
-	list->slider->winGetSize( &sliderSize.x, &sliderSize.y );
-	Int width = buttonSize.x;
-	if( width < 1 )
-		return;
-
-	if( upSize.x != width || upSize.y != width )
-		list->upButton->winSetSize( width, width );
-	if( downSize.x != width || downSize.y != width )
-		list->downButton->winSetSize( width, width );
-	if( sliderSize.x != width )
-		list->slider->winSetSize( width, sliderSize.y );
-}
-
 static void getScrollbarGaps( Int &edgeGap, Int &sliderGap )
 {
 	if( GadgetListBoxHasKitScrollBar() )
 	{
 		edgeGap = 0;
-		sliderGap = GameWindowManager::winScaleLayoutSize( 2 );
+		// GenOnline @tweak arcticdolphin 09/12/2026 The thumb stops as far from the arrow cells as it sits from the column sides.
+		sliderGap = 1;
 	}
 	else
 	{
@@ -208,7 +189,7 @@ static Int getKitThumbHeight( const ListboxData *list, Int trackHeight )
 	if( list->totalHeight > visible && list->totalHeight > 0 && visible > 0 )
 		thumbHeight = REAL_TO_INT( (Real)trackHeight * (Real)visible / (Real)list->totalHeight + 0.5f );
 
-	Int minHeight = GameWindowManager::winScaleLayoutSize( KIT_SCROLL_THUMB_MIN_HEIGHT );
+	Int minHeight = KIT_SCROLL_THUMB_MIN_HEIGHT;
 	if( thumbHeight < minHeight )
 		thumbHeight = minHeight;
 	if( thumbHeight > trackHeight )
@@ -2068,8 +2049,6 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 			Int edgeGap, sliderGap;
 			getScrollbarGaps( edgeGap, sliderGap );
 			const Int comboFrame = GadgetListBoxGetKitComboFrame( window );
-			if( comboFrame > 0 )
-				fitKitComboScrollColumn( window, list );
 #endif
 
 			// get needed window sizes
@@ -2620,7 +2599,7 @@ void GadgetListboxCreateScrollbar( GameWindow *listbox )
 	getScrollbarGaps( edgeGap, sliderGap );
 	if( GadgetListBoxHasKitScrollBar() )
 	{
-		buttonWidth = GameWindowManager::winScaleLayoutSize( KIT_SCROLL_COLUMN_WIDTH );
+		buttonWidth = KIT_SCROLL_COLUMN_WIDTH;
 		buttonHeight = buttonWidth;
 	}
 #endif
@@ -2816,7 +2795,8 @@ void GadgetListBoxGetKitScrollSpan( KitScrollSpan which, Int columnX, Int column
 		contentWidth = 1;
 
 	Int width = contentWidth;
-	if( which != KIT_SCROLL_SPAN_CONTENT )
+	// GenOnline @tweak arcticdolphin 09/12/2026 The thumb box spans the column like the arrow cells.
+	if( which != KIT_SCROLL_SPAN_CONTENT && which != KIT_SCROLL_SPAN_THUMB )
 	{
 		width = GameWindowManager::winScaleLayoutSize( KIT_SCROLL_CHANNEL_WIDTH );
 		if( which == KIT_SCROLL_SPAN_CHEVRON )
@@ -2841,6 +2821,42 @@ void GadgetListBoxGetKitScrollSpan( KitScrollSpan which, Int columnX, Int column
 	// GenOnline @tweak arcticdolphin 08/11/2026 Centred left of the list frame on the right, as thick as the separator, like the arrow chevrons.
 	*spanX = columnX + (contentWidth - width) / 2;
 	*spanWidth = width;
+}
+
+//=============================================================================
+// GenOnline @tweak arcticdolphin 08/12/2026 A list that fits shows no scroll thumb and greys its arrows.
+Bool GadgetListBoxKitScrollHasTravel( GameWindow *slider )
+{
+	GameWindow *thumb = slider ? slider->winGetChild() : nullptr;
+	if( thumb == nullptr )
+		return FALSE;
+
+	ICoord2D trackSize, thumbSize;
+	slider->winGetSize( &trackSize.x, &trackSize.y );
+	thumb->winGetSize( &thumbSize.x, &thumbSize.y );
+	return thumbSize.y < trackSize.y;
+}
+
+//=============================================================================
+// GenOnline @bugfix arcticdolphin 09/12/2026 The hidden thumb fills the scroll gutter of a list that fits, so a press there must not sound like a button.
+Bool GadgetListBoxIsIdleKitScrollPart( GameWindow *button )
+{
+	if( button == nullptr || GadgetListBoxHasKitScrollBar() == FALSE )
+		return FALSE;
+
+	GameWindow *listbox = button->winGetParent();
+	if( listbox && BitIsSet( listbox->winGetStyle(), GWS_VERT_SLIDER ) )
+		listbox = listbox->winGetParent();
+	if( listbox == nullptr || BitIsSet( listbox->winGetStyle(), GWS_SCROLL_LISTBOX ) == FALSE )
+		return FALSE;
+
+	GameWindow *slider = GadgetListBoxGetSlider( listbox );
+	if( slider == nullptr )
+		return FALSE;
+	if( button != slider->winGetChild() && button != GadgetListBoxGetUpButton( listbox ) && button != GadgetListBoxGetDownButton( listbox ) )
+		return FALSE;
+
+	return GadgetListBoxKitScrollHasTravel( slider ) == FALSE;
 }
 
 //=============================================================================

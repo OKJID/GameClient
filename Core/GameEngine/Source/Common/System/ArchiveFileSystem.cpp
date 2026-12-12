@@ -407,11 +407,24 @@ Bool ArchiveFileSystem::parseMountEntry(const AsciiString& text, ArchiveMountEnt
 		base = ArchiveMountEntry::BASE_USER;
 		path = value.substr(5);
 	}
-	else if (isAbsolutePath(value.c_str()))
+	else if (value.size() > 3 && isalpha(static_cast<unsigned char>(value[0])) && value[1] == ':' && value[2] == '\\')
 	{
 		base = ArchiveMountEntry::BASE_ABSOLUTE;
 		path = value;
 	}
+	else if (value.size() > 2 && value[0] == '\\' && value[1] == '\\')
+	{
+		base = ArchiveMountEntry::BASE_ABSOLUTE;
+		path = value;
+	}
+#ifndef _WIN32
+	// GenOnline @fix bobtista 05/12/2026 An absolute path off Windows starts at the root folder.
+	else if (value.size() > 1 && value[0] == '\\')
+	{
+		base = ArchiveMountEntry::BASE_ABSOLUTE;
+		path = value;
+	}
+#endif
 	else
 	{
 		return fail("needs the prefix game: or user:, or an absolute path");
@@ -683,6 +696,14 @@ void ArchiveFileSystem::mountGenOnlineMenus(const std::vector<AsciiString>& genO
 	}
 }
 
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>
+#include <limits.h>
+#elif !defined(_WIN32)
+#include <limits.h>
+#include <unistd.h>
+#endif
+
 #if defined(GENONLINE)
 // The build id is the client version the services see, so the baseline pack of a build names that build.
 static std::string getBaselineDataPackPath()
@@ -712,14 +733,38 @@ static std::string getGameResourceFolder()
 // A relative data pack path starts at the folder of the executable because the launcher may set the working directory to the retail folder.
 static std::string getExecutableFolder()
 {
+#if defined(__APPLE__)
+	// GenOnline @fix bobtista 05/12/2026 The executable path comes from dyld off Windows.
+	char path[PATH_MAX];
+	uint32_t size = sizeof(path);
+	if (_NSGetExecutablePath(path, &size) != 0)
+		return std::string();
+	const std::string folder(path);
+#elif !defined(_WIN32)
+	char path[PATH_MAX];
+	const ssize_t length = readlink("/proc/self/exe", path, sizeof(path) - 1);
+	if (length <= 0)
+		return std::string();
+	const std::string folder(path, length);
+#else
 	char path[MAX_PATH];
 	const DWORD length = GetModuleFileNameA(nullptr, path, MAX_PATH);
 	if (length == 0 || length >= MAX_PATH)
 		return std::string();
 	const std::string folder(path, length);
-	return folder.substr(0, folder.find_last_of('\\') + 1);
+#endif
+	return folder.substr(0, folder.find_last_of("\\/") + 1);
 }
 #endif
+
+static Bool isAbsoluteWindowsPath(const std::string& path)
+{
+#ifndef _WIN32
+	if (!path.empty() && (path[0] == '\\' || path[0] == '/') && (path.size() < 2 || path[1] != '\\'))
+		return TRUE;
+#endif
+	return (path.size() > 2 && isalpha(static_cast<unsigned char>(path[0])) && path[1] == ':' && path[2] == '\\') || (path.size() > 1 && path[0] == '\\' && path[1] == '\\');
+}
 
 static Bool hasArchiveExtension(const std::string& path)
 {
@@ -757,7 +802,7 @@ void ArchiveFileSystem::mountDataPacks(const std::vector<std::string>* include)
 			NetworkLog(ELogVerbosity::LOG_RELEASE, "Data pack %d is ignored (empty)", static_cast<int>(i));
 			continue;
 		}
-		if (!isAbsolutePath(path.c_str()))
+		if (!isAbsoluteWindowsPath(path))
 			path = executableFolder + path;
 
 		const Bool archive = hasArchiveExtension(path);
@@ -1101,6 +1146,15 @@ ArchiveFile* ArchiveFileSystem::getArchiveFile(const AsciiString& filename, File
 	
 	return range.get()->second;
 }
+
+#if defined(GENONLINE)
+Bool ArchiveFileSystem::isGenOnlineMenuFile(const AsciiString& filename) const
+{
+	const ArchiveFile* archive = getArchiveFile(filename);
+	return archive != nullptr && archive->getPriority() == ARCHIVE_PRIORITY_GENONLINE_GUI;
+}
+
+#endif
 
 void ArchiveFileSystem::getFileListInDirectory(const AsciiString& currentDirectory, const AsciiString& originalDirectory, const AsciiString& searchName, FilenameList &filenameList, Bool searchSubdirectories) const
 {

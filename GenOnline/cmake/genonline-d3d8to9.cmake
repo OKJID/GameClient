@@ -7,6 +7,7 @@ add_library(genonline_d3d8to9 STATIC
     "${GENONLINE_D3D8TO9_DIR}/d3d8to9.hpp"
     "${GENONLINE_D3D8TO9_DIR}/d3d8to9_base.cpp"
     "${GENONLINE_D3D8TO9_DIR}/d3d8to9_device.cpp"
+    "${GENONLINE_D3D8TO9_DIR}/d3d8to9_gamma.cpp"
     "${GENONLINE_D3D8TO9_DIR}/d3d8to9_index_buffer.cpp"
     "${GENONLINE_D3D8TO9_DIR}/d3d8to9_surface.cpp"
     "${GENONLINE_D3D8TO9_DIR}/d3d8to9_swap_chain.cpp"

@@ -88,7 +88,6 @@
 
 #if defined(GENONLINE)
 #include "../GenOnlineDefines.h"
-#include <chrono>
 
 
 #endif
@@ -122,11 +121,6 @@ GameClient::GameClient()
 	m_frame = 0;
 #if defined(GENONLINE)
 
-#endif
-#if defined(GENONLINE)
-	m_legacyFrameMSAccured = 0;
-	m_frameLegacy = 0;
-	m_frameLegacyLast = 0;
 #endif
 
 	m_drawableList = nullptr;
@@ -415,7 +409,11 @@ void GameClient::init()
 		// finish initializing the mouse.
 		TheMouse->init();
 		TheMouse->initCapture();
+#if defined(SAGE_USE_SDL3)
+		TheMouse->syncPositionToSystemCursor();
+#else
 		TheMouse->setPosition( 0, 0 );
+#endif
 		TheMouse->setMouseLimits();
 		TheMouse->setName("TheMouse");
 	}
@@ -769,30 +767,6 @@ void GameClient::update()
 	}
 #if defined(GENONLINE)
 
-#endif
-#if defined(GENONLINE)
-	int64_t currTime = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-
-	// The accumulator counts milliseconds times the base frame rate, so one base frame is MSEC_PER_SECOND units.
-	if (!freezeTime)
-	{
-		m_legacyFrameMSAccured += (currTime - m_LegacyFrameEndLastFrame) * BaseFps;
-	}
-	m_LegacyFrameEndLastFrame = currTime;
-
-	// TODO_GENONLINE: This should really use partial frame intervals instead of a fixed 60hz update
-	if (m_legacyFrameMSAccured >= MSEC_PER_SECOND)
-	{
-		m_legacyFrameMSAccured -= MSEC_PER_SECOND;
-		// A stall advances one base frame only and does not queue a burst of catch up frames.
-		if (m_legacyFrameMSAccured >= MSEC_PER_SECOND)
-			m_legacyFrameMSAccured = 0;
-		m_frameLegacy++;
-	}
-	else
-	{
-		m_frameLegacyLast = m_frameLegacy;
-	}
 #endif
 }
 

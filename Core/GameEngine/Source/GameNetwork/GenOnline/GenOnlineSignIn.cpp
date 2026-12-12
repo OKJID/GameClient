@@ -183,7 +183,7 @@ public:
 
 	// Returns true when a request carried the callback of this sign-in. Other requests, including a callback
 	// with another state, are answered and dropped, so a stray request cannot end the sign-in.
-	bool Poll(const std::string& expectedState, LoopbackCallback& result)
+	bool Poll(const std::string& expectedState, const std::string& serviceName, LoopbackCallback& result)
 	{
 		if (m_listen == INVALID_SOCKET)
 		{
@@ -227,13 +227,13 @@ public:
 		switch (result.kind)
 		{
 		case LoopbackCallback::Kind::Code:
-			Respond("200 OK", "Signed in to GenOnline. You can close this tab and return to the game.");
+			Respond("200 OK", true, "You're signed in", "You can close this tab and return to the game.", serviceName);
 			break;
 		case LoopbackCallback::Kind::Ignore:
-			Respond("404 Not Found", "Not found.");
+			Respond("404 Not Found", false, "Not found", "There is nothing here.", serviceName);
 			break;
 		default:
-			Respond("400 Bad Request", "The sign-in did not complete. Return to the game and try again.");
+			Respond("400 Bad Request", false, "Sign-in didn't finish", "Return to the game and try again.", serviceName);
 			break;
 		}
 		CloseClient();
@@ -256,9 +256,9 @@ public:
 	}
 
 private:
-	void Respond(const char* status, const char* text)
+	void Respond(const char* status, bool success, const char* title, const char* text, const std::string& serviceName)
 	{
-		std::string body = std::string("<!doctype html><html><head><meta charset=\"utf-8\"><title>GenOnline</title></head><body><p>") + text + "</p></body></html>";
+		std::string body = CallbackPage(success, title, text, serviceName);
 		std::string response = std::string("HTTP/1.1 ") + status + "\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: " +
 			std::to_string(body.size()) + "\r\n\r\n" + body;
 		// The answer is small, a short wait for the send buffer is enough.
@@ -393,7 +393,7 @@ void GenOnlineSignIn::Tick()
 	}
 
 	LoopbackCallback callback;
-	if (!m_listener->Poll(m_state, callback))
+	if (!m_listener->Poll(m_state, m_discovery.service_name, callback))
 	{
 		return;
 	}

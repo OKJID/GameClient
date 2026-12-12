@@ -11,8 +11,12 @@
 #include <iterator>
 
 #include <windows.h>
+#if defined(_WIN32)
 #include <bcrypt.h>
 #pragma comment(lib, "bcrypt.lib")
+#else
+#include <openssl/sha.h>
+#endif
 
 namespace GenOnlineContentTables
 {
@@ -122,10 +126,14 @@ namespace GenOnlineContentTables
 	{
 		const std::string data = nonce + canonicalBytes;
 		unsigned char digest[32];
+#if !defined(_WIN32)
+		SHA256(reinterpret_cast<const unsigned char*>(data.data()), data.size(), digest);
+#else
 		if (!BCRYPT_SUCCESS(BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0, (PUCHAR)data.data(), static_cast<ULONG>(data.size()), digest, sizeof(digest))))
 		{
 			return std::string();
 		}
+#endif
 		static const char HEX[] = "0123456789abcdef";
 		std::string hex;
 		for (unsigned char byte : digest)

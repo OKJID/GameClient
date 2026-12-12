@@ -95,12 +95,12 @@ TEST(GenOnlineMotdTest, ColoursNestAndPopBack)
 TEST(GenOnlineMotdTest, LinkAndBold)
 {
 	EXPECT_EQ(Row(L"See [link]playgenerals.online[/link] [b]now[/b]"),
-		L"See {r}{c:7D86FF}playgenerals.online{r} {r}{s:2}now");
+		L"See {r}{c:626DFA}playgenerals.online{r} {r}{s:2}now");
 }
 
 TEST(GenOnlineMotdTest, ClosingTagsOnlyCloseTheirOwnKind)
 {
-	EXPECT_EQ(Row(L"[link]a[/c]b[/link]c"), L"{c:7D86FF}a[/c]b{r}c");
+	EXPECT_EQ(Row(L"[link]a[/c]b[/link]c"), L"{c:626DFA}a[/c]b{r}c");
 	EXPECT_EQ(Row(L"[c=error]a[/link]b[/c]"), L"{c:FF5E5E}a[/link]b");
 	EXPECT_EQ(Row(L"a[/b]b"), L"a[/b]b");
 }

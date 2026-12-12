@@ -47,7 +47,8 @@
 
 namespace
 {
-const UnsignedInt EXPORT_EVERY_FRAMES = 30;	// logic runs at 30 frames/s -> once a second
+// Exports once a second.
+const UnsignedInt EXPORT_EVERY_FRAMES = LOGICFRAMES_PER_SECOND;
 
 // The folder name is the wire format of the KT bot.
 const char *BRIDGE_DIR    = "ClaudeBridge";

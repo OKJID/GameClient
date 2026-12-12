@@ -86,7 +86,20 @@
 #include "shdlib.h"
 
 #if defined(GENONLINE)
+#if defined(GGC_RENDER_BACKEND_BGFX)
+// TheSuperHackers @build bobtista 05/12/2026 bgfx builds link no D3D9 translation layer. Only the borderless choice is kept.
+static bool GenOnlineBgfxBorderless = false;
+static void GenOnlineD3D8To9SetOptions(bool enabled, bool borderless) { GenOnlineBgfxBorderless = borderless; }
+static bool GenOnlineD3D8To9IsEnabled() { return false; }
+static bool GenOnlineD3D8To9IsBorderless() { return GenOnlineBgfxBorderless; }
+static IDirect3D8 * WINAPI GenOnlineD3D8To9Create(UINT sdkVersion) { return nullptr; }
+static bool GenOnlineD3D8To9SetComposed(bool composed) { return false; }
+static bool GenOnlineD3D8To9IsComposed() { return false; }
+static void GenOnlineD3D8To9SetLog(DX8Wrapper::GenOnlineLogFunction log) {}
+static bool GenOnlineD3D8To9ShouldLogFailure(unsigned int count) { return count <= 32 || count % 256 == 0; }
+#else
 #include "GenOnlineD3D8To9.h"
+#endif
 #include <cstdarg>
 #include <cstdio>
 #endif
@@ -274,10 +287,15 @@ bool DX8Wrapper::Is_GenOnline_Borderless()
 	return GenOnlineD3D8To9IsBorderless();
 }
 
+bool DX8Wrapper::Is_GenOnline_Shader_Gamma()
+{
+	return GenOnlineD3D8To9IsEnabled();
+}
+
 void DX8Wrapper::Apply_GenOnline_VSync()
 {
-	// Windowed D3D8 only waits for the vertical blank with the copy swap, which cannot multisample, so antialiasing keeps the immediate present.
-	if (GenOnlineVSync && IsWindowed && _PresentParameters.MultiSampleType == D3DMULTISAMPLE_NONE)
+	// Windowed D3D8 only waits for the vertical blank with the copy swap, which cannot multisample, while the D3D9Ex backend multisamples into a target of its own.
+	if (GenOnlineVSync && IsWindowed && (_PresentParameters.MultiSampleType == D3DMULTISAMPLE_NONE || GenOnlineD3D8To9IsEnabled()))
 	{
 		_PresentParameters.SwapEffect = D3DSWAPEFFECT_COPY_VSYNC;
 		_PresentParameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_DEFAULT;
@@ -285,6 +303,21 @@ void DX8Wrapper::Apply_GenOnline_VSync()
 	}
 	_PresentParameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
 	_PresentParameters.FullScreen_PresentationInterval = (GenOnlineVSync && !IsWindowed) ? D3DPRESENT_INTERVAL_DEFAULT : D3DPRESENT_INTERVAL_IMMEDIATE;
+}
+
+void DX8Wrapper::Set_GenOnline_MSAA(D3DMULTISAMPLE_TYPE mode)
+{
+	MultiSampleAntiAliasing = mode;
+	if (D3DInterface != nullptr && mode > D3DMULTISAMPLE_NONE)
+	{
+		if (FAILED(D3DInterface->CheckDeviceMultiSampleType(CurRenderDevice, D3DDEVTYPE_HAL, _PresentParameters.BackBufferFormat, IsWindowed, mode))
+			|| FAILED(D3DInterface->CheckDeviceMultiSampleType(CurRenderDevice, D3DDEVTYPE_HAL, _PresentParameters.AutoDepthStencilFormat, IsWindowed, mode)))
+		{
+			MultiSampleAntiAliasing = D3DMULTISAMPLE_NONE;
+		}
+	}
+	_PresentParameters.MultiSampleType = MultiSampleAntiAliasing;
+	Apply_GenOnline_VSync();
 }
 
 void DX8Wrapper::Set_GenOnline_VSync(bool vsync)
@@ -1326,6 +1359,10 @@ static bool GenOnlinePlaceWindowForMode(HWND hwnd, bool windowed, int width, int
 #endif
 void DX8Wrapper::Resize_And_Position_Window()
 {
+#if defined(SAGE_USE_SDL3)
+	// TheSuperHackers @bugfix bobtista 04/12/2026 SDL3 owns the window size, position and fullscreen state, and _Hwnd holds the SDL window.
+	return;
+#endif
 #if defined(GENONLINE)
 	// GenOnline @feature arcticdolphin 01/12/2026 The frame follows the display mode, so the mode can change while the game runs.
 	if (GenOnlinePlaceWindowForMode(_Hwnd, IsWindowed, ResolutionWidth, ResolutionHeight))
@@ -1583,6 +1620,9 @@ bool DX8Wrapper::Set_Render_Device(int dev, int width, int height, int bits, int
 			// IF we fail then disable MSAA entirely.
 			// External code needs to retrieve the configured MSAA mode after device creation
 			WWDEBUG_SAY(("Requested MSAA Mode Not Supported"));
+#if defined(GENONLINE)
+			GenOnline_Log("[RENDER] antialiasing with %d samples is not supported back=0x%08lX depth=0x%08lX", static_cast<int>(MultiSampleAntiAliasing), static_cast<unsigned long>(hrBack), static_cast<unsigned long>(hrDepth));
+#endif
 			MultiSampleAntiAliasing = D3DMULTISAMPLE_NONE;
 		}
 	}
@@ -2555,7 +2595,7 @@ void DX8Wrapper::Draw(
 
 #ifdef DEBUG_LOGGING
 	if (WW3D::Is_Snapshot_Activated()) {
-		unsigned long passes=0;
+		DWORD passes=0;
 		SNAPSHOT_SAY(("ValidateDevice:"));
 		HRESULT res=D3DDevice->ValidateDevice(&passes);
 		SNAPSHOT_SAY(("%s",Get_DX8_Error_Code_Name(res)));
@@ -2865,6 +2905,10 @@ IDirect3DTexture8 * DX8Wrapper::_Create_DX8_Texture
 	bool rendertarget
 )
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// TheSuperHackers @build bobtista 05/12/2026 bgfx builds have no D3D device and link no D3DX.
+	return nullptr;
+#else
 	DX8_THREAD_ASSERT();
 	DX8_Assert();
 	IDirect3DTexture8 *texture = nullptr;
@@ -2980,6 +3024,7 @@ IDirect3DTexture8 * DX8Wrapper::_Create_DX8_Texture
 	DX8_ErrorCode(ret);
 
 	return texture;
+#endif
 }
 
 IDirect3DTexture8 * DX8Wrapper::_Create_DX8_Texture
@@ -2988,6 +3033,10 @@ IDirect3DTexture8 * DX8Wrapper::_Create_DX8_Texture
 	MipCountType mip_level_count
 )
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// TheSuperHackers @build bobtista 05/12/2026 bgfx builds have no D3D device and link no D3DX.
+	return nullptr;
+#else
 	DX8_THREAD_ASSERT();
 	DX8_Assert();
 	IDirect3DTexture8 *texture = nullptr;
@@ -3025,6 +3074,7 @@ IDirect3DTexture8 * DX8Wrapper::_Create_DX8_Texture
 		return MissingTexture::_Get_Missing_Texture();
 	}
 	return texture;
+#endif
 }
 
 IDirect3DTexture8 * DX8Wrapper::_Create_DX8_Texture
@@ -3033,6 +3083,10 @@ IDirect3DTexture8 * DX8Wrapper::_Create_DX8_Texture
 	MipCountType mip_level_count
 )
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// TheSuperHackers @build bobtista 05/12/2026 bgfx builds have no D3D device and link no D3DX.
+	return nullptr;
+#else
 	DX8_THREAD_ASSERT();
 	DX8_Assert();
 	IDirect3DTexture8 *texture = nullptr;
@@ -3060,6 +3114,7 @@ IDirect3DTexture8 * DX8Wrapper::_Create_DX8_Texture
 
 	return texture;
 
+#endif
 }
 
 /*!
@@ -3074,6 +3129,12 @@ IDirect3DTexture8 * DX8Wrapper::_Create_DX8_ZTexture
 	D3DPOOL pool
 )
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (D3DDevice == nullptr)
+	{
+		return nullptr;
+	}
+#endif
 	DX8_THREAD_ASSERT();
 	DX8_Assert();
 	IDirect3DTexture8* texture = nullptr;
@@ -3156,6 +3217,10 @@ IDirect3DCubeTexture8* DX8Wrapper::_Create_DX8_Cube_Texture
 	bool rendertarget
 )
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// TheSuperHackers @build bobtista 05/12/2026 bgfx builds have no D3D device and link no D3DX.
+	return nullptr;
+#else
 	WWASSERT(width==height);
 	DX8_THREAD_ASSERT();
 	DX8_Assert();
@@ -3285,6 +3350,7 @@ IDirect3DCubeTexture8* DX8Wrapper::_Create_DX8_Cube_Texture
 	DX8_ErrorCode(ret);
 
 	return texture;
+#endif
 }
 
 /*!
@@ -3300,6 +3366,10 @@ IDirect3DVolumeTexture8* DX8Wrapper::_Create_DX8_Volume_Texture
 	D3DPOOL pool
 )
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// TheSuperHackers @build bobtista 05/12/2026 bgfx builds have no D3D device and link no D3DX.
+	return nullptr;
+#else
 	DX8_THREAD_ASSERT();
 	DX8_Assert();
 	IDirect3DVolumeTexture8* texture=nullptr;
@@ -3370,11 +3440,18 @@ IDirect3DVolumeTexture8* DX8Wrapper::_Create_DX8_Volume_Texture
 	DX8_ErrorCode(ret);
 
 	return texture;
+#endif
 }
 
 
 IDirect3DSurface8 * DX8Wrapper::_Create_DX8_Surface(unsigned int width, unsigned int height, WW3DFormat format)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (D3DDevice == nullptr)
+	{
+		return nullptr;
+	}
+#endif
 	DX8_THREAD_ASSERT();
 	DX8_Assert();
 
@@ -3390,6 +3467,10 @@ IDirect3DSurface8 * DX8Wrapper::_Create_DX8_Surface(unsigned int width, unsigned
 
 IDirect3DSurface8 * DX8Wrapper::_Create_DX8_Surface(const char *filename_)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// TheSuperHackers @build bobtista 05/12/2026 bgfx builds have no D3D device and link no D3DX.
+	return nullptr;
+#else
 	DX8_THREAD_ASSERT();
 	DX8_Assert();
 
@@ -3435,6 +3516,7 @@ IDirect3DSurface8 * DX8Wrapper::_Create_DX8_Surface(const char *filename_)
 		WW3D_FORMAT_UNKNOWN,
 		true);
 	return surface;
+#endif
 }
 
 
@@ -3704,6 +3786,12 @@ void DX8Wrapper::Set_Light_Environment(LightEnvironmentClass* light_env)
 
 IDirect3DSurface8 * DX8Wrapper::_Get_DX8_Front_Buffer()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (D3DDevice == nullptr)
+	{
+		return nullptr;
+	}
+#endif
 	DX8_THREAD_ASSERT();
 	D3DDISPLAYMODE mode;
 
@@ -3719,6 +3807,12 @@ IDirect3DSurface8 * DX8Wrapper::_Get_DX8_Front_Buffer()
 
 SurfaceClass * DX8Wrapper::_Get_DX8_Back_Buffer(unsigned int num)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (D3DDevice == nullptr)
+	{
+		return nullptr;
+	}
+#endif
 	DX8_THREAD_ASSERT();
 
 	IDirect3DSurface8 * bb;
@@ -4202,6 +4296,12 @@ void DX8Wrapper::Flush_DX8_Resource_Manager(unsigned int bytes)
 
 unsigned int DX8Wrapper::Get_Free_Texture_RAM()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (D3DDevice == nullptr)
+	{
+		return 0;
+	}
+#endif
 	DX8_Assert();
 	DX8_RECORD_DX8_CALLS();
 	return DX8Wrapper::_Get_D3D_Device8()->GetAvailableTextureMem();

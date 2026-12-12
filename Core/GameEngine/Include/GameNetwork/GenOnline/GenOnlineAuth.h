@@ -99,13 +99,14 @@ public:
 	// The origin of the realtime hub and the v1 REST endpoints, or empty without a trusted route.
 	static std::string ServiceOrigin();
 
+	// The key of this server in the credentials file.
+	static std::string CredentialServerKey();
+
 private:
 	void LoginAsSecondaryDevAccount();
 
 	bool GetCredentials();
 	void DeleteSavedCredentials();
-
-	static std::string CredentialServerKey();
 
 	// promptLogin shows the sign-in form even when the browser is still signed in: no saved login, or the player chose another account.
 	void StartBrowserSignIn(int loginAttempt, bool promptLogin);
@@ -115,6 +116,7 @@ private:
 	void RefreshTokens(std::function<void(bool bRefreshed)> fnDone);
 	void FailLogin(const wchar_t* szText);
 	void ClearSession();
+	void StopRefreshing();
 	void AbandonRefresh();
 	void FinishLogout();
 

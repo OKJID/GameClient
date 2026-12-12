@@ -28,7 +28,7 @@ const RoleName s_roles[] =
 	{ L"success", GOUICOLOR_SUCCESS, GameMakeColor(95, 211, 138, 255) },
 	{ L"admin", GOUICOLOR_ADMIN, GameMakeColor(0, 162, 232, 255) },
 	{ L"mention", GOUICOLOR_MENTION, GameMakeColor(255, 136, 0, 255) },
-	{ L"link", GOUICOLOR_TOOLTIP_BORDER, GameMakeColor(125, 134, 255, 255) },
+	{ L"link", GOUICOLOR_TOOLTIP_BORDER, GameMakeColor(98, 109, 250, 255) },
 };
 
 const Int MaxColorDepth = 8;

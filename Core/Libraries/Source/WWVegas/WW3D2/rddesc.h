@@ -139,6 +139,9 @@ private:
 
 	friend class WW3D;
 	friend class DX8Wrapper;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	friend class BgfxBackend;
+#endif
 };
 
 

@@ -37,11 +37,6 @@
 //#define ENABLE_TIME_AND_MEMORY_LOG
 #include "WWLib/wwstring.h"
 
-#if defined(_UNIX) && !defined(__APPLE__)
-typedef signed long long __int64;
-typedef signed long long _int64;
-#endif
-
 // enable profiling by default in debug mode.
 #ifdef WWDEBUG
 #define ENABLE_WWPROFILE

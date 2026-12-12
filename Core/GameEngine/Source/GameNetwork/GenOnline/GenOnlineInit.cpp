@@ -5,6 +5,7 @@
 #include "GameNetwork/GenOnline/WifiLowLatency.h"
 #include "GameNetwork/GenOnline/HTTP/HTTPManager.h"
 #include "GameNetwork/GenOnline/GenOnlineMatchUploads.h"
+#include "GameNetwork/GenOnline/GenOnlineModeration.h"
 #include "../json.hpp"
 #include "GameClient/MessageBox.h"
 #include "Common/FileSystem.h"
@@ -34,6 +35,7 @@
 #include <utility>
 #include "GameNetwork/GenOnline/ServiceEndpointPolicy.h"
 #include "GameNetwork/GenOnline/ProxyLogin.h"
+#include "GameNetwork/GenOnline/GenOnlineModeration.h"
 #include "GenOnlineCrashReportConfig.h"
 #include "GameNetwork/GenOnline/GenOnlineClientFile.h"
 #include "GameNetwork/GenOnline/GenOnlineReleaseBuild.h"
@@ -49,7 +51,7 @@
 #include <random>
 #include <algorithm>
 
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(GGC_RENDER_BACKEND_BGFX)
 extern "C"
 {
 	__declspec(dllexport) DWORD NvOptimusEnablement = 0x00000001;
@@ -126,6 +128,9 @@ void GenOnlineServicesManager::BeginDestroyInstance()
 		return;
 
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[GenOnline] OnlineServicesManager shutdown initiated on a worker thread");
+	// A kick or a failed sign in ends the session without ClearSession, so the queued notices must not reach the next account.
+	ClearModerationWarnings();
+	ClearReportOutcomes();
 	s_pDestroying = m_pOnlineServicesManager;
 	m_pOnlineServicesManager = nullptr;
 	// Queued retries capture the interfaces of this instance and are ticked on the main thread.
@@ -1379,6 +1384,8 @@ void GenOnlineServicesManager::WaitForScreenshotThreads()
 void GenOnlineServicesManager::Shutdown()
 {
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[GenOnline] OnlineServicesManager shutdown initiated");
+	ClearModerationWarnings();
+	ClearReportOutcomes();
 
 	// Queued retries capture the interfaces of this instance, so none of them may run on the next one.
 	GenOnlineRealtimeBridge::ShutdownRest();
@@ -1492,6 +1499,10 @@ void GenOnlineServicesManager::CaptureScreenshot(bool bResizeForTransmit, std::f
 		return;
 	}
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// TODO: Read the back buffer through the bgfx screenshot path. Until then no screenshot is taken.
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Screenshot] The bgfx renderer cannot capture the back buffer yet, so no screenshot is taken");
+#else
 	IDirect3DDevice8* device = DX8Wrapper::_Get_D3D_Device8();
 	IDirect3DSurface8* backBuffer = nullptr;
 	IDirect3DSurface8* copy = nullptr;
@@ -1629,6 +1640,7 @@ void GenOnlineServicesManager::CaptureScreenshot(bool bResizeForTransmit, std::f
 	{
 		backBuffer->Release();
 	}
+#endif
 
 	// callback if failed
 	if (!bSucceeded)
@@ -1713,20 +1725,6 @@ void GenOnlineServicesManager::Init()
 	m_pHTTPManager->Initialize();
 
 	GenOnlinePluginHost::LoadPlugin(GenOnlineServicesManager::Settings.GetPlugins());
-
-	// TODO_GENONLINE: Get all of this from the service
-	int moneyVal = 100000;
-	int maxMoneyVal = 1000000;
-
-	while (moneyVal <= maxMoneyVal)
-	{
-		
-		Money newMoneyVal;
-		newMoneyVal.deposit(moneyVal, false);
-		TheMultiplayerSettings->addStartingMoneyChoice(newMoneyVal, false);
-
-		moneyVal += 50000;
-	}
 
 }
 
@@ -1981,6 +1979,9 @@ void GenOnlineServicesManager::Tick()
 		m_pSocialInterface->TickAutoAway();
 	}
 
+	TickModerationWarnings();
+	TickReportOutcomes();
+
 	if (m_matchLoadedPendingID != 0 && TheGameLogic != nullptr && TheGameLogic->isInInternetGame() && !TheGameLogic->isLoadingMap())
 	{
 		const uint64_t matchID = m_matchLoadedPendingID;
@@ -2009,8 +2010,23 @@ static LPTOP_LEVEL_EXCEPTION_FILTER s_sentryCrashFilter = nullptr;
 static Bool s_bSentryActive = FALSE;
 static const char* s_sentryOffReason = nullptr;
 
+// The C runtime ends the process with a fast fail on an invalid argument or a pure virtual call, which no exception filter
+// sees, so raising an exception instead hands it to the crash filters that write the dump and the Sentry report.
+static void RaiseInvalidParameter(const wchar_t*, const wchar_t*, const wchar_t*, unsigned int, uintptr_t)
+{
+	RaiseException(STATUS_INVALID_CRUNTIME_PARAMETER, EXCEPTION_NONCONTINUABLE, 0, nullptr);
+}
+
+static void RaisePureCall()
+{
+	RaiseException(STATUS_INVALID_CRUNTIME_PARAMETER, EXCEPTION_NONCONTINUABLE, 0, nullptr);
+}
+
 void GenOnlineServicesManager::InitSentry()
 {
+	_set_invalid_parameter_handler(RaiseInvalidParameter);
+	_set_purecall_handler(RaisePureCall);
+
 	// Initialize libcurl global state here, before any plugins (e.g. EasyAntiCheat) are loaded.
 	// This ensures libcurl's internal mutexes are fully initialized before the EAC plugin
 	// attempts to use them, preventing an access violation in mtx_do_lock on null mutex state.
@@ -2022,7 +2038,7 @@ void GenOnlineServicesManager::InitSentry()
 	}
 
 #if !defined(_WIN32) && !defined(__APPLE__)
-	// Start the Sentry crash daemon on POSIX. The Windows setup uses wide paths, CrashReportHandler.exe and the SEH filter chain.
+	// TODO: Start the Sentry crash daemon on POSIX. The Windows setup uses wide paths, CrashReportHandler.exe and the SEH filter chain.
 	s_sentryOffReason = "crash reports are not set up on this platform";
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Sentry] Off, %s", s_sentryOffReason);
 #else
@@ -2255,6 +2271,10 @@ std::string GenOnlineServicesManager::GetSentryStatus()
 
 void GenOnlineServicesManager::LogDisplayAdapter()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// TODO: Log the bgfx renderer, vendor and device ids from bgfx::getCaps.
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Session] GPU: bgfx renderer");
+#else
 	const D3DADAPTER_IDENTIFIER8& adapter = DX8Wrapper::Get_Current_Adapter_Identifier();
 	if (adapter.Description[0] == '\0')
 	{
@@ -2267,6 +2287,7 @@ void GenOnlineServicesManager::LogDisplayAdapter()
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Session] GPU: %.512s (vendor 0x%04lX, device 0x%04lX)", adapter.Description, static_cast<unsigned long>(adapter.VendorId), static_cast<unsigned long>(adapter.DeviceId));
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Session] GPU driver: %.512s version %u.%u.%u.%u", adapter.Driver,
 		static_cast<unsigned int>(HIWORD(driverHigh)), static_cast<unsigned int>(LOWORD(driverHigh)), static_cast<unsigned int>(HIWORD(driverLow)), static_cast<unsigned int>(LOWORD(driverLow)));
+#endif
 }
 
 

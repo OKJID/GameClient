@@ -48,6 +48,10 @@
 
 // USER INCLUDES //////////////////////////////////////////////////////////////
 #include "Common/Language.h"
+#if defined(GENONLINE)
+#include "Common/AudioEventRTS.h"
+#include "Common/GameAudio.h"
+#endif
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/Gadget.h"
 
@@ -190,6 +194,14 @@ WindowMsgHandledType GadgetRadioButtonInput( GameWindow *window, UnsignedInt msg
 
 			if( BitIsSet( instData->getState(), WIN_STATE_SELECTED ) == FALSE )
 			{
+#if defined(GENONLINE)
+				// GenOnline @tweak arcticdolphin 09/12/2026 A radio button selection plays the click sound of the push buttons.
+				if( TheAudio )
+				{
+					AudioEventRTS buttonClick("GUIClick");
+					TheAudio->addAudioEvent( &buttonClick );
+				}
+#endif
 				RadioButtonData *radioData = (RadioButtonData *)window->winGetUserData();
 
 				TheWindowManager->winSendSystemMsg( window->winGetOwner(),

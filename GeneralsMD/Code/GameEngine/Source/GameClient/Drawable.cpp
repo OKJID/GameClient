@@ -1223,8 +1223,16 @@ void Drawable::updateDrawable(Real timeScale)
 
 	{
 
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The update runs every render, so each flash frame flashes only once.
+		if (m_flashCount > 0  && (TheGameClient->getFrame() % DRAWABLE_FRAMES_PER_FLASH) == 0 && TheGameClient->getFrame() != m_lastFlashFrame)
+#else
 		if (m_flashCount > 0  && (TheGameClient->getFrame() % DRAWABLE_FRAMES_PER_FLASH) == 0)
+#endif
 		{
+#if defined(GENONLINE)
+			m_lastFlashFrame = TheGameClient->getFrame();
+#endif
 			RGBColor tmp;
 			tmp.setFromInt(m_flashColor);
 			colorFlash(&tmp);
@@ -1372,6 +1380,23 @@ void Drawable::applyPhysicsXform(Matrix3D* mtx)
 {
 	if (m_physicsXform != nullptr)
 	{
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The springs and kicks are authored per base frame, so they advance once per base frame.
+		const UnsignedInt baseFrame = TheGameLogic->getFrame() / LOGICFRAMES_PER_BASEFRAME;
+		if (baseFrame != m_physicsXform->m_baseFrame)
+		{
+			m_physicsXform->setPrevTotals();
+			calcPhysicsXform(*m_physicsXform);
+
+			if (m_physicsXform->m_baseFrame + 1 != baseFrame)
+			{
+				m_physicsXform->setPrevTotals();
+			}
+			m_physicsXform->m_baseFrame = baseFrame;
+		}
+		const UnsignedInt framesIn = min<UnsignedInt>(TheGameLogic->getFrame() - baseFrame * LOGICFRAMES_PER_BASEFRAME, LOGICFRAMES_PER_BASEFRAME - 1);
+		const Real t = (framesIn + TheFramePacer->getLogicFramePhase()) / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 		// TheSuperHackers @tweak Advance physics only on WW Sync frames.
 		if (WW3D::Get_Sync_Frame_Time() != 0)
 		{
@@ -1389,6 +1414,7 @@ void Drawable::applyPhysicsXform(Matrix3D* mtx)
 		// TheSuperHackers @tweak bobtista 14/09/2026 Interpolate the rendered transform between
 		// logic frames, so the motion stays smooth when the render rate is above the logic rate.
 		const Real t = TheFramePacer->getLogicFramePhase();
+#endif
 
 		const Real interpPitch = WWMath::Lerp(m_physicsXform->m_prevTotalPitch, m_physicsXform->m_totalPitch, t);
 		const Real interpRoll = WWMath::Lerp(m_physicsXform->m_prevTotalRoll, m_physicsXform->m_totalRoll, t);
@@ -1603,17 +1629,37 @@ void Drawable::calcPhysicsXformHoverOrWings( const Locomotor *locomotor, Physics
 		}
 
 		// cause the chassis to pitch & roll in reaction to current speed
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The factors are authored for velocity per base frame.
+		Real forwardVel = (dir->x * vel->x + dir->y * vel->y) * (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 		Real forwardVel = dir->x * vel->x + dir->y * vel->y;
+#endif
 		m_locoInfo->m_pitch += -(FORWARD_VEL_COEFF * forwardVel);
 
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The factors are authored for velocity per base frame.
+		Real lateralVel = (-dir->y * vel->x + dir->x * vel->y) * (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 		Real lateralVel = -dir->y * vel->x + dir->x * vel->y;
+#endif
 		m_locoInfo->m_roll += -(LATERAL_VEL_COEFF * lateralVel);
 
 		// cause the chassis to pitch & roll in reaction to acceleration/deceleration
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The factors are authored for acceleration per base frame squared.
+		Real forwardAccel = (dir->x * accel->x + dir->y * accel->y) * (Real)LOGICFRAMES_PER_BASEFRAME * (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 		Real forwardAccel = dir->x * accel->x + dir->y * accel->y;
+#endif
 		m_locoInfo->m_accelerationPitchRate += -(FORWARD_ACCEL_COEFF * forwardAccel);
 
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The factors are authored for acceleration per base frame squared.
+		Real lateralAccel = (-dir->y * accel->x + dir->x * accel->y) * (Real)LOGICFRAMES_PER_BASEFRAME * (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 		Real lateralAccel = -dir->y * accel->x + dir->x * accel->y;
+#endif
 		m_locoInfo->m_accelerationRollRate += -(LATERAL_ACCEL_COEFF * lateralAccel);
 	}
 
@@ -1728,7 +1774,12 @@ void Drawable::calcPhysicsXformTreads( const Locomotor *locomotor, PhysicsXformI
 				amount = 1.0f;
 
 			// rough vibrations proportional to speed when we drive over something
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 09/12/2026 The factor is authored for squared speed per base frame.
+			Real rough = (vel->x*vel->x + vel->y*vel->y) * (Real)LOGICFRAMES_PER_BASEFRAME * (Real)LOGICFRAMES_PER_BASEFRAME * OVERLAP_ROUGH_VIBRATION_FACTOR;
+#else
 			Real rough = (vel->x*vel->x + vel->y*vel->y) * OVERLAP_ROUGH_VIBRATION_FACTOR;
+#endif
 			if (rough > MAX_ROUGH_VIBRATION)
 				rough = MAX_ROUGH_VIBRATION;
 
@@ -1826,10 +1877,20 @@ void Drawable::calcPhysicsXformTreads( const Locomotor *locomotor, PhysicsXformI
 	if (physics->isMotive())
 	{
 		// cause the chassis to pitch & roll in reaction to acceleration/deceleration
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The factors are authored for acceleration per base frame squared.
+		Real forwardAccel = (dir->x * accel->x + dir->y * accel->y) * (Real)LOGICFRAMES_PER_BASEFRAME * (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 		Real forwardAccel = dir->x * accel->x + dir->y * accel->y;
+#endif
 		m_locoInfo->m_accelerationPitchRate += -(FORWARD_ACCEL_COEFF * forwardAccel);
 
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The factors are authored for acceleration per base frame squared.
+		Real lateralAccel = (-dir->y * accel->x + dir->x * accel->y) * (Real)LOGICFRAMES_PER_BASEFRAME * (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 		Real lateralAccel = -dir->y * accel->x + dir->x * accel->y;
+#endif
 		m_locoInfo->m_accelerationRollRate += -(LATERAL_ACCEL_COEFF * lateralAccel);
 	}
 
@@ -2023,10 +2084,20 @@ void Drawable::calcPhysicsXformWheels( const Locomotor *locomotor, PhysicsXformI
 	if (physics->isMotive())
 	{
 		// cause the chassis to pitch & roll in reaction to acceleration/deceleration
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The factors are authored for acceleration per base frame squared.
+		Real forwardAccel = (dir->x * accel->x + dir->y * accel->y) * (Real)LOGICFRAMES_PER_BASEFRAME * (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 		Real forwardAccel = dir->x * accel->x + dir->y * accel->y;
+#endif
 		m_locoInfo->m_accelerationPitchRate += -(FORWARD_ACCEL_COEFF * forwardAccel);
 
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The factors are authored for acceleration per base frame squared.
+		Real lateralAccel = (-dir->y * accel->x + dir->x * accel->y) * (Real)LOGICFRAMES_PER_BASEFRAME * (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 		Real lateralAccel = -dir->y * accel->x + dir->x * accel->y;
+#endif
 		m_locoInfo->m_accelerationRollRate += -(LATERAL_ACCEL_COEFF * lateralAccel);
 	}
 
@@ -2334,10 +2405,20 @@ void Drawable::calcPhysicsXformMotorcycle( const Locomotor *locomotor, PhysicsXf
 	if (physics->isMotive())
 	{
 		// cause the chassis to pitch & roll in reaction to acceleration/deceleration
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The factors are authored for acceleration per base frame squared.
+		Real forwardAccel = (dir->x * accel->x + dir->y * accel->y) * (Real)LOGICFRAMES_PER_BASEFRAME * (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 		Real forwardAccel = dir->x * accel->x + dir->y * accel->y;
+#endif
 		m_locoInfo->m_accelerationPitchRate += -(FORWARD_ACCEL_COEFF * forwardAccel);
 
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The factors are authored for acceleration per base frame squared.
+		Real lateralAccel = (-dir->y * accel->x + dir->x * accel->y) * (Real)LOGICFRAMES_PER_BASEFRAME * (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 		Real lateralAccel = -dir->y * accel->x + dir->x * accel->y;
+#endif
 		m_locoInfo->m_accelerationRollRate += -(LATERAL_ACCEL_COEFF * lateralAccel);
 	}
 
@@ -2612,7 +2693,12 @@ void Drawable::draw()
 			static_assert(MATERIAL_PASS_OPACITY_FADE_SCALAR > 0.0f && MATERIAL_PASS_OPACITY_FADE_SCALAR < 1.0f, "MATERIAL_PASS_OPACITY_FADE_SCALAR must be between 0 and 1");
 
 			const Real timeScale = TheFramePacer->getActualLogicTimeScaleOverFpsRatio();
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 09/12/2026 The fade scalar is authored per base frame.
+			const Real fadeScalar = 1.0f - (1.0f - MATERIAL_PASS_OPACITY_FADE_SCALAR) * timeScale / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 			const Real fadeScalar = 1.0f - (1.0f - MATERIAL_PASS_OPACITY_FADE_SCALAR) * timeScale;
+#endif
 			m_secondMaterialPassOpacity *= fadeScalar;
 		}
 		else
@@ -2691,6 +2777,9 @@ static Real getStatusArtScale()
 	return (Real)TheDisplay->getHeight() / 768.0f * getUnitInfoCurve();
 }
 
+// The bomb clock art is 64 pixels, twice the other status icons, so it draws at half its size.
+static const Real BOMB_ICON_ART_SIZE = 0.5f;
+
 // Status icons sit just above the bar, clear of the pips under it, unless they belong under it as in retail.
 static void placeStatusIcon(const IRegion2D* bar, const Anim2D* icon, Real size, Real anchor, Bool belowBar, Int& frameWidth, Int& frameHeight, ICoord2D& screen)
 {
@@ -2734,7 +2823,7 @@ static Color shadeHealthBarRow(Color color, Int row, Int rows)
 	UnsignedByte r, g, b, a;
 	GameGetColorComponents(color, &r, &g, &b, &a);
 	if (row == 0)
-		return GameMakeColor(r + (255 - r) * 60 / 100, g + (255 - g) * 60 / 100, b + (255 - b) * 60 / 100, a);
+		return GameMakeColor(r + (255 - r) * 30 / 100, g + (255 - g) * 30 / 100, b + (255 - b) * 30 / 100, a);
 	Real tone = 0.65f;
 	if (row < rows - 1)
 	{
@@ -3590,7 +3679,7 @@ void Drawable::drawBombed(const IRegion2D* healthBarRegion)
 				screen.y = REAL_TO_INT( healthBarRegion->lo.y + barHeight * 0.5f ) + BOMB_ICON_EXTRA_OFFSET;
 
 #if defined(GENONLINE)
-				placeStatusIcon(healthBarRegion, getIconInfo()->m_icon[ ICON_CARBOMB ], 1.0f, 0.5f, FALSE, frameWidth, frameHeight, screen);
+				placeStatusIcon(healthBarRegion, getIconInfo()->m_icon[ ICON_CARBOMB ], BOMB_ICON_ART_SIZE, 0.5f, FALSE, frameWidth, frameHeight, screen);
 #endif
 				getIconInfo()->m_icon[ ICON_CARBOMB ]->draw( screen.x, screen.y, frameWidth, frameHeight );
 				getIconInfo()->m_keepTillFrame[ ICON_CARBOMB ] = FOREVER;
@@ -3670,7 +3759,7 @@ void Drawable::drawBombed(const IRegion2D* healthBarRegion)
 						screen.y = REAL_TO_INT( healthBarRegion->lo.y + barHeight * 0.5f ) + BOMB_ICON_EXTRA_OFFSET;
 
 #if defined(GENONLINE)
-						placeStatusIcon(healthBarRegion, getIconInfo()->m_icon[ ICON_BOMB_REMOTE ], 1.0f, 0.5f, FALSE, frameWidth, frameHeight, screen);
+						placeStatusIcon(healthBarRegion, getIconInfo()->m_icon[ ICON_BOMB_REMOTE ], BOMB_ICON_ART_SIZE, 0.5f, FALSE, frameWidth, frameHeight, screen);
 #endif
 						getIconInfo()->m_icon[ ICON_BOMB_REMOTE ]->draw( screen.x, screen.y, frameWidth, frameHeight );
 						getIconInfo()->m_keepTillFrame[ ICON_BOMB_REMOTE ] = now + 1;
@@ -3713,7 +3802,7 @@ void Drawable::drawBombed(const IRegion2D* healthBarRegion)
 						screen.y = REAL_TO_INT( healthBarRegion->lo.y + barHeight * 0.5f ) + BOMB_ICON_EXTRA_OFFSET;
 
 #if defined(GENONLINE)
-						placeStatusIcon(healthBarRegion, getIconInfo()->m_icon[ ICON_BOMB_REMOTE ], 1.0f, 0.5f, FALSE, frameWidth, frameHeight, screen);
+						placeStatusIcon(healthBarRegion, getIconInfo()->m_icon[ ICON_BOMB_REMOTE ], BOMB_ICON_ART_SIZE, 0.5f, FALSE, frameWidth, frameHeight, screen);
 #endif
 						getIconInfo()->m_icon[ ICON_BOMB_REMOTE ]->draw( screen.x, screen.y, frameWidth, frameHeight );
 						getIconInfo()->m_keepTillFrame[ ICON_BOMB_REMOTE ] = now + 1;
@@ -3947,7 +4036,8 @@ void Drawable::drawVeterancy( const IRegion2D *healthBarRegion )
 		// GenOnline @tweak arcticdolphin 30/11/2026 The rank chevrons sit half their width right of the health bar, centred on it.
 		{
 			// GenOnline @tweak arcticdolphin 30/11/2026 The rank chevrons follow the camera on the health bar curve, so they stay readable from high up.
-			const Real chevronScale = getStatusArtScale();
+			// GenOnline @tweak arcticdolphin 07/12/2026 The rank chevrons draw a fifth larger than their art.
+			const Real chevronScale = 1.2f * getStatusArtScale();
 			vetBoxWidth = image->getImageWidth() * chevronScale;
 			vetBoxHeight = image->getImageHeight() * chevronScale;
 			screenCenter.x = healthBarRegion->hi.x + REAL_TO_INT(vetBoxWidth * 0.5f);
@@ -4063,13 +4153,12 @@ void Drawable::drawHealthBar(const IRegion2D* healthBarRegion)
 		}
 
 #if defined(GENONLINE)
-		// GenOnline @tweak arcticdolphin 30/11/2026 The bar follows the unit info curve without a border, the colour solid in whole rows and shaded in rows like the pips where it has the rows for it, the lost health a dark track.
+		// GenOnline @tweak arcticdolphin 30/11/2026 The bar follows the unit info curve inside a thin border in the retail outline colour, the colour solid in whole rows and shaded in rows like the pips where it has the rows for it, the lost health a dark track.
 		{
 			const HealthBarLayout layout(getHealthBarHeight(getRetailHealthBarHeight(obj)));
 			const Int left = healthBarRegion->lo.x;
 			const Int right = healthBarRegion->hi.x;
 			const Int fillEnd = left + REAL_TO_INT((right - left) * healthRatio);
-			// The lost health is a dark track, so the full length of the bar still shows without a border.
 			const Color track = GameMakeColor(20, 18, 14, 190);
 			const Int rows = layout.rows();
 			for (Int row = 0; row < rows; ++row)
@@ -4081,6 +4170,7 @@ void Drawable::drawHealthBar(const IRegion2D* healthBarRegion)
 				if (right > fillEnd)
 					TheDisplay->drawFillRect( fillEnd, y, right - fillEnd, 1, withAlpha(track, rowAlpha) );
 			}
+			TheDisplay->drawOpenRect( left - 1, healthBarRegion->lo.y - 1, right - left + 2, rows + 2, 1.0f, outlineColor );
 		}
 #else
 		{

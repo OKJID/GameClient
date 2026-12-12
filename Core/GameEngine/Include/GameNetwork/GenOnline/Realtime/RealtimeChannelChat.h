@@ -473,6 +473,84 @@ inline std::string ChannelNameOf(const std::vector<ChannelInfo>& channels, const
 	return channelID;
 }
 
+inline int64_t SlowModeSeconds(const ChannelInfo& room)
+{
+	return room.slow_mode_s.value_or(0) > 0 ? *room.slow_mode_s : 0;
+}
+
+inline bool IsRoomLocked(const ChannelInfo& room)
+{
+	return room.locked.value_or(false);
+}
+
+// A whole number of hours or minutes reads in that unit.
+inline std::string SlowModeIntervalText(int64_t seconds)
+{
+	auto unit = [](int64_t count, const char* name)
+	{
+		return std::to_string(count) + " " + name + (count == 1 ? "" : "s");
+	};
+	if (seconds % 3600 == 0)
+	{
+		return unit(seconds / 3600, "hour");
+	}
+	if (seconds % 60 == 0)
+	{
+		return unit(seconds / 60, "minute");
+	}
+	return unit(seconds, "second");
+}
+
+// The part after the room name in the chat field hint, empty for a room without rules.
+inline std::string RoomRulesTag(const ChannelInfo& room)
+{
+	std::string tag;
+	if (IsRoomLocked(room))
+	{
+		tag = "locked";
+	}
+	if (SlowModeSeconds(room) > 0)
+	{
+		tag += (tag.empty() ? "" : ", ") + std::string("slow mode ") + SlowModeIntervalText(SlowModeSeconds(room));
+	}
+	return tag.empty() ? tag : " (" + tag + ")";
+}
+
+// The chat line on entering a room, empty for a room without rules.
+inline std::string RoomRulesText(const ChannelInfo& room)
+{
+	std::string text;
+	if (IsRoomLocked(room))
+	{
+		text = "This room is locked. Only staff can post in it.";
+	}
+	if (SlowModeSeconds(room) > 0)
+	{
+		text += (text.empty() ? "" : " ") + std::string("This room is in slow mode. You can post once every ") + SlowModeIntervalText(SlowModeSeconds(room)) + ".";
+	}
+	return text;
+}
+
+// The chat line when staff change the rules of the room the session is in, empty when they stay the same.
+inline std::string RoomRulesChangeText(const ChannelInfo& before, const ChannelInfo& after)
+{
+	std::string text;
+	auto add = [&text](const std::string& sentence)
+	{
+		text += (text.empty() ? "" : " ") + sentence;
+	};
+	if (IsRoomLocked(after) != IsRoomLocked(before))
+	{
+		add(IsRoomLocked(after) ? "This room is now locked. Only staff can post in it." : "This room is no longer locked.");
+	}
+	const int64_t slowMode = SlowModeSeconds(after);
+	if (slowMode != SlowModeSeconds(before))
+	{
+		add(slowMode > 0 ? "This room is now in slow mode. You can post once every " + SlowModeIntervalText(slowMode) + "." : "This room is no longer in slow mode.");
+	}
+	return text;
+}
+
 // UTF-8 text of at most maxCharacters characters. Longer text is cut on a character boundary and ends with "...".
 inline std::string ShortenUtf8(const std::string& text, size_t maxCharacters)
 {

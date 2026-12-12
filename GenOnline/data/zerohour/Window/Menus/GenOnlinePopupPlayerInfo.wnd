@@ -6,8 +6,8 @@ STARTLAYOUTBLOCK
 ENDLAYOUTBLOCK
 WINDOW
   WINDOWTYPE = USER;
-  SCREENRECT = UPPERLEFT: 136 94,
-               BOTTOMRIGHT: 663 506,
+  SCREENRECT = UPPERLEFT: 168 98,
+               BOTTOMRIGHT: 632 502,
                CREATIONRESOLUTION: 800 600;
   NAME = "PopupPlayerInfo.wnd:PopupParent";
   STATUS = ENABLED+SEE_THRU;
@@ -52,8 +52,8 @@ WINDOW
   CHILD
   WINDOW
     WINDOWTYPE = USER;
-    SCREENRECT = UPPERLEFT: 140 119,
-                 BOTTOMRIGHT: 648 487,
+    SCREENRECT = UPPERLEFT: 168 98,
+                 BOTTOMRIGHT: 632 502,
                  CREATIONRESOLUTION: 800 600;
     NAME = "PopupPlayerInfo.wnd:PopupParentOld";
     STATUS = DRAGABLE+ENABLED;
@@ -98,8 +98,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 505 448,
-                   BOTTOMRIGHT: 636 471,
+      SCREENRECT = UPPERLEFT: 516 468,
+                   BOTTOMRIGHT: 624 492,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupPlayerInfo.wnd:ButtonClose";
       STATUS = ENABLED+IMAGE+NOFOCUS;
@@ -146,8 +146,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 505 305,
-                   BOTTOMRIGHT: 636 328,
+      SCREENRECT = UPPERLEFT: 288 468,
+                   BOTTOMRIGHT: 396 492,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupPlayerInfo.wnd:ButtonCommunicator";
       STATUS = ENABLED+IMAGE+NOFOCUS;
@@ -194,8 +194,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = SCROLLLISTBOX;
-      SCREENRECT = UPPERLEFT: 152 327,
-                   BOTTOMRIGHT: 496 471,
+      SCREENRECT = UPPERLEFT: 176 322,
+                   BOTTOMRIGHT: 624 460,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupPlayerInfo.wnd:ListboxInfo";
       STATUS = ENABLED;
@@ -244,18 +244,24 @@ WINDOW
                     AUTOPURGE: 1,
                     SCROLLBAR: 0,
                     MULTISELECT: 0,
-                    COLUMNS: 4,
-                    COLUMNSWIDTH: 25,
-                    COLUMNSWIDTH: 25,
-                    COLUMNSWIDTH: 25,
-                    COLUMNSWIDTH: 25,
+                    COLUMNS: 10,
+                    COLUMNSWIDTH: 10,
+                    COLUMNSWIDTH: 10,
+                    COLUMNSWIDTH: 10,
+                    COLUMNSWIDTH: 10,
+                    COLUMNSWIDTH: 10,
+                    COLUMNSWIDTH: 10,
+                    COLUMNSWIDTH: 10,
+                    COLUMNSWIDTH: 10,
+                    COLUMNSWIDTH: 10,
+                    COLUMNSWIDTH: 10,
                     FORCESELECT: 0;
     END
     CHILD
     WINDOW
       WINDOWTYPE = STATICTEXT;
-      SCREENRECT = UPPERLEFT: 152 305,
-                   BOTTOMRIGHT: 496 324,
+      SCREENRECT = UPPERLEFT: 176 302,
+                   BOTTOMRIGHT: 624 320,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupPlayerInfo.wnd:StaticTextBattleHonors";
       STATUS = ENABLED;
@@ -303,8 +309,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = CHECKBOX;
-      SCREENRECT = UPPERLEFT: 505 334,
-                   BOTTOMRIGHT: 636 352,
+      SCREENRECT = UPPERLEFT: 176 468,
+                   BOTTOMRIGHT: 282 492,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupPlayerInfo.wnd:CheckBoxAsianText";
       STATUS = ENABLED+IMAGE;
@@ -352,8 +358,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 505 415,
-                   BOTTOMRIGHT: 636 438,
+      SCREENRECT = UPPERLEFT: 402 468,
+                   BOTTOMRIGHT: 510 492,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupPlayerInfo.wnd:ButtonDeleteAccount";
       STATUS = ENABLED+IMAGE;
@@ -401,8 +407,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = CHECKBOX;
-      SCREENRECT = UPPERLEFT: 505 356,
-                   BOTTOMRIGHT: 636 374,
+      SCREENRECT = UPPERLEFT: 176 468,
+                   BOTTOMRIGHT: 282 492,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupPlayerInfo.wnd:CheckBoxNonAsianText";
       STATUS = ENABLED+IMAGE;
@@ -450,8 +456,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 505 382,
-                   BOTTOMRIGHT: 636 405,
+      SCREENRECT = UPPERLEFT: 288 468,
+                   BOTTOMRIGHT: 396 492,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupPlayerInfo.wnd:ButtonSetLocale";
       STATUS = ENABLED+IMAGE;
@@ -498,8 +504,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = USER;
-      SCREENRECT = UPPERLEFT: 152 146,
-                   BOTTOMRIGHT: 636 301,
+      SCREENRECT = UPPERLEFT: 176 160,
+                   BOTTOMRIGHT: 624 294,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupPlayerInfo.wnd:PlayerInfoParent";
       STATUS = ENABLED+SEE_THRU;
@@ -544,8 +550,8 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = USER;
-        SCREENRECT = UPPERLEFT: 271 168,
-                     BOTTOMRIGHT: 636 299,
+        SCREENRECT = UPPERLEFT: 316 160,
+                     BOTTOMRIGHT: 624 294,
                      CREATIONRESOLUTION: 800 600;
         NAME = "PopupPlayerInfo.wnd:PanelStats";
         STATUS = ENABLED;
@@ -590,8 +596,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 585 261,
-                       BOTTOMRIGHT: 632 278,
+          SCREENRECT = UPPERLEFT: 544 254,
+                       BOTTOMRIGHT: 618 271,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextBuildingsBuiltValue";
           STATUS = ENABLED+HIDDEN;
@@ -607,7 +613,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -639,8 +645,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 457 261,
-                       BOTTOMRIGHT: 585 278,
+          SCREENRECT = UPPERLEFT: 470 254,
+                       BOTTOMRIGHT: 544 271,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextBuildingsBuilt";
           STATUS = ENABLED+HIDDEN;
@@ -656,7 +662,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -688,8 +694,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 275 261,
-                       BOTTOMRIGHT: 455 278,
+          SCREENRECT = UPPERLEFT: 322 254,
+                       BOTTOMRIGHT: 470 271,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextStreak";
           STATUS = ENABLED;
@@ -705,7 +711,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -737,8 +743,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 455 261,
-                       BOTTOMRIGHT: 632 278,
+          SCREENRECT = UPPERLEFT: 470 254,
+                       BOTTOMRIGHT: 618 271,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextStreakValue";
           STATUS = ENABLED;
@@ -754,7 +760,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -786,8 +792,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 275 207,
-                       BOTTOMRIGHT: 455 224,
+          SCREENRECT = UPPERLEFT: 322 200,
+                       BOTTOMRIGHT: 470 217,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextLosses";
           STATUS = ENABLED;
@@ -803,7 +809,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -835,8 +841,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 275 225,
-                       BOTTOMRIGHT: 455 242,
+          SCREENRECT = UPPERLEFT: 322 218,
+                       BOTTOMRIGHT: 470 235,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextDisconnects";
           STATUS = ENABLED;
@@ -852,7 +858,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -884,8 +890,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 275 243,
-                       BOTTOMRIGHT: 455 260,
+          SCREENRECT = UPPERLEFT: 322 236,
+                       BOTTOMRIGHT: 470 253,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextBestStreak";
           STATUS = ENABLED;
@@ -901,7 +907,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -933,8 +939,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 455 243,
-                       BOTTOMRIGHT: 632 260,
+          SCREENRECT = UPPERLEFT: 470 236,
+                       BOTTOMRIGHT: 618 253,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextBestStreakValue";
           STATUS = ENABLED;
@@ -950,7 +956,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -982,8 +988,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 455 171,
-                       BOTTOMRIGHT: 632 188,
+          SCREENRECT = UPPERLEFT: 470 164,
+                       BOTTOMRIGHT: 618 181,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextGamesPlayedValue";
           STATUS = ENABLED;
@@ -999,7 +1005,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1031,8 +1037,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 275 171,
-                       BOTTOMRIGHT: 455 188,
+          SCREENRECT = UPPERLEFT: 322 164,
+                       BOTTOMRIGHT: 470 181,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextGamesPlayed";
           STATUS = ENABLED;
@@ -1048,7 +1054,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1080,8 +1086,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 455 189,
-                       BOTTOMRIGHT: 632 206,
+          SCREENRECT = UPPERLEFT: 470 182,
+                       BOTTOMRIGHT: 618 199,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextWinsValue";
           STATUS = ENABLED;
@@ -1097,7 +1103,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1129,8 +1135,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 455 225,
-                       BOTTOMRIGHT: 632 242,
+          SCREENRECT = UPPERLEFT: 470 218,
+                       BOTTOMRIGHT: 618 235,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextDisconnectsValue";
           STATUS = ENABLED;
@@ -1146,7 +1152,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1178,8 +1184,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 457 171,
-                       BOTTOMRIGHT: 585 188,
+          SCREENRECT = UPPERLEFT: 470 164,
+                       BOTTOMRIGHT: 544 181,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextTotalKills";
           STATUS = ENABLED+HIDDEN;
@@ -1195,7 +1201,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1227,8 +1233,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 457 189,
-                       BOTTOMRIGHT: 585 206,
+          SCREENRECT = UPPERLEFT: 470 182,
+                       BOTTOMRIGHT: 544 199,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextTotalDeaths";
           STATUS = ENABLED+HIDDEN;
@@ -1244,7 +1250,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1276,8 +1282,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 457 207,
-                       BOTTOMRIGHT: 585 224,
+          SCREENRECT = UPPERLEFT: 470 200,
+                       BOTTOMRIGHT: 544 217,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextTotalBuilt";
           STATUS = ENABLED+HIDDEN;
@@ -1293,7 +1299,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1325,8 +1331,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 457 225,
-                       BOTTOMRIGHT: 585 242,
+          SCREENRECT = UPPERLEFT: 470 218,
+                       BOTTOMRIGHT: 544 235,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextBuildingsKilled";
           STATUS = ENABLED+HIDDEN;
@@ -1342,7 +1348,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1374,8 +1380,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 585 171,
-                       BOTTOMRIGHT: 632 188,
+          SCREENRECT = UPPERLEFT: 544 164,
+                       BOTTOMRIGHT: 618 181,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextTotalKillsValue";
           STATUS = ENABLED+HIDDEN;
@@ -1391,7 +1397,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1423,8 +1429,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 585 189,
-                       BOTTOMRIGHT: 632 206,
+          SCREENRECT = UPPERLEFT: 544 182,
+                       BOTTOMRIGHT: 618 199,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextTotalDeathsValue";
           STATUS = ENABLED+HIDDEN;
@@ -1440,7 +1446,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1472,8 +1478,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 585 207,
-                       BOTTOMRIGHT: 632 224,
+          SCREENRECT = UPPERLEFT: 544 200,
+                       BOTTOMRIGHT: 618 217,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextTotalBuiltValue";
           STATUS = ENABLED+HIDDEN;
@@ -1489,7 +1495,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1521,8 +1527,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 585 225,
-                       BOTTOMRIGHT: 632 242,
+          SCREENRECT = UPPERLEFT: 544 218,
+                       BOTTOMRIGHT: 618 235,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextBuildingsKilledValue";
           STATUS = ENABLED+HIDDEN;
@@ -1538,7 +1544,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1570,8 +1576,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 585 243,
-                       BOTTOMRIGHT: 632 260,
+          SCREENRECT = UPPERLEFT: 544 236,
+                       BOTTOMRIGHT: 618 253,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextBuildingsLostValue";
           STATUS = ENABLED+HIDDEN;
@@ -1587,7 +1593,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1619,8 +1625,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 457 243,
-                       BOTTOMRIGHT: 585 260,
+          SCREENRECT = UPPERLEFT: 470 236,
+                       BOTTOMRIGHT: 544 253,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextBuildingsLost";
           STATUS = ENABLED+HIDDEN;
@@ -1636,7 +1642,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1668,8 +1674,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 455 207,
-                       BOTTOMRIGHT: 632 224,
+          SCREENRECT = UPPERLEFT: 470 200,
+                       BOTTOMRIGHT: 618 217,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextLossesValue";
           STATUS = ENABLED;
@@ -1685,7 +1691,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1717,8 +1723,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 275 189,
-                       BOTTOMRIGHT: 455 206,
+          SCREENRECT = UPPERLEFT: 322 182,
+                       BOTTOMRIGHT: 470 199,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextWins";
           STATUS = ENABLED;
@@ -1734,7 +1740,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1766,8 +1772,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 585 279,
-                       BOTTOMRIGHT: 632 296,
+          SCREENRECT = UPPERLEFT: 544 272,
+                       BOTTOMRIGHT: 618 289,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextLastLadderValuer";
           STATUS = ENABLED+HIDDEN;
@@ -1782,7 +1788,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1814,8 +1820,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 457 279,
-                       BOTTOMRIGHT: 585 296,
+          SCREENRECT = UPPERLEFT: 470 272,
+                       BOTTOMRIGHT: 544 289,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextLastLadderr";
           STATUS = ENABLED+HIDDEN;
@@ -1831,7 +1837,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1863,8 +1869,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 275 279,
-                       BOTTOMRIGHT: 455 296,
+          SCREENRECT = UPPERLEFT: 322 272,
+                       BOTTOMRIGHT: 470 289,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextWinPercent";
           STATUS = ENABLED;
@@ -1880,7 +1886,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1912,8 +1918,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 455 279,
-                       BOTTOMRIGHT: 632 296,
+          SCREENRECT = UPPERLEFT: 470 272,
+                       BOTTOMRIGHT: 618 289,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextWinPercentValue";
           STATUS = ENABLED;
@@ -1929,7 +1935,7 @@ WINDOW
           TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
                       DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                       HILITE:   3 196 0 255, HILITEBORDER:   0 66 4 255;
-          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 255,
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 2 2 2 0, BORDERCOLOR: 0 0 0 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
@@ -1963,8 +1969,8 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = USER;
-        SCREENRECT = UPPERLEFT: 152 168,
-                     BOTTOMRIGHT: 267 299,
+        SCREENRECT = UPPERLEFT: 176 160,
+                     BOTTOMRIGHT: 310 294,
                      CREATIONRESOLUTION: 800 600;
         NAME = "PopupPlayerInfo.wnd:RankBorder";
         STATUS = ENABLED;
@@ -2009,11 +2015,11 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 153 282,
-                       BOTTOMRIGHT: 267 283,
+          SCREENRECT = UPPERLEFT: 177 292,
+                       BOTTOMRIGHT: 309 293,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:RankLine";
-          STATUS = ENABLED;
+          STATUS = ENABLED+HIDDEN;
           STYLE = USER;
           SYSTEMCALLBACK = "[None]";
           INPUTCALLBACK = "[None]";
@@ -2058,11 +2064,11 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = PROGRESSBAR;
-        SCREENRECT = UPPERLEFT: 153 283,
-                     BOTTOMRIGHT: 265 297,
+        SCREENRECT = UPPERLEFT: 177 293,
+                     BOTTOMRIGHT: 309 294,
                      CREATIONRESOLUTION: 800 600;
         NAME = "PopupPlayerInfo.wnd:ProgressBarRank";
-        STATUS = ENABLED;
+        STATUS = ENABLED+HIDDEN;
         STYLE = PROGRESSBAR+MOUSETRACK;
         SYSTEMCALLBACK = "[None]";
         INPUTCALLBACK = "[None]";
@@ -2106,8 +2112,8 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = USER;
-        SCREENRECT = UPPERLEFT: 153 169,
-                     BOTTOMRIGHT: 265 281,
+        SCREENRECT = UPPERLEFT: 177 161,
+                     BOTTOMRIGHT: 309 293,
                      CREATIONRESOLUTION: 800 600;
         NAME = "PopupPlayerInfo.wnd:WinRank";
         STATUS = ENABLED+IMAGE;
@@ -2152,8 +2158,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 232 248,
-                       BOTTOMRIGHT: 265 281,
+          SCREENRECT = UPPERLEFT: 275 259,
+                       BOTTOMRIGHT: 309 293,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:FactionImage";
           STATUS = ENABLED+IMAGE;
@@ -2199,8 +2205,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 153 216,
-                       BOTTOMRIGHT: 265 235,
+          SCREENRECT = UPPERLEFT: 177 218,
+                       BOTTOMRIGHT: 309 237,
                        CREATIONRESOLUTION: 800 600;
           NAME = "PopupPlayerInfo.wnd:StaticTextInProgress";
           STATUS = ENABLED+WRAP_CENTERED;
@@ -2249,11 +2255,11 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = STATICTEXT;
-        SCREENRECT = UPPERLEFT: 572 123,
-                     BOTTOMRIGHT: 636 142,
+        SCREENRECT = UPPERLEFT: 528 134,
+                     BOTTOMRIGHT: 624 152,
                      CREATIONRESOLUTION: 800 600;
         NAME = "PopupPlayerInfo.wnd:StaticTextStats";
-        STATUS = ENABLED;
+        STATUS = ENABLED+HIDDEN;
         STYLE = STATICTEXT+MOUSETRACK;
         SYSTEMCALLBACK = "[None]";
         INPUTCALLBACK = "[None]";
@@ -2298,8 +2304,8 @@ WINDOW
       CHILD
       WINDOW
         WINDOWTYPE = STATICTEXT;
-        SCREENRECT = UPPERLEFT: 152 148,
-                     BOTTOMRIGHT: 636 166,
+        SCREENRECT = UPPERLEFT: 176 134,
+                     BOTTOMRIGHT: 624 152,
                      CREATIONRESOLUTION: 800 600;
         NAME = "PopupPlayerInfo.wnd:StaticTextRank";
         STATUS = ENABLED;
@@ -2349,8 +2355,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = USER;
-      SCREENRECT = UPPERLEFT: 140 144,
-                   BOTTOMRIGHT: 648 145,
+      SCREENRECT = UPPERLEFT: 176 155,
+                   BOTTOMRIGHT: 624 156,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupPlayerInfo.wnd:Line";
       STATUS = ENABLED;
@@ -2397,9 +2403,56 @@ WINDOW
   END
   CHILD
   WINDOW
+    WINDOWTYPE = USER;
+    SCREENRECT = UPPERLEFT: 168 98,
+                 BOTTOMRIGHT: 632 126,
+                 CREATIONRESOLUTION: 800 600;
+    NAME = "PopupPlayerInfo.wnd:DialogHeader";
+    STATUS = ENABLED;
+    STYLE = USER;
+    SYSTEMCALLBACK = "[None]";
+    INPUTCALLBACK = "[None]";
+    TOOLTIPCALLBACK = "[None]";
+    DRAWCALLBACK = "[None]";
+    FONT = NAME: "Times New Roman", SIZE: 14, BOLD: 0;
+    HEADERTEMPLATE = "[NONE]";
+    TOOLTIPDELAY = -1;
+    TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
+                DISABLED: 62 64 92 255, DISABLEDBORDER: 31 32 47 255,
+                HILITE:   186 255 12 255, HILITEBORDER:   0 2 0 255;
+    ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 0 0 0 0, BORDERCOLOR: 47 55 168 255,
+                      IMAGE: NoImage, COLOR: 47 55 168 255, BORDERCOLOR: 254 254 254 255,
+                      IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                      IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                      IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                      IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                      IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                      IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                      IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+    DISABLEDDRAWDATA = IMAGE: NoImage, COLOR: 0 0 64 255, BORDERCOLOR: 0 0 0 255,
+                       IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                       IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                       IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                       IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                       IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                       IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                       IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                       IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+    HILITEDRAWDATA = IMAGE: NoImage, COLOR: 209 253 4 255, BORDERCOLOR: 59 60 52 255,
+                     IMAGE: NoImage, COLOR: 47 55 168 255, BORDERCOLOR: 254 254 254 255,
+                     IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                     IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                     IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                     IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                     IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                     IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                     IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+  END
+  CHILD
+  WINDOW
     WINDOWTYPE = STATICTEXT;
-    SCREENRECT = UPPERLEFT: 152 123,
-                 BOTTOMRIGHT: 568 142,
+    SCREENRECT = UPPERLEFT: 170 98,
+                 BOTTOMRIGHT: 630 126,
                  CREATIONRESOLUTION: 800 600;
     NAME = "PopupPlayerInfo.wnd:StaticTextPlayerStatisticsLabel";
     STATUS = ENABLED;
@@ -2408,8 +2461,8 @@ WINDOW
     INPUTCALLBACK = "[None]";
     TOOLTIPCALLBACK = "[None]";
     DRAWCALLBACK = "[None]";
-    FONT = NAME: "Arial", SIZE: 14, BOLD: 0;
-    HEADERTEMPLATE = "GOMinorTitle";
+    FONT = NAME: "Generals", SIZE: 15, BOLD: 0;
+    HEADERTEMPLATE = "GOMainButton";
     TOOLTIPDELAY = -1;
     TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
                 DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,

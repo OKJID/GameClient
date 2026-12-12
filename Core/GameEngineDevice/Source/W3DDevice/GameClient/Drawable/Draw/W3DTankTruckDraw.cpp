@@ -525,7 +525,12 @@ void W3DTankTruckDraw::doDrawModule(const Matrix3D* transformMtx)
 	if (wheelInfo && (m_frontLeftTireBone || m_rearLeftTireBone))
 	{
 		const Real rotationFactor = getW3DTankTruckDrawModuleData()->m_rotationSpeedMultiplier;
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The powerslide spin is authored per base frame.
+		const Real powerslideRotationAddition = getW3DTankTruckDrawModuleData()->m_powerslideRotationAddition / (Real)LOGICFRAMES_PER_BASEFRAME * m_isPowersliding;
+#else
 		const Real powerslideRotationAddition = getW3DTankTruckDrawModuleData()->m_powerslideRotationAddition * m_isPowersliding;
+#endif
 
 		m_frontWheelRotation += rotationFactor*speed;
 		m_rearWheelRotation += rotationFactor*(speed+powerslideRotationAddition);
@@ -661,6 +666,10 @@ void W3DTankTruckDraw::doDrawModule(const Matrix3D* transformMtx)
 	// kick debris higher the faster we move
 	Coord3D velMult;
 	velMag = (Real)sqrt( velMag );
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 08/12/2026 The dust scales with the speed per base frame, the unit its multipliers are written for.
+	velMag *= (Real)LOGICFRAMES_PER_BASEFRAME;
+#endif
 
 	velMult.x = 0.5f * velMag + 0.1f;
 	if (velMult.x > 1.0f)

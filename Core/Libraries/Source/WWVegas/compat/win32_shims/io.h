@@ -1,6 +1,6 @@
 #pragma once
 
-// io.h compatibility shim for
+// GenOnline @fix bobtista 29/04/2026 io.h compatibility shim for
 // non-Windows builds. Maps Win _open/_close/etc. to POSIX equivalents via
 // inline wrappers so the substitution doesn't accidentally fire inside
 // system headers (e.g. <stdio.h> declares its own close()).

@@ -37,7 +37,7 @@ inline int _mkdir(const char* path)  {
 }
 
 // Windows file attributes → POSIX stat
-// Return FILE_ATTRIBUTE_DIRECTORY when the path is a directory so callers can distinguish files from directories.
+// GenOnline @bugfix bobtista 28/05/2026 Return FILE_ATTRIBUTE_DIRECTORY when the path is a directory so callers can distinguish files from directories.
 inline uint32_t GetFileAttributes(const char* path) {
   struct stat st;
   if (stat(path, &st) != 0)

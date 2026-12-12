@@ -385,8 +385,9 @@ Int LocalFile::readChar()
 
 	Int ret = read( &character, sizeof(character) );
 
+	// GenOnline @fix bobtista 14/10/2026 Return the byte as unsigned so 0xFF is not mistaken for EOF.
 	if (ret == sizeof(character))
-		return (Int)character;
+		return (Int)(UnsignedByte)character;
 
 	return EOF;
 }
@@ -397,14 +398,15 @@ Int LocalFile::readChar()
 
 Int LocalFile::readWideChar()
 {
-#ifdef __APPLE__
-	// TheSuperHackers @fix macOS: Translator reads 2-byte UTF-16 from disk and promotes to 4-byte native WideChar
-	UnsignedShort c16 = 0;
-	Int ret = read(&c16, sizeof(UnsignedShort));
-	if (ret == sizeof(UnsignedShort))
-		return (Int)c16;
-#else
+#ifdef _WIN32
 	WideChar character = L'\0';
+
+	Int ret = read( &character, sizeof(character) );
+
+	if (ret == sizeof(character))
+		return (Int)(intptr_t)character;
+#else
+	UnsignedShort character = 0;
 
 	Int ret = read( &character, sizeof(character) );
 
@@ -464,15 +466,13 @@ Int LocalFile::writeFormat( const WideChar* format, ... )
 	Int length = vswprintf(buffer, sizeof(buffer) / sizeof(WideChar), format, args);
 	va_end(args);
 
-#ifdef __APPLE__
-	// TheSuperHackers @fix macOS: Translator strips 4-byte native WideChar down to 2-byte UTF-16 for disk writing
-	UnsignedShort utf16Buffer[1024];
-	for (Int i = 0; i < length; ++i) {
-		utf16Buffer[i] = (UnsignedShort)buffer[i];
-	}
-	return write( utf16Buffer, length * sizeof(UnsignedShort) );
-#else
+#ifdef _WIN32
 	return write( buffer, length * sizeof(WideChar) );
+#else
+	UnsignedShort diskBuffer[1024];
+	for( Int i = 0; i < length; ++i )
+		diskBuffer[ i ] = (UnsignedShort)buffer[ i ];
+	return write( diskBuffer, length * sizeof(UnsignedShort) );
 #endif
 }
 
@@ -482,6 +482,7 @@ Int LocalFile::writeFormat( const WideChar* format, ... )
 
 Int LocalFile::writeChar( const Char* character )
 {
+	// GenOnline @fix bobtista 14/10/2026 Return the character written instead of its address.
 	if ( write( character, sizeof(Char) ) == sizeof(Char) ) {
 		return (UnsignedByte)*character;
 	}
@@ -495,15 +496,15 @@ Int LocalFile::writeChar( const Char* character )
 
 Int LocalFile::writeChar( const WideChar* character )
 {
-#ifdef __APPLE__
-	// TheSuperHackers @fix macOS: Write Windows-compatible 2-byte UTF-16 characters
-	UnsignedShort c16 = (UnsignedShort)(*character);
-	if ( write( &c16, sizeof(UnsignedShort) ) == sizeof(UnsignedShort) ) {
+	// GenOnline @fix bobtista 14/10/2026 Return the character written instead of its address.
+#ifdef _WIN32
+	if ( write( character, sizeof(WideChar) ) == sizeof(WideChar) ) {
 		return *character;
 	}
 #else
-	if ( write( character, sizeof(WideChar) ) == sizeof(WideChar) ) {
-		return *character;
+	UnsignedShort diskCharacter = (UnsignedShort)(*character);
+	if ( write( &diskCharacter, sizeof(diskCharacter) ) == sizeof(diskCharacter) ) {
+		return (Int)diskCharacter;
 	}
 #endif
 

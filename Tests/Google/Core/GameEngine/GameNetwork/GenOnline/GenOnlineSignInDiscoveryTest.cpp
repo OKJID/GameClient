@@ -65,3 +65,42 @@ TEST(GenOnlineSignInDiscovery, LiveAcceptsTheEndpointsOfItsSignInHost)
 	EXPECT_TRUE(ParseOpenIdConfiguration(Discovery("https://login.generals.online/", login), login, ServiceConnection::SignInIssuer("https://api.generals.online"), configuration, error)) << error;
 	EXPECT_EQ(configuration.authorization_endpoint, "https://login.generals.online/oauth/authorize");
 }
+
+static OpenIdConfiguration ParseNamed(const std::string& nameJson)
+{
+	const std::string origin = "https://play.example.org";
+	std::string body = Discovery(origin, origin);
+	body.insert(body.size() - 1, R"(,"service_name":)" + nameJson);
+	OpenIdConfiguration configuration;
+	std::string error;
+	EXPECT_TRUE(ParseOpenIdConfiguration(body, origin, ServiceConnection::SignInIssuer(origin), configuration, error)) << error;
+	return configuration;
+}
+
+TEST(GenOnlineSignInDiscovery, ReadsTheServiceName)
+{
+	EXPECT_EQ(ParseNamed(R"("Generals Online")").service_name, "Generals Online");
+}
+
+TEST(GenOnlineSignInDiscovery, DropsAServiceNameItCannotShow)
+{
+	EXPECT_EQ(ParseNamed(R"("line\nbreak")").service_name, "");
+	EXPECT_EQ(ParseNamed("\"" + std::string(SERVICE_NAME_MAX_BYTES + 1, 'x') + "\"").service_name, "");
+	EXPECT_EQ(ParseNamed("42").service_name, "");
+}
+
+TEST(GenOnlineSignInCallbackPage, EscapesTheServiceName)
+{
+	const std::string page = CallbackPage(true, "You're signed in", "Close this tab.", "<b>Evil</b> & co");
+	EXPECT_EQ(page.find("<b>Evil"), std::string::npos);
+	EXPECT_NE(page.find("&lt;b&gt;Evil&lt;/b&gt; &amp; co"), std::string::npos);
+	EXPECT_NE(page.find("class=\"ok\""), std::string::npos);
+}
+
+TEST(GenOnlineSignInCallbackPage, LeavesTheBrandOutWithoutAName)
+{
+	const std::string page = CallbackPage(false, "Sign-in didn't finish", "Try again.", "");
+	EXPECT_EQ(page.find("class=\"brand\""), std::string::npos);
+	EXPECT_NE(page.find("<title>Sign-in didn&#39;t finish</title>"), std::string::npos);
+	EXPECT_NE(page.find("class=\"fail\""), std::string::npos);
+}

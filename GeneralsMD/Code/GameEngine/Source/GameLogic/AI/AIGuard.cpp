@@ -642,7 +642,12 @@ void AIGuardReturnState::loadPostProcess()
 StateReturnType AIGuardReturnState::onEnter()
 {
 	UnsignedInt now = TheGameLogic->getFrame();
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The random delay keeps the retail base frame steps.
+	m_nextReturnScanTime = now + GameLogicRandomFramesInBaseFrames(0, TheAI->getAiData()->m_guardEnemyReturnScanRate);
+#else
 	m_nextReturnScanTime = now + GameLogicRandomValue(0, TheAI->getAiData()->m_guardEnemyReturnScanRate);
+#endif
 
 // no, no, no, don't do this in onEnter, unless you like really slow maps. (srj)
 //	if (getGuardMachine()->lookForInnerTarget())
@@ -720,7 +725,12 @@ StateReturnType AIGuardIdleState::onEnter()
 	// first time thru, use a random amount so that everyone doesn't scan on the same frame,
 	// to avoid "spikes".
 	UnsignedInt now = TheGameLogic->getFrame();
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The random delay keeps the retail base frame steps.
+	m_nextEnemyScanTime = now + GameLogicRandomFramesInBaseFrames(0, TheAI->getAiData()->m_guardEnemyScanRate);
+#else
 	m_nextEnemyScanTime = now + GameLogicRandomValue(0, TheAI->getAiData()->m_guardEnemyScanRate);
+#endif
 
 	return STATE_CONTINUE;
 }

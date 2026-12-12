@@ -52,7 +52,6 @@ private:
 	UnicodeString m_gameName;
 	Int m_id;
 	Bool m_requiresPassword;
-	Bool m_allowObservers;
 	UnsignedInt m_version;
 	UnsignedInt m_exeCRC;
 	UnsignedInt m_iniCRC;
@@ -119,8 +118,6 @@ public:
 
 	inline void setHasPassword(Bool val) { m_requiresPassword = val; }
 	inline Bool getHasPassword(void) const { return m_requiresPassword; }
-	inline void setAllowObservers(Bool val) { m_allowObservers = val; }
-	inline Bool getAllowObservers(void) const { return m_allowObservers; }
 	Bool canKickOnObserversDisabled();		///< Returns true when the local is defeated and observers are disabled for GO lobbies.
 
 	inline void setVersion(UnsignedInt val) { m_version = val; }

@@ -84,7 +84,12 @@ private:
 	// add a ctor/dtor, 'cuz they won't ever be called.
 	struct AsciiStringData
 	{
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 07/12/2026 The map cache holds more than 65535 copies of one template name, which overflows a 16 bit count.
+		unsigned int	m_refCount;						// reference count
+#else
 		unsigned short	m_refCount;						// reference count
+#endif
 		unsigned short	m_numCharsAllocated;  // length of data allocated
 		// char m_stringdata[];
 

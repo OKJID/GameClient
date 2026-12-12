@@ -339,7 +339,12 @@ void BoneFXUpdate::initTimes() {
 			m_nextOCLFrame[m_curBodyState][i] = -1;
 		}
 		if (d->m_particleSystem[m_curBodyState][i].locInfo.boneName.compare(AsciiString::TheEmptyString) != 0) {
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 09/12/2026 The delay truncates to whole base frames as in retail.
+			m_nextParticleSystemFrame[m_curBodyState][i] = now + ConvertBaseFramesToFrames(REAL_TO_INT(ConvertFramesToBaseFramesReal(d->m_particleSystem[m_curBodyState][i].gameClientDelay.getValue())));
+#else
 			m_nextParticleSystemFrame[m_curBodyState][i] = now + REAL_TO_INT(d->m_particleSystem[m_curBodyState][i].gameClientDelay.getValue());
+#endif
 		} else {
 			m_nextParticleSystemFrame[m_curBodyState][i] = -1;
 		}
@@ -472,7 +477,12 @@ void BoneFXUpdate::computeNextClientFXTime(const BaseBoneListInfo *info, Int &ne
 		nextFrame = -1;
 		return;
 	}
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The delay truncates to whole base frames as in retail.
+	nextFrame = TheGameLogic->getFrame() + ConvertBaseFramesToFrames(REAL_TO_INT(ConvertFramesToBaseFramesReal(info->gameClientDelay.getValue())));
+#else
 	nextFrame = TheGameLogic->getFrame() + REAL_TO_INT(info->gameClientDelay.getValue());
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------

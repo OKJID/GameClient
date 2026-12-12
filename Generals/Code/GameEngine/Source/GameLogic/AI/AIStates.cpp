@@ -1332,7 +1332,12 @@ StateReturnType AIIdleState::onEnter()
 
 	// reset the idle countdown so that we don't do expensive checks too often,
 	// randomized so we avoid spikes
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The random delay keeps the retail base frame steps.
+	m_initialSleepOffset = (UnsignedShort)GameLogicRandomFramesInBaseFrames(0, IDLE_COUNTDOWN_DELAY);
+#else
 	m_initialSleepOffset = (UnsignedShort)GameLogicRandomValue(0, IDLE_COUNTDOWN_DELAY);
+#endif
 
 	// never sleep at the start, since we have to do checkGoalPos first time thru
 	return STATE_CONTINUE;
@@ -3110,7 +3115,12 @@ StateReturnType AIPickUpCrateState::onEnter()
 	}
 	setAdjustsDestination(true);
 	m_goalPosition = *goalObj->getPosition();
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The crate pickup delay is authored in base frames.
+	m_delayCounter = ConvertBaseFramesToFrames(3);
+#else
 	m_delayCounter = 3;
+#endif
 	return STATE_CONTINUE;
 
 }
@@ -4475,7 +4485,12 @@ StateReturnType AIWanderState::onEnter()
 		m_groupOffset.y = GameLogicRandomValue(-delta, delta)*PATHFIND_CELL_SIZE_F;
 	}
 	m_timer = 0;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The wander scan interval is authored in base frames.
+	m_waitFrames = ConvertBaseFramesToFrames(10 + (getMachineOwner()->getID() & 0x7));
+#else
 	m_waitFrames = 10 + (getMachineOwner()->getID() & 0x7);
+#endif
 	// set initial movement goal
 	computeGoal(false);
 	StateReturnType ret = AIInternalMoveToState::onEnter();
@@ -4600,7 +4615,11 @@ StateReturnType AIWanderInPlaceState::onEnter()
 	m_goalPosition.x += offset.x;
 	m_goalPosition.y += offset.y;
 	m_timer = 0;
+#if defined(GENONLINE)
+	m_waitFrames = ConvertBaseFramesToFrames(10 + (getMachineOwner()->getID() & 0x7));
+#else
 	m_waitFrames = 10 + (getMachineOwner()->getID() & 0x7);
+#endif
 	StateReturnType ret = AIInternalMoveToState::onEnter();
 	return ret;
 }
@@ -4711,7 +4730,11 @@ StateReturnType AIPanicState::onEnter()
 	StateReturnType ret = AIInternalMoveToState::onEnter();
 
 	m_timer = 0;
+#if defined(GENONLINE)
+	m_waitFrames = ConvertBaseFramesToFrames(10 + (getMachineOwner()->getID() & 0x7));
+#else
 	m_waitFrames = 10 + (getMachineOwner()->getID() & 0x7);
+#endif
 	// Update the extra path distance.   AIInternalMoveToState::onEnter resets it.
 	ai->setPathExtraDistance(calcExtraPathDistance());
 	if (obj)
@@ -6715,7 +6738,12 @@ StateReturnType AIHuntState::onEnter()
 
 	// first time thru, use a random amount so that everyone doesn't scan on the same frame,
 	// to avoid "spikes".
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The random delay keeps the retail base frame steps.
+	UnsignedInt sleepTime = GameLogicRandomFramesInBaseFrames(0, ENEMY_SCAN_RATE);
+#else
 	UnsignedInt sleepTime = GameLogicRandomValue(0, ENEMY_SCAN_RATE);
+#endif
 	UnsignedInt now = TheGameLogic->getFrame();
 	m_nextEnemyScanTime = now + sleepTime;
 
@@ -6921,7 +6949,12 @@ StateReturnType AIAttackAreaState::onEnter()
 	// first time thru, use a random amount so that everyone doesn't scan on the same frame,
 	// to avoid "spikes".
 	UnsignedInt now = TheGameLogic->getFrame();
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The random delay keeps the retail base frame steps.
+	m_nextEnemyScanTime = now + GameLogicRandomFramesInBaseFrames(0, ENEMY_SCAN_RATE);
+#else
 	m_nextEnemyScanTime = now + GameLogicRandomValue(0, ENEMY_SCAN_RATE);
+#endif
 
 	// initial state of hunt state machine
 	return m_attackMachine->initDefaultState();

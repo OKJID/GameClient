@@ -98,8 +98,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = RADIOBUTTON;
-      SCREENRECT = UPPERLEFT: 290 222,
-                   BOTTOMRIGHT: 442 254,
+      SCREENRECT = UPPERLEFT: 292 222,
+                   BOTTOMRIGHT: 444 250,
                    CREATIONRESOLUTION: 800 600;
       NAME = "DifficultySelect.wnd:RadioButtonEasy";
       STATUS = ENABLED+IMAGE;
@@ -147,8 +147,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = RADIOBUTTON;
-      SCREENRECT = UPPERLEFT: 290 258,
-                   BOTTOMRIGHT: 442 290,
+      SCREENRECT = UPPERLEFT: 292 252,
+                   BOTTOMRIGHT: 444 280,
                    CREATIONRESOLUTION: 800 600;
       NAME = "DifficultySelect.wnd:RadioButtonMedium";
       STATUS = ENABLED+IMAGE;
@@ -196,8 +196,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = RADIOBUTTON;
-      SCREENRECT = UPPERLEFT: 290 294,
-                   BOTTOMRIGHT: 442 326,
+      SCREENRECT = UPPERLEFT: 292 282,
+                   BOTTOMRIGHT: 444 310,
                    CREATIONRESOLUTION: 800 600;
       NAME = "DifficultySelect.wnd:RadioButtonHard";
       STATUS = ENABLED+IMAGE;
@@ -245,8 +245,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 238 330,
-                   BOTTOMRIGHT: 366 358,
+      SCREENRECT = UPPERLEFT: 256 320,
+                   BOTTOMRIGHT: 376 352,
                    CREATIONRESOLUTION: 800 600;
       NAME = "DifficultySelect.wnd:ButtonOk";
       STATUS = ENABLED+IMAGE;
@@ -293,8 +293,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 374 330,
-                   BOTTOMRIGHT: 502 358,
+      SCREENRECT = UPPERLEFT: 380 320,
+                   BOTTOMRIGHT: 500 352,
                    CREATIONRESOLUTION: 800 600;
       NAME = "DifficultySelect.wnd:ButtonCancel";
       STATUS = ENABLED+IMAGE;
@@ -341,8 +341,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = STATICTEXT;
-      SCREENRECT = UPPERLEFT: 234 190,
-                   BOTTOMRIGHT: 502 218,
+      SCREENRECT = UPPERLEFT: 236 190,
+                   BOTTOMRIGHT: 500 218,
                    CREATIONRESOLUTION: 800 600;
       NAME = "DifficultySelect.wnd:";
       STATUS = ENABLED+IMAGE;

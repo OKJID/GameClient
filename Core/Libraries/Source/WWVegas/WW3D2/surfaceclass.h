@@ -38,10 +38,16 @@
 
 #include "WWLib/always.h"
 #include "ww3dformat.h"
+#if defined(GGC_RENDER_BACKEND_BGFX)
+#include <vector>
+#endif
 
 struct IDirect3DSurface8;
 class Vector2i;
 class Vector3;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+class TextureClass;
+#endif
 
 /*************************************************************************
 **                             SurfaceClass
@@ -141,9 +147,28 @@ class SurfaceClass : public RefCountClass
 
 		WW3DFormat Get_Surface_Format() const { return SurfaceFormat; }
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		struct SurfaceImageData
+		{
+			WW3DFormat Format;
+			unsigned Width;
+			unsigned Height;
+			unsigned Pitch;
+			std::vector<unsigned char> Data;
+		};
+
+		const SurfaceImageData *Get_CPU_Surface_Image() const { return ImageData.Data.empty() ? nullptr : &ImageData; }
+		void Copy(const unsigned char *other, unsigned pitch);
+		void Attach_Texture_Level_Owner(TextureClass *texture, unsigned level);
+#endif
+
 #if defined(GENONLINE)
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		bool Is_Valid() const { return !ImageData.Data.empty(); }
+#else
 		// Check if the underlying D3D surface is valid
 		bool Is_Valid() const { return D3DSurface != NULL; }
+#endif
 
 #endif
 	private:
@@ -152,5 +177,15 @@ class SurfaceClass : public RefCountClass
 		IDirect3DSurface8 *D3DSurface;
 
 		WW3DFormat SurfaceFormat;
+
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		SurfaceClass(const SurfaceImageData &image);
+		void Allocate_CPU_Surface(unsigned width, unsigned height, WW3DFormat format);
+
+		SurfaceImageData ImageData;
+		bool CPULockActive;
+		TextureClass *TextureOwner;
+		unsigned TextureOwnerLevel;
+#endif
 	friend class TextureClass;
 };

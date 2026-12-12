@@ -133,6 +133,8 @@ void ConvertCaps(D3DCAPS9 &Input, D3DCAPS8 &Output)
 
 	// Tell application that window mode is supported
 	Output.Caps2 |= D3DCAPS2_CANRENDERWINDOWED;
+	// The layer applies the gamma ramp itself, so the engine must never fall back to the gamma ramp of the desktop.
+	Output.Caps2 |= D3DCAPS2_FULLSCREENGAMMA;
 	// Tell application that z-bias is supported
 	Output.RasterCaps |= D3DPRASTERCAPS_ZBIAS;
 	// Remove unsupported stencil capability

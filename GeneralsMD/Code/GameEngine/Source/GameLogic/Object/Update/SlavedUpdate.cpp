@@ -110,7 +110,7 @@ void SlavedUpdate::onSlaverDamage( const DamageInfo *info )
 UpdateSleepTime SlavedUpdate::update()
 {
 #if defined(GENONLINE)
-	if (!TheGameLogic->HasLegacyFrameAdvanced())
+	if (!TheGameLogic->IsBaseFrame())
 	{
 		return UPDATE_SLEEP_NONE;
 	}
@@ -620,7 +620,7 @@ void SlavedUpdate::setRepairState( RepairStates repairState )
 				default:
 					m_repairState = REPAIRSTATE_READY;
 #if defined(GENONLINE)
-					m_framesToWait = ConvertFramesToBaseFrames(GameLogicRandomValue( data->m_minReadyFrames, data->m_maxReadyFrames ));
+					m_framesToWait = GameLogicRandomValue( ConvertFramesToBaseFrames(data->m_minReadyFrames), ConvertFramesToBaseFrames(data->m_maxReadyFrames) );
 #else
 					m_framesToWait = GameLogicRandomValue( data->m_minReadyFrames, data->m_maxReadyFrames );
 #endif
@@ -641,7 +641,7 @@ void SlavedUpdate::setRepairState( RepairStates repairState )
 			{
 				m_repairState = REPAIRSTATE_WELDING;
 #if defined(GENONLINE)
-				m_framesToWait = ConvertFramesToBaseFrames(GameLogicRandomValue( data->m_minWeldFrames, data->m_maxWeldFrames ));
+				m_framesToWait = GameLogicRandomValue( ConvertFramesToBaseFrames(data->m_minWeldFrames), ConvertFramesToBaseFrames(data->m_maxWeldFrames) );
 #else
 				m_framesToWait = GameLogicRandomValue( data->m_minWeldFrames, data->m_maxWeldFrames );
 #endif

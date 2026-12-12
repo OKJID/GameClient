@@ -20,6 +20,7 @@
 
 #include "GameNetwork/NetworkDefs.h"
 #include "Utility/stringex.h"
+#include <cwchar>
 
 class AsciiString;
 class UnicodeString;
@@ -121,35 +122,25 @@ inline size_t readBytes(UnsignedByte *dest, size_t destLen, NetPacketBuf src)
 	return readLen;
 }
 
+// GenOnline @bugfix bobtista 10/06/2026 Serialize chat text as 16-bit UTF-16 little-endian
+// (2 bytes per code unit) on every platform instead of raw wchar_t. wchar_t is 4 bytes on macOS but
+// 2 on Windows, so the old raw memcpy corrupted in-game chat across a macOS<->Windows lockstep game.
+// On Windows this is byte-identical to the old format (wchar_t is already 16-bit LE).
 inline size_t readStringWithoutNull(UnicodeString &str, size_t maxStrLen, NetPacketBuf src)
 {
-#ifdef __APPLE__
-	const size_t strLen = min(maxStrLen, src.size() / sizeof(UnsignedShort));
-	const size_t readBytes = strLen * sizeof(UnsignedShort);
+	const size_t strLen = min(maxStrLen, src.size() / 2u);
 
 	if (strLen > 0)
 	{
 		WideChar *strBuf = str.getBufferForRead(strLen);
-		const UnsignedShort *srcBuf = reinterpret_cast<const UnsignedShort*>(src.data());
-		for (size_t j = 0; j < strLen; ++j)
+		const UnsignedByte *data = src.data();
+		for (size_t i = 0; i < strLen; ++i)
 		{
-			strBuf[j] = (WideChar)srcBuf[j];
+			strBuf[i] = (WideChar)((UnsignedShort)data[i * 2] | ((UnsignedShort)data[i * 2 + 1] << 8));
 		}
 		strBuf[strLen] = 0;
 	}
-	return readBytes;
-#else
-	const size_t strLen = min(maxStrLen, src.size() / sizeof(WideChar));
-	const size_t cpyLen = strLen * sizeof(WideChar);
-
-	if (strLen > 0)
-	{
-		WideChar *strBuf = str.getBufferForRead(strLen);
-		memcpy(strBuf, src.data(), cpyLen);
-		strBuf[strLen] = 0;
-	}
-	return cpyLen;
-#endif
+	return strLen * 2u;
 }
 
 inline size_t readStringWithNull(AsciiString &str, size_t maxStrLen, NetPacketBuf src)
@@ -188,21 +179,27 @@ inline size_t writeBytes(UnsignedByte *dest, const UnsignedByte *src, size_t len
 	return len;
 }
 
+// The wire carries UTF-16 code units, so a character outside the 16-bit range of a 4-byte wchar_t is sent as U+FFFD.
+inline UnsignedShort toWireCodeUnit(WideChar c)
+{
+#if WCHAR_MAX > 0xFFFF
+	return (UnsignedShort)(c > 0xFFFF ? 0xFFFD : c);
+#else
+	return (UnsignedShort)c;
+#endif
+}
+
 inline size_t writeStringWithoutNull(UnsignedByte *dest, const UnicodeString &value, size_t maxLen)
 {
 	const size_t copyLen = std::min<size_t>(value.getLength(), maxLen);
-#ifdef __APPLE__
-	const size_t copyBytes = copyLen * sizeof(UnsignedShort);
-	const WideChar* strData = value.str();
-	for (size_t i = 0; i < copyLen; ++i) {
-		UnsignedShort c16 = (UnsignedShort)strData[i];
-		memcpy(dest + (i * sizeof(UnsignedShort)), &c16, sizeof(UnsignedShort));
+	const WideChar *src = value.str();
+	for (size_t i = 0; i < copyLen; ++i)
+	{
+		const UnsignedShort codeUnit = toWireCodeUnit(src[i]);
+		dest[i * 2] = (UnsignedByte)(codeUnit & 0xFF);
+		dest[i * 2 + 1] = (UnsignedByte)((codeUnit >> 8) & 0xFF);
 	}
-#else
-	const size_t copyBytes = copyLen * sizeof(WideChar);
-	memcpy(dest, value.str(), copyBytes);
-#endif
-	return copyBytes;
+	return copyLen * 2u;
 }
 
 inline size_t writeStringWithNull(UnsignedByte *dest, const AsciiString &value)

@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// INI-file backed Windows
+// GenOnline @feature bobtista 28/04/2026 INI-file backed Windows
 // registry replacement for non-Windows builds. Adapted from fbraz3/GeneralsX
 // (felipebraz). Persistence lives at:
 //   macOS  : ~/Library/Application Support/TheSuperHackers/registry.ini
@@ -52,7 +52,7 @@ namespace
 	const char *kCurrentUserRoot = "HKEY_CURRENT_USER";
 	const char *kLocalMachineRoot = "HKEY_LOCAL_MACHINE";
 	const char *kDefaultValueKey = "@";
-	// Name the vendor dir and store filename
+	// GenOnline @tweak bobtista 05/06/2026 Name the vendor dir and store filename
 	// once so the registry location is defined in a single place.
 	const char *kVendorDirName = "TheSuperHackers";
 	const char *kRegistryIniFileName = "registry.ini";
@@ -74,7 +74,7 @@ namespace
 		return value.substr(start, end - start);
 	}
 
-	// Escape backslash/newline/CR so
+	// GenOnline @bugfix bobtista 05/06/2026 Escape backslash/newline/CR so
 	// stored values survive a round-trip. Without this, a value containing a
 	// newline split into a bogus second line on load, and leading/trailing
 	// spaces were silently stripped because the value was Trim-copied on read.
@@ -238,7 +238,7 @@ namespace
 			}
 		}
 
-		// Only call MakeDirectory
+		// GenOnline @bugfix bobtista 28/05/2026 Only call MakeDirectory
 		// for the trailing path component when the input lacked a separator.
 		// When the loop already created it (path ended with '/' or '\\'),
 		// a second call here would re-stat EEXIST or fail spuriously.
@@ -519,13 +519,13 @@ namespace
 			}
 
 			const std::string key = BuildKeyName(currentLine.substr(0, separator).c_str());
-			// Unescape and do NOT trim
+			// GenOnline @bugfix bobtista 05/06/2026 Unescape and do NOT trim
 			// the value so leading/trailing spaces and escaped characters round-trip.
 			const std::string value = UnescapeValue(currentLine.substr(separator + 1));
 			data[currentSection][key] = value;
 		}
 
-		// Distinguish a real read error
+		// GenOnline @bugfix bobtista 05/06/2026 Distinguish a real read error
 		// from EOF so callers do not overwrite a store they failed to fully read.
 		if (ferror(file))
 		{
@@ -544,7 +544,7 @@ namespace
 			return false;
 		}
 
-		// Write to a temporary file
+		// GenOnline @bugfix bobtista 28/05/2026 Write to a temporary file
 		// then rename it over the target so a crash mid-write cannot leave the
 		// registry truncated or empty. POSIX rename() is atomic on the same
 		// filesystem.
@@ -651,7 +651,7 @@ namespace RegistryIni
 	bool WriteString(const char *root, const char *path, const char *key, const char *value)
 	{
 		RegistryIniData data;
-		// Bail on a failed load rather
+		// GenOnline @bugfix bobtista 05/06/2026 Bail on a failed load rather
 		// than overwriting the store with partial/empty data.
 		if (!LoadRegistryIni(data))
 		{

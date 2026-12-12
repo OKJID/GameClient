@@ -199,8 +199,8 @@ WINDOW
   CHILD
   WINDOW
     WINDOWTYPE = ENTRYFIELD;
-    SCREENRECT = UPPERLEFT: 400 272,
-                 BOTTOMRIGHT: 560 297,
+    SCREENRECT = UPPERLEFT: 400 273,
+                 BOTTOMRIGHT: 560 295,
                  CREATIONRESOLUTION: 800 600;
     NAME = "PopupGameSpyCreateGame.wnd:TextEntryGameName";
     STATUS = ENABLED+IMAGE;
@@ -301,8 +301,8 @@ WINDOW
   CHILD
   WINDOW
     WINDOWTYPE = ENTRYFIELD;
-    SCREENRECT = UPPERLEFT: 400 304,
-                 BOTTOMRIGHT: 560 329,
+    SCREENRECT = UPPERLEFT: 400 305,
+                 BOTTOMRIGHT: 560 327,
                  CREATIONRESOLUTION: 800 600;
     NAME = "PopupGameSpyCreateGame.wnd:TextEntryPassword";
     STATUS = ENABLED+IMAGE;

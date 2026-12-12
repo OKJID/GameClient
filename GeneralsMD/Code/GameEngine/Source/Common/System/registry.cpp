@@ -333,18 +333,30 @@ Bool GetUnsignedIntFromRegistry(AsciiString path, AsciiString key, UnsignedInt& 
 
 #else // _UNIX
 
+// GenOnline @fix bobtista 09/07/2026 The game's installers and companion
+// tools write the 32-bit registry view (WOW6432Node), which is also where a
+// 32-bit process reads and writes by default. A 64-bit process defaults to the
+// 64-bit view and misses every key - the Zero Hour build then cannot find the
+// base Generals InstallPath and silently skips loading the original Generals
+// archives. Pin all registry access on 64-bit builds to the 32-bit view.
+#if defined(_WIN64)
+static const REGSAM kRegistry32BitView = KEY_WOW64_32KEY;
+#else
+static const REGSAM kRegistry32BitView = 0;
+#endif
 
 #ifndef __APPLE__
 
 Bool  getStringFromRegistry(HKEY root, AsciiString path, AsciiString key, AsciiString& val)
 {
 	HKEY handle;
-	unsigned char buffer[256];
-	unsigned long size = 256;
+	// GenOnline @fix bobtista 14/10/2026 One byte past the retail 256 byte read keeps the value NUL terminated.
+	unsigned char buffer[257] = {0};
+	unsigned long size = sizeof(buffer) - 1;
 	unsigned long type;
 	int returnValue;
 
-	if ((returnValue = RegOpenKeyEx( root, path.str(), 0, KEY_READ, &handle )) == ERROR_SUCCESS)
+	if ((returnValue = RegOpenKeyEx( root, path.str(), 0, KEY_READ | kRegistry32BitView, &handle )) == ERROR_SUCCESS)
 	{
 		returnValue = RegQueryValueEx(handle, key.str(), nullptr, &type, (unsigned char *) &buffer, &size);
 		RegCloseKey( handle );
@@ -367,7 +379,7 @@ Bool getUnsignedIntFromRegistry(HKEY root, AsciiString path, AsciiString key, Un
 	unsigned long type;
 	int returnValue;
 
-	if ((returnValue = RegOpenKeyEx( root, path.str(), 0, KEY_READ, &handle )) == ERROR_SUCCESS)
+	if ((returnValue = RegOpenKeyEx( root, path.str(), 0, KEY_READ | kRegistry32BitView, &handle )) == ERROR_SUCCESS)
 	{
 		returnValue = RegQueryValueEx(handle, key.str(), nullptr, &type, (unsigned char *) &buffer, &size);
 		RegCloseKey( handle );
@@ -390,7 +402,7 @@ Bool setStringInRegistry( HKEY root, AsciiString path, AsciiString key, AsciiStr
 	int size;
 	char lpClass[] = "REG_NONE";
 
-	if ((returnValue = RegCreateKeyEx( root, path.str(), 0, lpClass, REG_OPTION_NON_VOLATILE, KEY_WRITE, nullptr, &handle, nullptr )) == ERROR_SUCCESS)
+	if ((returnValue = RegCreateKeyEx( root, path.str(), 0, lpClass, REG_OPTION_NON_VOLATILE, KEY_WRITE | kRegistry32BitView, nullptr, &handle, nullptr )) == ERROR_SUCCESS)
 	{
 		type = REG_SZ;
 		size = val.getLength()+1;
@@ -409,7 +421,7 @@ Bool setUnsignedIntInRegistry( HKEY root, AsciiString path, AsciiString key, Uns
 	int size;
 	char lpClass[] = "REG_NONE";
 
-	if ((returnValue = RegCreateKeyEx( root, path.str(), 0, lpClass, REG_OPTION_NON_VOLATILE, KEY_WRITE, nullptr, &handle, nullptr )) == ERROR_SUCCESS)
+	if ((returnValue = RegCreateKeyEx( root, path.str(), 0, lpClass, REG_OPTION_NON_VOLATILE, KEY_WRITE | kRegistry32BitView, nullptr, &handle, nullptr )) == ERROR_SUCCESS)
 	{
 		type = REG_DWORD;
 		size = 4;
@@ -592,7 +604,8 @@ AsciiString GetRegistryLanguage()
 
 			for (auto& kvPair : languageFiles)
 			{
-				std::string filePath = std::format("{}/{}.big", szProcessDir, kvPair.first);
+				// string_view: libc++ formats a char array as the whole array, NULs and all
+				std::string filePath = std::format("{}/{}.big", std::string_view(szProcessDir), kvPair.first);
 				if (std::filesystem::exists(filePath))
 				{
 					val = kvPair.second;

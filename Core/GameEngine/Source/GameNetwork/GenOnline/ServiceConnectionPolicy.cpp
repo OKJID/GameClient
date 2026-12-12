@@ -656,7 +656,7 @@ ResolvedProxyPolicy WithDirectFallback(ResolvedProxyPolicy result, const std::st
 
 long RouteConnectTimeoutMs(long remainingMs, bool lastRoute)
 {
-	return lastRoute ? remainingMs : std::min(remainingMs, 5000L);
+	return lastRoute ? remainingMs : std::max(1L, std::min(remainingMs / 2, 5000L));
 }
 
 bool IsPreConnectionFailure(CURLcode code)

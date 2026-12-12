@@ -410,9 +410,6 @@ protected:
 
 	void particleEditorUpdate();
 	void updateFades();
-#if defined(GENONLINE)
-	Bool hasLegacyTimerTickPassed();
-#endif
 
 	AttackPriorityInfo *findAttackInfo(const AsciiString& name, Bool addIfNotFound);
 
@@ -488,10 +485,6 @@ protected:
 	GameDifficulty		m_gameDifficulty;
 
 	Bool							m_freezeByScript;
-#if defined(GENONLINE)
-	UnsignedInt				m_lastTimerFrame;
-	UnsignedInt				m_timerTicksOnFrame;
-#endif
 	AllObjectTypes		m_allObjectTypeLists;
 	Bool							m_objectsShouldReceiveDifficultyBonus;
 	Bool							m_ChooseVictimAlwaysUsesNormal;

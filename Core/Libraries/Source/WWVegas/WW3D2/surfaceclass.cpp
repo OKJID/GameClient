@@ -144,6 +144,7 @@ void Convert_Pixel(unsigned char * pixel,const SurfaceClass::SurfaceDescription 
 	}
 }
 
+#if !defined(GGC_RENDER_BACKEND_BGFX)
 /*************************************************************************
 **                             SurfaceClass
 *************************************************************************/
@@ -793,3 +794,4 @@ void SurfaceClass::Hue_Shift(const Vector3 &hsv_shift)
 
 	Unlock();
 }
+#endif

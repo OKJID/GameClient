@@ -1,6 +1,6 @@
 #include "PreRTS.h" // This must go first in EVERY cpp file int the GameEngine
 
-#include "Common/CRC.h"
+#include "Common/crc.h"
 #include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/GenOnline/GenOnlineTransport.h"
 #include "GameNetwork/TransportFactory.h"

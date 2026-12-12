@@ -38,10 +38,14 @@
 
 #include "dx8indexbuffer.h"
 #include "dx8wrapper.h"
+#include "Renderer.h"
 #include "dx8caps.h"
 #include "WWMath/sphere.h"
 #include "WWLib/thread.h"
 #include "WWDebug/wwmemlog.h"
+#if defined(GGC_RENDER_BACKEND_BGFX)
+#include <cstring>
+#endif
 
 #define DEFAULT_IB_SIZE 5000
 
@@ -73,6 +77,13 @@ IndexBufferClass::IndexBufferClass(unsigned type_, unsigned short index_count_)
 {
 	WWASSERT(type==BUFFER_TYPE_DX8 || type==BUFFER_TYPE_SORTING);
 	WWASSERT(index_count);
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	CPUBufferData=nullptr;
+	CPUBufferSize=0;
+	CPUBufferValid=false;
+	m_backendStaticEligible=false;
+	m_backendHandle=kInvalidRenderResource;
+#endif
 
 	_IndexBufferCount++;
 	_IndexBufferTotalIndices+=index_count;
@@ -98,6 +109,9 @@ IndexBufferClass::~IndexBufferClass()
 		_IndexBufferTotalIndices,
 		_IndexBufferTotalSize));
 #endif
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	delete[] CPUBufferData;
+#endif
 }
 
 unsigned IndexBufferClass::Get_Total_Buffer_Count()
@@ -114,6 +128,69 @@ unsigned IndexBufferClass::Get_Total_Allocated_Memory()
 {
 	return _IndexBufferTotalSize;
 }
+
+#if defined(GGC_RENDER_BACKEND_BGFX)
+void *IndexBufferClass::Lock_CPU_Buffer_Data(unsigned byte_offset, unsigned size)
+{
+	if (type == BUFFER_TYPE_DX8 && m_backendHandle == kInvalidRenderResource)
+	{
+		WWASSERT_PRINT(
+			false,
+			"IndexBufferClass::Lock_CPU_Buffer_Data: standalone bgfx static index buffers require a backend resource");
+		return nullptr;
+	}
+	const unsigned total_size = index_count * sizeof(unsigned short);
+	if (byte_offset > total_size || size > total_size - byte_offset)
+	{
+		WWASSERT(0);
+		return nullptr;
+	}
+
+	if (CPUBufferData == nullptr)
+	{
+		CPUBufferData = W3DNEWARRAY unsigned char[total_size];
+		std::memset(CPUBufferData, 0, total_size);
+		CPUBufferSize = total_size;
+	}
+	CPUBufferValid = true;
+	return CPUBufferData + byte_offset;
+}
+
+void IndexBufferClass::Update_CPU_Buffer_Data(unsigned byte_offset, const void * data, unsigned size)
+{
+	if (data == nullptr || size == 0)
+	{
+		return;
+	}
+
+	if (type == BUFFER_TYPE_DX8 && m_backendHandle == kInvalidRenderResource)
+	{
+		WWASSERT_PRINT(
+			false,
+			"IndexBufferClass::Update_CPU_Buffer_Data: standalone bgfx static index buffers require a backend resource");
+		return;
+	}
+	const unsigned total_size = index_count * sizeof(unsigned short);
+	if (byte_offset > total_size || size > total_size - byte_offset)
+	{
+		WWASSERT(0);
+		return;
+	}
+
+	if (CPUBufferData == nullptr)
+	{
+		CPUBufferData = W3DNEWARRAY unsigned char[total_size];
+		std::memset(CPUBufferData, 0, total_size);
+		CPUBufferSize = total_size;
+	}
+
+	if (CPUBufferData + byte_offset != data)
+	{
+		std::memmove(CPUBufferData + byte_offset, data, size);
+	}
+	CPUBufferValid = true;
+}
+#endif
 
 void IndexBufferClass::Add_Engine_Ref() const
 {
@@ -188,12 +265,18 @@ IndexBufferClass::WriteLockClass::WriteLockClass(IndexBufferClass* index_buffer_
 	index_buffer->Add_Ref();
 	switch (index_buffer->Type()) {
 	case BUFFER_TYPE_DX8:
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		indices = static_cast<unsigned short *>(index_buffer->Lock_CPU_Buffer_Data(
+			0,
+			index_buffer->Get_Index_Count()*sizeof(WORD)));
+#else
 		DX8_Assert();
 		DX8_ErrorCode(static_cast<DX8IndexBufferClass*>(index_buffer)->Get_DX8_Index_Buffer()->Lock(
 			0,
 			index_buffer->Get_Index_Count()*sizeof(WORD),
 			(unsigned char**)&indices,
 			flags));
+#endif
 		break;
 	case BUFFER_TYPE_SORTING:
 		indices=static_cast<SortingIndexBufferClass*>(index_buffer)->index_buffer;
@@ -212,10 +295,24 @@ IndexBufferClass::WriteLockClass::WriteLockClass(IndexBufferClass* index_buffer_
 IndexBufferClass::WriteLockClass::~WriteLockClass()
 {
 	DX8_THREAD_ASSERT();
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (indices != nullptr &&
+		(index_buffer->Type() == BUFFER_TYPE_DX8 || index_buffer->Type() == BUFFER_TYPE_SORTING))
+	{
+		const unsigned int total_bytes = index_buffer->Get_Index_Count() * sizeof(unsigned short);
+		index_buffer->Update_CPU_Buffer_Data(0, indices, total_bytes);
+		if (Renderer::Is_Initialized())
+		{
+			Renderer::Upload_Index_Buffer_Data(index_buffer, indices, total_bytes);
+		}
+	}
+#endif
 	switch (index_buffer->Type()) {
 	case BUFFER_TYPE_DX8:
+#if !defined(GGC_RENDER_BACKEND_BGFX)
 		DX8_Assert();
 		DX8_ErrorCode(static_cast<DX8IndexBufferClass*>(index_buffer)->index_buffer->Unlock());
+#endif
 		break;
 	case BUFFER_TYPE_SORTING:
 		break;
@@ -236,15 +333,25 @@ IndexBufferClass::AppendLockClass::AppendLockClass(IndexBufferClass* index_buffe
 	WWASSERT(start_index+index_range<=index_buffer->Get_Index_Count());
 	WWASSERT(index_buffer);
 	WWASSERT(!index_buffer->Engine_Refs());
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	AppendStartIndex=start_index;
+	AppendIndexRange=index_range;
+#endif
 	index_buffer->Add_Ref();
 	switch (index_buffer->Type()) {
 	case BUFFER_TYPE_DX8:
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		indices = static_cast<unsigned short *>(index_buffer->Lock_CPU_Buffer_Data(
+			start_index*sizeof(unsigned short),
+			index_range*sizeof(unsigned short)));
+#else
 		DX8_Assert();
 		DX8_ErrorCode(static_cast<DX8IndexBufferClass*>(index_buffer)->index_buffer->Lock(
 			start_index*sizeof(unsigned short),
 			index_range*sizeof(unsigned short),
 			(unsigned char**)&indices,
 			0));
+#endif
 		break;
 	case BUFFER_TYPE_SORTING:
 		indices=static_cast<SortingIndexBufferClass*>(index_buffer)->index_buffer+start_index;
@@ -260,10 +367,24 @@ IndexBufferClass::AppendLockClass::AppendLockClass(IndexBufferClass* index_buffe
 IndexBufferClass::AppendLockClass::~AppendLockClass()
 {
 	DX8_THREAD_ASSERT();
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (indices != nullptr &&
+		(index_buffer->Type() == BUFFER_TYPE_DX8 || index_buffer->Type() == BUFFER_TYPE_SORTING))
+	{
+		const unsigned int size_bytes = AppendIndexRange * sizeof(unsigned short);
+		index_buffer->Update_CPU_Buffer_Data(AppendStartIndex * sizeof(unsigned short), indices, size_bytes);
+		if (Renderer::Is_Initialized())
+		{
+			Renderer::Upload_Index_Buffer_Sub_Range(index_buffer, indices, AppendStartIndex, size_bytes);
+		}
+	}
+#endif
 	switch (index_buffer->Type()) {
 	case BUFFER_TYPE_DX8:
+#if !defined(GGC_RENDER_BACKEND_BGFX)
 		DX8_Assert();
 		DX8_ErrorCode(static_cast<DX8IndexBufferClass*>(index_buffer)->index_buffer->Unlock());
+#endif
 		break;
 	case BUFFER_TYPE_SORTING:
 		break;
@@ -286,12 +407,20 @@ DX8IndexBufferClass::DX8IndexBufferClass(unsigned short index_count_,UsageType u
 {
 	DX8_THREAD_ASSERT();
 	WWASSERT(index_count);
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	index_buffer=nullptr;
+	Set_Backend_Static_Eligible((usage & USAGE_DYNAMIC) == 0);
+	if (Renderer::Is_Initialized())
+	{
+		m_backendHandle = Renderer::Register_Index_Buffer_Resource(this);
+	}
+#else
 	unsigned usage_flags=
 		D3DUSAGE_WRITEONLY|
 		((usage&USAGE_DYNAMIC) ? D3DUSAGE_DYNAMIC : 0)|
 		((usage&USAGE_NPATCHES) ? D3DUSAGE_NPATCHES : 0)|
 		((usage&USAGE_SOFTWAREPROCESSING) ? D3DUSAGE_SOFTWAREPROCESSING : 0);
-	if (!DX8Wrapper::Get_Current_Caps()->Support_TnL()) {
+	if (!Renderer::Supports_Hardware_Transform_And_Lighting()) {
 		usage_flags|=D3DUSAGE_SOFTWAREPROCESSING;
 	}
 
@@ -330,13 +459,22 @@ DX8IndexBufferClass::DX8IndexBufferClass(unsigned short index_count_,UsageType u
 
 	// If it still fails it is fatal
 	DX8_ErrorCode(ret);
+#endif
 }
 
 // ----------------------------------------------------------------------------
 
 DX8IndexBufferClass::~DX8IndexBufferClass()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (m_backendHandle != kInvalidRenderResource && Renderer::Is_Initialized())
+	{
+		Renderer::Destroy_Resource(m_backendHandle);
+		m_backendHandle = kInvalidRenderResource;
+	}
+#else
 	index_buffer->Release();
+#endif
 }
 
 // ----------------------------------------------------------------------------
@@ -421,12 +559,36 @@ DynamicIBAccessClass::WriteLockClass::WriteLockClass(DynamicIBAccessClass* ib_ac
 	:
 	DynamicIBAccess(ib_access_)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Indices=nullptr;
+	DirectBackendWrite=false;
+#endif
 	DX8_THREAD_ASSERT();
 	DynamicIBAccess->IndexBuffer->Add_Ref();
 	switch (DynamicIBAccess->Get_Type()) {
 	case BUFFER_TYPE_DYNAMIC_DX8:
 		WWASSERT(DynamicIBAccess);
 //		WWASSERT(!dynamic_dx8_index_buffer->Engine_Refs());
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		{
+			const unsigned int ib_bytes = DynamicIBAccess->Get_Index_Count() * sizeof(unsigned short);
+			if (Renderer::Is_Initialized())
+			{
+				Indices = static_cast<unsigned short *>(
+					Renderer::Begin_Dynamic_Index_Write(DynamicIBAccess, ib_bytes));
+			}
+			if (Indices != nullptr)
+			{
+				DirectBackendWrite = true;
+			}
+			else
+			{
+				Indices = static_cast<unsigned short *>(DynamicIBAccess->IndexBuffer->Lock_CPU_Buffer_Data(
+					DynamicIBAccess->IndexBufferOffset*sizeof(WORD),
+					ib_bytes));
+			}
+		}
+#else
 		DX8_Assert();
 		DX8_ErrorCode(
 			static_cast<DX8IndexBufferClass*>(DynamicIBAccess->IndexBuffer)->Get_DX8_Index_Buffer()->Lock(
@@ -434,6 +596,7 @@ DynamicIBAccessClass::WriteLockClass::WriteLockClass(DynamicIBAccessClass* ib_ac
 			DynamicIBAccess->Get_Index_Count()*sizeof(WORD),
 			(unsigned char**)&Indices,
 			!DynamicIBAccess->IndexBufferOffset ? D3DLOCK_DISCARD : D3DLOCK_NOOVERWRITE));
+#endif
 		break;
 	case BUFFER_TYPE_DYNAMIC_SORTING:
 		Indices=static_cast<SortingIndexBufferClass*>(DynamicIBAccess->IndexBuffer)->index_buffer;
@@ -450,8 +613,23 @@ DynamicIBAccessClass::WriteLockClass::~WriteLockClass()
 	DX8_THREAD_ASSERT();
 	switch (DynamicIBAccess->Get_Type()) {
 	case BUFFER_TYPE_DYNAMIC_DX8:
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		if (Renderer::Is_Initialized() && Indices != nullptr)
+		{
+			const unsigned int total_bytes = DynamicIBAccess->Get_Index_Count() * sizeof(unsigned short);
+			if (DirectBackendWrite)
+			{
+				Renderer::End_Dynamic_Index_Write(DynamicIBAccess, Indices, total_bytes);
+			}
+			else
+			{
+				Renderer::Capture_Dynamic_Index_Data(DynamicIBAccess, Indices, total_bytes);
+			}
+		}
+#else
 		DX8_Assert();
 		DX8_ErrorCode(static_cast<DX8IndexBufferClass*>(DynamicIBAccess->IndexBuffer)->Get_DX8_Index_Buffer()->Unlock());
+#endif
 		break;
 	case BUFFER_TYPE_DYNAMIC_SORTING:
 		break;
@@ -485,9 +663,16 @@ void DynamicIBAccessClass::Allocate_DX8_Dynamic_Buffer()
 	// Create a new vb if one doesn't exist currently
 	if (!_DynamicDX8IndexBuffer) {
 		unsigned usage=DX8IndexBufferClass::USAGE_DYNAMIC;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		if (Renderer::Is_Initialized() && Renderer::Supports_NPatches())
+		{
+			usage|=DX8IndexBufferClass::USAGE_NPATCHES;
+		}
+#else
 		if (DX8Wrapper::Get_Current_Caps()->Support_NPatches()) {
 			usage|=DX8IndexBufferClass::USAGE_NPATCHES;
 		}
+#endif
 
 		_DynamicDX8IndexBuffer=NEW_REF(DX8IndexBufferClass,(
 			_DynamicDX8IndexBufferSize,

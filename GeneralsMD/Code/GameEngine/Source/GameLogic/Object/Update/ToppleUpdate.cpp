@@ -159,7 +159,12 @@ void ToppleUpdate::applyTopplingForce( const Coord3D* toppleDirection, Real topp
 	TheScriptEngine->adjustToppleDirection(getObject(), &m_toppleDirection);
 
 	m_angularVelocity = toppleSpeed * d->m_initialVelocityPercent;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The topple speed is a rate per logic frame, so its change per logic frame is half as large again.
+	m_angularAcceleration = toppleSpeed * d->m_initialAccelPercent / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 	m_angularAcceleration = toppleSpeed * d->m_initialAccelPercent;
+#endif
 	m_toppleState = TOPPLE_FALLING;
 	m_options = options;
 
@@ -270,8 +275,17 @@ UpdateSleepTime ToppleUpdate::update()
 		return UPDATE_SLEEP_FOREVER;
 
 	const ToppleUpdateModuleData* d = getToppleUpdateModuleData();
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The bounce limits are rates per base frame.
+	const Real VELOCITY_BOUNCE_LIMIT = 0.01f / (Real)LOGICFRAMES_PER_BASEFRAME;				// if the velocity after a bounce will be this or lower, just stop at zero
+#else
 	const Real VELOCITY_BOUNCE_LIMIT = 0.01f;				// if the velocity after a bounce will be this or lower, just stop at zero
+#endif
+#if defined(GENONLINE)
+	const Real VELOCITY_BOUNCE_SOUND_LIMIT = 0.03f / (Real)LOGICFRAMES_PER_BASEFRAME;	// and if this low, then skip the bounce sound
+#else
 	const Real VELOCITY_BOUNCE_SOUND_LIMIT = 0.03f;	// and if this low, then skip the bounce sound
+#endif
 
 	Object* obj = getObject();
 	if (m_numAngleDeltaX)

@@ -57,7 +57,8 @@ TEST(GenOnlineProxyFallback, CustomProxyNeverFallsBack)
 TEST(GenOnlineProxyFallback, EarlierRoutesLeaveTimeForTheNext)
 {
 	EXPECT_EQ(RouteConnectTimeoutMs(30000, false), 5000);
-	EXPECT_EQ(RouteConnectTimeoutMs(3000, false), 3000);
+	EXPECT_EQ(RouteConnectTimeoutMs(3000, false), 1500);
+	EXPECT_EQ(RouteConnectTimeoutMs(5000, false), 2500);
 	EXPECT_EQ(RouteConnectTimeoutMs(30000, true), 30000);
 }
 

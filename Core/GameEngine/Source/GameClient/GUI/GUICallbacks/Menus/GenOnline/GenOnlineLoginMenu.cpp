@@ -63,6 +63,7 @@ void GenOnlineLoginMenuLoginCallback(ELoginResult loginResult);
 #include "GameClient/Image.h"
 #include "GameClient/MessageBox.h"
 #include "GameClient/ShellHooks.h"
+#include "GameNetwork/GenOnline/Provider/GenOnlineGameHooks.h"
 #include "GameClient/GameWindowTransitions.h"
 #include "GameClient/GUICallbacks.h"
 
@@ -533,7 +534,7 @@ static void signInDialogLoginCallback( ELoginResult loginResult )
 	{
 		ClearGSMessageBoxes();
 		GOSignInDialogDestroy();
-		SignalUIInteraction(SHELL_SCRIPT_HOOK_GENERALS_ONLINE_LOGIN);
+		SignalGenOnlineShellLogin();
 		TheShell->push("Menus/GenOnlineWelcomeMenu.wnd");
 	}
 	else if (loginResult == ELoginResult::Failed)
@@ -869,7 +870,7 @@ static void checkLogin()
 
 		loginAttemptTime = 0;
 
-		SignalUIInteraction(SHELL_SCRIPT_HOOK_GENERALS_ONLINE_LOGIN);
+		SignalGenOnlineShellLogin();
 		nextScreen = "Menus/GenOnlineWelcomeMenu.wnd";
 		TheShell->pop();
 	}

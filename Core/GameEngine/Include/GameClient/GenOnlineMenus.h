@@ -188,7 +188,9 @@ extern UnicodeString GenOnlineRolePrefix( int64_t userID );
 /// The colour of the first badge of a user, false without a badge colour.
 extern Bool GenOnlineRoleColor( int64_t userID, Color *color );
 // Draws a dock icon of the UI kit, GODockChat, GODockClose, GODockChevronDown or GODockChevronRight, lit when hovered.
-extern void GenOnlineDrawDockIcon( const char *name, Bool lit, Int left, Int top, Int size );
+// on draws the icon in the colour of a block or a mute that is in effect
+extern void GenOnlineDrawDockIcon( const char *name, Bool lit, Int left, Int top, Int size, Bool on = FALSE );
+extern Color GenOnlineIconOnColor( Bool lit );
 extern Bool GenOnlineLobbyMenuIsActive();
 extern void GenOnlineSetGameListEmptyText( const UnicodeString &text ); ///< the reason an empty lobby list shows, empty for none
 // Joins the game of a lobby invite once the game list shows it, without its password.

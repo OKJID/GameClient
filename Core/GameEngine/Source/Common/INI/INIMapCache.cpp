@@ -201,20 +201,28 @@ void INI::parseMapCacheDefinition( INI* ini )
 		it++;
 	}
 
-	if(TheMapCache)
+	if(TheMapCache && !md.m_displayName.isEmpty())
 	{
 		AsciiString lowerName = name;
 		lowerName.toLower();
-
-		if (!md.m_displayName.isEmpty())
+#if !defined(_WIN32) && !defined(__APPLE__)
 		{
-			md.m_fileName = lowerName;
-			(*TheMapCache)[lowerName] = md;
+			std::string normalized(lowerName.str());
+			std::replace(normalized.begin(), normalized.end(), '\\', '/');
+			normalized.erase(std::unique(normalized.begin(), normalized.end(), [](char a, char b) { return a == '/' && b == '/'; }), normalized.end());
+			lowerName.set(normalized.c_str());
 		}
-		else
-		{
-			printf("!!! INIMapCache REJECTED %s due to empty displayName! nameLookupTag=%s\n", lowerName.str(), md.m_nameLookupTag.str()); fflush(stdout);
-		}
+#endif
+		md.m_fileName = lowerName;
+#if defined(GENONLINE)
+		// GenOnline @performance arcticdolphin 07/12/2026 The entry keeps the typed objects mapcache.json gave the same map file, so the map cache holds no second copy of them.
+		MapCache::iterator existing = TheMapCache->find(lowerName);
+		if (existing != TheMapCache->end() && md.m_CRC != 0
+			&& existing->second.m_filesize == md.m_filesize && existing->second.m_CRC == md.m_CRC)
+			md.m_typedObjects = std::move(existing->second.m_typedObjects);
+#endif
+//		DEBUG_LOG(("INI::parseMapCacheDefinition - adding %s to map cache", lowerName.str()));
+		(*TheMapCache)[lowerName] = md;
 	}
 }
 

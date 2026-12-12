@@ -60,6 +60,21 @@ inline std::string ModerationNoticeText(const ModerationNoticeEvent& notice, con
 	return std::string();
 }
 
+// The chat line of a mute or unmute in the room named roomName, which leaves every other chat open.
+inline std::string RoomModerationNoticeText(const ModerationNoticeEvent& notice, const std::string& roomName, const TimeTextFormatter& format)
+{
+	if (notice.action == "mute")
+	{
+		const std::string reason = HasNoticeText(notice.reason) ? ": " + *notice.reason : std::string(".");
+		return "A moderator muted you in " + roomName + UntilText(notice.expires_at, format) + reason;
+	}
+	if (notice.action == "unmute")
+	{
+		return "A moderator lifted your mute in " + roomName + ".";
+	}
+	return std::string();
+}
+
 // The first line of the kick dialog, the reason follows on its own line.
 inline std::string KickDialogText()
 {
@@ -109,6 +124,10 @@ inline std::string RuleFailureText(const std::string& code, const nlohmann::json
 	if (code == "session.build_not_accepted")
 	{
 		return "This version of the game is not accepted by the online service. Please update the game.";
+	}
+	if (code == "chat.room_locked")
+	{
+		return "This room is locked. Only staff can post in it.";
 	}
 	if (code == "channel.unavailable")
 	{

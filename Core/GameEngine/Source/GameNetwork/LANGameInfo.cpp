@@ -35,6 +35,10 @@
 #include "GameNetwork/LANAPICallbacks.h"
 #include "Common/MultiplayerSettings.h"
 #include "WWLib/strtok_r.h"
+#include "GameClient/MapUtil.h"
+#if defined(GENONLINE)
+#include "GameClient/GenOnlineListView.h"
+#endif
 /*
 #include "GameNetwork/LAN.h"
 #include "GameNetwork/LANGame.h"
@@ -226,6 +230,32 @@ void LANDisplayGameList( GameWindow *gameListbox, LANGameInfo *gameList )
 			}
 			Int addedIndex = GadgetListBoxAddEntryText(gameListbox, txtGName, (gameList->isGameInProgress())?gameInProgressColor:gameColor, -1, -1);
 			GadgetListBoxSetItemData(gameListbox, (void *)gameList, addedIndex, 0 );
+#if defined(GENONLINE)
+			if (addedIndex >= 0 && GadgetListBoxGetNumColumns(gameListbox) >= 3)
+			{
+				const Color color = gameList->isGameInProgress() ? gameInProgressColor : gameColor;
+				const MapMetaData *map = TheMapCache != nullptr ? TheMapCache->findMap(gameList->getMap()) : nullptr;
+				UnicodeString mapName;
+				if (map != nullptr)
+					mapName = map->m_displayName;
+				else
+					mapName.translate(gameList->getMap().reverseFind('\\') ? gameList->getMap().reverseFind('\\') + 1 : gameList->getMap().str());
+				GadgetListBoxAddEntryText(gameListbox, mapName, color, addedIndex, 1);
+				Int players = 0, seats = 0;
+				for (Int i = 0; i < MAX_SLOTS; ++i)
+				{
+					const GameSlot *slot = gameList->getConstSlot(i);
+					if (slot == nullptr || slot->getState() == SLOT_CLOSED)
+						continue;
+					++seats;
+					if (slot->isOccupied())
+						++players;
+				}
+				UnicodeString count;
+				count.format(L"%d/%d", players, seats);
+				GadgetListBoxAddEntryText(gameListbox, count, color, addedIndex, 2);
+			}
+#endif
 
 			if (selectedPtr == gameList)
 				indexToSelect = addedIndex;
@@ -237,6 +267,9 @@ void LANDisplayGameList( GameWindow *gameListbox, LANGameInfo *gameList )
 			GadgetListBoxSetSelected(gameListbox, indexToSelect);
 		else
 			HideGameInfoWindow(TRUE);
+#if defined(GENONLINE)
+		GenOnlineListViewRefresh(gameListbox, 0);
+#endif
 	}
 }
 

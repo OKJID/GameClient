@@ -605,7 +605,7 @@ void MapCache::updateCache()
 		m_doLoadStandardMapCacheINI = FALSE;
 	}
 #if defined(GENONLINE)
-	// GenOnline @feature arcticdolphin 08/11/2026 Restore typed objects the INI loads dropped and save new ones to mapcache.json.
+	// GenOnline @feature arcticdolphin 08/11/2026 Drop the standard maps of mapcache.json that no MapCache.ini lists and save the changes to mapcache.json.
 	syncMapCacheJson(*this);
 #endif
 }
@@ -782,6 +782,15 @@ Bool MapCache::loadMapsFromDisk( const AsciiString &mapDir, Bool isOfficial, Boo
 		FileInfo fileInfo;
 		AsciiString filepathLower = *filepathIt;
 		filepathLower.toLower();
+#if !defined(_WIN32) && !defined(__APPLE__)
+		// GenOnline @bugfix bobtista 05/12/2026 Key the cache with single '/' separators like MapCache::findMap, so archive paths that mix or repeat separators still match.
+		{
+			std::string normalized(filepathLower.str());
+			std::replace(normalized.begin(), normalized.end(), '\\', '/');
+			normalized.erase(std::unique(normalized.begin(), normalized.end(), [](char a, char b) { return a == '/' && b == '/'; }), normalized.end());
+			filepathLower.set(normalized.c_str());
+		}
+#endif
 
 		const char *szFilenameLower = getLastPathSeparator(filepathLower.str());
 		if (!szFilenameLower)
@@ -840,13 +849,7 @@ Bool MapCache::addMap(
 		// Found the map in our cache. Check to see if it has changed.
 		const MapMetaData& md = it->second;
 
-		if (md.m_filesize == fileInfo.sizeLow && md.m_CRC != 0
-#if defined(GENONLINE)
-			// GenOnline @feature arcticdolphin 27/11/2026 A map at the MapCache.ini player limit takes its other starts from mapcache.json or a new parse.
-			&& (MAX_SLOTS <= MAP_CACHE_INI_MAX_PLAYERS || md.m_numPlayers < MAP_CACHE_INI_MAX_PLAYERS
-				|| applyMapCacheJsonStarts(*this, lowerFname, it->second))
-#endif
-			)
+		if (md.m_filesize == fileInfo.sizeLow && md.m_CRC != 0)
 		{
 			// Force a lookup so that we don't display the English localization in all builds.
 			if (md.m_nameLookupTag.isEmpty())
@@ -930,7 +933,7 @@ Bool MapCache::addMap(
 	md.m_supplyPositions = m_supplyPositions;
 	md.m_techPositions = m_techPositions;
 #if defined(GENONLINE)
-	md.m_typedObjects.m_objects = m_parsedTypedObjects;
+	md.m_typedObjects.m_objects = std::move(m_parsedTypedObjects);
 	md.m_typedObjects.m_isKnown = TRUE;
 #endif
 #if defined(GENONLINE)
@@ -1047,7 +1050,7 @@ Bool loadMapTypedObjects( const AsciiString &mapPath, MapTypedObjectVector &outO
 
 	if (loaded)
 	{
-		outObjects = m_parsedTypedObjects;
+		outObjects = std::move(m_parsedTypedObjects);
 	}
 	resetMap();
 	return loaded;
@@ -1474,9 +1477,45 @@ Bool isOfficialMap( AsciiString mapName )
 }
 
 
+#if defined(GENONLINE) && !defined(_WIN32)
+MapCache::iterator MapCache::find(const AsciiString& mapName)
+{
+	typedef std::map<AsciiString, MapMetaData> Base;
+	Base::iterator it = Base::find(mapName);
+	if (it != end())
+	{
+		return it;
+	}
+	const char separators[2][2] = { { '\\', '/' }, { '/', '\\' } };
+	for (Int i = 0; i < 2; ++i)
+	{
+		std::string converted(mapName.str());
+		std::replace(converted.begin(), converted.end(), separators[i][0], separators[i][1]);
+		AsciiString key;
+		key.set(converted.c_str());
+		it = Base::find(key);
+		if (it != end())
+		{
+			return it;
+		}
+	}
+	return end();
+}
+#endif
+
 const MapMetaData *MapCache::findMap(AsciiString mapName)
 {
 	mapName.toLower();
+	// GenOnline @bugfix bobtista 11/07/2026 Map names from other platforms can use either separator, so they are converted to the separator the cache keys use.
+	{
+		std::string normalized(mapName.str());
+#if defined(_WIN32) || defined(__APPLE__)
+		std::replace(normalized.begin(), normalized.end(), '/', '\\');
+#else
+		std::replace(normalized.begin(), normalized.end(), '\\', '/');
+#endif
+		mapName.set(normalized.c_str());
+	}
 	MapCache::iterator it = find(mapName);
 	if (it == end())
 		return nullptr;

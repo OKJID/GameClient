@@ -41,8 +41,18 @@
 
 //-------------------------------------------------------------------------------------------------
 BeaconClientUpdateModuleData::BeaconClientUpdateModuleData() :
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The default is given in base frames.
+	m_framesBetweenRadarPulses(ConvertBaseFramesToFrames(30)),
+#else
 	m_framesBetweenRadarPulses(30),
+#endif
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The default is given in base frames.
+	m_radarPulseDuration(ConvertBaseFramesToFrames(15))
+#else
 	m_radarPulseDuration(15)
+#endif
 {
 }
 

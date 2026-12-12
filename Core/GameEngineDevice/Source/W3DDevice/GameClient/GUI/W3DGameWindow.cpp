@@ -50,6 +50,7 @@
 #include "GameClient/Gadget.h"
 #if defined(GENONLINE)
 #include "GameClient/GadgetListBox.h"
+#include "Common/GOUIColors.h"
 #endif
 #include "GameClient/GameWindowGlobal.h"
 #include "W3DDevice/GameClient/W3DGameWindow.h"
@@ -396,6 +397,14 @@ void W3DGameWinDefaultDraw( GameWindow *window, WinInstanceData *instData )
 				if( alpha <= 0.0f )
 					fillInset = 0.0f;
 			}
+		}
+
+		// GenOnline @tweak arcticdolphin 10/12/2026 A layout fill in the dialog key colour takes the popup fill of the theme at its own alpha.
+		if( color != WIN_COLOR_UNDEFINED && (color & 0x00FFFFFF) == (GameMakeColor( 7, 10, 24, 0 ) & 0x00FFFFFF) )
+		{
+			Color themed;
+			if( GOUIColorFind( GOUICOLOR_POPUP_FILL, &themed ) )
+				color = (themed & 0x00FFFFFF) | (color & 0xFF000000);
 		}
 
 #endif

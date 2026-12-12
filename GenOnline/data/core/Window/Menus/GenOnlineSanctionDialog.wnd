@@ -52,8 +52,8 @@ WINDOW
   CHILD
   WINDOW
     WINDOWTYPE = USER;
-    SCREENRECT = UPPERLEFT: 240 180,
-                   BOTTOMRIGHT: 560 443,
+    SCREENRECT = UPPERLEFT: 256 180,
+                   BOTTOMRIGHT: 544 443,
                  CREATIONRESOLUTION: 800 600;
     NAME = "SanctionDialog.wnd:SanctionDialogParent";
     STATUS = ENABLED;
@@ -68,7 +68,7 @@ WINDOW
     TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
                 DISABLED: 133 137 197 255, DISABLEDBORDER: 31 32 47 255,
                 HILITE:   186 255 12 255, HILITEBORDER:   0 2 0 255;
-    ENABLEDDRAWDATA = IMAGE: BlackSquare, COLOR: 2 2 2 255, BORDERCOLOR: 47 55 168 255,
+    ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 7 10 24 240, BORDERCOLOR: 47 55 168 255,
                       IMAGE: NoImage, COLOR: 47 55 168 255, BORDERCOLOR: 254 254 254 255,
                       IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
                       IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
@@ -98,8 +98,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = STATICTEXT;
-      SCREENRECT = UPPERLEFT: 242 180,
-                   BOTTOMRIGHT: 558 208,
+      SCREENRECT = UPPERLEFT: 258 180,
+                   BOTTOMRIGHT: 542 208,
                    CREATIONRESOLUTION: 800 600;
       NAME = "SanctionDialog.wnd:StaticTextTitle";
       STATUS = ENABLED;
@@ -146,8 +146,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = STATICTEXT;
-      SCREENRECT = UPPERLEFT: 252 216,
-                   BOTTOMRIGHT: 548 236,
+      SCREENRECT = UPPERLEFT: 267 216,
+                   BOTTOMRIGHT: 533 236,
                    CREATIONRESOLUTION: 800 600;
       NAME = "SanctionDialog.wnd:StaticTextDuration";
       STATUS = ENABLED;
@@ -162,7 +162,7 @@ WINDOW
       TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
                   DISABLED: 133 137 197 255, DISABLEDBORDER: 31 32 47 255,
                   HILITE:   186 255 12 255, HILITEBORDER:   0 2 0 255;
-      ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 33 32 32 0, BORDERCOLOR: 0 0 0 255,
+      ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 33 32 32 0, BORDERCOLOR: 0 0 0 0,
                         IMAGE: NoImage, COLOR: 47 55 168 255, BORDERCOLOR: 254 254 254 255,
                         IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
                         IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
@@ -194,8 +194,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 252 240,
-                   BOTTOMRIGHT: 308 262,
+      SCREENRECT = UPPERLEFT: 267 240,
+                   BOTTOMRIGHT: 317 262,
                    CREATIONRESOLUTION: 800 600;
       NAME = "SanctionDialog.wnd:ButtonDuration0";
       STATUS = ENABLED+IMAGE;
@@ -241,8 +241,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 312 240,
-                   BOTTOMRIGHT: 368 262,
+      SCREENRECT = UPPERLEFT: 321 240,
+                   BOTTOMRIGHT: 371 262,
                    CREATIONRESOLUTION: 800 600;
       NAME = "SanctionDialog.wnd:ButtonDuration1";
       STATUS = ENABLED+IMAGE;
@@ -288,8 +288,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 372 240,
-                   BOTTOMRIGHT: 428 262,
+      SCREENRECT = UPPERLEFT: 375 240,
+                   BOTTOMRIGHT: 425 262,
                    CREATIONRESOLUTION: 800 600;
       NAME = "SanctionDialog.wnd:ButtonDuration2";
       STATUS = ENABLED+IMAGE;
@@ -335,8 +335,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 432 240,
-                   BOTTOMRIGHT: 488 262,
+      SCREENRECT = UPPERLEFT: 429 240,
+                   BOTTOMRIGHT: 479 262,
                    CREATIONRESOLUTION: 800 600;
       NAME = "SanctionDialog.wnd:ButtonDuration3";
       STATUS = ENABLED+IMAGE;
@@ -382,8 +382,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 492 240,
-                   BOTTOMRIGHT: 548 262,
+      SCREENRECT = UPPERLEFT: 483 240,
+                   BOTTOMRIGHT: 533 262,
                    CREATIONRESOLUTION: 800 600;
       NAME = "SanctionDialog.wnd:ButtonDuration4";
       STATUS = ENABLED+IMAGE;
@@ -429,8 +429,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = STATICTEXT;
-      SCREENRECT = UPPERLEFT: 252 268,
-                   BOTTOMRIGHT: 340 290,
+      SCREENRECT = UPPERLEFT: 267 268,
+                   BOTTOMRIGHT: 346 290,
                    CREATIONRESOLUTION: 800 600;
       NAME = "SanctionDialog.wnd:StaticTextCustomDuration";
       STATUS = ENABLED;
@@ -445,7 +445,7 @@ WINDOW
       TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
                   DISABLED: 133 137 197 255, DISABLEDBORDER: 31 32 47 255,
                   HILITE:   186 255 12 255, HILITEBORDER:   0 2 0 255;
-      ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 33 32 32 0, BORDERCOLOR: 0 0 0 255,
+      ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 33 32 32 0, BORDERCOLOR: 0 0 0 0,
                         IMAGE: NoImage, COLOR: 47 55 168 255, BORDERCOLOR: 254 254 254 255,
                         IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
                         IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
@@ -477,8 +477,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = ENTRYFIELD;
-      SCREENRECT = UPPERLEFT: 344 268,
-                   BOTTOMRIGHT: 548 290,
+      SCREENRECT = UPPERLEFT: 350 268,
+                   BOTTOMRIGHT: 533 290,
                    CREATIONRESOLUTION: 800 600;
       NAME = "SanctionDialog.wnd:TextEntryDuration";
       STATUS = ENABLED+IMAGE;
@@ -529,8 +529,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = STATICTEXT;
-      SCREENRECT = UPPERLEFT: 252 298,
-                   BOTTOMRIGHT: 548 318,
+      SCREENRECT = UPPERLEFT: 267 298,
+                   BOTTOMRIGHT: 533 318,
                    CREATIONRESOLUTION: 800 600;
       NAME = "SanctionDialog.wnd:StaticTextReason";
       STATUS = ENABLED;
@@ -545,7 +545,7 @@ WINDOW
       TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
                   DISABLED: 133 137 197 255, DISABLEDBORDER: 31 32 47 255,
                   HILITE:   186 255 12 255, HILITEBORDER:   0 2 0 255;
-      ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 33 32 32 0, BORDERCOLOR: 0 0 0 255,
+      ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 33 32 32 0, BORDERCOLOR: 0 0 0 0,
                         IMAGE: NoImage, COLOR: 47 55 168 255, BORDERCOLOR: 254 254 254 255,
                         IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
                         IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
@@ -577,8 +577,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = ENTRYFIELD;
-      SCREENRECT = UPPERLEFT: 252 322,
-                   BOTTOMRIGHT: 548 345,
+      SCREENRECT = UPPERLEFT: 267 322,
+                   BOTTOMRIGHT: 533 344,
                    CREATIONRESOLUTION: 800 600;
       NAME = "SanctionDialog.wnd:TextEntryReason";
       STATUS = ENABLED+IMAGE;
@@ -629,8 +629,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = STATICTEXT;
-      SCREENRECT = UPPERLEFT: 252 351,
-                   BOTTOMRIGHT: 548 399,
+      SCREENRECT = UPPERLEFT: 267 351,
+                   BOTTOMRIGHT: 533 399,
                    CREATIONRESOLUTION: 800 600;
       NAME = "SanctionDialog.wnd:StaticTextMessage";
       STATUS = ENABLED;
@@ -645,7 +645,7 @@ WINDOW
       TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
                   DISABLED: 133 137 197 255, DISABLEDBORDER: 31 32 47 255,
                   HILITE:   186 255 12 255, HILITEBORDER:   0 2 0 255;
-      ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 33 32 32 0, BORDERCOLOR: 0 0 0 255,
+      ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 33 32 32 0, BORDERCOLOR: 0 0 0 0,
                         IMAGE: NoImage, COLOR: 47 55 168 255, BORDERCOLOR: 254 254 254 255,
                         IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
                         IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
@@ -677,8 +677,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 252 408,
-                   BOTTOMRIGHT: 392 431,
+      SCREENRECT = UPPERLEFT: 267 408,
+                   BOTTOMRIGHT: 393 431,
                    CREATIONRESOLUTION: 800 600;
       NAME = "SanctionDialog.wnd:ButtonConfirm";
       STATUS = ENABLED+IMAGE;
@@ -724,8 +724,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 408 408,
-                   BOTTOMRIGHT: 548 431,
+      SCREENRECT = UPPERLEFT: 407 408,
+                   BOTTOMRIGHT: 533 431,
                    CREATIONRESOLUTION: 800 600;
       NAME = "SanctionDialog.wnd:ButtonCancel";
       STATUS = ENABLED+IMAGE;
@@ -771,8 +771,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = USER;
-      SCREENRECT = UPPERLEFT: 240 180,
-                   BOTTOMRIGHT: 560 208,
+      SCREENRECT = UPPERLEFT: 256 180,
+                   BOTTOMRIGHT: 544 208,
                    CREATIONRESOLUTION: 800 600;
       NAME = "SanctionDialog.wnd:Header";
       STATUS = ENABLED;

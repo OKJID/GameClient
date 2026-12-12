@@ -27,8 +27,15 @@ list(APPEND GAMEENGINE_SRC
     Include/GameClient/GenOnlineInGamePanel.h
     Include/GameClient/GenOnlineChatWrap.h
     Include/GameClient/GenOnlineContextMenu.h
+    Include/GameClient/GenOnlineTextEntryEdit.h
     Include/GameClient/GenOnlineUIKit.h
     Include/GameClient/GenOnlineLobbyRoom.h
+    Include/GameClient/GenOnlineLobbyDock.h
+    Include/GameClient/GenOnlineLobbyDockMenu.h
+    Include/GameClient/GenOnlineLanLobby.h
+    Include/GameClient/GenOnlineListView.h
+    Include/GameClient/GenOnlineStartingCash.h
+    Include/GameClient/GenOnlineLobbyFilterMenu.h
     Include/GameNetwork/GenOnline/GenOnlineStatsRequests.h
     Include/GameNetwork/GenOnline/GenOnlineMapSuggestionLimit.h
     Include/GameClient/GenOnlineMenus.h
@@ -36,6 +43,7 @@ list(APPEND GAMEENGINE_SRC
     Include/GameClient/GenOnlineMotd.h
     Include/GameClient/GenOnlineMotdImages.h
     Include/GameClient/GenOnlineRankProgress.h
+    Include/GameClient/GenOnlineMyReportsDialog.h
     Include/GameClient/GenOnlineSanctionDialog.h
     Include/GameClient/GenOnlineScoreScreenActions.h
     Include/GameClient/GenOnlineUserSection.h
@@ -88,12 +96,19 @@ list(APPEND GAMEENGINE_SRC
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineMotd.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineMotdImages.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineRankProgress.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineTextEntryEdit.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineUIKit.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineLobbyMenu.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineLobbyDockMenu.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineLanLobby.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineListView.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineStartingCash.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineLobbyFilterMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineLoginMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineUserSection.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineMapSelectMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineMiniProfile.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineMyReportsDialog.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineSanctionDialog.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineScoreScreenActions.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineOptionsMenu.cpp
@@ -140,6 +155,8 @@ list(APPEND GAMEENGINE_SRC
     Include/GameNetwork/GenOnline/ConnectionRating.h
     Include/GameNetwork/GenOnline/LinkHealth.h
     Include/GameNetwork/GenOnline/MatchKeys.h
+    Include/GameNetwork/GenOnline/GenOnlinePermissionTicket.h
+    Include/GameNetwork/GenOnline/GenOnlinePermissionTicketKeys.h
     Include/GameNetwork/GenOnline/NetworkMesh.h
     Include/GameNetwork/GenOnline/NetBytes.h
     Include/GameNetwork/GenOnline/PacketFeedback.h
@@ -215,6 +232,7 @@ list(APPEND GAMEENGINE_SRC
     Source/GameNetwork/GenOnline/ConnectionRating.cpp
     Source/GameNetwork/GenOnline/LinkHealth.cpp
     Source/GameNetwork/GenOnline/MatchKeys.cpp
+    Source/GameNetwork/GenOnline/GenOnlinePermissionTicket.cpp
     Source/GameNetwork/GenOnline/NetworkMesh.cpp
     Source/GameNetwork/GenOnline/PacketFeedback.cpp
     Source/GameNetwork/GenOnline/GenOnlineInit.cpp
@@ -284,6 +302,10 @@ macro(genonline_core_gameengine_targets)
         if(NOT WIN32)
             find_package(OpenSSL REQUIRED)
             target_link_libraries(corei_gameengine_public INTERFACE OpenSSL::Crypto)
+        endif()
+        # The credential store keeps the GO logins in the macOS keychain.
+        if(APPLE)
+            target_link_libraries(corei_gameengine_public INTERFACE "-framework Security" "-framework CoreFoundation")
         endif()
 
         target_link_libraries(corei_gameengine_public INTERFACE

@@ -1,6 +1,6 @@
 #pragma once
 
-// winsock.h compatibility shim for
+// GenOnline @fix bobtista 29/04/2026 winsock.h compatibility shim for
 // non-Windows builds. Maps the Win32 BSD-derived socket API to native POSIX
 // equivalents so WWDownload (FTP client) at least compiles.
 

@@ -78,6 +78,7 @@ public:
 	~Direct3DDevice8();
 
 	IDirect3DDevice9 *GetProxyInterface() const { return ProxyInterface; }
+	void CreateMsaaTarget(const D3DPRESENT_PARAMETERS8 &Requested, const D3DPRESENT_PARAMETERS &Created);
 	// D3D9Ex rejects D3DPOOL_MANAGED, so managed resources are emulated on an Ex device.
 	bool EmulatesManagedPool() const { return ProxyInterfaceEx != nullptr; }
 
@@ -185,6 +186,12 @@ public:
 private:
 	void ApplyClipPlanes();
 	void ReleaseShadersAndStateBlocks();
+	bool PrepareGammaPass(const D3DSURFACE_DESC &BackBufferDesc);
+	void ApplyGammaPass();
+	void ReleaseGammaPass();
+	unsigned int GammaPassRefCount() const;
+	void ReleaseMsaaTarget();
+	void ResolveMsaaTarget();
 	HRESULT CopySurfaceRect(Direct3DSurface8 *Source, const RECT &SourceRect, Direct3DSurface8 *Destination, const RECT &DestinationRect);
 
 	Direct3D8 *const D3D;
@@ -208,6 +215,22 @@ private:
 	// Store shader handles and state block tokens so they can be destroyed later to mirror D3D8 behavior
 	std::unordered_set<DWORD> PixelShaderHandles, VertexShaderHandles, StateBlockTokens;
 	unsigned int VertexShaderAndDeclarationCount = 0;
+
+	// Present draws the gamma ramp over the back buffer instead of handing it to the hardware.
+	D3DGAMMARAMP GammaRamp = {};
+	bool GammaRampIsIdentity = true;
+	bool GammaRampChanged = false;
+	bool GammaPassUnsupported = false;
+	IDirect3DPixelShader9 *GammaShader = nullptr;
+	IDirect3DTexture9 *GammaRampTexture = nullptr;
+	IDirect3DTexture9 *GammaSceneTexture = nullptr;
+	IDirect3DStateBlock9 *GammaStateBlock = nullptr;
+
+	// A swap chain without multisampling renders into these and Present resolves them into the back buffer.
+	IDirect3DSurface9 *MsaaTarget = nullptr;
+	IDirect3DSurface9 *MsaaDepth = nullptr;
+	// A render target without multisampling needs a depth buffer without it, which the swap chain keeps.
+	IDirect3DSurface9 *PlainDepth = nullptr;
 };
 
 class Direct3DSwapChain8 : public IDirect3DSwapChain8, public AddressLookupTableObject

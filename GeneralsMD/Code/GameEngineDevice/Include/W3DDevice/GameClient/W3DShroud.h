@@ -42,13 +42,15 @@ typedef UnsignedByte W3DShroudLevel;
 class W3DShroudMaterialPassClass : public MaterialPassClass
 {
 public:
-	W3DShroudMaterialPassClass() : m_isTransparentObjectPass(FALSE) {}
+	W3DShroudMaterialPassClass() : m_isTransparentObjectPass(FALSE), m_contextTexture(nullptr) {}
 	virtual void	Install_Materials() const override;
 	virtual void	UnInstall_Materials() const override;
+	virtual void	Set_Context_Texture(TextureClass * Texture,int stage = 0) override;
 	void enableTransparentObjectPass(Bool enable) {m_isTransparentObjectPass = enable;}
 protected:
 	//customized version to deal with transparent (alpha-tested) polys.
 	Bool m_isTransparentObjectPass;
+	TextureClass *m_contextTexture;
 };
 
 /** Custom W3D material pass which has been modified to apply
@@ -119,4 +121,5 @@ protected:
 	W3DShroudLevel *m_currentFogData;		///<copy of intermediate logical shroud while it's interpolated.
 	void interpolateFogLevels(RECT *rect);		///<fade current fog levels to actual logic side levels.
 	void fillBorderShroudData(W3DShroudLevel level, SurfaceClass* pDestSurface);	///<fill the destination texture with a known value
+	UnsignedShort computeShroudPixel(W3DShroudLevel level);
 };

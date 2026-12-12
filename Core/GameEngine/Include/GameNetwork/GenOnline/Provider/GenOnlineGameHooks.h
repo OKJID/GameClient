@@ -27,6 +27,9 @@ class GenOnlineDiscordRPC;
 // Ends the GenOnline services on the next engine update and tells the player why.
 void TearDownGenOnline();
 
+// Signals the shell map login hook, and the teardown signals its logout hook for it.
+void SignalGenOnlineShellLogin();
+
 class GenOnlineGameHooks : public IOnlineGameHooks
 {
 public:

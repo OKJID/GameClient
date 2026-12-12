@@ -852,6 +852,9 @@ public:
 	virtual Bool isDummy() const { return false; }
 
 	virtual Int getOnScreenParticleCount() = 0;   ///< returns the number of particles on screen
+#if defined(GENONLINE)
+	UnsignedInt getParticleStepFrame() const { return m_particleBaseFrame - m_skippedBaseFrames; } ///< base frame count of the particle steps actually taken
+#endif
   virtual void setOnScreenParticleCount(int count);
 
 	ParticleSystemTemplate *findTemplate( const AsciiString &name ) const;
@@ -936,6 +939,7 @@ protected:
 #if defined(GENONLINE)
 	UnsignedInt m_particleBaseFrame; ///< logic base frame of the last particle step
 	Bool m_hasParticleBaseFrame;
+	UnsignedInt m_skippedBaseFrames; ///< base frames the logic ran ahead without a particle step
 #endif
 
 private:

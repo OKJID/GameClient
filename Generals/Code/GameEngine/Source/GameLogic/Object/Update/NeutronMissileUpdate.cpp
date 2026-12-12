@@ -200,7 +200,12 @@ void NeutronMissileUpdate::projectileFireAtObjectOrPosition( const Object *victi
 			const Coord3D* from = getObject()->getPosition();
 			const Coord3D* approach = (d->m_targetFromDirectlyAbove != 0.0f) ? &m_intermedPos : &m_targetPos;
 			const Real toApproach = sqrtf(sqr(approach->x - from->x) + sqr(approach->y - from->y) + sqr(approach->z - from->z));
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 09/12/2026 The special speed time is a logic frame duration.
+			Real legacyFrames = ConvertFramesToBaseFramesReal((Real)d->m_specialSpeedTime) + toApproach / topSpeed;
+#else
 			Real legacyFrames = (Real)d->m_specialSpeedTime + toApproach / topSpeed;
+#endif
 			if (d->m_targetFromDirectlyAbove != 0.0f)
 			{
 				legacyFrames += d->m_targetFromDirectlyAbove / (topSpeed * STRAIGHT_DOWN_SLOW_FACTOR);
@@ -373,7 +378,12 @@ void NeutronMissileUpdate::doAttack()
 			//
 			// Orient toward destination
 			//
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 09/12/2026 The missile steers on base frames only, so each turn covers a whole base frame.
+			Real relAngle = calcTransform(getObject(), m_reachedIntermediatePos ? &m_targetPos : &m_intermedPos, getNeutronMissileUpdateModuleData()->m_maxTurnRate * (Real)LOGICFRAMES_PER_BASEFRAME, &mx);
+#else
 			Real relAngle = calcTransform(getObject(), m_reachedIntermediatePos ? &m_targetPos : &m_intermedPos, getNeutronMissileUpdateModuleData()->m_maxTurnRate, &mx);
+#endif
 
 			//
 			// Modulate speed according to turning. The more we have to turn, the slower we go
@@ -495,7 +505,7 @@ void NeutronMissileUpdate::detonate()
 UpdateSleepTime NeutronMissileUpdate::update()
 {
 #if defined(GENONLINE)
-	if (!TheGameLogic->HasLegacyFrameAdvanced())
+	if (!TheGameLogic->IsBaseFrame())
 	{
 		return UPDATE_SLEEP_NONE;
 	}

@@ -1,6 +1,6 @@
 #pragma once
 
-// process.h compatibility shim
+// GenOnline @fix bobtista 29/04/2026 process.h compatibility shim
 // for non-Windows builds. _beginthread is mapped to pthread_create so legacy
 // Westwood code that spawns helper threads still links. The opaque pthread_t
 // type is not portably castable to uintptr_t on macOS, so the return value

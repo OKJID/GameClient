@@ -32,6 +32,9 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 #define DEFINE_OBJECT_STATUS_NAMES
 #include "Common/Xfer.h"
+#if defined(GENONLINE)
+#include "GameLogic/GameLogic.h"
+#endif
 #include "GameLogic/Object.h"
 #include "GameLogic/Module/FireWeaponCollide.h"
 
@@ -60,6 +63,9 @@ FireWeaponCollide::FireWeaponCollide( Thing *thing, const ModuleData* moduleData
 {
 	m_collideWeapon = TheWeaponStore->allocateNewWeapon(getFireWeaponCollideModuleData()->m_collideWeaponTemplate, PRIMARY_WEAPON);
 	m_everFired = FALSE;
+#if defined(GENONLINE)
+	m_lastFireFrame = ~0u;
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -83,10 +89,19 @@ void FireWeaponCollide::onCollide( Object *other, const Coord3D *loc, const Coor
 	// to hurt them all.  Another solution would be to keep a Map of other->objetIDs and
 	// delays for each individually.  However, this solution here is so quick and simple that it
 	// warrants the "do it eventually if we need it" clause.
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 10/12/2026 The first contact fires at once and later fires wait one base frame, so a brief contact still hurts and the rate stays retail.
+	const UnsignedInt frame = TheGameLogic->getFrame();
+	if( m_lastFireFrame != ~0u && frame != m_lastFireFrame && frame - m_lastFireFrame < LOGICFRAMES_PER_BASEFRAME )
+		return;
+#endif
 	if( shouldFireWeapon() )
 	{
 		m_collideWeapon->loadAmmoNow( me );
 		m_collideWeapon->fireWeapon( me, other );
+#if defined(GENONLINE)
+		m_lastFireFrame = frame;
+#endif
 	}
 }
 

@@ -116,6 +116,11 @@ void LANAPI::RequestPlayerChat( UnicodeString message )
 
 void LANAPI::OnAccept( UnsignedInt playerIP, Bool status )
 {
+#if defined(GENONLINE)
+	// the countdown runs on everyone's accept, so nobody takes it back during it
+	if (AmIHost() && !status && m_gameStartTime != 0)
+		return;
+#endif
 	if( AmIHost() )
 	{
 		Int i = 0;
@@ -309,11 +314,33 @@ void LANAPI::OnGameOptions( UnsignedInt playerIP, Int playerSlot, AsciiString op
 		AsciiString oldOptions = GameInfoToAsciiString(m_currentGame); // save these off for if we get booted
 		if(ParseGameOptionsString(m_currentGame,options))
 		{
+#if defined(GENONLINE)
+			// GenOnline @feature arcticdolphin 11/12/2026 The old host traded slots with another player, who hosts from here on.
+			if (m_currentGame->getIP(0) != playerIP)
+			{
+				if (AmIHost())
+				{
+					// a player keeps no times of the others, and without them the new host would drop everyone at once
+					for (Int p = 1; p < MAX_SLOTS; ++p)
+						m_currentGame->setPlayerLastHeard(p, timeGetTime());
+					m_keptOut.clear();
+					m_lastResendTime = 0;
+				}
+				lanApplyRole();
+				UnicodeString text;
+				text.format(TheGameText->FETCH_OR_SUBSTITUTE("LAN:GONewHost", L"%ls is now the host.").str(), m_currentGame->getPlayerName(0).str());
+				OnChat(UnicodeString::TheEmptyString, m_localIP, text, LANCHAT_SYSTEM);
+			}
+#endif
 			lanUpdateSlotList();
 			updateGameOptions();
 		}
 		Bool booted = true;
+#if defined(GENONLINE)
+		for(Int player = 0; player< MAX_SLOTS; player++)
+#else
 		for(Int player = 1; player< MAX_SLOTS; player++)
+#endif
 		{
 			if(m_currentGame->getIP(player) == m_localIP)
 			{
@@ -403,7 +430,18 @@ void LANAPI::OnGameOptions( UnsignedInt playerIP, Int playerSlot, AsciiString op
 				}
 				else if (key == "PlayerTemplate")
 				{
-					if (val >= PLAYERTEMPLATE_MIN && val < ThePlayerTemplateStore->getPlayerTemplateCount() && val != slot->getPlayerTemplate())
+					Bool allowed = val >= PLAYERTEMPLATE_MIN && val < ThePlayerTemplateStore->getPlayerTemplateCount() && val != slot->getPlayerTemplate();
+#if defined(GENONLINE)
+					// the host holds a player to its observer seats and its army limit, not only the lists it shows
+					if (allowed && val == PLAYERTEMPLATE_OBSERVER && !TheLAN->GetMyGame()->getAllowObservers())
+						allowed = FALSE;
+					if (allowed && val >= 0 && TheLAN->GetMyGame()->oldFactionsOnly())
+					{
+						const PlayerTemplate *army = ThePlayerTemplateStore->getNthPlayerTemplate(val);
+						allowed = army == nullptr || army->isOldFaction();
+					}
+#endif
+					if (allowed)
 					{
 						slot->setPlayerTemplate(val);
 						if (val == PLAYERTEMPLATE_OBSERVER)
@@ -535,7 +573,12 @@ void LANAPI::OnGameJoin( ReturnType ret, LANGameInfo *theGame )
 	if (ret == RET_OK)
 	{
 		LANbuttonPushed = true;
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 11/12/2026 A 12 slot game opens the 12 row layout.
+		TheShell->push( GenOnlineLayoutForSlots("Menus/LanGameOptionsMenu.wnd", m_currentGame ? m_currentGame->getSlotCount() : GENONLINE_RETAIL_SLOTS) );
+#else
 		TheShell->push( "Menus/LanGameOptionsMenu.wnd" );
+#endif
 		//lanUpdateSlotList();
 
 		LANPreferences pref;
@@ -626,7 +669,12 @@ void LANAPI::OnGameCreate( ReturnType ret )
 	{
 
 		LANbuttonPushed = true;
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 11/12/2026 A 12 slot game opens the 12 row layout.
+		TheShell->push( GenOnlineLayoutForSlots("Menus/LanGameOptionsMenu.wnd", m_currentGame ? m_currentGame->getSlotCount() : GENONLINE_RETAIL_SLOTS) );
+#else
 		TheShell->push( "Menus/LanGameOptionsMenu.wnd" );
+#endif
 
 		RequestLobbyLeave( false );
 		//RequestGameAnnounce(); // can't do this here, since we don't have a map set

@@ -73,34 +73,34 @@
 namespace
 {
 
-// 800x600 layout units. The window keeps its right edge on the communicator button and its top under the dock.
-constexpr Int WINDOW_WIDTH = 320;
-constexpr Int LIST_WIDTH = 136;
-constexpr Int CONVERSATION_HEADER = 26;
-constexpr Int NEW_CHAT_ROW = 22;
-constexpr Int CLAN_HEADER = 32;
-constexpr Int INVITE_CARD = 38;
+// 800x600 layout units at the sizes of the menus (20 unit controls, 24 unit tabs, 10 and 8 point text), every size and gap a multiple of 4 like the layout grid, with the window keeping its right edge on the communicator button and its top under the dock.
+constexpr Int WINDOW_WIDTH = 400;
+constexpr Int LIST_WIDTH = 172;
+constexpr Int CONVERSATION_HEADER = 32;
+constexpr Int NEW_CHAT_ROW = 28;
+constexpr Int CLAN_HEADER = 40;
+constexpr Int INVITE_CARD = 48;
 // A display this narrow shows the list or the conversation, never both.
 constexpr Int NARROW_DISPLAY_WIDTH = 1024;
-constexpr Int WINDOW_HEIGHT = 340;
+constexpr Int WINDOW_HEIGHT = 424;
 constexpr Int WINDOW_MIN_BOTTOM_GAP = 8;
 constexpr Int DOCK_GAP = 4;
-constexpr Int PAD = 6;
-constexpr Int HEADER = 26;
-constexpr Int TABS = 18;
-constexpr Int SEARCH = 16;
-constexpr Int TAG_WIDTH = 44;
+constexpr Int PAD = 8;
+constexpr Int HEADER = 32;
+constexpr Int TABS = 24;
+constexpr Int SEARCH = 20;
+constexpr Int TAG_WIDTH = 56;
 constexpr Int BUTTON_GAP = 4;
-constexpr Int GROUP = 14;
-constexpr Int ROW = 24;
-constexpr Int FOOTER = 13;
-constexpr Int BUTTON_HEIGHT = 14;
-constexpr Int EMBLEM = 18;
-constexpr Int HEADER_EMBLEM = 18;
+constexpr Int GROUP = 20;
+constexpr Int ROW = 28;
+constexpr Int FOOTER = 20;
+constexpr Int BUTTON_HEIGHT = 20;
+constexpr Int EMBLEM = 20;
+constexpr Int HEADER_EMBLEM = 20;
 constexpr Int REFRESH_MS = 500;
 constexpr Int CARD_MATCHES = 3;
-constexpr Int MENU_ROW = 15;
-constexpr Int SCROLL_COLUMN = 14;
+constexpr Int MENU_ROW = 20;
+constexpr Int SCROLL_COLUMN = 21; ///< in screen pixels like the kit list scroll bar
 
 enum HitKind
 {
@@ -115,7 +115,8 @@ enum HitKind
 	HIT_BACK,
 	HIT_MANAGE_ITEM,
 	HIT_SCROLL_UP,
-	HIT_SCROLL_DOWN
+	HIT_SCROLL_DOWN,
+	HIT_SCROLL_TRACK
 };
 
 enum ButtonAction
@@ -150,6 +151,7 @@ enum ButtonAction
 	BUTTON_DECLINE_INVITE,
 	BUTTON_PICK,
 	BUTTON_NEW_GROUP,
+	BUTTON_SORT,
 	BUTTON_CREATE_GROUP,
 	BUTTON_ADD_PICKED,
 	BUTTON_CANCEL_PICK,
@@ -272,6 +274,9 @@ struct TopRow
 GameWindow *s_parent = nullptr;
 GameWindow *s_search = nullptr;
 GameWindow *s_tag = nullptr;
+// The third entry filters the conversation list by name and shows on the Messages tab only.
+GameWindow *s_filter = nullptr;
+Bool s_filterShown = FALSE;
 const char *s_hintKey = nullptr;
 Pick s_pick;
 Confirm s_confirm;
@@ -312,6 +317,19 @@ int64_t s_selected = -1;
 Bool s_selectedSeen = FALSE;
 Bool s_showConversation = FALSE;
 Int s_first[VIEW_COUNT] = {};
+// The scroll track of each list as last drawn, so the mouse can drag its thumb.
+struct ScrollTrack
+{
+	Int top = 0;
+	Int travel = 0;
+	Int thumbTop = 0;
+	Int thumbHeight = 0;
+	Int hidden = 0;
+};
+ScrollTrack s_scrollTrack[VIEW_COUNT];
+// The list whose scroll thumb the mouse holds, -1 while none, and the height of the grab point inside the thumb.
+Int s_scrollDragView = -1;
+Int s_scrollDragOffset = 0;
 // The player whose action menu is open and the screen point it opens at, -1 while no menu is open.
 int64_t s_menuUser = -1;
 int64_t s_menuGroup = 0;
@@ -364,8 +382,11 @@ Color lineColor()
 	return GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 55, 168, 255));
 }
 
-// The WINDOW_FILL of odd/design/DECISION.md that the other Hairline popups use, so the lobby shows through the window.
-const Color WINDOW_FILL = GameMakeColor(7, 10, 24, 232);
+// The lobby shows through the window.
+static Color windowFill()
+{
+	return GOUIColor(GOUICOLOR_WINDOW_FILL, GameMakeColor(0, 0, 0, 230));
+}
 
 Color stripFill()
 {
@@ -474,6 +495,17 @@ std::wstring searchText()
 	return text.str();
 }
 
+std::wstring filterText()
+{
+	if (s_filter == nullptr)
+	{
+		return std::wstring();
+	}
+	UnicodeString text = GadgetTextEntryGetText(s_filter);
+	text.trim();
+	return text.str();
+}
+
 void requestStats(const std::vector<int64_t> &users)
 {
 	GenOnlineStatsInterface *pStats = GenOnlineServicesManager::GetInterface<GenOnlineStatsInterface>();
@@ -572,6 +604,13 @@ UnicodeString buttonLabel(ButtonAction action, int64_t user)
 	case BUTTON_DECLINE_INVITE: return TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOClanDecline", L"Decline");
 	case BUTTON_PICK: return s_pick.chosen.contains(user) ? TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOGroupChosen", L"Chosen") : TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOGroupChoose", L"Choose");
 	case BUTTON_NEW_GROUP: return TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOChatNew", L"+ New chat");
+	case BUTTON_SORT:
+		switch (GenOnlineServicesManager::Settings.Social_ConversationSort())
+		{
+		case 1: return TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOChatSortOnline", L"Sort: Online");
+		case 2: return TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOChatSortName", L"Sort: Name");
+		default: return TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOChatSortRecent", L"Sort: Recent");
+		}
 	case BUTTON_INVITE_JOIN: return TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOJoin", L"Join");
 	case BUTTON_INVITE_DISMISS: return TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOInviteDismiss", L"Dismiss");
 	case BUTTON_MANAGE: return TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOClanManage", L"Manage");
@@ -1016,7 +1055,7 @@ std::wstring conversationActivity(const GenOnlineRealtime::ConversationEntry &en
 	}
 	if (entry.blockedInMatch)
 	{
-		text += L" \u00B7 in match";
+		text += L" \x00B7 in match";
 	}
 	return text;
 }
@@ -1028,7 +1067,7 @@ void addFriendButtons(Item &item, const FriendsEntry &entry)
 	if (lobby != nullptr)
 	{
 		wchar_t count[24];
-		swprintf(count, 24, L" \u00B7 %d/%d", lobby->current_players, lobby->max_players);
+		swprintf(count, 24, L" \x00B7 %d/%d", lobby->current_players, lobby->max_players);
 		item.activity = L"In lobby " + from_utf8(lobby->name) + count;
 	}
 	if (lobby != nullptr && canJoin(*lobby))
@@ -1054,9 +1093,16 @@ void buildMessages(GenOnlineSocialInterface *social, std::vector<int64_t> &users
 	{
 		s_friendsOnline += pair.second.online ? 1 : 0;
 	}
+	const std::wstring filter = lowered(filterText());
+	Int conversations = 0;
 	for (const GenOnlineRealtime::ConversationEntry &entry : GenOnlineGetConversationList())
 	{
 		s_messagesUnread += entry.unread > 0 ? 1 : 0;
+		++conversations;
+		if (!matchesFilter(filter, from_utf8(entry.name)))
+		{
+			continue;
+		}
 		Item item;
 		item.conversation = TRUE;
 		item.key = entry.key;
@@ -1089,7 +1135,19 @@ void buildMessages(GenOnlineSocialInterface *social, std::vector<int64_t> &users
 		}
 		items.push_back(item);
 	}
-	s_conversations = (Int)items.size();
+	s_conversations = conversations;
+	// The list arrives newest activity first, and a stable sort keeps that order inside each group.
+	switch (GenOnlineServicesManager::Settings.Social_ConversationSort())
+	{
+	case 1:
+		std::stable_sort(items.begin(), items.end(), [](const Item &a, const Item &b) { return (a.dot == "offline") < (b.dot == "offline"); });
+		break;
+	case 2:
+		std::stable_sort(items.begin(), items.end(), [](const Item &a, const Item &b) { return lowered(a.name) < lowered(b.name); });
+		break;
+	default:
+		break;
+	}
 }
 
 void buildClan(GenOnlineSocialInterface *social, std::vector<int64_t> &users)
@@ -1863,6 +1921,11 @@ void runTopAction(ButtonAction action)
 	case BUTTON_NEW_GROUP:
 		startPicker(0);
 		return;
+	case BUTTON_SORT:
+		GenOnlineServicesManager::Settings.Social_SetConversationSort((GenOnlineServicesManager::Settings.Social_ConversationSort() + 1) % 3);
+		s_first[VIEW_MESSAGES] = 0;
+		s_dirty = TRUE;
+		return;
 	case BUTTON_INVITE_JOIN:
 	case BUTTON_INVITE_DISMISS:
 	{
@@ -2157,7 +2220,7 @@ void drawKindIcon(const Item &item, Int x, Int y, Int size)
 		return;
 	}
 	Color fill = GameMakeColor(24, 44, 120, 255);
-	Color frame = GameMakeColor(98, 109, 250, 255);
+	Color frame = GameMakeColor(37, 52, 255, 255);
 	std::wstring label = L"GRP";
 	if (item.kind == static_cast<Int>(ConversationKind::Clan))
 	{
@@ -2252,45 +2315,63 @@ void drawKitPill(KitScrollImage first, Int x, Int top, Int width, Int bottom)
 	}
 }
 
-// The scroll column of the lobby lists: a frame line, the arrow chevrons and the track with its thumb.
-void drawScrollColumn(Int left, Int top, Int bottom, Int first, Int visible, Int total, Int mouseX, Int mouseY)
+// The scroll column of the lobby lists: a frame line, then the arrow cells and the thumb box between them, like the kit list scroll bar.
+void drawScrollColumn(Int view, Int left, Int top, Int bottom, Int first, Int visible, Int total, Int mouseX, Int mouseY)
 {
-	const Int width = GameWindowManager::winScaleLayoutSize(SCROLL_COLUMN);
+	const Int width = SCROLL_COLUMN;
 	const Int line = GadgetListBoxGetKitScrollLineWidth();
 	GadgetListBoxDrawKitLines(left - line, top, line, bottom - top, TRUE, FALSE, FALSE, FALSE);
 	const Rect up = { left, top, left + width, top + width };
 	const Rect down = { left, bottom - width, left + width, bottom };
 	s_hits.push_back({ up, HIT_SCROLL_UP, -1, 0 });
 	s_hits.push_back({ down, HIT_SCROLL_DOWN, -1, 0 });
+	Int cellX, cellWidth;
+	GadgetListBoxGetKitScrollSpan(KIT_SCROLL_SPAN_CONTENT, left, width, &cellX, &cellWidth);
 	Int chevronX, chevronWidth;
 	GadgetListBoxGetKitScrollSpan(KIT_SCROLL_SPAN_CHEVRON, left, width, &chevronX, &chevronWidth);
 	const Rect arrows[2] = { up, down };
 	for (Int i = 0; i < 2; ++i)
 	{
 		const Bool atEnd = i == 0 ? first <= 0 : first + visible >= total;
-		const Int base = i == 0 ? KIT_SCROLL_UP : KIT_SCROLL_DOWN;
 		const Int state = atEnd ? 3 : arrows[i].contains(mouseX, mouseY) ? 1 : 0;
+		// The cell sits on the thumb side of its button like the list scroll bar cells.
+		const Int cellTop = i == 0 ? up.bottom - cellWidth : down.top;
+		TheWindowManager->winDrawImage(GadgetListBoxGetKitScrollImage(static_cast<KitScrollImage>(KIT_SCROLL_CELL + state)), cellX, cellTop, cellX + cellWidth, cellTop + cellWidth);
+		const Int base = i == 0 ? KIT_SCROLL_UP : KIT_SCROLL_DOWN;
 		const Image *image = GadgetListBoxGetKitScrollImage(static_cast<KitScrollImage>(base + state));
-		const Int chevronHeight = image->getImageWidth() > 0 ? (std::min)(width, (image->getImageHeight() * chevronWidth + image->getImageWidth() / 2) / image->getImageWidth()) : chevronWidth;
-		const Int chevronY = arrows[i].top + (width - chevronHeight) / 2;
+		const Int chevronHeight = image->getImageWidth() > 0 ? (std::min)(cellWidth, (image->getImageHeight() * chevronWidth + image->getImageWidth() / 2) / image->getImageWidth()) : chevronWidth;
+		const Int chevronY = cellTop + (cellWidth - chevronHeight) / 2;
 		TheWindowManager->winDrawImage(image, chevronX, chevronY, chevronX + chevronWidth, chevronY + chevronHeight);
 	}
-	Int pillX, pillWidth;
-	GadgetListBoxGetKitScrollSpan(KIT_SCROLL_SPAN_PILL, left, width, &pillX, &pillWidth);
-	const Int trackTop = up.bottom + GameWindowManager::winScaleLayoutSize(2);
-	const Int trackBottom = down.top - GameWindowManager::winScaleLayoutSize(2);
+	const Int trackTop = up.bottom + 1;
+	const Int trackBottom = down.top - 1;
 	if (trackBottom <= trackTop)
 	{
 		return;
 	}
-	drawKitPill(KIT_SCROLL_TRACK_TOP, pillX, trackTop, pillWidth, trackBottom);
 	const Int track = trackBottom - trackTop;
-	const Int thumbHeight = (std::max)(pillWidth * 2, track * visible / total);
+	const Int thumbHeight = (std::min)(track, (std::max)(cellWidth, track * visible / total));
 	const Int travel = track - thumbHeight;
 	const Int hidden = total - visible;
 	const Int thumbTop = trackTop + (hidden > 0 ? travel * first / hidden : 0);
-	const Bool hot = mouseX >= left && mouseX < left + width && mouseY >= trackTop && mouseY < trackBottom;
-	drawKitPill(hot ? KIT_SCROLL_THUMB_HILITE_TOP : KIT_SCROLL_THUMB_TOP, pillX, thumbTop, pillWidth, thumbTop + thumbHeight);
+	const Bool hot = s_scrollDragView == view || (mouseX >= left && mouseX < left + width && mouseY >= trackTop && mouseY < trackBottom);
+	Int thumbX, thumbWidth;
+	GadgetListBoxGetKitScrollSpan(KIT_SCROLL_SPAN_THUMB, left, width, &thumbX, &thumbWidth);
+	drawKitPill(hot ? KIT_SCROLL_THUMB_HILITE_TOP : KIT_SCROLL_THUMB_TOP, thumbX, thumbTop, thumbWidth, thumbTop + thumbHeight);
+	s_scrollTrack[view] = { trackTop, travel, thumbTop, thumbHeight, hidden };
+	s_hits.push_back({ { left, trackTop, left + width, trackBottom }, HIT_SCROLL_TRACK, -1, view });
+}
+
+// Moves the dragged list so its thumb follows the mouse, keeping the grab point under it.
+void scrollDragTo(Int mouseY)
+{
+	const ScrollTrack &track = s_scrollTrack[s_scrollDragView];
+	if (track.travel <= 0 || track.hidden <= 0)
+	{
+		return;
+	}
+	const Int offset = std::clamp(mouseY - s_scrollDragOffset - track.top, 0, track.travel);
+	s_first[s_scrollDragView] = (offset * track.hidden + track.travel / 2) / track.travel;
 }
 
 void drawList(const Rect &listArea, Int view, Int mouseX, Int mouseY)
@@ -2309,6 +2390,11 @@ void drawList(const Rect &listArea, Int view, Int mouseX, Int mouseY)
 			L"Nobody is blocked",
 			L"No friends to choose yet.",
 		};
+		if (view == VIEW_MESSAGES && !filterText().empty())
+		{
+			drawText(s_textSmall, UnicodeString(L"No conversation matches the search."), area.left + scaleX(PAD), top + scaleY(4), top + scaleY(4 + ROW), area.right - scaleX(PAD), muted());
+			return;
+		}
 		const Bool bClanInviteOnly = view == VIEW_CLAN && !GenOnlineRealtimeBridge::HasPermission(GenOnlineRealtime::PERMISSION_CLANS_CREATE);
 		drawText(s_textSmall, UnicodeString(bClanInviteOnly ? L"You are not in a clan. A clan invite shows here." : empty[view]), area.left + scaleX(PAD), top + scaleY(4), top + scaleY(4 + ROW), area.right - scaleX(PAD), muted());
 		return;
@@ -2327,7 +2413,7 @@ void drawList(const Rect &listArea, Int view, Int mouseX, Int mouseY)
 	const Bool scrolls = maxFirst > 0 && GadgetListBoxHasKitScrollBar();
 	if (scrolls)
 	{
-		area.right -= GameWindowManager::winScaleLayoutSize(SCROLL_COLUMN);
+		area.right -= SCROLL_COLUMN;
 	}
 
 	Int y = top + scaleY(2);
@@ -2357,7 +2443,7 @@ void drawList(const Rect &listArea, Int view, Int mouseX, Int mouseY)
 	if (scrolls)
 	{
 		const Int total = (Int)items.size();
-		drawScrollColumn(area.right, top, bottom, s_first[view], total - maxFirst, total, mouseX, mouseY);
+		drawScrollColumn(view, area.right, top, bottom, s_first[view], total - maxFirst, total, mouseX, mouseY);
 	}
 }
 
@@ -2527,7 +2613,7 @@ Int drawInviteCard(const Rect &conv, Int top, Int mouseX, Int mouseY)
 	const Bool pending = state == LobbyInviteState::Pending;
 	const Rect card = { conv.left + pad, top + gap, conv.right - pad, top + gap + cardHeight };
 	TheWindowManager->winFillRect(GOUIColor(GOUICOLOR_FIELD_FILL, GameMakeColor(12, 16, 42, 255)), 1.0f, card.left, card.top, card.right, card.bottom);
-	GadgetListBoxDrawKitFrame(pending ? GOUIColor(GOUICOLOR_LINE_HILITE, GameMakeColor(98, 109, 250, 255)) : lineColor(), card.left, card.top, card.right - card.left, card.bottom - card.top);
+	GadgetListBoxDrawKitFrame(pending ? GOUIColor(GOUICOLOR_LINE_HILITE, GameMakeColor(37, 52, 255, 255)) : lineColor(), card.left, card.top, card.right - card.left, card.bottom - card.top);
 
 	Int right = card.right - pad;
 	if (pending)
@@ -2543,10 +2629,10 @@ Int drawInviteCard(const Rect &conv, Int top, Int mouseX, Int mouseY)
 		}
 	}
 	const WideChar *stateText = state == LobbyInviteState::Expired ? L"Expired" : state == LobbyInviteState::Acted ? L"Answered" : L"";
-	std::wstring details = from_utf8(s_card.card.mapName.empty() ? std::string("Unknown map") : s_card.card.mapName) + L" \u00B7 " + std::to_wstring(s_card.card.players) + L"/" + std::to_wstring(s_card.card.maxPlayers) + L" players";
+	std::wstring details = from_utf8(s_card.card.mapName.empty() ? std::string("Unknown map") : s_card.card.mapName) + L" \x00B7 " + std::to_wstring(s_card.card.players) + L"/" + std::to_wstring(s_card.card.maxPlayers) + L" players";
 	if (!pending)
 	{
-		details += L" \u00B7 " + std::wstring(stateText);
+		details += L" \x00B7 " + std::wstring(stateText);
 	}
 	const UnicodeString title = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOLobbyInviteTitle", L"Game invite");
 	s_textName->setText(UnicodeString(L"A"));
@@ -2657,10 +2743,22 @@ void drawMessagesTab(const Rect &window, Int top, Int bottom, Int mouseX, Int mo
 	if (showList)
 	{
 		const Int newChatHeight = scaleY(NEW_CHAT_ROW);
-		const Rect button = { list.left + pad, list.top + scaleY(4), list.right - pad, list.top + newChatHeight - scaleY(4) };
+		const UnicodeString sortLabel = buttonLabel(BUTTON_SORT, 0);
+		const Rect sort = { list.right - pad - buttonWidth(sortLabel), list.top + scaleY(4), list.right - pad, list.top + newChatHeight - scaleY(4) };
+		const Rect button = { list.left + pad, sort.top, sort.left - scaleX(BUTTON_GAP), sort.bottom };
 		s_hits.push_back({ button, HIT_ACTION, 0, BUTTON_NEW_GROUP });
 		drawButton(button, buttonLabel(BUTTON_NEW_GROUP, 0), STYLE_PLAIN, button.contains(mouseX, mouseY));
-		drawList({ list.left, list.top + newChatHeight, list.right, list.bottom }, VIEW_MESSAGES, mouseX, mouseY);
+		s_hits.push_back({ sort, HIT_ACTION, 0, BUTTON_SORT });
+		drawButton(sort, sortLabel, STYLE_PLAIN, sort.contains(mouseX, mouseY));
+		Int listTop = list.top + newChatHeight;
+		if (s_filter != nullptr)
+		{
+			s_filterShown = TRUE;
+			s_filter->winSetPosition(list.left + pad - window.left, listTop - window.top);
+			s_filter->winSetSize(list.right - list.left - 2 * pad, scaleY(SEARCH));
+			listTop += scaleY(SEARCH) + scaleY(4);
+		}
+		drawList({ list.left, listTop, list.right, list.bottom }, VIEW_MESSAGES, mouseX, mouseY);
 	}
 	if (showConversation)
 	{
@@ -2704,7 +2802,7 @@ void drawPopupMenu(ButtonAction anchorAction, const std::vector<PopupItem> &entr
 	const Int height = (Int)entries.size() * row + 2 * frameInset();
 	const Int left = (std::max)(0, anchor.right - width);
 	const Int top = anchor.bottom + scaleY(2);
-	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 250), 1.0f, left, top, left + width, top + height);
+	TheWindowManager->winFillRect(GOUIColor(GOUICOLOR_POPUP_FILL, GameMakeColor(0, 0, 0, 240)), 1.0f, left, top, left + width, top + height);
 	GadgetListBoxDrawKitFrame(lineColor(), left, top, width, height);
 	for (Int i = 0; i < (Int)entries.size(); ++i)
 	{
@@ -2816,7 +2914,8 @@ void drawCommunicator(GameWindow *window, WinInstanceData *)
 
 	const MouseIO *mouse = TheMouse->getMouseStatus();
 	s_hits.clear();
-	TheWindowManager->winFillRect(WINDOW_FILL, 1.0f, rect.left, rect.top, rect.right, rect.bottom);
+	s_filterShown = FALSE;
+	TheWindowManager->winFillRect(windowFill(), 1.0f, rect.left, rect.top, rect.right, rect.bottom);
 	GadgetListBoxDrawKitFrame(lineColor(), rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top);
 	// The status menu and the player menu lie over the tabs and rows, so nothing under them lights while one is open.
 	const Bool menuOpen = s_menuUser > 0 || s_manageOpen;
@@ -2843,6 +2942,10 @@ void drawCommunicator(GameWindow *window, WinInstanceData *)
 			top += scaleY(SEARCH + 2 * PAD);
 		}
 		drawList({ rect.left + frameInset(), top, rect.right - frameInset(), bottom }, currentView(), underX, underY);
+	}
+	if (s_filter != nullptr)
+	{
+		s_filter->winHide(!s_filterShown);
 	}
 	drawFooter(rect);
 	if (s_manageOpen)
@@ -2937,15 +3040,30 @@ void drawPlayerMenu(Int mouseX, Int mouseY)
 		width = (std::max)(width, textWidth(s_textName, buttonLabel(action, s_menuUser)));
 	}
 	width += 2 * pad;
-	const Int height = (Int)actions.size() * row + 2 * frameInset();
+	// The card of the player sits above the entries, the same card the other player menus show.
+	GenOnlinePlayerCardInfo card;
+	card.user = s_menuUser;
+	card.name = UnicodeString(playerName(s_menuUser).c_str());
+	const Item *cardItem = findItem(s_menuUser);
+	if (cardItem != nullptr)
+	{
+		card.presence = cardItem->dot;
+		card.activity = UnicodeString(cardItem->activity.c_str());
+	}
+	width = (std::max)(width, GenOnlinePlayerCardHeaderWidth() + 2 * frameInset());
+	const Int cardHeight = GenOnlineDrawPlayerCardHeader(card, 0, 0, width - 2 * frameInset(), FALSE) + frameInset();
+	const Int height = cardHeight + (Int)actions.size() * row + 2 * frameInset();
 	// The menu opens at the click and stays on screen.
 	const Int left = std::clamp<Int>(s_menuX, 0, (std::max)(0, (Int)TheDisplay->getWidth() - width));
 	const Int top = std::clamp<Int>(s_menuY, 0, (std::max)(0, (Int)TheDisplay->getHeight() - height));
-	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 250), 1.0f, left, top, left + width, top + height);
+	TheWindowManager->winFillRect(GOUIColor(GOUICOLOR_POPUP_FILL, GameMakeColor(0, 0, 0, 240)), 1.0f, left, top, left + width, top + height);
 	GadgetListBoxDrawKitFrame(lineColor(), left, top, width, height);
+	GenOnlineDrawPlayerCardHeader(card, left + frameInset(), top + frameInset(), width - 2 * frameInset(), TRUE);
+	TheWindowManager->winFillRect(lineColor(), 1.0f, left + frameInset(), top + cardHeight, left + width - frameInset(), top + cardHeight + frameInset());
+	const Int entriesTop = top + cardHeight;
 	for (Int i = 0; i < (Int)actions.size(); ++i)
 	{
-		Hit hit = { { left + frameInset(), top + frameInset() + i * row, left + width - frameInset(), top + frameInset() + (i + 1) * row }, HIT_MENU_ITEM, s_menuUser, actions[i] };
+		Hit hit = { { left + frameInset(), entriesTop + frameInset() + i * row, left + width - frameInset(), entriesTop + frameInset() + (i + 1) * row }, HIT_MENU_ITEM, s_menuUser, actions[i] };
 		// The menu lies over the list, so its entries are hit tested first.
 		s_hits.insert(s_hits.begin(), hit);
 		const Bool hot = hit.rect.contains(mouseX, mouseY);
@@ -3264,9 +3382,9 @@ void GenOnlineBuddyOverlayInit(WindowLayout *layout, void *userData)
 	}
 
 	s_parent = layout->getFirstWindow();
-	s_textName = newString("GOLabelSmall");
-	s_textSmall = newString("GOLabelTiny");
-	s_textTiny = newString("GOLabelTiny");
+	s_textName = newString("GOLabelRegular");
+	s_textSmall = newString("GOLabelSmall");
+	s_textTiny = newString("GOLabelSmall");
 	s_moved = FALSE;
 	s_dragging = FALSE;
 	const Int savedX = GenOnlineServicesManager::Settings.Social_CommunicatorX();
@@ -3291,6 +3409,7 @@ void GenOnlineBuddyOverlayInit(WindowLayout *layout, void *userData)
 	s_menuGroup = 0;
 	s_pick = Pick();
 	s_dirty = TRUE;
+	s_scrollDragView = -1;
 	for (Int &first : s_first)
 	{
 		first = 0;
@@ -3300,7 +3419,7 @@ void GenOnlineBuddyOverlayInit(WindowLayout *layout, void *userData)
 	{
 		s_parent->winSetDrawFunc(drawCommunicator);
 		s_parent->winSetTooltipFunc(rowTooltip);
-		GameFont *font = TheHeaderTemplateManager->getFontFromTemplate("GOLabelSmall");
+		GameFont *font = TheHeaderTemplateManager->getFontFromTemplate("GOTextEntry");
 		WinInstanceData instance;
 		instance.init();
 		instance.m_style = GWS_ENTRY_FIELD;
@@ -3334,8 +3453,23 @@ void GenOnlineBuddyOverlayInit(WindowLayout *layout, void *userData)
 			s_tag->winSetEnabledTextColors(WHITE, BLACK);
 			s_tag->winSetHiliteTextColors(WHITE, BLACK);
 			s_tag->winSetDisabledTextColors(WHITE, BLACK);
-			GenOnlineMakeKitSearchField(s_tag, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOClanTagHint", L"Tag"));
+			GenOnlineSetKitFieldHint(s_tag, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOClanTagHint", L"Tag"));
 			s_tag->winHide(TRUE);
+		}
+		entryData.maxTextLen = 32;
+		s_filter = TheWindowManager->gogoGadgetTextEntry(s_parent, WIN_STATUS_ENABLED | WIN_STATUS_IMAGE, 0, 0, scaleX(100), scaleY(SEARCH), &instance, &entryData, font, FALSE);
+		if (s_filter != nullptr)
+		{
+			if (font != nullptr)
+			{
+				GadgetTextEntrySetFont(s_filter, font);
+			}
+			GenOnlineSetKitTextEntryArt(s_filter);
+			s_filter->winSetEnabledTextColors(WHITE, BLACK);
+			s_filter->winSetHiliteTextColors(WHITE, BLACK);
+			s_filter->winSetDisabledTextColors(WHITE, BLACK);
+			GenOnlineMakeKitSearchField(s_filter, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOChatSearchHint", L"Search conversations"));
+			s_filter->winHide(TRUE);
 		}
 		const Rect rect = windowRect();
 		s_parent->winSetPosition(rect.left, rect.top);
@@ -3370,6 +3504,7 @@ void GenOnlineBuddyOverlayShutdown(WindowLayout *layout, void *userData)
 	freeString(s_textTiny);
 	s_search = nullptr;
 	s_tag = nullptr;
+	s_filter = nullptr;
 	s_hintKey = nullptr;
 	s_pick = Pick();
 	s_parent = nullptr;
@@ -3407,7 +3542,20 @@ WindowMsgHandledType GenOnlineBuddyOverlayInput(GameWindow *window, UnsignedInt 
 	case GWM_RIGHT_DOWN:
 	{
 		const Rect rect = windowRect();
-		if (msg == GWM_LEFT_DOWN && s_menuUser <= 0 && hitAt(mouse->pos.x, mouse->pos.y) == nullptr
+		const Hit *pressed = hitAt(mouse->pos.x, mouse->pos.y);
+		if (msg == GWM_LEFT_DOWN && s_menuUser <= 0 && !s_manageOpen && pressed != nullptr && pressed->kind == HIT_SCROLL_TRACK)
+		{
+			// A press on the thumb keeps its grab point, a press beside it centres the thumb on the mouse.
+			const ScrollTrack &track = s_scrollTrack[pressed->value];
+			const Bool onThumb = mouse->pos.y >= track.thumbTop && mouse->pos.y < track.thumbTop + track.thumbHeight;
+			s_scrollDragView = pressed->value;
+			s_scrollDragOffset = onThumb ? mouse->pos.y - track.thumbTop : track.thumbHeight / 2;
+			scrollDragTo(mouse->pos.y);
+			TheWindowManager->winCapture(window);
+			GenOnlinePlayKitClick();
+			return MSG_HANDLED;
+		}
+		if (msg == GWM_LEFT_DOWN && s_menuUser <= 0 && pressed == nullptr
 			&& mouse->pos.x >= rect.left && mouse->pos.x < rect.right && mouse->pos.y >= rect.top && mouse->pos.y < rect.top + scaleY(HEADER))
 		{
 			// The title bar is the handle, the close button and the status pill keep their clicks.
@@ -3417,13 +3565,18 @@ WindowMsgHandledType GenOnlineBuddyOverlayInput(GameWindow *window, UnsignedInt 
 			TheWindowManager->winCapture(window);
 			return MSG_HANDLED;
 		}
-		if (hitAt(mouse->pos.x, mouse->pos.y) != nullptr)
+		if (pressed != nullptr)
 		{
 			GenOnlinePlayKitClick();
 		}
 		return MSG_HANDLED;
 	}
 	case GWM_LEFT_DRAG:
+		if (s_scrollDragView >= 0)
+		{
+			scrollDragTo(mouse->pos.y);
+			return MSG_HANDLED;
+		}
 		if (s_dragging)
 		{
 			s_moved = TRUE;
@@ -3433,6 +3586,12 @@ WindowMsgHandledType GenOnlineBuddyOverlayInput(GameWindow *window, UnsignedInt 
 		}
 		return MSG_IGNORED;
 	case GWM_LEFT_UP:
+		if (s_scrollDragView >= 0)
+		{
+			s_scrollDragView = -1;
+			TheWindowManager->winRelease(window);
+			return MSG_HANDLED;
+		}
 		if (s_dragging)
 		{
 			s_dragging = FALSE;
@@ -3448,10 +3607,12 @@ WindowMsgHandledType GenOnlineBuddyOverlayInput(GameWindow *window, UnsignedInt 
 		return MSG_HANDLED;
 	case GWM_RIGHT_UP:
 	{
-		// A right click on a player opens the same action menu as a left click.
+		// A friend without a row button, such as an offline friend, is only a direct conversation row keyed by the user id of the friend.
 		closeMenu();
 		const Hit *hit = hitAt(mouse->pos.x, mouse->pos.y);
-		if (hit != nullptr && (hit->kind == HIT_ROW || hit->kind == HIT_BUTTON) && hit->user > 0)
+		const Bool playerHit = hit != nullptr && (hit->kind == HIT_ROW || hit->kind == HIT_BUTTON
+			|| (hit->kind == HIT_CONVERSATION && !GenOnlineRealtime::IsGroupConversationKey(hit->user)));
+		if (playerHit && hit->user > 0)
 		{
 			openMenu(hit->user, mouse->pos.x, mouse->pos.y, hit->group);
 		}
@@ -3486,6 +3647,12 @@ WindowMsgHandledType GenOnlineBuddyOverlaySystem(GameWindow *window, UnsignedInt
 			s_dirty = TRUE;
 			return MSG_HANDLED;
 		}
+		if (reinterpret_cast<GameWindow *>(mData1) == s_filter && s_filter != nullptr)
+		{
+			s_first[VIEW_MESSAGES] = 0;
+			s_dirty = TRUE;
+			return MSG_HANDLED;
+		}
 		return MSG_IGNORED;
 	case GEM_EDIT_DONE:
 		if (reinterpret_cast<GameWindow *>(mData1) == s_search && s_search != nullptr)
@@ -3506,6 +3673,22 @@ WindowMsgHandledType GenOnlineBuddyOverlaySystem(GameWindow *window, UnsignedInt
 Bool GenOnlineCommunicatorMenuOpen()
 {
 	return s_menuUser > 0 || s_manageOpen;
+}
+
+Bool GenOnlineCommunicatorOwnsWindow(GameWindow *window)
+{
+	if (GenOnlineDockIsCommunicatorButton(window))
+	{
+		return TRUE;
+	}
+	for (; window != nullptr && s_parent != nullptr; window = window->winGetParent())
+	{
+		if (window == s_parent)
+		{
+			return TRUE;
+		}
+	}
+	return FALSE;
 }
 
 bool GenOnlineCommunicatorCardOpen()

@@ -64,6 +64,9 @@
 #include "GameLogic/ScriptEngine.h"
 #include "GameLogic/SidesList.h"
 #include "GameLogic/TerrainLogic.h"
+#if defined(GENONLINE)
+#include "GameClient/GenOnlineListView.h"
+#endif
 
 
 // PUBLIC DATA ////////////////////////////////////////////////////////////////////////////////////
@@ -1414,16 +1417,39 @@ void GameState::populateSaveGameListbox( GameWindow *listbox, SaveLoadLayoutType
 
 		// add string to listbox
 		index = GadgetListBoxAddEntryText( listbox, displayLabel, color, -1, 0 );
+#if defined(GENONLINE)
+		// GenOnline @tweak arcticdolphin 11/12/2026 Name, map and date, like the replays.
+		{
+			Bool exists = FALSE;
+			UnicodeString mapName = TheGameText->fetch( saveGameInfo->mapLabel, &exists );
+			if( exists == FALSE )
+				mapName.format( L"%S", saveGameInfo->mapLabel.str() );
+			UnicodeString displayDateTimeBuffer;
+			displayDateTimeBuffer.format( L"%s %s", displayTimeBuffer.str(), displayDateBuffer.str() );
+			GadgetListBoxAddEntryText( listbox, mapName, color, index, 1 );
+			GadgetListBoxAddEntryText( listbox, displayDateTimeBuffer, color, index, 2 );
+		}
+#else
 		GadgetListBoxAddEntryText( listbox, displayTimeBuffer, color, index, 1 );
 		GadgetListBoxAddEntryText( listbox, displayDateBuffer, color, index, 2 );
+#endif
 
 		// add this available game info in the user data pointer of that listbox item
 		GadgetListBoxSetItemData( listbox, info, index );
+#if defined(GENONLINE)
+		const UnsignedInt timeKey = GenOnlineListViewTimeKey( systemTime.wYear, systemTime.wMonth, systemTime.wDay,
+			systemTime.wHour, systemTime.wMinute, systemTime.wSecond );
+		GadgetListBoxSetItemData( listbox, (void *)(uintptr_t)timeKey, index, 2 );
+#endif
 
 	}
 
 	// select the top "new game" entry
 	GadgetListBoxSetSelected( listbox, 0 );
+#if defined(GENONLINE)
+	// the new game entry stays first, out of the search and the order
+	GenOnlineListViewRefresh( listbox, layoutType != SLLT_LOAD_ONLY ? 1 : 0 );
+#endif
 
 }
 

@@ -780,7 +780,7 @@ size_t NetPacketChatCommandData::getSize(const NetCommandMsg &msg)
 
 	size_t size = 0;
 	size += sizeof(UnsignedByte);
-	size += textLength * sizeof(WideChar);
+	size += textLength * sizeof(UnsignedShort);
 	size += sizeof(Int);
 	return size;
 }
@@ -839,7 +839,7 @@ size_t NetPacketDisconnectChatCommandData::getSize(const NetCommandMsg &msg)
 
 	size_t size = 0;
 	size += sizeof(UnsignedByte);
-	size += textLength * sizeof(WideChar);
+	size += textLength * sizeof(UnsignedShort);
 	return size;
 }
 
@@ -937,11 +937,7 @@ size_t NetPacketGameCommandData::getSize(const NetCommandMsg &msg)
 			size += arg->getArgCount() * sizeof(UnsignedInt);
 			break;
 		case ARGUMENTDATATYPE_WIDECHAR:
-#ifdef __APPLE__
 			size += arg->getArgCount() * sizeof(UnsignedShort);
-#else
-			size += arg->getArgCount() * sizeof(WideChar);
-#endif
 			break;
 		}
 		arg = arg->getNext();
@@ -1010,11 +1006,7 @@ size_t NetPacketGameCommandData::copyBytes(UnsignedByte *buffer, const NetComman
 			size += network::writePrimitive(buffer + size, arg.timestamp);
 			break;
 		case ARGUMENTDATATYPE_WIDECHAR:
-#ifdef __APPLE__
-			size += network::writePrimitive(buffer + size, (UnsignedShort)arg.wChar);
-#else
-			size += network::writePrimitive(buffer + size, arg.wChar);
-#endif
+			size += network::writePrimitive(buffer + size, network::toWireCodeUnit(arg.wChar));
 			break;
 		}
 	}
@@ -1101,16 +1093,12 @@ size_t NetPacketGameCommandData::readMessage(NetCommandRef &ref, NetPacketBuf bu
 			size += network::readObject(arg.timestamp, buf.offset(size));
 			break;
 		case ARGUMENTDATATYPE_WIDECHAR:
-#ifdef __APPLE__
-			{
-				UnsignedShort c16 = 0;
-				size += network::readObject(c16, buf.offset(size));
-				arg.wChar = (WideChar)c16;
-			}
-#else
-			size += network::readObject(arg.wChar, buf.offset(size));
-#endif
+		{
+			UnsignedShort codeUnit = 0;
+			size += network::readObject(codeUnit, buf.offset(size));
+			arg.wChar = (WideChar)codeUnit;
 			break;
+		}
 		}
 
 		if (size > sizeBefore)

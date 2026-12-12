@@ -18,22 +18,16 @@
 
 // This file contains thread related functions for compatibility with non-windows platforms.
 #pragma once
+#include <functional>
 #include <pthread.h>
 #include <unistd.h>
 
 inline int GetCurrentThreadId()
 {
-#ifdef __APPLE__
-  uint64_t tid;
-  pthread_threadid_np(NULL, &tid);
-  return (int)tid;
-#else
-  return pthread_self();
-#endif
+  return static_cast<int>(std::hash<pthread_t>{}(pthread_self()) & 0x7fffffff);
 }
 
 inline void Sleep(int ms)
 {
   usleep(ms * 1000);
 }
-

@@ -28,10 +28,10 @@ static inline MMRESULT timeEndPeriod(int) { return TIMERR_NOERROR; }
 inline unsigned int timeGetTime()
 {
   struct timespec ts;
-#ifdef __APPLE__
-  clock_gettime(CLOCK_MONOTONIC, &ts);
-#else
+#if defined(CLOCK_BOOTTIME)
   clock_gettime(CLOCK_BOOTTIME, &ts);
+#else
+  clock_gettime(CLOCK_MONOTONIC, &ts);
 #endif
   return ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
@@ -42,4 +42,3 @@ inline unsigned int GetTickCount()
   // Return ms since boot
   return ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
-

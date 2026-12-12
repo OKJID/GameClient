@@ -134,6 +134,10 @@ static Color defHiliteColor			= 0;
 static Color defSelectedColor		= 0;
 static Color defTextColor				= 0;
 static GameFont  *defFont				= nullptr;
+#if defined(GENONLINE)
+// GenOnline @bugfix bobtista 09/12/2026 parseFont has no access to the file, so winCreateFromScript records where the layout comes from.
+static Bool s_genOnlineMenuLayout = FALSE;
+#endif
 
 //
 // These strings must be in the same order as they are in their definitions
@@ -681,7 +685,7 @@ static Bool parseFont( const char *token, WinInstanceData *instData,
 
 #if defined(GENONLINE)
 	// GenOnline @tweak arcticdolphin 08/11/2026 Layout text scales with the screen height like the layout rows.
-	if( GameWindowManager::winUseLegacyLayoutFonts() == FALSE )
+	if( GameWindowManager::winUseLegacyLayoutFonts( s_genOnlineMenuLayout ) == FALSE )
 		fontSize = GameWindowManager::winScaleLayoutFontSize( fontSize );
 
 #endif
@@ -2834,6 +2838,9 @@ GameWindow *GameWindowManager::winCreateFromScript( AsciiString filenameString,
 		DEBUG_LOG(( "WinCreateFromScript: Cannot access file '%s'.", filename ));
 		return nullptr;
 	}
+#if defined(GENONLINE)
+	s_genOnlineMenuLayout = TheFileSystem->isGenOnlineMenuFile( filepath );
+#endif
 
   // read into memory
   inFile=inFile->convertToRAMFile();
