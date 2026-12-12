@@ -1,0 +1,1 @@
+genonline_platform_use(GenOnlinePluginPlatform Win32)

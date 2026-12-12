@@ -252,17 +252,15 @@ list(APPEND GAMEENGINE_SRC
     Source/GameNetwork/GenOnline/AntiCheat/GenOnlineAntiCheat.cpp
     Source/GameNetwork/GenOnline/GenOnlineLocalApiPipe.cpp
     Source/GameNetwork/GenOnline/Provider/GenOnlinePluginHost.cpp
-    Source/GameNetwork/GenOnline/Provider/GenOnlinePluginPlatformWin32.cpp
     Source/GameNetwork/GenOnline/Provider/GenOnlinePluginTrust.cpp
     Source/GameNetwork/GenOnline/Provider/GenOnlineProviderFactory.cpp
     Source/GameNetwork/GenOnline/WifiLowLatency.cpp
 )
 
-# The plugin platform layer of Windows has a POSIX counterpart that refuses to load plugins.
-if(NOT WIN32)
-    list(REMOVE_ITEM GAMEENGINE_SRC Source/GameNetwork/GenOnline/Provider/GenOnlinePluginPlatformWin32.cpp)
-    list(APPEND GAMEENGINE_SRC Source/GameNetwork/GenOnline/Provider/GenOnlinePluginPlatformPosix.cpp)
-endif()
+genonline_platform_sources(GenOnlinePluginPlatform GAMEENGINE_SRC
+    ADAPTER Win32 Source/GameNetwork/GenOnline/Provider/GenOnlinePluginPlatformWin32.cpp
+    ADAPTER Null Source/GameNetwork/GenOnline/Provider/GenOnlinePluginPlatformNull.cpp
+)
 
 macro(genonline_core_gameengine_targets)
     target_include_directories(corei_gameengine_public INTERFACE

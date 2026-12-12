@@ -25,8 +25,7 @@
 
 #include <openssl/sha.h>
 
-// Locked files, folder listing and module loading need a dlopen port with
-// O_NOFOLLOW and file identities from fstat. Until then every plugin load fails with a clear error.
+// The adapter of a platform without a plugin loader, where every plugin load fails with a clear error.
 namespace GenOnlinePluginPlatform
 {
 namespace
