@@ -1149,7 +1149,7 @@ target_include_directories(z_gameengine PRIVATE
 
 # Force win32 compat shims to the
 # front of the include path so our stub <dinput.h> wins over the dx8 SDK one.
-if(NOT WIN32)
+if(NOT WIN32 AND NOT APPLE)
     target_include_directories(z_gameengine BEFORE PRIVATE
         ${CMAKE_SOURCE_DIR}/Core/Libraries/Source/WWVegas/compat/win32_shims
     )

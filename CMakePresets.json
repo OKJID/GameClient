@@ -248,7 +248,7 @@
             }
         },
         {
-            "name": "macos",
+            "name": "macos-bgfx",
             "inherits": "default-vcpkg",
             "displayName": "macOS VCPKG Release (bgfx Metal, SDL3)",
             "generator": "Ninja",
@@ -272,7 +272,7 @@
         },
         {
             "name": "linux",
-            "inherits": "macos",
+            "inherits": "macos-bgfx",
             "displayName": "Linux VCPKG Release (bgfx Vulkan, SDL3)",
             "condition": {
                 "type": "equals",
@@ -472,8 +472,8 @@
             "targets": ["z_generals"]
         },
         {
-            "name": "macos",
-            "configurePreset": "macos",
+            "name": "macos-bgfx",
+            "configurePreset": "macos-bgfx",
             "displayName": "Build macOS VCPKG Release (bgfx Metal, SDL3)",
             "description": "Build macOS VCPKG Release (bgfx Metal, SDL3)",
             "configuration": "Release",
@@ -752,15 +752,15 @@
             ]
         },
         {
-            "name": "macos",
+            "name": "macos-bgfx",
             "steps": [
                 {
                     "type": "configure",
-                    "name": "macos"
+                    "name": "macos-bgfx"
                 },
                 {
                     "type": "build",
-                    "name": "macos"
+                    "name": "macos-bgfx"
                 }
             ]
         },

@@ -12,7 +12,7 @@ target_include_directories(core_wwcommon INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
-if(NOT WIN32)
+if(NOT WIN32 AND NOT APPLE)
     # The compat shims stand in for the Windows headers off Windows and must win over any SDK copy.
     target_include_directories(core_wwcommon BEFORE INTERFACE
         ${CMAKE_CURRENT_SOURCE_DIR}/compat/win32_shims
@@ -39,7 +39,7 @@ target_include_directories(core_wwvegas INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
-if(NOT WIN32)
+if(NOT WIN32 AND NOT APPLE)
     target_include_directories(core_wwvegas BEFORE INTERFACE
         ${CMAKE_CURRENT_SOURCE_DIR}/compat/win32_shims
     )

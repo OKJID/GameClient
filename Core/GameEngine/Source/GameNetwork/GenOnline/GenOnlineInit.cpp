@@ -2010,6 +2010,7 @@ static LPTOP_LEVEL_EXCEPTION_FILTER s_sentryCrashFilter = nullptr;
 static Bool s_bSentryActive = FALSE;
 static const char* s_sentryOffReason = nullptr;
 
+#if defined(_WIN32)
 // The C runtime ends the process with a fast fail on an invalid argument or a pure virtual call, which no exception filter
 // sees, so raising an exception instead hands it to the crash filters that write the dump and the Sentry report.
 static void RaiseInvalidParameter(const wchar_t*, const wchar_t*, const wchar_t*, unsigned int, uintptr_t)
@@ -2021,11 +2022,14 @@ static void RaisePureCall()
 {
 	RaiseException(STATUS_INVALID_CRUNTIME_PARAMETER, EXCEPTION_NONCONTINUABLE, 0, nullptr);
 }
+#endif
 
 void GenOnlineServicesManager::InitSentry()
 {
+#if defined(_WIN32)
 	_set_invalid_parameter_handler(RaiseInvalidParameter);
 	_set_purecall_handler(RaisePureCall);
+#endif
 
 	// Initialize libcurl global state here, before any plugins (e.g. EasyAntiCheat) are loaded.
 	// This ensures libcurl's internal mutexes are fully initialized before the EAC plugin

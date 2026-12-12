@@ -174,9 +174,12 @@
 #define D3DFOG_EXP2 2
 #define D3DFOG_LINEAR 3
 
-#define D3DMCS_MATERIAL 0
-#define D3DMCS_COLOR1 1
-#define D3DMCS_COLOR2 2
+typedef enum _D3DMATERIALCOLORSOURCE {
+    D3DMCS_MATERIAL = 0,
+    D3DMCS_COLOR1 = 1,
+    D3DMCS_COLOR2 = 2,
+    D3DMCS_FORCE_DWORD = 0x7fffffff
+} D3DMATERIALCOLORSOURCE;
 
 // ── Capabilities flags ─────────────────────────────────────────────────
 

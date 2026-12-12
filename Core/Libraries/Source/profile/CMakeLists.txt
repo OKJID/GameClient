@@ -24,7 +24,7 @@ target_include_directories(core_profile_legacy PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/Include
 )
 
-if(NOT WIN32)
+if(NOT WIN32 AND NOT APPLE)
     target_include_directories(core_profile_legacy BEFORE PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/../WWVegas/compat/win32_shims
         ${CMAKE_CURRENT_SOURCE_DIR}/../WWVegas

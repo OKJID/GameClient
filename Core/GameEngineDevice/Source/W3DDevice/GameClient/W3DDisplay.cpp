@@ -854,7 +854,7 @@ void W3DDisplay::getDisplayModeDescription(Int modeIndex, Int *xres, Int *yres, 
 
 void W3DDisplay::setGamma(Real gamma, Real bright, Real contrast, Bool calibrate)
 {
-#if defined(GENONLINE) && !defined(GGC_RENDER_BACKEND_BGFX)
+#if defined(GENONLINE) && !defined(GGC_RENDER_BACKEND_BGFX) && !defined(__APPLE__)
 	// GenOnline @bugfix arcticdolphin 07/12/2026 The D3D9Ex backend changes only the game picture, so a window takes the brightness too.
 	if (m_windowed && !DX8Wrapper::Is_GenOnline_Shader_Gamma())
 		return;
@@ -874,7 +874,7 @@ Bool W3DDisplay::setDisplayMode( UnsignedInt xres, UnsignedInt yres, UnsignedInt
 	const UnsignedInt oldHeight = getHeight();
 	const UnsignedInt oldBitDepth = getBitDepth();
 	const Bool oldWindowed = getWindowed();
-#if defined(GENONLINE) && !defined(GGC_RENDER_BACKEND_BGFX)
+#if defined(GENONLINE) && !defined(GGC_RENDER_BACKEND_BGFX) && !defined(__APPLE__)
 #ifndef __APPLE__
 	// GenOnline @feature arcticdolphin 01/12/2026 The fullscreen mode of settings.client.json comes with every mode change, so it can change while running.
 	const bool oldBorderless = DX8Wrapper::Is_GenOnline_Borderless();
@@ -950,7 +950,7 @@ Bool W3DDisplay::setDisplayMode( UnsignedInt xres, UnsignedInt yres, UnsignedInt
 	}
 
 	//set back to the original mode.
-#if defined(GENONLINE) && !defined(GGC_RENDER_BACKEND_BGFX)
+#if defined(GENONLINE) && !defined(GGC_RENDER_BACKEND_BGFX) && !defined(__APPLE__)
 #ifndef __APPLE__
 	DX8Wrapper::Set_GenOnline_Borderless(oldBorderless);
 #endif
@@ -1218,7 +1218,7 @@ void W3DDisplay::init()
 		DX8Wrapper::Set_GenOnline_Log(genOnlineRenderLog);
 #endif
 #endif
-#if defined(GENONLINE) && !defined(GGC_RENDER_BACKEND_BGFX)
+#if defined(GENONLINE) && !defined(GGC_RENDER_BACKEND_BGFX) && !defined(__APPLE__)
 #ifndef __APPLE__
 		// GenOnline @feature arcticdolphin 22/11/2026 The render settings of settings.client.json pick the Direct3D backend before it starts.
 		DX8Wrapper::Set_GenOnline_Render_Backend(GenOnlineServicesManager::Settings.Render_UseD3D9Ex(), GenOnlineServicesManager::Settings.Render_UseBorderless());

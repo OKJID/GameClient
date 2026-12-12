@@ -211,7 +211,7 @@ target_include_directories(z_gameenginedevice PUBLIC
 # the front of the include path so our stub <dinput.h> wins over the dx8 SDK
 # version that ships with d3d8lib (the SDK header references CLSID_*/IID_*
 # symbols that don't exist on non-Win and unconditionally fail to parse).
-if(NOT WIN32)
+if(NOT WIN32 AND NOT APPLE)
     target_include_directories(z_gameenginedevice BEFORE PRIVATE
         ${CMAKE_SOURCE_DIR}/Core/Libraries/Source/WWVegas/compat/win32_shims
     )

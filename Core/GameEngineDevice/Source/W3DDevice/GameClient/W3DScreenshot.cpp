@@ -266,4 +266,5 @@ void W3D_TakeCompressedScreenshot(ScreenshotFormat format, Int jpegQuality)
 		delete threadData;
 	}
 #endif
+#endif
 }

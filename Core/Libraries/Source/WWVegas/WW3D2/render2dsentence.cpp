@@ -541,8 +541,8 @@ Render2DSentenceClass::Build_Textures ()
 		//
 		//	Create the new texture
 		//
-#if defined(_WIN32)
-		TextureClass *new_texture = W3DNEW TextureClass (desc.Width, desc.Width, WW3D_FORMAT_A4R4G4B4, MIP_LEVELS_1);
+#if defined(_WIN32) || !defined(GGC_RENDER_BACKEND_BGFX)
+		TextureClass *new_texture = W3DNEW TextureClass (desc.Width, desc.Width, desc.Format, MIP_LEVELS_1);
 		SurfaceClass *texture_surface = new_texture->Get_Surface_Level ();
 #else
 		TextureClass *new_texture = Create_Writable_Sentence_Texture (desc.Width, desc.Width, WW3D_FORMAT_A4R4G4B4);
@@ -557,7 +557,7 @@ Render2DSentenceClass::Build_Textures ()
 		//
 		//	Copy the contents of the texture from the surface
 		//
-#if defined(_WIN32)
+#if defined(_WIN32) || !defined(GGC_RENDER_BACKEND_BGFX)
 #if defined(GGC_RENDER_BACKEND_BGFX)
 		texture_surface->Copy (0, 0, 0, 0, desc.Width, desc.Height, curr_surface);
 #else
@@ -1901,7 +1901,7 @@ FontCharsClass::Store_GDI_Char (WCHAR ch)
 {
 #if defined(__APPLE__)
 	const bool use_unicode_font = ch >= 256 && AlternateUnicodeFont != nullptr && AlternateUnicodeFont != this;
-	const FontCharsClass *source_font = use_unicode_font ? AlternateUnicodeFont : this;
+	FontCharsClass *source_font = use_unicode_font ? AlternateUnicodeFont : this;
 #if defined(GENONLINE)
 	CTFontRef font = Create_Apple_Chars_Font(source_font->GDIFontName.Peek_Buffer(), source_font->PointSize, source_font->IsBold, source_font->UIFontDataIndex);
 #else
