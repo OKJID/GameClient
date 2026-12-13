@@ -139,6 +139,10 @@ static RectClass makeAtlasSafeUVRect(const Image *image)
 	const Region2D *uv = image->getUV();
 	RectClass uvRect(uv->lo.x, uv->lo.y, uv->hi.x, uv->hi.y);
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix bobtista 13/12/2026 drawImage insets stretched images itself and leaves SAMPLE_EDGES images whole, as retail draws them.
+	return uvRect;
+#else
 	if (!Renderer::Has_Shader_Pipeline())
 	{
 		return uvRect;
@@ -176,6 +180,7 @@ static RectClass makeAtlasSafeUVRect(const Image *image)
 		uvRect.Bottom -= halfV;
 	}
 	return uvRect;
+#endif
 }
 
 //*****************************************************************************************
