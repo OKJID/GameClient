@@ -74,7 +74,7 @@ endif()
 
 # Ships the OpenAL and FFmpeg runtime files and the audio library licenses next to the exe of target
 function(rts_copy_modern_media_files target)
-    if(NOT WIN32 OR NOT RTS_BUILD_OPTION_MODERN_MEDIA)
+    if(NOT RTS_BUILD_OPTION_MODERN_MEDIA)
         return()
     endif()
     find_package(Threads REQUIRED)

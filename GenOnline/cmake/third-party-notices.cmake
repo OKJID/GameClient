@@ -106,6 +106,20 @@ function(_rts_notices_manifest out_var)
             URL "https://github.com/TheSuperHackers/tracy" FILE "${tracy_SOURCE_DIR}/LICENSE")
     endif()
 
+    FetchContent_GetProperties(bgfx_cmake)
+    if(bgfx_cmake_SOURCE_DIR AND TARGET bgfx)
+        _rts_notices_add(manifest ID bgfx NAME "bgfx, bx and bimg" VERSION "bgfx.cmake commit ${GGC_BGFX_CMAKE_GIT_TAG}" LICENSE "BSD-2-Clause"
+            URL "https://github.com/bkaradzic/bgfx" FILE "${bgfx_cmake_SOURCE_DIR}/bgfx/LICENSE")
+        _rts_notices_add(manifest ID astc_encoder NAME "Arm ASTC Encoder, built into bimg" LICENSE "Apache-2.0"
+            URL "https://github.com/ARM-software/astc-encoder" FILE "${bgfx_cmake_SOURCE_DIR}/bimg/3rdparty/astc-encoder/LICENSE.txt")
+    endif()
+
+    FetchContent_GetProperties(sdl3)
+    if(sdl3_SOURCE_DIR AND TARGET SDL3::SDL3)
+        _rts_notices_add(manifest ID sdl3 NAME "SDL3 ${GGC_SDL3_VERSION}" LICENSE "Zlib"
+            URL "https://github.com/libsdl-org/SDL" FILE "${sdl3_SOURCE_DIR}/LICENSE.txt")
+    endif()
+
     FetchContent_GetProperties(dx8)
     if(dx8_SOURCE_DIR AND MSVC)
         _rts_notices_git_commit("${dx8_SOURCE_DIR}" version)
@@ -126,9 +140,11 @@ function(_rts_notices_manifest out_var)
         _rts_notices_add(manifest ID d3d8to9 NAME "d3d8to9" VERSION "commit 3017d01f15d6f6918886fa2bcaea869cf8987341" LICENSE "BSD-2-Clause"
             URL "https://github.com/crosire/d3d8to9" FILE "${RTS_NOTICES_LICENSES}/d3d8to9-LICENSE.txt")
     endif()
-    _rts_notices_add(manifest ID discord_rpc NAME "Discord RPC, shipped as discord-rpc.dll" LICENSE "MIT"
-        URL "https://github.com/discord/discord-rpc"
-        FILE "${CMAKE_SOURCE_DIR}/Core/GameEngine/Source/GameNetwork/GenOnline/Vendor/DiscordRPC/LICENSE.txt")
+    if(WIN32)
+        _rts_notices_add(manifest ID discord_rpc NAME "Discord RPC, shipped as discord-rpc.dll" LICENSE "MIT"
+            URL "https://github.com/discord/discord-rpc"
+            FILE "${CMAKE_SOURCE_DIR}/Core/GameEngine/Source/GameNetwork/GenOnline/Vendor/DiscordRPC/LICENSE.txt")
+    endif()
     _rts_notices_add(manifest ID improved_menus NAME "Improved Menus, the main menu ruler art" LICENSE "MIT"
         URL "https://github.com/ElTioRata/ImprovedMenus" FILE "${RTS_NOTICES_LICENSES}/ImprovedMenus-LICENSE.txt")
 
@@ -164,7 +180,7 @@ function(rts_install_license_files target destination)
         "$<TARGET_FILE_DIR:${target}>/THIRD_PARTY_NOTICES.txt"
         "$<TARGET_FILE_DIR:${target}>/LICENSE-GPL3.txt"
         DESTINATION "${destination}")
-    if(WIN32 AND RTS_BUILD_OPTION_MODERN_MEDIA)
+    if(RTS_BUILD_OPTION_MODERN_MEDIA)
         install(FILES
             "$<TARGET_FILE_DIR:${target}>/audio-libraries-NOTICE.txt"
             "$<TARGET_FILE_DIR:${target}>/ffmpeg-LICENSE.txt"
