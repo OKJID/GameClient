@@ -41,6 +41,11 @@ on:
         default: false
         type: boolean
         description: "Build the benchmarks"
+      client:
+        required: false
+        default: false
+        type: boolean
+        description: "Upload a client folder with the data pack"
 
 jobs:
   build:
@@ -62,8 +67,12 @@ jobs:
       USE_CCACHE: ${{ inputs.preset != 'vc6-weekly' }}
 
     steps:
+      # A client build reads its release tag with git describe, so it needs the history and the tags.
       - name: Checkout Code
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: ${{ inputs.client && 0 || 1 }}
+          filter: ${{ inputs.client && 'tree:0' || '' }}
 
       - name: Cache VC6 Installation
         if: startsWith(inputs.preset, 'vc6')
@@ -255,7 +264,9 @@ jobs:
 
           if ("${{ inputs.preset }}" -like "win32*") {
             $configToUse = if ("${{ inputs.preset }}" -match "debug") { "Debug" } else { "Release" }
-            $files = Get-ChildItem -Path "$buildDir\Core\$configToUse","$buildDir\${{ inputs.game }}\$configToUse" -File |
+            # Presets that build only the game exe produce no Core output folder.
+            $dirs = @("$buildDir\Core\$configToUse", "$buildDir\${{ inputs.game }}\$configToUse") | Where-Object { Test-Path $_ }
+            $files = Get-ChildItem -Path $dirs -File |
               Where-Object { $_.Extension -in @(".exe", ".dll", ".pdb") } -Verbose
           } else {
             $files = Get-ChildItem -Path "$buildDir\Core","$buildDir\${{ inputs.game }}" -File |
@@ -269,5 +280,34 @@ jobs:
         with:
           name: ${{ inputs.game }}-${{ inputs.preset }}${{ inputs.tools && '+t' || '' }}${{ inputs.extras && '+e' || '' }}
           path: build\${{ inputs.preset }}\${{ inputs.game }}\artifacts
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Stage ${{ inputs.game }} ${{ inputs.preset }} Client Folder
+        if: ${{ inputs.client }}
+        shell: bash
+        run: |
+          # The collect step above has moved the programs and libraries into artifacts.
+          out="build/${{ inputs.preset }}/${{ inputs.game }}"
+          stage="$RUNNER_TEMP/stage"
+          mkdir -p "$stage/data"
+          cp -p "$out"/artifacts/*.exe "$out"/artifacts/*.dll "$out"/Release/*.txt "$stage/"
+
+          tag=$(git describe --tags --match "v[0-9]*" HEAD 2>/dev/null || true)
+          if [[ "$tag" =~ ^v([0-9]{4})\.([0-9]+)\.([0-9]+)(-.*)?$ ]] && (( 10#${BASH_REMATCH[2]} >= 1 && 10#${BASH_REMATCH[2]} <= 12 )); then
+            compat="${BASH_REMATCH[1]}.$((10#${BASH_REMATCH[2]})).$((10#${BASH_REMATCH[3]}))"
+          else
+            date=$(git show -s --format=%ci HEAD)
+            compat="${date:0:4}.$((10#${date:5:2})).0"
+          fi
+          python GenOnline/tools/pack_genonline_data.py zerohour "$compat" "$stage/data"
+          ls -la "$stage" "$stage/data"
+
+      - name: Upload ${{ inputs.game }} ${{ inputs.preset }} Client Artifact
+        if: ${{ inputs.client }}
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: ${{ inputs.game }}-${{ inputs.preset }}-client
+          path: ${{ runner.temp }}/stage
           retention-days: 30
           if-no-files-found: error

@@ -84,6 +84,11 @@ jobs:
           - preset: "win32-vcpkg-debug"
             tools: false
             extras: true
+          - preset: "win32-vcpkg-bgfx-sdl3"
+            tools: false
+            extras: false
+            ffmpeg: true
+            client: true
       fail-fast: false
     uses: ./.github/workflows/genonline-build-toolchain.yml
     with:
@@ -92,8 +97,10 @@ jobs:
       tools: ${{ matrix.tools }}
       extras: ${{ matrix.extras }}
       ffmpeg: ${{ matrix.ffmpeg || false}}
-      tests: true
+      # The bgfx preset has no test preset.
+      tests: ${{ !matrix.client }}
       benchmarks: ${{ matrix.preset == 'win32' }}
+      client: ${{ matrix.client || false }}
     secrets: inherit
 
   build-generalsmd-unix:
