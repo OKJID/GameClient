@@ -1141,6 +1141,11 @@ bool Renderer::Request_Native_Screen_Shot(const char * path)
     return BgfxBackend::Request_Native_Screen_Shot(path);
 }
 
+bool Renderer::Request_Screen_Shot_Pixels(ScreenShotPixelsCallback callback, void * context)
+{
+    return BgfxBackend::Request_Screen_Shot_Pixels(callback, context);
+}
+
 void Renderer::Begin_Effect_Overlay()
 {
     BgfxBackend::Begin_Effect_Overlay();

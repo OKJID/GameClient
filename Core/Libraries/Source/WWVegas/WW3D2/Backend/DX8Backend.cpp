@@ -1848,6 +1848,11 @@ bool Renderer::Request_Native_Screen_Shot(const char * path)
     return false;
 }
 
+bool Renderer::Request_Screen_Shot_Pixels(ScreenShotPixelsCallback callback, void * context)
+{
+    return false;
+}
+
 void Renderer::Begin_Effect_Overlay()
 {
 }

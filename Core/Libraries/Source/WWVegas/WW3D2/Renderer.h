@@ -233,6 +233,10 @@ public:
                                          unsigned char * output_pixels, unsigned int output_capacity,
                                          unsigned int * output_width, unsigned int * output_height);
     static bool Request_Native_Screen_Shot(const char * path);
+    // GenOnline @feature bobtista 13/12/2026 Reads the back buffer back a frame or two later. The callback gets BGRA8 rows, top row first and
+    // packed, or null pixels if the capture is dropped. It always runs once when the request is accepted.
+    typedef void (*ScreenShotPixelsCallback)(void * context, unsigned int width, unsigned int height, const unsigned char * bgra);
+    static bool Request_Screen_Shot_Pixels(ScreenShotPixelsCallback callback, void * context);
     static void Begin_Effect_Overlay();
     static void End_Effect_Overlay();
     static bool Begin_Smudge_Distortion(float tactical_width_fraction = 1.0f, float tactical_height_fraction = 1.0f);

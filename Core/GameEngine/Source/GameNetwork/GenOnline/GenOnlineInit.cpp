@@ -22,6 +22,7 @@
 #include "GameClient/Display.h"
 #include "WW3D2/surfaceclass.h"
 #include "WW3D2/dx8wrapper.h"
+#include "WW3D2/Renderer.h"
 #include <algorithm>
 #include <climits>
 #include <filesystem>
@@ -1458,6 +1459,85 @@ void GenOnlineServicesManager::StartVersionCheckOnSelectedRoute(std::function<vo
 		});
 }
 
+void GenOnlineServicesManager::StartScreenshotWorker(bool bResizeForTransmit, std::function<void(std::vector<unsigned char>)> cbOnDataAvailable,
+	int width, int height, int pitch, GenOnlineMatchUploads::SurfacePixelFormat pixelFormat, std::vector<uint8_t> pixelData)
+{
+	// process on thread - track the thread so we can join it during shutdown
+	std::thread* pNewThread = new std::thread([cbOnDataAvailable, width, height, rawData = std::move(pixelData), pitch, pixelFormat, bResizeForTransmit]() mutable
+		{
+			CHECK_WORKER_THREAD;
+
+			const int channels = 3;
+			int finalWidth = width;
+			int finalHeight = height;
+
+			std::vector<uint8_t> pixelData = GenOnlineMatchUploads::SurfaceToRGB(rawData.data(), rawData.size(), width, height, pitch, pixelFormat);
+			std::vector<uint8_t>().swap(rawData);
+			if (pixelData.empty())
+			{
+				cbOnDataAvailable(std::vector<unsigned char>());
+				return;
+			}
+			uint8_t* pixels = pixelData.data();
+
+			// resize
+			std::vector<uint8_t> resized;
+			if (bResizeForTransmit)
+			{
+				// A logout detaches the instance before it joins this thread.
+				GenOnlineServicesManager* manager = GenOnlineServicesManager::GetInstance();
+				if (manager == nullptr)
+				{
+					return;
+				}
+				ServiceConfig& serviceConf = manager->GetServiceConfig();
+				finalWidth = serviceConf.telemetry.screenshot_width;
+				finalHeight = serviceConf.telemetry.screenshot_height;
+				resized.resize(finalWidth * finalHeight * channels);
+
+				stbir_resize_uint8(pixels, width, height, 0,
+					resized.data(), finalWidth, finalHeight, 0,
+					channels
+				);
+
+				// Frees the full size capture before the encode.
+				std::vector<uint8_t>().swap(pixelData);
+			}
+			// end resize
+
+			// room for a typical JPEG, so the write callback rarely has to grow it
+			std::vector<unsigned char> vecData;
+			vecData.reserve(64 * 1024);
+
+			stbi_write_jpg_to_func([](void* context, void* data, int size)
+				{
+					std::vector<unsigned char>* buffer = static_cast<std::vector<unsigned char>*>(context);
+					buffer->insert(buffer->end(), (unsigned char*)data, (unsigned char*)data + size);
+				}, &vecData, finalWidth, finalHeight, channels, bResizeForTransmit ? resized.data() : pixelData.data(), bResizeForTransmit ? 0 : 90);
+
+			// invoke cb
+			if (cbOnDataAvailable != nullptr)
+			{
+				cbOnDataAvailable(std::move(vecData));
+			}
+		}
+	);
+
+	// Store the thread so we can join it during shutdown
+	// SECURITY FIX: Capture manager pointer before spawning thread to avoid TOCTOU race
+	GenOnlineServicesManager* pMgr = GenOnlineServicesManager::GetInstance();
+	if (pMgr != nullptr)
+	{
+		std::scoped_lock<std::mutex> lock(pMgr->m_mutexScreenshotThreads);
+		pMgr->m_vecScreenshotThreads.push_back(pNewThread);
+	}
+	else
+	{
+		// Manager was destroyed, cannot store thread. Thread will leak but won't crash.
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[Screenshot] Manager destroyed before thread could be registered");
+	}
+}
+
 void GenOnlineServicesManager::CaptureScreenshot(bool bResizeForTransmit, std::function<void(std::vector<unsigned char>)> cbOnDataAvailable)
 {
 	CHECK_MAIN_THREAD;
@@ -1471,8 +1551,43 @@ void GenOnlineServicesManager::CaptureScreenshot(bool bResizeForTransmit, std::f
 	}
 
 #if defined(GGC_RENDER_BACKEND_BGFX)
-	// TODO: Read the back buffer through the bgfx screenshot path. Until then no screenshot is taken.
-	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Screenshot] The bgfx renderer cannot capture the back buffer yet, so no screenshot is taken");
+	// GenOnline @bugfix bobtista 13/12/2026 bgfx reads the back buffer back a frame or two later, and the pixels go to the same worker as the D3D capture.
+	struct PendingCapture
+	{
+		bool bResizeForTransmit;
+		std::function<void(std::vector<unsigned char>)> cbOnDataAvailable;
+		GenOnlineServicesManager* pRequestingManager;
+	};
+	PendingCapture* pPending = new PendingCapture{ bResizeForTransmit, cbOnDataAvailable, GenOnlineServicesManager::GetInstance() };
+	const auto onPixels = [](void* context, unsigned int width, unsigned int height, const unsigned char* bgra)
+	{
+		std::unique_ptr<PendingCapture> pending(static_cast<PendingCapture*>(context));
+		if (GenOnlineServicesManager::GetInstance() != pending->pRequestingManager)
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Screenshot] The bgfx capture arrived after its session ended, so it is discarded");
+			return;
+		}
+		std::vector<uint8_t> pixelData;
+		if (bgra == nullptr)
+		{
+			// The worker turns no pixels into an empty capture, so the probe reports the failure as the D3D path does.
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Screenshot] The bgfx capture was dropped, so the probe reports a failed capture");
+		}
+		else
+		{
+			pixelData.assign(bgra, bgra + (size_t)width * height * 4);
+		}
+		StartScreenshotWorker(pending->bResizeForTransmit, std::move(pending->cbOnDataAvailable), (int)width, (int)height, (int)width * 4,
+			GenOnlineMatchUploads::SurfacePixelFormat::BGRX8888, std::move(pixelData));
+	};
+	if (Renderer::Request_Screen_Shot_Pixels(onPixels, pPending))
+	{
+		return;
+	}
+	delete pPending;
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Screenshot] The bgfx renderer refused the capture, so the probe reports a failed capture");
+	StartScreenshotWorker(bResizeForTransmit, cbOnDataAvailable, 0, 0, 0, GenOnlineMatchUploads::SurfacePixelFormat::BGRX8888, std::vector<uint8_t>());
+	return;
 #else
 	IDirect3DDevice8* device = DX8Wrapper::_Get_D3D_Device8();
 	IDirect3DSurface8* backBuffer = nullptr;
@@ -1520,80 +1635,7 @@ void GenOnlineServicesManager::CaptureScreenshot(bool bResizeForTransmit, std::f
 		const uint8_t* pSurfaceBytes = static_cast<const uint8_t*>(locked.pBits);
 		std::vector<uint8_t> pixelData(pSurfaceBytes, pSurfaceBytes + (size_t)(height - 1) * pitch + (size_t)width * GenOnlineMatchUploads::SurfaceBytesPerPixel(pixelFormat));
 
-		// process on thread - track the thread so we can join it during shutdown
-		std::thread* pNewThread = new std::thread([cbOnDataAvailable, width, height, rawData = std::move(pixelData), pitch, pixelFormat, bResizeForTransmit]() mutable
-			{
-				CHECK_WORKER_THREAD;
-
-				const int channels = 3;
-				int finalWidth = width;
-				int finalHeight = height;
-
-				std::vector<uint8_t> pixelData = GenOnlineMatchUploads::SurfaceToRGB(rawData.data(), rawData.size(), width, height, pitch, pixelFormat);
-				std::vector<uint8_t>().swap(rawData);
-				if (pixelData.empty())
-				{
-					cbOnDataAvailable(std::vector<unsigned char>());
-					return;
-				}
-				uint8_t* pixels = pixelData.data();
-
-				// resize
-				std::vector<uint8_t> resized;
-				if (bResizeForTransmit)
-				{
-					// A logout detaches the instance before it joins this thread.
-					GenOnlineServicesManager* manager = GenOnlineServicesManager::GetInstance();
-					if (manager == nullptr)
-					{
-						return;
-					}
-					ServiceConfig& serviceConf = manager->GetServiceConfig();
-					finalWidth = serviceConf.telemetry.screenshot_width;
-					finalHeight = serviceConf.telemetry.screenshot_height;
-					resized.resize(finalWidth * finalHeight * channels);
-
-					stbir_resize_uint8(pixels, width, height, 0,
-						resized.data(), finalWidth, finalHeight, 0,
-						channels
-					);
-
-					// Frees the full size capture before the encode.
-					std::vector<uint8_t>().swap(pixelData);
-				}
-				// end resize
-
-				// room for a typical JPEG, so the write callback rarely has to grow it
-				std::vector<unsigned char> vecData;
-				vecData.reserve(64 * 1024);
-
-				stbi_write_jpg_to_func([](void* context, void* data, int size)
-					{
-						std::vector<unsigned char>* buffer = static_cast<std::vector<unsigned char>*>(context);
-						buffer->insert(buffer->end(), (unsigned char*)data, (unsigned char*)data + size);
-					}, &vecData, finalWidth, finalHeight, channels, bResizeForTransmit ? resized.data() : pixelData.data(), bResizeForTransmit ? 0 : 90);
-
-				// invoke cb
-				if (cbOnDataAvailable != nullptr)
-				{
-					cbOnDataAvailable(std::move(vecData));
-				}
-			}
-		);
-
-		// Store the thread so we can join it during shutdown
-		// SECURITY FIX: Capture manager pointer before spawning thread to avoid TOCTOU race
-		GenOnlineServicesManager* pMgr = GenOnlineServicesManager::GetInstance();
-		if (pMgr != nullptr)
-		{
-			std::scoped_lock<std::mutex> lock(pMgr->m_mutexScreenshotThreads);
-			pMgr->m_vecScreenshotThreads.push_back(pNewThread);
-		}
-		else
-		{
-			// Manager was destroyed, cannot store thread. Thread will leak but won't crash.
-			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Screenshot] Manager destroyed before thread could be registered");
-		}
+		StartScreenshotWorker(bResizeForTransmit, cbOnDataAvailable, width, height, pitch, pixelFormat, std::move(pixelData));
 
 		bSucceeded = true;
 	}

@@ -1095,6 +1095,78 @@ static void LogFrameStats()
 #endif
 }
 
+// GenOnline @feature bobtista 13/12/2026 Back buffer reads for Request_Screen_Shot_Pixels. Each request gets its own screenshot path, and
+// the screenshot callback hands the matching pixels on instead of writing a file. A request that bgfx never answers is dropped.
+struct PendingPixelShot
+{
+    uint32_t id = 0;
+    uint32_t requestFrame = 0;
+    BgfxBackend::ScreenShotPixelsCallback callback = nullptr;
+    void * context = nullptr;
+    char path[32] = {};
+};
+static const char kPixelShotPrefix[] = "ggc-pixels-";
+static const size_t kMaxPendingPixelShots = 4;
+static const uint32_t kPixelShotTimeoutFrames = 120;
+static std::vector<PendingPixelShot> g_pixelShots;
+static uint32_t g_nextPixelShotId = 0;
+
+static void DropPixelShots(bool expiredOnly)
+{
+    for (size_t i = 0; i < g_pixelShots.size();)
+    {
+        const PendingPixelShot shot = g_pixelShots[i];
+        if (expiredOnly && g_stats.frameIndex - shot.requestFrame < kPixelShotTimeoutFrames)
+        {
+            ++i;
+            continue;
+        }
+        g_pixelShots.erase(g_pixelShots.begin() + i);
+        shot.callback(shot.context, 0, 0, nullptr);
+    }
+}
+
+static bool DeliverScreenShotPixels(const char * filePath, uint32_t width, uint32_t height, uint32_t pitch,
+                                    bgfx::TextureFormat::Enum format, const void * data, bool yflip)
+{
+    if (filePath == nullptr || std::strncmp(filePath, kPixelShotPrefix, sizeof(kPixelShotPrefix) - 1) != 0)
+    {
+        return false;
+    }
+    for (size_t i = 0; i < g_pixelShots.size(); ++i)
+    {
+        if (std::strcmp(g_pixelShots[i].path, filePath) != 0)
+        {
+            continue;
+        }
+        const PendingPixelShot shot = g_pixelShots[i];
+        g_pixelShots.erase(g_pixelShots.begin() + i);
+        if (data == nullptr || width == 0 || height == 0)
+        {
+            shot.callback(shot.context, 0, 0, nullptr);
+            return true;
+        }
+        const bool swapRedBlue = format == bgfx::TextureFormat::RGBA8;
+        std::vector<unsigned char> bgra(static_cast<size_t>(width) * height * 4);
+        for (uint32_t y = 0; y < height; ++y)
+        {
+            const unsigned char * src = static_cast<const unsigned char *>(data) + static_cast<size_t>(yflip ? height - 1 - y : y) * pitch;
+            unsigned char * dst = bgra.data() + static_cast<size_t>(y) * width * 4;
+            std::memcpy(dst, src, static_cast<size_t>(width) * 4);
+            if (swapRedBlue)
+            {
+                for (uint32_t x = 0; x < width; ++x)
+                {
+                    std::swap(dst[x * 4 + 0], dst[x * 4 + 2]);
+                }
+            }
+        }
+        shot.callback(shot.context, width, height, bgra.data());
+        return true;
+    }
+    return true;
+}
+
 // TheSuperHackers @refactor bobtista 15/04/2026 bgfx callback
 // so fatal errors and debug trace messages land in DebugLogFileD.txt
 // instead of silently firing bx::debugBreak. Without this, internal
@@ -1217,9 +1289,13 @@ public:
     bool cacheRead(uint64_t, void *, uint32_t) override { return false; }
     void cacheWrite(uint64_t, const void *, uint32_t) override {}
     void screenShot(const char * filePath, uint32_t width, uint32_t height, uint32_t pitch,
-                    bgfx::TextureFormat::Enum /*format*/, const void * data, uint32_t /*size*/,
+                    bgfx::TextureFormat::Enum format, const void * data, uint32_t /*size*/,
                     bool yflip) override
     {
+        if (DeliverScreenShotPixels(filePath, width, height, pitch, format, data, yflip))
+        {
+            return;
+        }
         // bgfx delivers BGRA8 pixels asynchronously. The requested path's extension chooses the
         // format: .png is encoded with bimg (already linked for the bgfx backend) for the in-game
         // F12 screenshots; every other extension keeps the legacy uncompressed 32-bpp BMP used by
@@ -4885,6 +4961,8 @@ void BgfxBackend::Shutdown()
         PerfSessionPrintSummary();
     }
 
+    DropPixelShots(false);
+
     if (g_device.initialized)
     {
         // TheSuperHackers @bugfix bobtista 02/06/2026 Unbind every view's framebuffer and pump
@@ -5648,6 +5726,24 @@ bool BgfxBackend::Capture_Back_Buffer_RGBA(unsigned int display_width,
     return false;
 }
 
+bool BgfxBackend::Request_Screen_Shot_Pixels(BgfxBackend::ScreenShotPixelsCallback callback, void * context)
+{
+    if (!g_device.initialized || callback == nullptr || g_pixelShots.size() >= kMaxPendingPixelShots)
+    {
+        return false;
+    }
+
+    PendingPixelShot shot;
+    shot.id = ++g_nextPixelShotId;
+    shot.requestFrame = g_stats.frameIndex;
+    shot.callback = callback;
+    shot.context = context;
+    std::snprintf(shot.path, sizeof(shot.path), "%s%u", kPixelShotPrefix, shot.id);
+    g_pixelShots.push_back(shot);
+    bgfx::requestScreenShot(BGFX_INVALID_HANDLE, g_pixelShots.back().path);
+    return true;
+}
+
 bool BgfxBackend::Request_Native_Screen_Shot(const char * path)
 {
     if (!g_device.initialized || path == nullptr || path[0] == '\0')
@@ -6342,6 +6438,7 @@ void BgfxBackend::End_Scene(bool /*flip_frame*/)
         g_timing.t2_pre_frame = QueryNow();
     }
     bgfx::frame();
+    DropPixelShots(true);
     // TheSuperHackers @perf bobtista 24/06/2026 Feed per-frame bgfx stats to
     // Tracy plots so CPU time, draw count, and GPU time share one timeline.
 #if defined(RTS_PROFILE_TRACY)

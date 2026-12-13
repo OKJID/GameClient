@@ -100,6 +100,8 @@ public:
     static WW3DFormat Get_Back_Buffer_Format();
     static bool Supports_Native_Screen_Shot() { return true; }
     static bool Request_Native_Screen_Shot(const char * path);
+    typedef void (*ScreenShotPixelsCallback)(void * context, unsigned int width, unsigned int height, const unsigned char * bgra);
+    static bool Request_Screen_Shot_Pixels(ScreenShotPixelsCallback callback, void * context);
     static void Set_Texture_Bitdepth(int bitdepth);
     static int Get_Texture_Bitdepth();
     static bool Supports_Texture_Format(WW3DFormat format);

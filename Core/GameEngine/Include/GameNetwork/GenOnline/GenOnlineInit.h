@@ -9,6 +9,11 @@
 #include "MeshReconnectPolicy.h"
 #include "GameNetwork/PeerTransport/PeerSignalChannel.h"
 
+namespace GenOnlineMatchUploads
+{
+	enum class SurfacePixelFormat;
+}
+
 #include <algorithm>
 #include <stdexcept>
 #include <thread>
@@ -798,6 +803,9 @@ public:
 	void NoteMatchStarted(uint64_t matchID) { m_matchLoadedPendingID = matchID; }
 
 private:
+	static void StartScreenshotWorker(bool bResizeForTransmit, std::function<void(std::vector<unsigned char>)> cbOnDataAvailable,
+		int width, int height, int pitch, GenOnlineMatchUploads::SurfacePixelFormat pixelFormat, std::vector<uint8_t> pixelData);
+
 	// NOTE: Accessed from multiple threads, dont access directly, use helpers above to lock
     std::string m_strCachedScreenshot_MatchStart_S3URI;
 
