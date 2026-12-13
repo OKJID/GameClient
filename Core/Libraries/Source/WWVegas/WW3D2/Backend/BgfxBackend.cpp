@@ -124,6 +124,7 @@ extern bool DX8Wrapper_IsWindowed;
 #include "fs_bloom_blur_metal.bin.h"
 #include "fs_ssao_metal.bin.h"
 #include "fs_copy_metal.bin.h"
+#include "fs_gamma_metal.bin.h"
 #include "vs_scene_depth_metal.bin.h"
 #include "vs_scene_depth_instanced_metal.bin.h"
 #include "fs_scene_depth_metal.bin.h"
@@ -153,6 +154,7 @@ extern bool DX8Wrapper_IsWindowed;
 #include "fs_bloom_blur_spirv.bin.h"
 #include "fs_ssao_spirv.bin.h"
 #include "fs_copy_spirv.bin.h"
+#include "fs_gamma_spirv.bin.h"
 #include "vs_scene_depth_spirv.bin.h"
 #include "vs_scene_depth_instanced_spirv.bin.h"
 #include "fs_scene_depth_spirv.bin.h"
@@ -190,6 +192,7 @@ extern bool DX8Wrapper_IsWindowed;
 #include "fs_bloom_blur_dx11.bin.h"
 #include "fs_ssao_dx11.bin.h"
 #include "fs_copy_dx11.bin.h"
+#include "fs_gamma_dx11.bin.h"
 #include "vs_scene_depth_dx11.bin.h"
 #include "vs_scene_depth_instanced_dx11.bin.h"
 #include "fs_scene_depth_dx11.bin.h"
@@ -2301,6 +2304,25 @@ const bgfx::ViewId kBgfxPointShadowVizView = 24;
 // TheSuperHackers @feature bobtista 14/07/2026 Second perspective point-shadow map so a transient
 // second caster light (particle-cannon lightning flash) shadows alongside the primary.
 const bgfx::ViewId kBgfxPointShadow2View = 25;
+// GenOnline @feature bobtista 13/12/2026 Brightness pass. While the brightness is not the default, the views that
+// draw to the swapchain draw into an offscreen frame instead, and this view maps it through the gamma ramp onto the
+// swapchain. Retail sets the ramp on the hardware, which a window or the compositor drops.
+const bgfx::ViewId kBgfxGammaView = 26;
+struct BgfxGammaPass
+{
+    bgfx::ProgramHandle program = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle rampSampler = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle params = BGFX_INVALID_HANDLE;
+    bgfx::TextureHandle rampTexture = BGFX_INVALID_HANDLE;
+    bgfx::TextureHandle frameTexture = BGFX_INVALID_HANDLE;
+    bgfx::FrameBufferHandle frameFB = BGFX_INVALID_HANDLE;
+    uint16_t frameWidth = 0;
+    uint16_t frameHeight = 0;
+    uint8_t ramp[256 * 4] = {};
+    bool active = false;
+    bool rampDirty = false;
+};
+BgfxGammaPass g_gamma;
 const uint8_t kBgfxSortedArraySamplerStage = 4;
 const uint8_t kBgfxSceneDepthSamplerStage = 6;
 const uint8_t kBgfxShadowMapSamplerStage = 7;
@@ -4710,6 +4732,11 @@ void BgfxBackend::Initialize(void * hwnd, int /*width*/, int /*height*/)
     g_device.copyProgram = CreateShaderProgram(
         GGC_BGFX_SHADER(vs_scene_composite), sizeof(GGC_BGFX_SHADER(vs_scene_composite)), "vs_scene_composite",
         GGC_BGFX_SHADER(fs_copy), sizeof(GGC_BGFX_SHADER(fs_copy)), "fs_copy");
+    g_gamma.program = CreateShaderProgram(
+        GGC_BGFX_SHADER(vs_scene_composite), sizeof(GGC_BGFX_SHADER(vs_scene_composite)), "vs_scene_composite",
+        GGC_BGFX_SHADER(fs_gamma), sizeof(GGC_BGFX_SHADER(fs_gamma)), "fs_gamma");
+    g_gamma.rampSampler = bgfx::createUniform("s_gammaRamp", bgfx::UniformType::Sampler);
+    g_gamma.params = bgfx::createUniform("u_gammaParams", bgfx::UniformType::Vec4);
     g_device.sceneDepthProgram = CreateShaderProgram(
         GGC_BGFX_SHADER(vs_scene_depth), sizeof(GGC_BGFX_SHADER(vs_scene_depth)), "vs_scene_depth",
         GGC_BGFX_SHADER(fs_scene_depth), sizeof(GGC_BGFX_SHADER(fs_scene_depth)), "fs_scene_depth");
@@ -4954,6 +4981,132 @@ static void DestroyBgfxHandle(H & h)
     }
 }
 
+static void DestroyGammaFrame()
+{
+    DestroyBgfxHandle(g_gamma.frameFB);
+    g_gamma.frameTexture = BGFX_INVALID_HANDLE;
+    g_gamma.frameWidth = 0;
+    g_gamma.frameHeight = 0;
+}
+
+static void SetSwapchainViewsFrameBuffer(bgfx::FrameBufferHandle fb)
+{
+    bgfx::setViewFrameBuffer(kBgfxDebugView, fb);
+    bgfx::setViewFrameBuffer(kBgfxSceneCompositeView, fb);
+    bgfx::setViewFrameBuffer(kBgfxPointShadowVizView, fb);
+    bgfx::setViewFrameBuffer(kBgfxUIView, fb);
+}
+
+// GenOnline @feature bobtista 13/12/2026 Points the swapchain views at the offscreen frame while the brightness is not
+// the default, and back at the swapchain once it is. Returns whether the brightness pass runs this frame.
+static bool PrepareGammaPass()
+{
+    const bool wanted = g_gamma.active
+        && !GetBgfxDiagnosticFlags().noSceneFramebuffer
+        && bgfx::isValid(g_device.sceneFB)
+        && bgfx::isValid(g_device.sceneColor)
+        && bgfx::isValid(g_device.sceneCompositeProgram)
+        && bgfx::isValid(g_gamma.program)
+        && bgfx::isValid(g_gamma.rampSampler)
+        && bgfx::isValid(g_gamma.params)
+        && bgfx::isValid(g_uniforms.sTex0)
+        && bgfx::isValid(g_device.fullscreenClearVB);
+    if (!wanted)
+    {
+        if (bgfx::isValid(g_gamma.frameFB))
+        {
+            SetSwapchainViewsFrameBuffer(BGFX_INVALID_HANDLE);
+            DestroyGammaFrame();
+        }
+        return false;
+    }
+
+    if (!bgfx::isValid(g_gamma.rampTexture))
+    {
+        g_gamma.rampTexture = bgfx::createTexture2D(256, 1, false, 1, bgfx::TextureFormat::RGBA8,
+            BGFX_SAMPLER_POINT | BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP);
+        g_gamma.rampDirty = true;
+    }
+    if (g_gamma.rampDirty && bgfx::isValid(g_gamma.rampTexture))
+    {
+        bgfx::updateTexture2D(g_gamma.rampTexture, 0, 0, 0, 0, 256, 1, bgfx::copy(g_gamma.ramp, sizeof(g_gamma.ramp)));
+        g_gamma.rampDirty = false;
+    }
+
+    const uint16_t w = static_cast<uint16_t>(LbSwapWidth());
+    const uint16_t h = static_cast<uint16_t>(LbSwapHeight());
+    if (!bgfx::isValid(g_gamma.frameFB) || g_gamma.frameWidth != w || g_gamma.frameHeight != h)
+    {
+        DestroyGammaFrame();
+        const uint64_t flags = BGFX_TEXTURE_RT
+            | (g_device.srgbEnabled ? BGFX_TEXTURE_SRGB : 0)
+            | BGFX_SAMPLER_POINT
+            | BGFX_SAMPLER_U_CLAMP
+            | BGFX_SAMPLER_V_CLAMP;
+        g_gamma.frameTexture = bgfx::createTexture2D(w, h, false, 1, bgfx::TextureFormat::BGRA8, flags);
+        if (bgfx::isValid(g_gamma.frameTexture))
+        {
+            g_gamma.frameFB = bgfx::createFrameBuffer(1, &g_gamma.frameTexture, true);
+        }
+        if (!bgfx::isValid(g_gamma.frameFB))
+        {
+            DestroyBgfxHandle(g_gamma.frameTexture);
+            SetSwapchainViewsFrameBuffer(BGFX_INVALID_HANDLE);
+            return false;
+        }
+        g_gamma.frameWidth = w;
+        g_gamma.frameHeight = h;
+    }
+    SetSwapchainViewsFrameBuffer(g_gamma.frameFB);
+    return true;
+}
+
+static void SubmitGammaPass()
+{
+    float identity[16];
+    IdentityMatrix(identity);
+    bgfx::setViewFrameBuffer(kBgfxGammaView, BGFX_INVALID_HANDLE);
+    bgfx::setViewRect(kBgfxGammaView, 0, 0, g_gamma.frameWidth, g_gamma.frameHeight);
+    bgfx::setViewTransform(kBgfxGammaView, identity, identity);
+    bgfx::setViewMode(kBgfxGammaView, bgfx::ViewMode::Sequential);
+    bgfx::setTexture(0, g_uniforms.sTex0, g_gamma.frameTexture, BGFX_SAMPLER_POINT | BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP);
+    bgfx::setTexture(1, g_gamma.rampSampler, g_gamma.rampTexture, BGFX_SAMPLER_POINT | BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP);
+    const float params[4] = { g_device.srgbEnabled ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+    bgfx::setUniform(g_gamma.params, params);
+    SetFullscreenPassFlip(RenderTargetOriginIsBottomLeft());
+    bgfx::setVertexBuffer(0, g_device.fullscreenClearVB);
+    bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_DEPTH_TEST_ALWAYS);
+    bgfx::submit(kBgfxGammaView, g_gamma.program);
+}
+
+// GenOnline @feature bobtista 13/12/2026 The ramp of DX8Wrapper::Set_Gamma, drawn by the brightness pass. A ramp within
+// one 8 bit step of linear turns the pass off.
+void BgfxBackend::Set_Gamma(float gamma, float bright, float contrast, bool uselimit)
+{
+    gamma = WWMath::Clamp(gamma, 0.6f, 6.0f);
+    bright = WWMath::Clamp(bright, -0.5f, 0.5f);
+    contrast = WWMath::Clamp(contrast, 0.5f, 2.0f);
+    const float ooGamma = 1.0f / gamma;
+    const float limit = uselimit ? (contrast - 1.0f) / 2.0f * contrast : 0.0f;
+    bool identity = true;
+    for (int i = 0; i < 256; ++i)
+    {
+        const float x = WWMath::Clamp(i / 256.0f - limit, 0.0f, 1.0f);
+        const float out = WWMath::Clamp(contrast * powf(x, ooGamma) + bright, 0.0f, 1.0f);
+        const int value = WWMath::Clamp_Int(static_cast<int>(out * 255.0f + 0.5f), 0, 255);
+        if (value < i - 1 || value > i + 1)
+        {
+            identity = false;
+        }
+        g_gamma.ramp[i * 4 + 0] = static_cast<uint8_t>(value);
+        g_gamma.ramp[i * 4 + 1] = static_cast<uint8_t>(value);
+        g_gamma.ramp[i * 4 + 2] = static_cast<uint8_t>(value);
+        g_gamma.ramp[i * 4 + 3] = 255;
+    }
+    g_gamma.active = !identity;
+    g_gamma.rampDirty = true;
+}
+
 void BgfxBackend::Shutdown()
 {
     if (GgcFlags::Enabled(GgcFlag_BgfxPerfLog))
@@ -4981,6 +5134,11 @@ void BgfxBackend::Shutdown()
 
         DestroyBgfxHandle(g_device.passthroughProgram);
         DestroyBgfxHandle(g_device.sceneCompositeProgram);
+        DestroyGammaFrame();
+        DestroyBgfxHandle(g_gamma.rampTexture);
+        DestroyBgfxHandle(g_gamma.rampSampler);
+        DestroyBgfxHandle(g_gamma.params);
+        DestroyBgfxHandle(g_gamma.program);
         DestroyBgfxHandle(g_device.bloomBrightProgram);
         DestroyBgfxHandle(g_device.bloomBlurProgram);
         DestroyBgfxHandle(g_device.ssaoProgram);
@@ -6334,9 +6492,11 @@ void BgfxBackend::End_Scene(bool /*flip_frame*/)
         kBgfxSsaoBlurVView,        // 19 — SSAO vertical blur
         kBgfxSceneCompositeView,   // 9 — scene color to swapchain
         kBgfxPointShadowVizView,   // 24 — GGC_POINT_SHADOW_VIZ debug blit (no-op when env unset)
-        kBgfxUIView,               // 10 — 2D UI overlay (last)
+        kBgfxUIView,               // 10 — 2D UI overlay
+        kBgfxGammaView,            // 26 — brightness pass onto the swapchain (only while the brightness is not the default)
     };
     bgfx::setViewOrder(kBgfxDebugView, BX_COUNTOF(viewOrder), viewOrder);
+    const bool gammaPass = PrepareGammaPass();
 
     float bloomPass[4];
     GetBloomParams(bloomPass);
@@ -6344,6 +6504,10 @@ void BgfxBackend::End_Scene(bool /*flip_frame*/)
     SubmitSSAO();
     SubmitSceneComposite();
     SubmitPointShadowViz();
+    if (gammaPass)
+    {
+        SubmitGammaPass();
+    }
     LogFrameStats();
     UpdateBgfxStatsLog();
 

@@ -87,6 +87,7 @@ public:
     // (no GameEngine caller; macOS persistence is a no-op stub). Use the IRenderBackend base stubs
     // instead of forwarding to DX8Wrapper. The DX8 reference build keeps DX8Backend's own forwards.
     static void Set_Swap_Interval(int swap);
+    static void Set_Gamma(float gamma, float bright, float contrast, bool uselimit);
     static int Get_Swap_Interval();
 
     // -- Frame lifecycle ------------------------------------------------------

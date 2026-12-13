@@ -1034,6 +1034,7 @@ RenderTextureLimits Renderer::Get_Texture_Limits()
 
 void Renderer::Set_Gamma(float gamma, float bright, float contrast, bool calibrate, bool uselimit)
 {
+    BgfxBackend::Set_Gamma(gamma, bright, contrast, uselimit);
 }
 
 void Renderer::Begin_Scene()
