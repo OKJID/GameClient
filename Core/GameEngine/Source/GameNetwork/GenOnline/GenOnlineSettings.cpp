@@ -40,6 +40,8 @@
 #define SETTINGS_KEY_RENDER_FRAMERATE_LIMIT_FPS_VAL "fps_limit"
 #define SETTINGS_KEY_RENDER_ADAPTIVE_QUALITY "adaptive_quality"
 #define SETTINGS_KEY_RENDER_VSYNC "vsync"
+#define SETTINGS_KEY_RENDER_SUPERWEAPON_EFFECTS "superweapon_effects"
+#define SETTINGS_KEY_RENDER_SUN_SHADOWS "sun_shadows"
 #define SETTINGS_KEY_RENDER_BACKEND "backend"
 #define SETTINGS_KEY_RENDER_FULLSCREEN_MODE "fullscreen_mode"
 
@@ -172,6 +174,8 @@ static const std::vector<GenOnlineClientFile::KnownKey>& ClientFileKeys()
 		{ SETTINGS_KEY_RENDER "." SETTINGS_KEY_RENDER_FRAMERATE_LIMIT_FPS_VAL, ValueType::Number },
 		{ SETTINGS_KEY_RENDER "." SETTINGS_KEY_RENDER_ADAPTIVE_QUALITY, ValueType::Boolean },
 		{ SETTINGS_KEY_RENDER "." SETTINGS_KEY_RENDER_VSYNC, ValueType::Boolean },
+		{ SETTINGS_KEY_RENDER "." SETTINGS_KEY_RENDER_SUPERWEAPON_EFFECTS, ValueType::Boolean },
+		{ SETTINGS_KEY_RENDER "." SETTINGS_KEY_RENDER_SUN_SHADOWS, ValueType::Boolean },
 		{ SETTINGS_KEY_RENDER "." SETTINGS_KEY_RENDER_BACKEND, ValueType::String },
 		{ SETTINGS_KEY_RENDER "." SETTINGS_KEY_RENDER_FULLSCREEN_MODE, ValueType::String },
 		{ SETTINGS_KEY_CHAT, ValueType::Object },
@@ -397,6 +401,16 @@ void GenOnlineSettings::Load(void)
 				if (renderSettings.contains(SETTINGS_KEY_RENDER_VSYNC) && renderSettings[SETTINGS_KEY_RENDER_VSYNC].is_boolean())
 				{
 					m_Render_VSync = renderSettings[SETTINGS_KEY_RENDER_VSYNC].get<bool>();
+				}
+
+				if (renderSettings.contains(SETTINGS_KEY_RENDER_SUPERWEAPON_EFFECTS) && renderSettings[SETTINGS_KEY_RENDER_SUPERWEAPON_EFFECTS].is_boolean())
+				{
+					m_Render_SuperweaponEffects = renderSettings[SETTINGS_KEY_RENDER_SUPERWEAPON_EFFECTS].get<bool>();
+				}
+
+				if (renderSettings.contains(SETTINGS_KEY_RENDER_SUN_SHADOWS) && renderSettings[SETTINGS_KEY_RENDER_SUN_SHADOWS].is_boolean())
+				{
+					m_Render_SunShadows = renderSettings[SETTINGS_KEY_RENDER_SUN_SHADOWS].get<bool>();
 				}
 
 				// an unknown backend or fullscreen mode falls back to the default, the save then writes it
@@ -705,6 +719,8 @@ void GenOnlineSettings::Load(void)
 		m_Render_LimitFramerate = true;
 		m_Render_FramerateLimit_FPSVal = 60;
 		m_Render_AdaptiveQuality = true;
+		m_Render_SuperweaponEffects = false;
+		m_Render_SunShadows = false;
 		m_Render_VSync = GenOnlineClientOptions::VSyncDefault;
 		m_Render_Backend = "d3d9ex";
 		m_Render_FullscreenMode = "borderless";
@@ -935,6 +951,8 @@ bool GenOnlineSettings::Save()
 					{SETTINGS_KEY_RENDER_FRAMERATE_LIMIT_FPS_VAL, m_Render_FramerateLimit_FPSVal},
 					{SETTINGS_KEY_RENDER_ADAPTIVE_QUALITY, m_Render_AdaptiveQuality},
 					{SETTINGS_KEY_RENDER_VSYNC, m_Render_VSync},
+					{SETTINGS_KEY_RENDER_SUPERWEAPON_EFFECTS, m_Render_SuperweaponEffects},
+					{SETTINGS_KEY_RENDER_SUN_SHADOWS, m_Render_SunShadows},
 					{SETTINGS_KEY_RENDER_BACKEND, m_Render_Backend},
 					{SETTINGS_KEY_RENDER_FULLSCREEN_MODE, m_Render_FullscreenMode},
 				}
@@ -1167,4 +1185,41 @@ void GenOnlineSettings::Maps_PruneFavourites(const std::set<std::string>& existi
 	{
 		Save();
 	}
+}
+
+// TheSuperHackers @feature bobtista 12/12/2026 The superweapon lighting and the particle cannon effects follow the one
+// Superweapon effects option. Only bgfx renders them, so other builds report them off.
+static int superweaponEffectsEnabled()
+{
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return GenOnlineServicesManager::Settings.Graphics_SuperweaponEffects() ? 1 : 0;
+#else
+	return 0;
+#endif
+}
+
+extern "C" int GGC_GetBgfxDynamicLightShadowsEnabled()
+{
+	return superweaponEffectsEnabled();
+}
+
+extern "C" int GGC_GetPCannonEnhancedEnabled()
+{
+	return superweaponEffectsEnabled();
+}
+
+// TheSuperHackers @feature bobtista 12/12/2026 The bgfx sun shadow map follows the Sun shadows option. It replaces the
+// original 3D and 2D shadows, so the stencil shadows are off while it is on.
+extern "C" int GGC_GetBgfxShadowMapEnabled()
+{
+#if defined(GGC_RENDER_BACKEND_BGFX) && RTS_ZEROHOUR
+	return GenOnlineServicesManager::Settings.Graphics_SunShadows() ? 1 : 0;
+#else
+	return 0;
+#endif
+}
+
+extern "C" int GGC_GetBgfxStencilShadowsEnabled()
+{
+	return GGC_GetBgfxShadowMapEnabled() != 0 ? 0 : 1;
 }

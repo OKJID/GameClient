@@ -3322,10 +3322,11 @@ static void UpdateDramaLighting()
 #ifdef RTS_ZEROHOUR
     dramaEnabled = dramaEnabled || (GGC_GetPCannonEnhancedEnabled() != 0);
 #endif
-    static const bool s_drama = dramaEnabled
-        && !GgcFlags::Enabled(GgcFlag_PCannonNoDim);
-    if (!s_drama)
+    static const bool s_noDim = GgcFlags::Enabled(GgcFlag_PCannonNoDim);
+    if (!dramaEnabled || s_noDim)
     {
+        g_draw.dramaAmbientDim = 1.0f;
+        g_draw.dramaDim[3] = 1.0f;
         return;
     }
     const bool active = g_draw.pointShadowLightValid && (g_draw.pointShadowParams[0] >= 0.5f);

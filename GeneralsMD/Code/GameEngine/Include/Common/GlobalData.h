@@ -43,6 +43,9 @@
 
 // FORWARD DECLARATIONS ///////////////////////////////////////////////////////////////////////////
 struct FieldParse;
+#if defined(GENONLINE)
+extern "C" int GGC_GetBgfxShadowMapEnabled();
+#endif
 enum _TerrainLOD CPP_11(: Int);
 class CommandLine;
 class GlobalData;
@@ -98,10 +101,11 @@ public:
 	static void parseGameDataDefinition( INI* ini );
 #if defined(GENONLINE)
 
-	// the options with the adaptive quality reduction applied, for the renderers
+	// the options with the adaptive quality reduction applied, for the renderers. The bgfx sun shadow map replaces the
+	// 3D and 2D shadows, so they are not drawn while it is on.
 	Bool drawsHeatEffects() const { return m_useHeatEffects && !AdaptiveQualityLevels::heatEffectsOff(m_adaptiveQualityLevel); }
-	Bool drawsShadowVolumes() const { return m_useShadowVolumes && !AdaptiveQualityLevels::shadowVolumesOff(m_adaptiveQualityLevel); }
-	Bool drawsShadowDecals() const { return m_useShadowDecals && !AdaptiveQualityLevels::shadowDecalsOff(m_adaptiveQualityLevel); }
+	Bool drawsShadowVolumes() const { return m_useShadowVolumes && !AdaptiveQualityLevels::shadowVolumesOff(m_adaptiveQualityLevel) && GGC_GetBgfxShadowMapEnabled() == 0; }
+	Bool drawsShadowDecals() const { return m_useShadowDecals && !AdaptiveQualityLevels::shadowDecalsOff(m_adaptiveQualityLevel) && GGC_GetBgfxShadowMapEnabled() == 0; }
 	Int getEffectiveMaxParticleCount() const { return AdaptiveQualityLevels::particleCap(m_maxParticleCount, m_adaptiveQualityLevel); }
 #endif
 	void parseCustomDefinition();
