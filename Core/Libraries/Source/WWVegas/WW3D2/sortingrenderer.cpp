@@ -395,7 +395,7 @@ static RenderLight Make_Render_Backend_Light(const RenderStateStruct & render_st
 static RenderSortedBatchState Make_Render_Backend_Sorted_State(const RenderStateStruct& render_state)
 {
 	static_assert(sizeof(render_state.world) == sizeof(Matrix4x4), "sorted matrix snapshot must match Matrix4x4 for reinterpret_cast");
-	RenderSortedBatchState rb_state;
+	RenderSortedBatchState rb_state{};
 	rb_state.shader = &render_state.shader;
 	rb_state.material = render_state.material;
 	for (unsigned i = 0; i < MAX_TEXTURE_STAGES; ++i)
@@ -410,6 +410,12 @@ static RenderSortedBatchState Make_Render_Backend_Sorted_State(const RenderState
 		rb_state.lights.lights[i] = Make_Render_Backend_Light(render_state, i);
 		rb_state.lights.enabled[i] = use_lights && render_state.LightEnable[i];
 	}
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// GenOnline @bugfix bobtista 13/12/2026 Pass the captured sorted draw flags on, so particles stop flickering between draw routes.
+	rb_state.draw_flags = render_state.sorted_draw_flags;
+	rb_state.resolved_state = (static_cast<std::uint64_t>(render_state.resolved_state_hi) << 32) | render_state.resolved_state_lo;
+	rb_state.resolved_state_valid = render_state.resolved_state_valid;
+#endif
 	return rb_state;
 }
 
@@ -419,6 +425,13 @@ static bool Same_Render_State(const RenderStateStruct& a, const RenderStateStruc
 	{
 		return false;
 	}
+
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (a.sorted_draw_flags != b.sorted_draw_flags)
+	{
+		return false;
+	}
+#endif
 
 	for (int i = 0; i < Renderer::Get_Max_Textures_Per_Pass(); ++i)
 	{
