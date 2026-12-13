@@ -52,6 +52,7 @@ jobs:
               - 'GenOnline/thirdparty/**'
               - 'GeneralsReplays/**'
               - 'Tests/**'
+              - 'triplets/**'
               - 'vcpkg.json'
               - 'vcpkg-configuration.json'
 
@@ -89,6 +90,12 @@ jobs:
             extras: false
             ffmpeg: true
             client: true
+          - preset: "win64-vcpkg-bgfx-sdl3"
+            arch: "x64"
+            tools: false
+            extras: false
+            ffmpeg: true
+            client: true
       fail-fast: false
     uses: ./.github/workflows/genonline-build-toolchain.yml
     with:
@@ -97,10 +104,11 @@ jobs:
       tools: ${{ matrix.tools }}
       extras: ${{ matrix.extras }}
       ffmpeg: ${{ matrix.ffmpeg || false}}
-      # The bgfx preset has no test preset.
+      # The bgfx presets have no test preset.
       tests: ${{ !matrix.client }}
       benchmarks: ${{ matrix.preset == 'win32' }}
       client: ${{ matrix.client || false }}
+      arch: ${{ matrix.arch || 'x86' }}
     secrets: inherit
 
   build-generalsmd-unix:

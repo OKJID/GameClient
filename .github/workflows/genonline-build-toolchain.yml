@@ -46,6 +46,11 @@ on:
         default: false
         type: boolean
         description: "Upload a client folder with the data pack"
+      arch:
+        required: false
+        default: "x86"
+        type: string
+        description: "MSVC target architecture (x86, x64)"
 
 jobs:
   build:
@@ -133,10 +138,10 @@ jobs:
           "LIB=$MSVCDir\LIB;$MSVCDir\MFC\LIB;$env:LIB" >> $env:GITHUB_ENV
 
       - name: Set Up VC2022 Environment
-        if: startsWith(inputs.preset, 'win32')
+        if: startsWith(inputs.preset, 'win32') || startsWith(inputs.preset, 'win64')
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
         with:
-          arch: x86
+          arch: ${{ inputs.arch }}
 
       - name: Set Up ccache
         if: env.USE_CCACHE == 'true'
@@ -262,7 +267,7 @@ jobs:
           $buildDir = "build\${{ inputs.preset }}"
           $artifactsDir = New-Item -ItemType Directory -Force -Path "$buildDir\${{ inputs.game }}\artifacts" -Verbose
 
-          if ("${{ inputs.preset }}" -like "win32*") {
+          if ("${{ inputs.preset }}" -like "win32*" -or "${{ inputs.preset }}" -like "win64*") {
             $configToUse = if ("${{ inputs.preset }}" -match "debug") { "Debug" } else { "Release" }
             # Presets that build only the game exe produce no Core output folder.
             $dirs = @("$buildDir\Core\$configToUse", "$buildDir\${{ inputs.game }}\$configToUse") | Where-Object { Test-Path $_ }

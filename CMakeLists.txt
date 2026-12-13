@@ -51,7 +51,7 @@ if(MINGW)
 endif()
 
 # Find/Add build dependencies and stubs shared by all projects
-if(((WIN32 OR "${CMAKE_SYSTEM}" MATCHES "Windows") AND ${CMAKE_SIZEOF_VOID_P} EQUAL 4) OR (NOT WIN32 AND GGC_RENDER_BACKEND STREQUAL "bgfx"))
+if(((WIN32 OR "${CMAKE_SYSTEM}" MATCHES "Windows") AND ${CMAKE_SIZEOF_VOID_P} EQUAL 4) OR GGC_RENDER_BACKEND STREQUAL "bgfx")
     include(cmake/dx8.cmake)
 endif()
 

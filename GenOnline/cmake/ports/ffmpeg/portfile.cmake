@@ -31,12 +31,18 @@ vcpkg_add_to_path(PREPEND "${MSYS_ROOT}/usr/bin")
 vcpkg_add_to_path(PREPEND "${nasm_dir}")
 vcpkg_add_to_path(PREPEND "${cl_dir}")
 
+if(VCPKG_TARGET_ARCHITECTURE STREQUAL "x64")
+    set(ffmpeg_arch x86_64)
+else()
+    set(ffmpeg_arch x86)
+endif()
+
 set(build_dir "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-rel")
 file(REMOVE_RECURSE "${build_dir}")
 file(MAKE_DIRECTORY "${build_dir}")
 set(configure
     sh "'${SOURCE_PATH}/configure'"
-    --toolchain=msvc --arch=x86 --target-os=win32 "'--prefix=${CURRENT_PACKAGES_DIR}'"
+    --toolchain=msvc --arch=${ffmpeg_arch} --target-os=win32 "'--prefix=${CURRENT_PACKAGES_DIR}'"
     --disable-debug "--extra-ldflags='-OPT:REF -OPT:ICF'"
     --disable-everything --disable-autodetect --disable-programs --disable-doc
     --disable-network --disable-avdevice --disable-avfilter --disable-protocols

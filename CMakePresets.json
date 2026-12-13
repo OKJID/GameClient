@@ -248,6 +248,36 @@
             }
         },
         {
+            "name": "win64-vcpkg-bgfx-sdl3",
+            "inherits": "default-vcpkg",
+            "displayName": "Windows 64bit VCPKG Release (bgfx, SDL3)",
+            "description": "Zero Hour game only, with bgfx DX11, SDL3, OpenAL Soft and FFmpeg. The DX8 renderer, Miles and Bink are 32-bit only.",
+            "architecture": {
+                "value": "x64",
+                "strategy": "external"
+            },
+            "cacheVariables": {
+                "VCPKG_TARGET_TRIPLET": "x64-windows-static-md",
+                "VCPKG_INSTALL_OPTIONS": "--x-buildtrees-root=$env{LOCALAPPDATA}/vcpkg/bt",
+                "RTS_FLAGS": "/W3",
+                "GGC_RENDER_BACKEND": "bgfx",
+                "GGC_BGFX_RENDERER": "dx11",
+                "SAGE_USE_SDL3": "ON",
+                "RTS_GAMEMEMORY_ENABLE": "OFF",
+                "RTS_BUILD_OPTION_MODERN_MEDIA": "ON",
+                "RTS_BUILD_OPTION_LEGACY_MEDIA": "OFF",
+                "RTS_BUILD_GENERALS": "OFF",
+                "RTS_BUILD_GENERALS_TOOLS": "OFF",
+                "RTS_BUILD_ZEROHOUR_TOOLS": "OFF",
+                "RTS_BUILD_CORE_TOOLS": "OFF"
+            },
+            "vendor": {
+                "jetbrains.com/clion": {
+                    "toolchain": "Visual Studio"
+                }
+            }
+        },
+        {
             "name": "macos",
             "inherits": "default-vcpkg",
             "displayName": "macOS VCPKG Release (bgfx Metal, SDL3)",
@@ -448,6 +478,14 @@
             "configurePreset": "win32-vcpkg-bgfx-sdl3",
             "displayName": "Build Windows 32bit VCPKG Release (bgfx, SDL3)",
             "description": "Build Windows 32bit VCPKG Release (bgfx, SDL3)",
+            "configuration": "Release",
+            "targets": ["z_generals"]
+        },
+        {
+            "name": "win64-vcpkg-bgfx-sdl3",
+            "configurePreset": "win64-vcpkg-bgfx-sdl3",
+            "displayName": "Build Windows 64bit VCPKG Release (bgfx, SDL3)",
+            "description": "Build Windows 64bit VCPKG Release (bgfx, SDL3)",
             "configuration": "Release",
             "targets": ["z_generals"]
         },
@@ -722,6 +760,19 @@
                 {
                     "type": "build",
                     "name": "win32-vcpkg-bgfx-sdl3"
+                }
+            ]
+        },
+        {
+            "name": "win64-vcpkg-bgfx-sdl3",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "win64-vcpkg-bgfx-sdl3"
+                },
+                {
+                    "type": "build",
+                    "name": "win64-vcpkg-bgfx-sdl3"
                 }
             ]
         },

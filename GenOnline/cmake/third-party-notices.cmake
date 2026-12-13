@@ -140,7 +140,7 @@ function(_rts_notices_manifest out_var)
         _rts_notices_add(manifest ID d3d8to9 NAME "d3d8to9" VERSION "commit 3017d01f15d6f6918886fa2bcaea869cf8987341" LICENSE "BSD-2-Clause"
             URL "https://github.com/crosire/d3d8to9" FILE "${RTS_NOTICES_LICENSES}/d3d8to9-LICENSE.txt")
     endif()
-    if(WIN32)
+    if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4)
         _rts_notices_add(manifest ID discord_rpc NAME "Discord RPC, shipped as discord-rpc.dll" LICENSE "MIT"
             URL "https://github.com/discord/discord-rpc"
             FILE "${CMAKE_SOURCE_DIR}/Core/GameEngine/Source/GameNetwork/GenOnline/Vendor/DiscordRPC/LICENSE.txt")
