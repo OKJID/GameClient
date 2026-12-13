@@ -91,11 +91,6 @@ extern "C" void GGC_GetBgfxPostFx2Params(float * params)
 	params[3] = 0.0f;
 }
 
-extern "C" int GGC_GetBgfxMsaaSamples()
-{
-	return 4;
-}
-
 extern "C" float GGC_GetBgfxRenderScale()
 {
 	return 1.0f;

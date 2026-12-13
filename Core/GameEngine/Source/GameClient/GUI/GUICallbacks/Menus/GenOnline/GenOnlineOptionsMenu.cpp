@@ -1662,7 +1662,13 @@ static void optionTipShow(const char *control, const char *key, const wchar_t *t
 static void optionDisplayTipsShow()
 {
 	GenOnlineSettings &settings = GenOnlineServicesManager::Settings;
-	if (!settings.Render_UseD3D9Ex())
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// GenOnline @bugfix bobtista 13/12/2026 The flip model hints describe D3D9Ex, which a bgfx build does not use.
+	const Bool useD3D9Ex = FALSE;
+#else
+	const Bool useD3D9Ex = settings.Render_UseD3D9Ex();
+#endif
+	if (!useD3D9Ex)
 	{
 		return;
 	}

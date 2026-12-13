@@ -219,7 +219,6 @@ extern "C" const char * GGC_GetBgfxRenderer();
 extern "C" int  GGC_GetBgfxSrgb();
 extern "C" int  GGC_GetBgfxShadowFullPcf();
 extern "C" int  GGC_GetBgfxStencilShadowsEnabled();
-extern "C" int   GGC_GetBgfxMsaaSamples();
 extern "C" float GGC_GetBgfxRenderScale();
 extern "C" void GGC_GetBgfxDiagnosticFlags(int * logStats, int * noSceneFramebuffer, int * noPostFx);
 extern "C" void GGC_GetBgfxSoftParticleParams(float * params);
@@ -2674,7 +2673,7 @@ static void GetSoftParticleParams(float * params)
 static bool IsBgfxSSAOEnabled();
 
 // TheSuperHackers @feature bobtista 15/06/2026 MSAA sample count for the offscreen
-// scene framebuffer (0/2/4/8). Env GGC_BGFX_MSAA overrides the INI BgfxMSAA.
+// scene framebuffer (0/2/4/8). Env GGC_BGFX_MSAA overrides the Antialiasing option.
 static int GetSceneMsaaSamples()
 {
     int samples = 0;
@@ -2683,12 +2682,17 @@ static int GetSceneMsaaSamples()
     {
         samples = std::atoi(env);
     }
-#ifdef RTS_ZEROHOUR
+    // GenOnline @bugfix bobtista 13/12/2026 The Antialiasing option sets the MSAA mode, so the scene takes its sample count from it.
     if (samples <= 0)
     {
-        samples = GGC_GetBgfxMsaaSamples();
+        switch (m_msaaMode)
+        {
+        case RB_MSAA_2X: samples = 2; break;
+        case RB_MSAA_4X: samples = 4; break;
+        case RB_MSAA_8X: samples = 8; break;
+        default: break;
+        }
     }
-#endif
     if (samples >= 8) { return 8; }
     if (samples >= 4) { return 4; }
     if (samples >= 2) { return 2; }
@@ -4334,6 +4338,11 @@ void BgfxBackend::Initialize(void * hwnd, int /*width*/, int /*height*/)
     {
         initArgs.resolution.reset |= BGFX_RESET_SRGB_BACKBUFFER;
     }
+    // GenOnline @bugfix bobtista 13/12/2026 A swap interval set before init starts the device with vsync, as a reset right after init breaks the scene.
+    if (g_device.vsyncEnabled)
+    {
+        initArgs.resolution.reset |= BGFX_RESET_VSYNC;
+    }
     // TheSuperHackers @bugfix bobtista 05/06/2026 Depth-clamp OFF by default. It set
     // DX11 DepthClipEnable=FALSE, disabling near-plane clipping, which ballooned
     // near-plane-straddling sorted geometry into a fullscreen tint and forced a
@@ -5462,6 +5471,8 @@ void BgfxBackend::Set_Swap_Interval(int swap)
     if (g_device.initialized)
     {
         bgfx::reset(LbSwapWidth(), LbSwapHeight(), ComputeBgfxResetFlags());
+        // GenOnline @bugfix bobtista 13/12/2026 The scene framebuffer is rebuilt after the reset, as the resize path does.
+        g_requestSceneFramebufferRebuild = true;
     }
 }
 
@@ -6614,7 +6625,16 @@ int BgfxBackend::Get_Max_Texture_Stages()
 
 void BgfxBackend::Set_MSAA_Mode(RenderBackendMSAAMode mode)
 {
+    if (m_msaaMode == mode)
+    {
+        return;
+    }
     m_msaaMode = mode;
+    // GenOnline @bugfix bobtista 13/12/2026 A running device rebuilds the scene framebuffer at the new sample count.
+    if (g_device.initialized)
+    {
+        g_requestSceneFramebufferRebuild = true;
+    }
 }
 
 RenderBackendMSAAMode BgfxBackend::Get_MSAA_Mode()

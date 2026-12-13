@@ -715,6 +715,23 @@ static void SetGameFullscreenMode(int &xres, int &yres)
 	SDL_SyncWindow(TheSDL3Window);
 }
 
+#if defined(GENONLINE)
+// GenOnline @feature bobtista 13/12/2026 Borderless covers the monitor at the desktop resolution through SDL desktop fullscreen.
+static void SetGameBorderlessMode(int &xres, int &yres)
+{
+	int desktopW = 0;
+	int desktopH = 0;
+	if (GetGameDesktopSize(&desktopW, &desktopH))
+	{
+		xres = desktopW;
+		yres = desktopH;
+	}
+	SDL_SetWindowFullscreenMode(TheSDL3Window, nullptr);
+	SDL_SetWindowFullscreen(TheSDL3Window, true);
+	SDL_SyncWindow(TheSDL3Window);
+}
+#endif
+
 static int Build_Options_Resolution_List(OptionsResolution * out, int cap)
 {
 	int maxW = 1920;
@@ -873,6 +890,11 @@ Bool W3DDisplay::setDisplayMode( UnsignedInt xres, UnsignedInt yres, UnsignedInt
 	// GenOnline @feature arcticdolphin 09/12/2026 A change of the antialiasing level reaches the running device through this reset.
 	DX8Wrapper::Set_GenOnline_MSAA(static_cast<D3DMULTISAMPLE_TYPE>(TheGlobalData->m_antiAliasLevel));
 	TheWritableGlobalData->m_antiAliasLevel = static_cast<UnsignedInt>(WW3D::Get_MSAA_Mode());
+#elif defined(GENONLINE)
+	// GenOnline @bugfix bobtista 13/12/2026 The vsync and antialiasing options reach the bgfx device through this mode change.
+	WW3D::Set_Ext_Swap_Interval(GenOnlineServicesManager::Settings.Graphics_VSync() ? 1 : 0);
+	WW3D::Set_MSAA_Mode(static_cast<WW3D::MultiSampleModeEnum>(TheGlobalData->m_antiAliasLevel));
+	TheWritableGlobalData->m_antiAliasLevel = static_cast<UnsignedInt>(WW3D::Get_MSAA_Mode());
 #endif
 
 #if defined(SAGE_USE_SDL3)
@@ -905,12 +927,23 @@ Bool W3DDisplay::setDisplayMode( UnsignedInt xres, UnsignedInt yres, UnsignedInt
 			// fullscreen so non-native resolutions actually mode-switch and fill the screen.
 			int modeW = (int)xres;
 			int modeH = (int)yres;
-			SetGameFullscreenMode(modeW, modeH);
-#if defined(__linux__)
-			// the size of the mode SDL switches to is the size bgfx renders, so the game uses it
-			xres = (UnsignedInt)modeW;
-			yres = (UnsignedInt)modeH;
+#if defined(GENONLINE)
+			if (GenOnlineServicesManager::Settings.Render_UseBorderless())
+			{
+				SetGameBorderlessMode(modeW, modeH);
+				xres = (UnsignedInt)modeW;
+				yres = (UnsignedInt)modeH;
+			}
+			else
 #endif
+			{
+				SetGameFullscreenMode(modeW, modeH);
+#if defined(__linux__)
+				// the size of the mode SDL switches to is the size bgfx renders, so the game uses it
+				xres = (UnsignedInt)modeW;
+				yres = (UnsignedInt)modeH;
+#endif
+			}
 		}
 		LogGameWindow(windowed ? "mode change, windowed" : "mode change, fullscreen", (int)xres, (int)yres);
 	}
@@ -1216,6 +1249,10 @@ void W3DDisplay::init()
 			TheWritableGlobalData->m_yResolution = monitor.rcMonitor.bottom - monitor.rcMonitor.top;
 		}
 #endif
+#if defined(GENONLINE) && defined(GGC_RENDER_BACKEND_BGFX)
+		// GenOnline @bugfix bobtista 13/12/2026 The vsync setting is in place before the bgfx device starts, which takes it in its init flags.
+		WW3D::Set_Ext_Swap_Interval(GenOnlineServicesManager::Settings.Graphics_VSync() ? 1 : 0);
+#endif
 #if defined(SAGE_USE_SDL3)
 		// TheSuperHackers @bugfix bobtista 04/12/2026 The bgfx backend takes the SDL window. ApplicationHWnd is the native window on Windows and null when headless.
 		extern SDL_Window *TheSDL3Window;
@@ -1348,7 +1385,12 @@ void W3DDisplay::init()
 					int startW = 0, startH = 0;
 					GetGameWindowSize(&startW, &startH);
 					bool switched = false;
-					if (!TheGlobalData->m_windowed && getWidth() > 0 && getHeight() > 0
+					bool keepDesktop = false;
+#if defined(GENONLINE)
+					// GenOnline @bugfix bobtista 13/12/2026 Borderless stays at the desktop size it starts at.
+					keepDesktop = GenOnlineServicesManager::Settings.Render_UseBorderless();
+#endif
+					if (!TheGlobalData->m_windowed && !keepDesktop && getWidth() > 0 && getHeight() > 0
 						&& ((int)getWidth() != startW || (int)getHeight() != startH))
 					{
 						int modeW = (int)getWidth();
@@ -2802,7 +2844,12 @@ AGAIN:
 #if defined(GENONLINE)
 				// Sorted geometry is drawn here so that only the Present below is timed as a wait.
 				SortingRendererClass::Flush();
+#if defined(GGC_RENDER_BACKEND_BGFX)
+				// GenOnline @bugfix bobtista 13/12/2026 The bgfx swap interval is 0 without vsync, not the D3D immediate constant.
+				AdaptiveQuality::get().notePresentMode(WW3D::Is_Windowed(), WW3D::Get_Ext_Swap_Interval() != 0);
+#else
 				AdaptiveQuality::get().notePresentMode(WW3D::Is_Windowed(), WW3D::Get_Ext_Swap_Interval() != (long)D3DPRESENT_INTERVAL_IMMEDIATE);
+#endif
 				const long long presentStart = AdaptiveQuality::now();
 #endif
 				// render is all done!
