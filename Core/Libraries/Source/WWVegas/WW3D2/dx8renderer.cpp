@@ -1461,7 +1461,12 @@ void DX8SkinFVFCategoryContainer::Render()
 						verts[v].diffuse=*diffuse++;
 					}
 					else {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+						// GenOnline @bugfix bobtista 13/12/2026 The bgfx shader multiplies by the vertex diffuse of a skin, so a skin without a color array needs opaque white.
+						verts[v].diffuse=0xFFFFFFFF;
+#else
 						verts[v].diffuse=0;
+#endif
 					}
 					if (uv0) {
 						verts[v].u1=(*uv0)[0];
