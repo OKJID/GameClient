@@ -18,8 +18,8 @@
 #   - the notary keychain profile "generals-online", set up once with
 #     xcrun notarytool store-credentials generals-online --apple-id <Apple ID> --team-id GUDMPDW2D2
 
-VERSION="3.1.0"
-BUILD="57"
+VERSION="3.1.1"
+BUILD="58"
 
 if [ -f ".env" ]; then
     set -a
