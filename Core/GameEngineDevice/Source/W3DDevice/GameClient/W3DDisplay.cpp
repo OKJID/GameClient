@@ -875,7 +875,6 @@ Bool W3DDisplay::setDisplayMode( UnsignedInt xres, UnsignedInt yres, UnsignedInt
 	const UnsignedInt oldBitDepth = getBitDepth();
 	const Bool oldWindowed = getWindowed();
 #if defined(GENONLINE) && !defined(GGC_RENDER_BACKEND_BGFX) && !defined(__APPLE__)
-#ifndef __APPLE__
 	// GenOnline @feature arcticdolphin 01/12/2026 The fullscreen mode of settings.client.json comes with every mode change, so it can change while running.
 	const bool oldBorderless = DX8Wrapper::Is_GenOnline_Borderless();
 	DX8Wrapper::Set_GenOnline_Borderless(GenOnlineServicesManager::Settings.Render_UseBorderless());
@@ -884,7 +883,6 @@ Bool W3DDisplay::setDisplayMode( UnsignedInt xres, UnsignedInt yres, UnsignedInt
 	// GenOnline @feature arcticdolphin 09/12/2026 A change of the antialiasing level reaches the running device through this reset.
 	DX8Wrapper::Set_GenOnline_MSAA(static_cast<D3DMULTISAMPLE_TYPE>(TheGlobalData->m_antiAliasLevel));
 	TheWritableGlobalData->m_antiAliasLevel = static_cast<UnsignedInt>(WW3D::Get_MSAA_Mode());
-#endif
 #endif
 
 #if defined(SAGE_USE_SDL3)
@@ -951,9 +949,7 @@ Bool W3DDisplay::setDisplayMode( UnsignedInt xres, UnsignedInt yres, UnsignedInt
 
 	//set back to the original mode.
 #if defined(GENONLINE) && !defined(GGC_RENDER_BACKEND_BGFX) && !defined(__APPLE__)
-#ifndef __APPLE__
 	DX8Wrapper::Set_GenOnline_Borderless(oldBorderless);
-#endif
 #endif
 	WW3D::Set_Device_Resolution(oldWidth, oldHeight, oldBitDepth, oldWindowed, true);
 	Render2DClass::Set_Screen_Resolution(RectClass(0, 0, oldWidth, oldHeight));
@@ -1212,14 +1208,11 @@ void W3DDisplay::init()
 		{
 			SortingRendererClass::SetMinVertexBufferSize(1);
 		}
-#if defined(GENONLINE)
-#ifndef __APPLE__
+#if defined(GENONLINE) && !defined(__APPLE__)
 		// GenOnline @feature arcticdolphin 02/12/2026 Render backend lines go to the release log, so a tester log shows device and texture failures.
 		DX8Wrapper::Set_GenOnline_Log(genOnlineRenderLog);
 #endif
-#endif
 #if defined(GENONLINE) && !defined(GGC_RENDER_BACKEND_BGFX) && !defined(__APPLE__)
-#ifndef __APPLE__
 		// GenOnline @feature arcticdolphin 22/11/2026 The render settings of settings.client.json pick the Direct3D backend before it starts.
 		DX8Wrapper::Set_GenOnline_Render_Backend(GenOnlineServicesManager::Settings.Render_UseD3D9Ex(), GenOnlineServicesManager::Settings.Render_UseBorderless());
 		// GenOnline @feature arcticdolphin 03/12/2026 The vsync setting of settings.client.json is in place before the first device is created.
@@ -1232,7 +1225,6 @@ void W3DDisplay::init()
 			TheWritableGlobalData->m_xResolution = monitor.rcMonitor.right - monitor.rcMonitor.left;
 			TheWritableGlobalData->m_yResolution = monitor.rcMonitor.bottom - monitor.rcMonitor.top;
 		}
-#endif
 #endif
 #if defined(SAGE_USE_SDL3)
 		// TheSuperHackers @bugfix bobtista 04/12/2026 The bgfx backend takes the SDL window. ApplicationHWnd is the native window on Windows and null when headless.

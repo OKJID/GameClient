@@ -73,14 +73,6 @@
 #include <fontconfig/fontconfig.h>
 #endif
 
-#ifdef __APPLE__
-#define Byte MacByte
-#include <CoreGraphics/CoreGraphics.h>
-#include <CoreText/CoreText.h>
-#include <CoreFoundation/CoreFoundation.h>
-#undef Byte
-#endif
-
 
 ////////////////////////////////////////////////////////////////////////////////////
 //	Local constants
