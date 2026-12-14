@@ -36,7 +36,7 @@ static std::string GetNetworkLogFolder()
 	const std::wstring root = GenOnlineClientFile::RootFolder();
 	if (!root.empty())
 	{
-#if !defined(_WIN32)
+#if !defined(_WIN32) && !defined(__APPLE__)
 		std::error_code error;
 		const std::filesystem::path folder = std::filesystem::path(root) / "logs";
 		std::filesystem::create_directories(folder, error);
@@ -58,7 +58,7 @@ static std::string GetNetworkLogFolder()
 
 static std::string GetNetworkLogPath(const std::string& leaf)
 {
-#if !defined(_WIN32)
+#if !defined(_WIN32) && !defined(__APPLE__)
 	return (std::filesystem::path(GetNetworkLogFolder()) / leaf).string();
 #else
 	return GetNetworkLogFolder() + "\\" + leaf;
