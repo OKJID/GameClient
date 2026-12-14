@@ -2337,6 +2337,10 @@ FontCharsClass::Create_GDI_Font (const char *font_name)
 	int leading = max(0, static_cast<int>(std::ceil(CTFontGetLeading(font))));
 	CharHeight = max(1, CharAscent + descent + leading);
 	CharOverhang = doingGenerals ? 0 : 0;
+#if defined(GENONLINE)
+	// GenOnline @bugfix bobtista 13/12/2026 The internal leading of Windows, the cell above and below the em square, places the boxed chat tags on the capitals.
+	CharInternalLeading = max(0, CharAscent + descent - font_height);
+#endif
 
 	CFRelease(font);
 	return true;
@@ -2430,6 +2434,10 @@ FontCharsClass::Create_GDI_Font (const char *font_name)
 	int metrics_height = max(1, static_cast<int>((FTFace->size->metrics.height + 63) >> 6));
 	CharHeight = max(CharAscent + descent, metrics_height);
 	CharOverhang = doingGenerals ? 0 : 0;
+#if defined(GENONLINE)
+	// GenOnline @bugfix bobtista 13/12/2026 The internal leading of Windows, the cell above and below the em square, places the boxed chat tags on the capitals.
+	CharInternalLeading = max(0, CharAscent + descent - font_height);
+#endif
 	return true;
 #else
 	HDC screen_dc = ::GetDC ((HWND)WW3D::Get_Window());
