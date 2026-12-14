@@ -385,6 +385,7 @@ struct BgfxDraw
     bool     stencilEnabled     = false;
     uint32_t stencilRef         = 0;
     uint32_t stencilReadMask    = 0xFF;
+    uint32_t stencilWriteMask   = 0xFF;
     uint32_t stencilFuncBits    = BGFX_STENCIL_TEST_ALWAYS;
     uint32_t stencilPassOpBits  = BGFX_STENCIL_OP_PASS_Z_KEEP;
     uint32_t stencilFailOpBits  = BGFX_STENCIL_OP_FAIL_S_KEEP;

@@ -103,7 +103,7 @@ enum GgcFlagType
 	X(GgcFlag_NoRotorShadow, "GGC_NO_ROTOR_SHADOW", NULL, GgcTier_KillSwitch, GgcFlagType_Presence, 0, 0.0f, "disable the rotor-blur alpha-tested disc shadow caster") \
 	X(GgcFlag_BgfxDepthClamp, "GGC_BGFX_DEPTH_CLAMP", NULL, GgcTier_KillSwitch, GgcFlagType_Presence, 0, 0.0f, "re-enable depth clamp (fallback for shadow-volume near/far-clip regressions)") \
 	X(GgcFlag_EnableLegacyStencilShadows, "GGC_ENABLE_LEGACY_STENCIL_SHADOWS", NULL, GgcTier_KillSwitch, GgcFlagType_Presence, 0, 0.0f, "force the legacy stencil-shadow path on even when the shadow mode disables it") \
-	X(GgcFlag_BgfxLegacyPostMeshStencilShadows, "GGC_BGFX_LEGACY_POSTMESH_STENCIL_SHADOWS", NULL, GgcTier_KillSwitch, GgcFlagType_Presence, 0, 0.0f, "submit stencil volumes in legacy post-mesh order instead of the engine view") \
+	X(GgcFlag_BgfxLegacyPostMeshStencilShadows, "GGC_BGFX_LEGACY_POSTMESH_STENCIL_SHADOWS", NULL, GgcTier_KillSwitch, GgcFlagType_Presence, 0, 0.0f, "submit stencil volumes to the separate shadow views instead of the engine view") \
 	X(GgcFlag_BgfxCullSubpixel, "GGC_BGFX_CULL_SUBPIXEL", NULL, GgcTier_KillSwitch, GgcFlagType_Presence, 0, 0.0f, "skip base-mesh submission for drawables projecting under the min pixel size") \
 	X(GgcFlag_BgfxCullMinPx, "GGC_BGFX_CULL_MIN_PX", NULL, GgcTier_KillSwitch, GgcFlagType_Float, 0, 2.0f, "projected-radius threshold in pixels for the subpixel cull") \
 	X(GgcFlag_DisableParticleCannonTrackingLight, "GGC_DISABLE_PARTICLE_CANNON_TRACKING_LIGHT", NULL, GgcTier_KillSwitch, GgcFlagType_Presence, 0, 0.0f, "disable the Particle Cannon beam-tracking dynamic light") \
