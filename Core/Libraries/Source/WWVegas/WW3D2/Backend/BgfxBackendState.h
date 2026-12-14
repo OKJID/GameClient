@@ -400,7 +400,13 @@ struct BgfxDraw
     float matSpecular[4]      = { 0.0f, 0.0f, 0.0f, 1.0f }; // rgb = specular color, w = shininess
     float grayscaleEnable[4]  = { 0.0f, 0.0f, 0.0f, 0.0f };
     float tssOps0[4]          = { 3.0f, 3.0f, 0.0f, 0.0f };
-    float tssOps1[4]          = { 0.0f, 0.0f, 0.0f, 0.0f };
+    float tssOps1[4]          = { 32.0f, 32.0f, 64.0f, 64.0f };
+    // Raw legacy texture stage arguments as [stage][color, alpha][arg0, arg1, arg2] (0 diffuse, 1 current, 2 texture).
+    unsigned tssArgs[2][2][3] = { { { 1, 2, 0 }, { 1, 2, 0 } }, { { 1, 2, 1 }, { 1, 2, 1 } } };
+    bool tssArgsDirty         = true;
+    unsigned tssResultArg[2]  = { 1, 1 };
+    unsigned tssStage2ColorOp = 1; // legacy DISABLE
+    float textureFactor[4]    = { 1.0f, 1.0f, 1.0f, 1.0f };
     bool atestEnabled         = false;
     float atestRef            = 0.0f;
     float atestFunc           = 0.0f;

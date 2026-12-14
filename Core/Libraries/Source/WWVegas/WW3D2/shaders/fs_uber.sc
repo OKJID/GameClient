@@ -104,7 +104,7 @@ uniform vec4 u_softParticleParams; // .x enable, .y fade scale, zw inverse scene
 
 // TheSuperHackers @performance bobtista 15/06/2026 Packed per-draw material uniforms.
 // Index order MUST match MaterialUniformSlot in BgfxBackend.cpp.
-uniform vec4 u_material[25];
+uniform vec4 u_material[26];
 #define u_matDiffuse            u_material[0]
 #define u_matAmbient            u_material[1]
 #define u_matEmissive           u_material[2]
@@ -130,6 +130,7 @@ uniform vec4 u_material[25];
 #define u_legacyPixelShaderMode u_material[22]
 #define u_zBias                 u_material[23]
 #define u_lightMapParams        u_material[24]
+#define u_textureFactor         u_material[25]
 
 // TSS operation IDs (must match BgfxBackend.cpp encoding)
 #define TSS_DISABLE         0.0
@@ -145,12 +146,24 @@ uniform vec4 u_material[25];
 #define TSS_ADDSMOOTH      10.0
 #define TSS_ADDSIGNED2X      11.0
 #define TSS_MODALPHAADDCOLOR 12.0
-#define TSS_SUBTRACTREV      13.0
+#define TSS_MODULATE4X       14.0
+#define TSS_BLENDDIFFUSEALPHA 15.0
+#define TSS_BLENDFACTORALPHA 16.0
+#define TSS_BLENDTEXALPHAPM  17.0
+#define TSS_MODCOLORADDALPHA 18.0
+#define TSS_MODINVALPHAADDCOLOR 19.0
+#define TSS_MODINVCOLORADDALPHA 20.0
+#define TSS_DOTPRODUCT3      21.0
+#define TSS_MULTIPLYADD      22.0
+#define TSS_LERP             23.0
 
-// Arg source IDs
+// Arg source IDs (must match BgfxBackend.cpp encoding). Modifiers add 8 (complement) and 16 (alpha replicate).
 #define SRC_TEXTURE  0.0
 #define SRC_DIFFUSE  1.0
 #define SRC_CURRENT  2.0
+#define SRC_TFACTOR  3.0
+#define SRC_ZERO     4.0
+#define TSS_PACKED_TEX_DIFFUSE 32.0
 
 // RenderBackendProjectedDecalMode values from IRenderBackend.h.
 #define PROJECTED_DECAL_BLOB_SHADOW 1.0
@@ -196,97 +209,156 @@ bool alphaTestPass(float alpha, float ref, float func)
 	return true;                                  // D3DCMP_ALWAYS
 }
 
-vec3 applyColorOp(float op, vec3 arg1, vec3 arg2)
+vec3 tssArgCodes(float packed)
 {
-	// Binary split to reduce worst-case from 7 sequential comparisons to 4.
-	if (op < 5.5)
-	{
-		if (op < 2.5)
-		{
-			return (op < 1.5) ? arg1 : arg2;
-		}
-		if (op < 3.5)
-		{
-			return arg1 * arg2;
-		}
-		if (op < 4.5)
-		{
-			return min(arg1 * arg2 * 2.0, vec3_splat(1.0));
-		}
-		return arg1 + arg2;
-	}
-	// ADDSIGNED(6), SUBTRACT(7), BLENDTEX(8)/BLENDCUR(9)/MODALPHAADDCOLOR(12) handled by
-	// caller, ADDSMOOTH(10), ADDSIGNED2X(11), SUBTRACTREV(13)
-	if (op < 6.5)
-	{
-		return arg1 + arg2 - vec3_splat(0.5);
-	}
-	if (op < 7.5)
-	{
-		return arg1 - arg2;
-	}
-	if (op < 9.5)
-	{
-		return arg1;
-	}
-	if (op < 10.5)
-	{
-		return arg1 + arg2 - arg1 * arg2;
-	}
-	if (op < 11.5)
-	{
-		return clamp((arg1 + arg2 - vec3_splat(0.5)) * 2.0, vec3_splat(0.0), vec3_splat(1.0));
-	}
-	if (op > 12.5)
-	{
-		return arg2 - arg1;
-	}
-	return arg1;
+	float arg0 = floor(packed / 1024.0 + 0.001);
+	float rest = packed - arg0 * 1024.0;
+	float arg2 = floor(rest / 32.0 + 0.001);
+	return vec3(arg0, rest - arg2 * 32.0, arg2);
 }
 
-float applyAlphaOp(float op, float arg1, float arg2)
+vec4 tssArg(float code, vec4 tex, vec4 dif, vec4 cur, vec4 tf)
 {
-	if (op < 5.5)
+	float replicate = (code > 15.5) ? 1.0 : 0.0;
+	code -= replicate * 16.0;
+	float complement = (code > 7.5) ? 1.0 : 0.0;
+	code -= complement * 8.0;
+	vec4 v = tex;
+	if (code > 0.5)
 	{
+		v = dif;
+	}
+	if (code > 1.5)
+	{
+		v = cur;
+	}
+	if (code > 2.5)
+	{
+		v = tf;
+	}
+	if (code > 3.5)
+	{
+		v = vec4_splat(0.0);
+	}
+	if (complement > 0.5)
+	{
+		v = vec4_splat(1.0) - v;
+	}
+	if (replicate > 0.5)
+	{
+		v = v.aaaa;
+	}
+	return v;
+}
+
+vec4 tssCombine(float op, vec4 a0, vec4 a1, vec4 a2, float texA, float difA, float curA, float tfA)
+{
+	if (op < 6.5)
+	{
+		if (op < 1.5)
+		{
+			return a1;
+		}
 		if (op < 2.5)
 		{
-			return (op < 1.5) ? arg1 : arg2;
+			return a2;
 		}
 		if (op < 3.5)
 		{
-			return arg1 * arg2;
+			return a1 * a2;
 		}
 		if (op < 4.5)
 		{
-			return min(arg1 * arg2 * 2.0, 1.0);
+			return a1 * a2 * 2.0;
 		}
-		return arg1 + arg2;
+		if (op < 5.5)
+		{
+			return a1 + a2;
+		}
+		return a1 + a2 - vec4_splat(0.5);
 	}
-	if (op < 6.5)
+	if (op < 12.5)
 	{
-		return arg1 + arg2 - 0.5;
+		if (op < 7.5)
+		{
+			return a1 - a2;
+		}
+		if (op < 8.5)
+		{
+			return mix(a2, a1, texA);
+		}
+		if (op < 9.5)
+		{
+			return mix(a2, a1, curA);
+		}
+		if (op < 10.5)
+		{
+			return a1 + a2 - a1 * a2;
+		}
+		if (op < 11.5)
+		{
+			return (a1 + a2 - vec4_splat(0.5)) * 2.0;
+		}
+		return vec4(a1.rgb + a1.a * a2.rgb, a1.a);
 	}
-	if (op < 7.5)
+	if (op < 18.5)
 	{
-		return arg1 - arg2;
+		if (op < 14.5)
+		{
+			return a1 * a2 * 4.0;
+		}
+		if (op < 15.5)
+		{
+			return mix(a2, a1, difA);
+		}
+		if (op < 16.5)
+		{
+			return mix(a2, a1, tfA);
+		}
+		if (op < 17.5)
+		{
+			return a1 + a2 * (1.0 - texA);
+		}
+		return vec4(a1.rgb * a2.rgb + vec3_splat(a1.a), a1.a);
 	}
-	if (op < 9.5)
+	if (op < 19.5)
 	{
-		return arg1;
+		return vec4((1.0 - a1.a) * a2.rgb + a1.rgb, a1.a);
 	}
-	if (op < 10.5)
+	if (op < 20.5)
 	{
-		return arg1 + arg2 - arg1 * arg2;
+		return vec4((vec3_splat(1.0) - a1.rgb) * a2.rgb + vec3_splat(a1.a), a1.a);
 	}
-	if (op < 11.5)
+	if (op < 21.5)
 	{
-		return clamp((arg1 + arg2 - 0.5) * 2.0, 0.0, 1.0);
+		return vec4_splat(4.0 * dot(a1.rgb - vec3_splat(0.5), a2.rgb - vec3_splat(0.5)));
 	}
-	if (op > 12.5)
+	if (op < 22.5)
 	{
-		return arg2 - arg1;
+		return a0 + a1 * a2;
 	}
-	return arg1;
+	return a0 * a1 + (vec4_splat(1.0) - a0) * a2;
+}
+
+// One texture stage: each stage result is saturated, alpha DISABLE passes the incoming alpha through,
+// and DOTPRODUCT3 on the color channel also writes alpha.
+vec4 tssStage(float colorOp, float alphaOp, vec3 colorArgs, vec3 alphaArgs, vec4 tex, vec4 dif, vec4 cur, vec4 tf)
+{
+	vec4 color = tssCombine(colorOp,
+		tssArg(colorArgs.x, tex, dif, cur, tf), tssArg(colorArgs.y, tex, dif, cur, tf), tssArg(colorArgs.z, tex, dif, cur, tf),
+		tex.a, dif.a, cur.a, tf.a);
+	float alpha = cur.a;
+	if (colorOp > 20.5 && colorOp < 21.5)
+	{
+		alpha = color.a;
+	}
+	else if (alphaOp > 0.5)
+	{
+		alpha = tssCombine(alphaOp,
+			tssArg(alphaArgs.x, tex, dif, cur, tf), tssArg(alphaArgs.y, tex, dif, cur, tf), tssArg(alphaArgs.z, tex, dif, cur, tf),
+			tex.a, dif.a, cur.a, tf.a).a;
+	}
+	return clamp(vec4(color.rgb, alpha), vec4_splat(0.0), vec4_splat(1.0));
 }
 
 vec3 sampleCloudShadow(vec2 cloudUV)
@@ -1003,145 +1075,22 @@ void main()
 		return;
 	}
 
-	// --- TSS stage evaluation ---
+	// --- Fixed-function lighting ---
 	// u_tssOps0 = (priColorOp, priAlphaOp, secColorOp, secAlphaOp)
-	// u_tssOps1 = (priCArg1Src, priAArg1Src, secCArg1Src, secAArg1Src)
+	// u_tssOps1 = packed (arg1 + 32 * arg2 + 1024 * arg0) for (priColor, priAlpha, secColor, secAlpha)
 	float priColorOp = u_tssOps0.x;
 	float priAlphaOp = u_tssOps0.y;
 	float secColorOp = u_tssOps0.z;
 	float secAlphaOp = u_tssOps0.w;
-	float priArg1Src = u_tssOps1.x;
+	bool lightingOn = u_lightingEnabled.x > 0.5;
 
-	// GenOnline @bugfix bobtista 13/12/2026 D3D lighting replaces the vertex color, and its alpha is the material alpha unless the diffuse source is the vertex color.
-	if (u_lightingEnabled.x > 0.5 && u_vertexColorFlags.y < 0.5
-		&& ((priColorOp > 2.5 && priColorOp < 5.5) || (priColorOp > 1.5 && priColorOp < 2.5)))
+	vec3 nrm = vec3(0.0, 0.0, 1.0);
+	vec3 viewDir = vec3(0.0, 0.0, 1.0);
+	vec3 specAccum = vec3(0.0, 0.0, 0.0);
+	vec3 specFxColor = vec3(0.0, 0.0, 0.0);
+	// GenOnline @bugfix bobtista 13/12/2026 D3D lighting replaces the vertex color before the texture stages run, and the lit alpha comes from the diffuse color source.
+	if (lightingOn)
 	{
-		diffuse.a = 1.0;
-	}
-
-	vec4 current;
-
-	// Fast paths for the most common TSS combos. These are uniform branches
-	// (all fragments in a draw take the same path) so the GPU skips the
-	// not-taken side entirely. For the ~90% of draws that hit a fast path,
-	// applyColorOp/applyAlphaOp and the secondary stage are never entered.
-
-	if (priColorOp > 2.5 && priColorOp < 3.5
-		&& priAlphaOp > 2.5 && priAlphaOp < 3.5
-		&& secColorOp < 0.5 && secAlphaOp < 0.5
-		&& priArg1Src < 0.5)
-	{
-		// Fast path: MODULATE primary, DISABLE secondary (~80% of draws).
-		// tex0 * diffuse for both color and alpha.
-		current = vec4(tex0.rgb * diffuse.rgb, tex0.a * diffuse.a);
-	}
-	else if (priColorOp > 0.5 && priColorOp < 1.5
-		&& priAlphaOp > 0.5 && priAlphaOp < 1.5
-		&& secColorOp < 0.5 && secAlphaOp < 0.5
-		&& priArg1Src < 0.5)
-	{
-		// Fast path: SELECTARG1 primary, DISABLE secondary.
-		// Texture only — shell map, pre-lit terrain, baked-lit textures.
-		current = tex0;
-	}
-	else if (priColorOp > 1.5 && priColorOp < 2.5
-		&& priAlphaOp > 1.5 && priAlphaOp < 2.5
-		&& secColorOp < 0.5 && secAlphaOp < 0.5)
-	{
-		// Fast path: SELECTARG2 primary, DISABLE secondary.
-		// Diffuse only — untextured lit meshes.
-		current = diffuse;
-	}
-	else
-	{
-		// General TSS path — handles all remaining combinations via
-		// applyColorOp/applyAlphaOp. This covers detail textures,
-		// additive blending, bump env map fallback, etc.
-		float priAlphaArg1Src = u_tssOps1.y;
-
-		vec4 priArg1 = (priArg1Src < 0.5) ? tex0 : diffuse;
-		vec4 priArg2 = (priArg1Src < 0.5) ? diffuse : tex0;
-		vec4 priAlphaA1 = (priAlphaArg1Src < 0.5) ? tex0 : diffuse;
-		vec4 priAlphaA2 = (priAlphaArg1Src < 0.5) ? diffuse : tex0;
-
-		vec3 priColor;
-		float priAlpha;
-
-		if (priColorOp < 0.5)
-		{
-			priColor = diffuse.rgb;
-			priAlpha = diffuse.a;
-		}
-		else
-		{
-			priColor = applyColorOp(priColorOp, priArg1.rgb, priArg2.rgb);
-			priAlpha = applyAlphaOp(priAlphaOp, priAlphaA1.a, priAlphaA2.a);
-		}
-
-		current = vec4(priColor, priAlpha);
-
-		// Secondary/detail stage
-		if (secColorOp > 0.5)
-		{
-			vec3 secArg1 = tex1.rgb;
-			vec3 secArg2 = current.rgb;
-
-			if (secColorOp > 7.5 && secColorOp < 8.5)
-			{
-				current.rgb = mix(secArg2, secArg1, tex1.a);
-			}
-			else if (secColorOp > 8.5 && secColorOp < 9.5)
-			{
-				current.rgb = mix(secArg2, secArg1, current.a);
-			}
-			else if (secColorOp > 11.5 && secColorOp < 12.5)
-			{
-				// D3DTOP_MODULATEALPHA_ADDCOLOR with retail arg order (current, tex):
-				// current.rgb + current.a * tex.rgb
-				current.rgb = clamp(secArg2 + current.a * secArg1, vec3_splat(0.0), vec3_splat(1.0));
-			}
-			else
-			{
-				current.rgb = applyColorOp(secColorOp, secArg1, secArg2);
-			}
-		}
-
-		if (secAlphaOp > 0.5)
-		{
-			float secAArg1 = tex1.a;
-			float secAArg2 = current.a;
-			current.a = applyAlphaOp(secAlphaOp, secAArg1, secAArg2);
-		}
-	}
-
-	// --- Stages 2-3: legacy multi-stage multiply path. In the bgfx
-	// backend the terrain pixel-shader branch handles cloud+noise by
-	// itself (u_texcoordSelect.y > 0.5 at the top of main). Non-terrain
-	// meshes (vehicles, buildings, infantry) only bind stage 0/1 and
-	// inherit stale cloud/noise handles from the previous terrain draw
-	// — multiplying by them turned tank turrets and GLA quad-cannon
-	// tops pure black.
-	// TheSuperHackers @bugfix bobtista 23/04/2026 gate the
-	// stage 2/3 multiply on the terrain texcoord select so only the
-	// legacy DX8 multipass path (which never takes this branch in
-	// standalone — terrain uses the pixel-shader branch above) can
-	// opt back in.
-	if (secColorOp > 0.5 && u_texcoordSelect.y > 0.5)
-	{
-		current *= tex2 * tex3;
-	}
-
-	// --- Lighting ---
-	// The lit path covers MODULATE/ADD and SELECTARG2 (priColorOp=2, texturing disabled).
-	// priColorOp=1 (SELECTARG1) is excluded: it outputs tex0 directly as a baked-lit texture.
-	bool needsLit = (priColorOp > 2.5 && priColorOp < 5.5)
-	             || (priColorOp > 1.5 && priColorOp < 2.5);
-	if (needsLit && u_lightingEnabled.x > 0.5)
-	{
-		// Material has lighting enabled. D3D's T&L pipeline REPLACES the
-		// vertex color with the computed lit result. Our vertex shader
-		// passes through the raw vertex attribute which is meaningless
-		// for lit meshes. Recompute current as tex-only * lighting.
 		vec3 matDiffuse = (u_vertexColorFlags.y > 0.5) ? diffuse.rgb : u_matDiffuse.rgb;
 		vec3 matAmbient = (u_vertexColorFlags.z > 0.5) ? diffuse.rgb : u_matAmbient.rgb;
 		// TheSuperHackers @feature bobtista 15/06/2026 Optional emissive boost (u_matFx.w,
@@ -1151,12 +1100,11 @@ void main()
 		// TheSuperHackers @bugfix bobtista 05/06/2026 Guard normalize against a zero
 		// normal (degenerate geometry) which would yield NaN and bleed into the color.
 		float nrmLen = length(v_normal);
-		vec3 nrm = (nrmLen > 1e-5) ? (v_normal / nrmLen) : vec3(0.0, 0.0, 1.0);
+		nrm = (nrmLen > 1e-5) ? (v_normal / nrmLen) : vec3(0.0, 0.0, 1.0);
 		// TheSuperHackers @feature bobtista 15/06/2026 View vector for Blinn-Phong
 		// specular and rim lighting, both driven entirely from existing W3D material
 		// data and geometry normals (no new art).
-		vec3 viewDir = normalize(u_eyePos.xyz - v_worldPos);
-		vec3 specAccum = vec3(0.0, 0.0, 0.0);
+		viewDir = normalize(u_eyePos.xyz - v_worldPos);
 		// The old W3D files often carry broad, nearly-white specular values with
 		// shininess near zero. For the optional bgfx material FX path, treat those
 		// as hints and remap them to a narrower modern highlight instead of using
@@ -1165,7 +1113,7 @@ void main()
 		float specPower = (authoredShininess < 2.0)
 			? (10.0 + authoredShininess * 22.0)
 			: min(max(authoredShininess, 10.0), 96.0);
-		vec3 specFxColor = min(u_matSpecular.rgb, vec3_splat(0.85));
+		specFxColor = min(u_matSpecular.rgb, vec3_splat(0.85));
 		// D3D fixed-function folds emissive into the material color before
 		// texture-stage modulation. Adding it after sampling bleaches tinted
 		// self-lit textures like the shellmap police roof lights to white.
@@ -1206,74 +1154,79 @@ void main()
 				}
 			}
 		}
-		vec4 litDiffuse = vec4(min(vec3_splat(1.0), litColor), u_matDiffuse.a);
-		float litAlpha = current.a * u_matDiffuse.a;
-		if (priColorOp > 0.5 && priColorOp < 1.5)
-		{
-			current = tex0;
-		}
-		else if (priColorOp > 1.5 && priColorOp < 2.5)
-		{
-			current = litDiffuse;
-		}
-		else if (priColorOp > 2.5 && priColorOp < 3.5)
-		{
-			// Keep the fixed-function alpha combiner result. Some lit decals
-			// use stage 0 for recolored RGB and stage 1 only as an alpha mask;
-			// recomputing alpha from tex0 draws their black padding.
-			current = vec4(tex0.rgb * litDiffuse.rgb, litAlpha);
-		}
-		else if (priColorOp > 3.5 && priColorOp < 4.5)
-		{
-			current = vec4(min(tex0.rgb * litDiffuse.rgb * 2.0, vec3_splat(1.0)),
-			               litAlpha);
-		}
-		else if (priColorOp > 4.5 && priColorOp < 5.5)
-		{
-			current = vec4(min(tex0.rgb + litDiffuse.rgb, vec3_splat(1.0)),
-			               litAlpha);
-		}
-		else
-		{
-			float priAlphaArg1Src = u_tssOps1.y;
-			vec4 priArg1 = (priArg1Src < 0.5) ? tex0 : litDiffuse;
-			vec4 priArg2 = (priArg1Src < 0.5) ? litDiffuse : tex0;
-			vec4 priAlphaA1 = (priAlphaArg1Src < 0.5) ? tex0 : litDiffuse;
-			vec4 priAlphaA2 = (priAlphaArg1Src < 0.5) ? litDiffuse : tex0;
-			current = vec4(applyColorOp(priColorOp, priArg1.rgb, priArg2.rgb),
-			               applyAlphaOp(priAlphaOp, priAlphaA1.a, priAlphaA2.a));
-		}
+		float litAlpha = (u_vertexColorFlags.y > 0.5) ? diffuse.a : u_matDiffuse.a;
+		diffuse = vec4(min(vec3_splat(1.0), litColor), litAlpha);
+	}
 
-		if (secColorOp > 0.5)
-		{
-			if (secColorOp > 7.5 && secColorOp < 8.5)
-			{
-				current.rgb = mix(current.rgb, tex1.rgb, tex1.a);
-			}
-			else if (secColorOp > 8.5 && secColorOp < 9.5)
-			{
-				current.rgb = mix(current.rgb, tex1.rgb, current.a);
-			}
-			else if (secColorOp > 11.5 && secColorOp < 12.5)
-			{
-				// D3DTOP_MODULATEALPHA_ADDCOLOR with retail arg order (current, tex):
-				// current.rgb + current.a * tex.rgb
-				current.rgb = clamp(current.rgb + current.a * tex1.rgb, vec3_splat(0.0), vec3_splat(1.0));
-			}
-			else
-			{
-				current.rgb = applyColorOp(secColorOp, tex1.rgb, current.rgb);
-			}
-			if (u_texcoordSelect.y > 0.5)
-			{
-				current *= tex2 * tex3;
-			}
-		}
-		if (secAlphaOp > 0.5)
-		{
-			current.a = applyAlphaOp(secAlphaOp, tex1.a, current.a);
-		}
+	// --- TSS stage evaluation ---
+	vec3 priColorArgs = tssArgCodes(u_tssOps1.x);
+	vec3 priAlphaArgs = tssArgCodes(u_tssOps1.y);
+	vec4 current;
 
+	// Fast paths for the most common TSS combos. These are uniform branches
+	// (all fragments in a draw take the same path) so the GPU skips the
+	// not-taken side entirely.
+	bool secDisabled = secColorOp < 0.5;
+	if (secDisabled
+		&& priColorOp > 2.5 && priColorOp < 3.5 && priAlphaOp > 2.5 && priAlphaOp < 3.5
+		&& abs(u_tssOps1.x - TSS_PACKED_TEX_DIFFUSE) < 0.5 && abs(u_tssOps1.y - TSS_PACKED_TEX_DIFFUSE) < 0.5)
+	{
+		// MODULATE texture by diffuse on color and alpha.
+		current = tex0 * diffuse;
+	}
+	else if (secDisabled
+		&& priColorOp > 0.5 && priColorOp < 1.5 && priAlphaOp > 0.5 && priAlphaOp < 1.5
+		&& priColorArgs.y < 0.5 && priAlphaArgs.y < 0.5)
+	{
+		// SELECTARG1 texture on color and alpha.
+		current = tex0;
+	}
+	else if (secDisabled
+		&& priColorOp > 1.5 && priColorOp < 2.5 && priAlphaOp > 1.5 && priAlphaOp < 2.5
+		&& abs(priColorArgs.z - SRC_DIFFUSE) < 0.5 && abs(priAlphaArgs.z - SRC_DIFFUSE) < 0.5)
+	{
+		// SELECTARG2 diffuse on color and alpha.
+		current = diffuse;
+	}
+	else if (priColorOp < 0.5)
+	{
+		// A disabled stage 0 outputs the diffuse color and ends the cascade.
+		current = diffuse;
+	}
+	else
+	{
+		vec4 tfactor = u_textureFactor;
+		// Stage 0 reads CURRENT as the diffuse color.
+		current = tssStage(priColorOp, priAlphaOp, priColorArgs, priAlphaArgs, tex0, diffuse, diffuse, tfactor);
+		if (!secDisabled)
+		{
+			current = tssStage(secColorOp, secAlphaOp, tssArgCodes(u_tssOps1.z), tssArgCodes(u_tssOps1.w),
+			                   tex1, diffuse, current, tfactor);
+		}
+	}
+
+	// --- Stages 2-3: legacy multi-stage multiply path. In the bgfx
+	// backend the terrain pixel-shader branch handles cloud+noise by
+	// itself (u_texcoordSelect.y > 0.5 at the top of main). Non-terrain
+	// meshes (vehicles, buildings, infantry) only bind stage 0/1 and
+	// inherit stale cloud/noise handles from the previous terrain draw
+	// — multiplying by them turned tank turrets and GLA quad-cannon
+	// tops pure black.
+	// TheSuperHackers @bugfix bobtista 23/04/2026 gate the
+	// stage 2/3 multiply on the terrain texcoord select so only the
+	// legacy DX8 multipass path (which never takes this branch in
+	// standalone — terrain uses the pixel-shader branch above) can
+	// opt back in.
+	if (secColorOp > 0.5 && u_texcoordSelect.y > 0.5)
+	{
+		current *= tex2 * tex3;
+	}
+
+	// The optional material FX keep their original gate: MODULATE/ADD and SELECTARG2 lit draws.
+	bool needsLit = (priColorOp > 2.5 && priColorOp < 5.5)
+	             || (priColorOp > 1.5 && priColorOp < 2.5);
+	if (needsLit && lightingOn)
+	{
 		// TheSuperHackers @feature bobtista 15/06/2026 Add Blinn-Phong specular and a
 		// fresnel rim term on top of the lit/textured result. Both are gated by u_matFx
 		// strengths (0 = off) so the retail look is unchanged unless explicitly enabled.
@@ -1287,7 +1240,7 @@ void main()
 		float fxHeadroom = max(0.0, 1.0 - max(max(current.r, current.g), current.b));
 		fxMask *= (0.45 + 0.55 * fxHeadroom);
 		float rim = pow(1.0 - max(0.0, dot(nrm, viewDir)), u_matFx.z) * u_matFx.y;
-		vec3 fxAdd = (specAccum * specFxColor * u_matFx.x + rim * litDiffuse.rgb) * fxMask;
+		vec3 fxAdd = (specAccum * specFxColor * u_matFx.x + rim * diffuse.rgb) * fxMask;
 		// Exposure-style soft add: brightens toward white but can never overshoot it, so
 		// strong settings roll grazing-angle surfaces (tunnel walls, vehicle bodies) into
 		// a smooth highlight instead of hard-clamping them to a flat white blob.
@@ -1295,7 +1248,7 @@ void main()
 		float maxFxLift = 0.14 + 0.22 * fxHeadroom;
 		current.rgb = min(fxLit, current.rgb + vec3_splat(maxFxLift));
 	}
-	else
+	else if (!lightingOn)
 	{
 		// Pre-lit or unlit: vertex color contains baked lighting.
 		current *= u_matDiffuse;

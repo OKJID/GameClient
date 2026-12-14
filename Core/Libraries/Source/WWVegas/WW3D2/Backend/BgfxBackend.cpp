@@ -63,6 +63,7 @@
 
 #include <chrono>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "Lib/Profile.h"
 // TheSuperHackers @perf bobtista 24/06/2026 Lib/Profile.h pulls in Tracy.hpp (C++ API) but the bgfx profiler callbacks use the Tracy C API.
@@ -322,6 +323,7 @@ enum MaterialUniformSlot
     MU_LegacyPixelShaderMode,
     MU_ZBias,
     MU_LightMapParams,
+    MU_TextureFactor,
     MU_COUNT
 };
 BgfxDraw       g_draw;
@@ -372,12 +374,27 @@ static const float kTssBlendCurAlpha =  9.0f;
 static const float kTssAddSmooth     = 10.0f;
 static const float kTssAddSigned2x   = 11.0f;
 static const float kTssModAlphaAddColor = 12.0f;
-static const float kTssSubtractRev   = 13.0f;
+static const float kTssModulate4x    = 14.0f;
+static const float kTssBlendDiffuseAlpha = 15.0f;
+static const float kTssBlendFactorAlpha = 16.0f;
+static const float kTssBlendTexAlphaPm = 17.0f;
+static const float kTssModColorAddAlpha = 18.0f;
+static const float kTssModInvAlphaAddColor = 19.0f;
+static const float kTssModInvColorAddAlpha = 20.0f;
+static const float kTssDotProduct3   = 21.0f;
+static const float kTssMultiplyAdd   = 22.0f;
+static const float kTssLerp          = 23.0f;
 
-// TSS argument source IDs (packed into arg1/arg2 uniform channels).
-static const float kTssArgTexture =  0.0f;
-static const float kTssArgDiffuse =  1.0f;
-static const float kTssArgCurrent =  2.0f;
+// Legacy texture operations that RenderBackendTextureOperation does not name.
+constexpr unsigned kLegacyTextureOpModulate4x = 6, kLegacyTextureOpBlendDiffuseAlpha = 12, kLegacyTextureOpBlendFactorAlpha = 14;
+constexpr unsigned kLegacyTextureOpBlendTextureAlphaPm = 15, kLegacyTextureOpModulateColorAddAlpha = 19;
+constexpr unsigned kLegacyTextureOpModulateInvAlphaAddColor = 20, kLegacyTextureOpModulateInvColorAddAlpha = 21, kLegacyTextureOpLerp = 26;
+constexpr unsigned kLegacyTextureStageResultArg = 28;
+
+// Shader argument codes, packed per channel as arg1 + 32 * arg2 + 1024 * arg0 into u_tssOps1.
+// They must match the SRC_ defines in fs_uber.sc.
+constexpr unsigned kTssArgCodeTexture = 0, kTssArgCodeDiffuse = 1, kTssArgCodeCurrent = 2, kTssArgCodeFactor = 3, kTssArgCodeZero = 4;
+constexpr unsigned kTssArgCodeComplement = 8, kTssArgCodeAlphaReplicate = 16;
 static const unsigned kTextureArgumentSelectMask = 0x0000000f;
 
 constexpr unsigned kTextureAddressWrap = 1, kTextureAddressClamp = 3, kTextureAddressBorder = 4;
@@ -388,36 +405,85 @@ constexpr unsigned kTextureTransformStage0 = 16, kTransformView = 2;
 constexpr unsigned kTextureArgCurrent = static_cast<unsigned>(RB_TEXARG_CURRENT), kTextureArgTexture = static_cast<unsigned>(RB_TEXARG_TEXTURE), kTextureArgDiffuse = static_cast<unsigned>(RB_TEXARG_DIFFUSE);
 constexpr unsigned kTextureOpDisable = static_cast<unsigned>(RB_TEXOP_DISABLE), kTextureOpSelectArg1 = static_cast<unsigned>(RB_TEXOP_SELECTARG1), kTextureOpSelectArg2 = static_cast<unsigned>(RB_TEXOP_SELECTARG2);
 
-static float TextureOpToTssOp(unsigned value)
+enum TssUnsupportedKind
 {
-    switch (static_cast<RenderBackendTextureOperation>(value))
+    TSS_UNSUPPORTED_OPERATION,
+    TSS_UNSUPPORTED_ARGUMENT,
+    TSS_UNSUPPORTED_RESULT,
+    TSS_UNSUPPORTED_STAGE
+};
+
+// GenOnline @bugfix bobtista 13/12/2026 The uber shader cannot emulate every fixed-function texture stage state, so report each unsupported one once instead of drawing it wrong silently.
+static void ReportUnsupportedTextureStageState(TssUnsupportedKind kind, unsigned stage, unsigned state, unsigned value)
+{
+    static std::unordered_set<uint64_t> s_reported;
+    const uint64_t key = (static_cast<uint64_t>(kind) << 56) | (static_cast<uint64_t>(stage) << 48)
+        | (static_cast<uint64_t>(state) << 32) | value;
+    if (!s_reported.insert(key).second)
+    {
+        return;
+    }
+    static const char * const kKindNames[] = { "operation", "argument", "result argument", "stage" };
+    std::fprintf(stderr, "[bgfx] unsupported texture stage %s: stage=%u state=%u value=0x%x\n",
+                 kKindNames[kind], stage, state, value);
+    std::fflush(stderr);
+}
+
+static float TextureOpToTssOp(unsigned stage, unsigned state, unsigned value)
+{
+    switch (value)
     {
         case RB_TEXOP_DISABLE:            return kTssDisable;
         case RB_TEXOP_SELECTARG1:         return kTssSelectArg1;
         case RB_TEXOP_SELECTARG2:         return kTssSelectArg2;
         case RB_TEXOP_MODULATE:           return kTssModulate;
         case RB_TEXOP_MODULATE2X:         return kTssModulate2x;
+        case kLegacyTextureOpModulate4x:  return kTssModulate4x;
         case RB_TEXOP_ADD:                return kTssAdd;
         case RB_TEXOP_ADDSIGNED:          return kTssAddSigned;
-        case RB_TEXOP_SUBTRACT:           return kTssSubtract;
-        case RB_TEXOP_BLENDTEXTUREALPHA:  return kTssBlendTexAlpha;
-        case RB_TEXOP_BLENDCURRENTALPHA:  return kTssBlendCurAlpha;
-        case RB_TEXOP_ADDSMOOTH:          return kTssAddSmooth;
         case RB_TEXOP_ADDSIGNED2X:        return kTssAddSigned2x;
+        case RB_TEXOP_SUBTRACT:           return kTssSubtract;
+        case RB_TEXOP_ADDSMOOTH:          return kTssAddSmooth;
+        case kLegacyTextureOpBlendDiffuseAlpha: return kTssBlendDiffuseAlpha;
+        case RB_TEXOP_BLENDTEXTUREALPHA:  return kTssBlendTexAlpha;
+        case kLegacyTextureOpBlendFactorAlpha: return kTssBlendFactorAlpha;
+        case kLegacyTextureOpBlendTextureAlphaPm: return kTssBlendTexAlphaPm;
+        case RB_TEXOP_BLENDCURRENTALPHA:  return kTssBlendCurAlpha;
         case RB_TEXOP_MODULATEALPHA_ADDCOLOR: return kTssModAlphaAddColor;
-        default:                          return kTssSelectArg1;
+        case kLegacyTextureOpModulateColorAddAlpha: return kTssModColorAddAlpha;
+        case kLegacyTextureOpModulateInvAlphaAddColor: return kTssModInvAlphaAddColor;
+        case kLegacyTextureOpModulateInvColorAddAlpha: return kTssModInvColorAddAlpha;
+        case RB_TEXOP_DOTPRODUCT3:        return kTssDotProduct3;
+        case RB_TEXOP_MULTIPLYADD:        return kTssMultiplyAdd;
+        case kLegacyTextureOpLerp:        return kTssLerp;
+        default:
+            ReportUnsupportedTextureStageState(TSS_UNSUPPORTED_OPERATION, stage, state, value);
+            return kTssSelectArg1;
     }
 }
 
-static float TextureArgToTssArg(unsigned value)
+static unsigned TextureArgToTssArgCode(unsigned stage, unsigned state, unsigned value)
 {
-    switch (static_cast<RenderBackendTextureArgument>(value & kTextureArgumentSelectMask))
+    unsigned code = kTssArgCodeZero;
+    switch (value & kTextureArgumentSelectMask)
     {
-        case RB_TEXARG_TEXTURE: return kTssArgTexture;
-        case RB_TEXARG_CURRENT: return kTssArgCurrent;
-        case RB_TEXARG_DIFFUSE:
-        default:                return kTssArgDiffuse;
+        case RB_TEXARG_DIFFUSE: code = kTssArgCodeDiffuse; break;
+        case RB_TEXARG_CURRENT: code = kTssArgCodeCurrent; break;
+        case RB_TEXARG_TEXTURE: code = kTssArgCodeTexture; break;
+        case RB_TEXARG_TFACTOR: code = kTssArgCodeFactor; break;
+        default:
+            ReportUnsupportedTextureStageState(TSS_UNSUPPORTED_ARGUMENT, stage, state, value);
+            break;
     }
+    if (value & RB_TEXARG_COMPLEMENT)
+    {
+        code += kTssArgCodeComplement;
+    }
+    if (value & RB_TEXARG_ALPHAREPLICATE)
+    {
+        code += kTssArgCodeAlphaReplicate;
+    }
+    return code;
 }
 
 static DWORD AllocateLegacyShaderHandle()
@@ -1803,61 +1869,53 @@ CompareFunc MapShaderDepthCompareToBackendCompare(ShaderClass::DepthCompareType 
 // Maps the same logic as shader.cpp's Apply() into float IDs that the
 // uber fragment shader evaluates at runtime.
 //
-// TSS op IDs must match the #defines in fs_uber.sc:
-//   0=DISABLE 1=SELECTARG1 2=SELECTARG2 3=MODULATE 4=MODULATE2X
-//   5=ADD 6=ADDSIGNED 7=SUBTRACT 8=BLENDTEXALPHA 9=BLENDCURALPHA 10=ADDSMOOTH
-// Arg source IDs: 0=TEXTURE 1=DIFFUSE 2=CURRENT
+// TSS op IDs must match the TSS_ #defines in fs_uber.sc.
 
 // Default legacy alpha-test reference (0x60/255 = 0.376) used when a shader has ALPHATEST enabled without an explicit reference. Matches the implicit behavior preserved by ShaderClass presets.
 const float kDefaultAlphaTestRef = 0x60 / 255.0f;
 
 void BuildTssOpsForShader(const ShaderClass & shader,
-                          float * ops0, float * ops1, float * atestRef, float * atestFunc)
+                          float * ops0, unsigned (*args)[2][3], float * atestRef, float * atestFunc)
 {
-    float priColorOp  = 3.0f; // MODULATE
-    float priAlphaOp  = 3.0f; // MODULATE
-    float priCArg1Src = 0.0f; // TEXTURE
-    float priAArg1Src = 0.0f; // TEXTURE
-    float secColorOp  = 0.0f; // DISABLE
-    float secAlphaOp  = 0.0f; // DISABLE
-    float secCArg1Src = 0.0f; // TEXTURE
-    float secAArg1Src = 0.0f; // TEXTURE
+    // GenOnline @bugfix bobtista 13/12/2026 Program both arguments of stages 0 and 1 exactly as ShaderClass::Apply does, so the uber shader no longer infers ARG2.
+    float priColorOp  = kTssModulate;
+    float priAlphaOp  = kTssModulate;
+    unsigned priCArg1 = kTextureArgTexture;
+    unsigned priCArg2 = kTextureArgDiffuse;
+    unsigned priAArg1 = kTextureArgTexture;
+    unsigned priAArg2 = kTextureArgDiffuse;
+    float secColorOp  = kTssDisable;
+    float secAlphaOp  = kTssDisable;
+    unsigned secCArg1 = kTextureArgTexture;
+    unsigned secCArg2 = kTextureArgCurrent;
+    unsigned secAArg1 = kTextureArgTexture;
+    unsigned secAArg2 = kTextureArgCurrent;
 
     if (shader.Get_Texturing() == ShaderClass::TEXTURING_ENABLE)
     {
         switch (shader.Get_Primary_Gradient())
         {
             case ShaderClass::GRADIENT_DISABLE:
-                priColorOp  = kTssSelectArg1;
-                priAlphaOp  = kTssSelectArg1;
-                priCArg1Src = kTssArgTexture;
-                priAArg1Src = kTssArgTexture;
+                priColorOp = kTssSelectArg1;
+                priAlphaOp = kTssSelectArg1;
+                priCArg2   = kTextureArgCurrent;
+                priAArg2   = kTextureArgCurrent;
                 break;
             default:
             case ShaderClass::GRADIENT_MODULATE:
-                priColorOp  = kTssModulate;
-                priAlphaOp  = kTssModulate;
-                priCArg1Src = kTssArgTexture;
-                priAArg1Src = kTssArgTexture;
                 break;
             case ShaderClass::GRADIENT_ADD:
-                priColorOp  = kTssAdd;
-                priAlphaOp  = kTssModulate;
-                priCArg1Src = kTssArgTexture;
-                priAArg1Src = kTssArgTexture;
+                priColorOp = kTssAdd;
                 break;
             case ShaderClass::GRADIENT_MODULATE2X:
-                priColorOp  = kTssModulate2x;
-                priAlphaOp  = kTssModulate;
-                priCArg1Src = kTssArgTexture;
-                priAArg1Src = kTssArgTexture;
+                priColorOp = kTssModulate2x;
                 break;
             case ShaderClass::GRADIENT_BUMPENVMAP:
             case ShaderClass::GRADIENT_BUMPENVMAPLUMINANCE:
-                priColorOp  = kTssSelectArg1;
-                priAlphaOp  = kTssSelectArg1;
-                priCArg1Src = kTssArgDiffuse;
-                priAArg1Src = kTssArgDiffuse;
+                priColorOp = kTssSelectArg1;
+                priAlphaOp = kTssSelectArg1;
+                priCArg1   = kTextureArgDiffuse;
+                priAArg1   = kTextureArgDiffuse;
                 break;
         }
 
@@ -1865,63 +1923,46 @@ void BuildTssOpsForShader(const ShaderClass & shader,
         {
             default:
             case ShaderClass::DETAILCOLOR_DISABLE:
-                secColorOp = kTssDisable;
                 break;
             case ShaderClass::DETAILCOLOR_DETAIL:
-                secColorOp  = kTssSelectArg1;
-                secCArg1Src = kTssArgTexture;
+                secColorOp = kTssSelectArg1;
                 break;
             case ShaderClass::DETAILCOLOR_SCALE:
-                secColorOp  = kTssModulate;
-                secCArg1Src = kTssArgTexture;
+                secColorOp = kTssModulate;
                 break;
             case ShaderClass::DETAILCOLOR_INVSCALE:
-                secColorOp  = kTssAddSmooth;
-                secCArg1Src = kTssArgTexture;
+                secColorOp = kTssAddSmooth;
                 break;
             case ShaderClass::DETAILCOLOR_ADD:
-                secColorOp  = kTssAdd;
-                secCArg1Src = kTssArgTexture;
+                secColorOp = kTssAdd;
                 break;
             case ShaderClass::DETAILCOLOR_SUB:
-                secColorOp  = kTssSubtract;
-                secCArg1Src = kTssArgTexture; // result = tex - current (retail arg1=TEXTURE)
+                secColorOp = kTssSubtract;
                 break;
-            // TheSuperHackers @bugfix bobtista 16/07/2026 SUBR needs current - tex, but the
-            // uber shader's detail combiner hardcodes arg1=tex, arg2=current (the arg-select
-            // channels u_tssOps1.zw are not read). Encode the reversal in a dedicated op
-            // instead; the previous kTssSubtract mapping rendered SUBR inverted.
             case ShaderClass::DETAILCOLOR_SUBR:
-                secColorOp  = kTssSubtractRev;
-                secCArg1Src = kTssArgCurrent; // result = current - tex
+                secColorOp = kTssSubtract;
+                secCArg1   = kTextureArgCurrent;
+                secCArg2   = kTextureArgTexture;
                 break;
             case ShaderClass::DETAILCOLOR_BLEND:
-                secColorOp  = kTssBlendTexAlpha;
-                secCArg1Src = kTssArgTexture;
+                secColorOp = kTssBlendTexAlpha;
                 break;
             case ShaderClass::DETAILCOLOR_DETAILBLEND:
-                secColorOp  = kTssBlendCurAlpha;
-                secCArg1Src = kTssArgTexture;
+                secColorOp = kTssBlendCurAlpha;
                 break;
-            // TheSuperHackers @bugfix bobtista 16/07/2026 These four detail funcs previously
-            // fell into the default branch and silently disabled the detail stage; retail
-            // maps them at shader.cpp:799-858. SCALE2X and ADDSIGNED reuse existing shader
-            // ops; ADDSIGNED2X and MODALPHAADDCOLOR have dedicated ops in fs_uber.
             case ShaderClass::DETAILCOLOR_ADDSIGNED:
-                secColorOp  = kTssAddSigned;
-                secCArg1Src = kTssArgTexture;
+                secColorOp = kTssAddSigned;
                 break;
             case ShaderClass::DETAILCOLOR_ADDSIGNED2X:
-                secColorOp  = kTssAddSigned2x;
-                secCArg1Src = kTssArgTexture;
+                secColorOp = kTssAddSigned2x;
                 break;
             case ShaderClass::DETAILCOLOR_SCALE2X:
-                secColorOp  = kTssModulate2x;
-                secCArg1Src = kTssArgTexture;
+                secColorOp = kTssModulate2x;
                 break;
             case ShaderClass::DETAILCOLOR_MODALPHAADDCOLOR:
-                secColorOp  = kTssModAlphaAddColor;
-                secCArg1Src = kTssArgCurrent; // retail arg1=CURRENT: current.rgb + current.a * tex.rgb
+                secColorOp = kTssModAlphaAddColor;
+                secCArg1   = kTextureArgCurrent;
+                secCArg2   = kTextureArgTexture;
                 break;
         }
 
@@ -1929,20 +1970,27 @@ void BuildTssOpsForShader(const ShaderClass & shader,
         {
             default:
             case ShaderClass::DETAILALPHA_DISABLE:
-                secAlphaOp = kTssDisable;
                 break;
             case ShaderClass::DETAILALPHA_DETAIL:
-                secAlphaOp  = kTssSelectArg1;
-                secAArg1Src = kTssArgTexture;
+                secAlphaOp = kTssSelectArg1;
                 break;
             case ShaderClass::DETAILALPHA_SCALE:
-                secAlphaOp  = kTssModulate;
-                secAArg1Src = kTssArgTexture;
+                secAlphaOp = kTssModulate;
                 break;
             case ShaderClass::DETAILALPHA_INVSCALE:
-                secAlphaOp  = kTssAddSmooth;
-                secAArg1Src = kTssArgTexture;
+                secAlphaOp = kTssAddSmooth;
                 break;
+        }
+
+        if (secColorOp != kTssDisable && secAlphaOp == kTssDisable)
+        {
+            secAlphaOp = kTssSelectArg2;
+            secAArg2   = kTextureArgCurrent;
+        }
+        else if (secColorOp == kTssDisable && secAlphaOp != kTssDisable)
+        {
+            secColorOp = kTssSelectArg2;
+            secCArg2   = kTextureArgCurrent;
         }
     }
     else
@@ -1952,14 +2000,14 @@ void BuildTssOpsForShader(const ShaderClass & shader,
             case ShaderClass::GRADIENT_DISABLE:
                 priColorOp = kTssDisable;
                 priAlphaOp = kTssDisable;
+                priCArg2   = kTextureArgCurrent;
+                priAArg2   = kTextureArgCurrent;
                 break;
             default:
             case ShaderClass::GRADIENT_MODULATE:
             case ShaderClass::GRADIENT_ADD:
-                priColorOp  = kTssSelectArg2;
-                priAlphaOp  = kTssSelectArg2;
-                priCArg1Src = kTssArgTexture;
-                priAArg1Src = kTssArgTexture;
+                priColorOp = kTssSelectArg2;
+                priAlphaOp = kTssSelectArg2;
                 break;
         }
     }
@@ -1969,10 +2017,14 @@ void BuildTssOpsForShader(const ShaderClass & shader,
     ops0[2] = secColorOp;
     ops0[3] = secAlphaOp;
 
-    ops1[0] = priCArg1Src;
-    ops1[1] = priAArg1Src;
-    ops1[2] = secCArg1Src;
-    ops1[3] = secAArg1Src;
+    args[0][0][1] = priCArg1;
+    args[0][0][2] = priCArg2;
+    args[0][1][1] = priAArg1;
+    args[0][1][2] = priAArg2;
+    args[1][0][1] = secCArg1;
+    args[1][0][2] = secCArg2;
+    args[1][1][1] = secAArg1;
+    args[1][1][2] = secAArg2;
 
     if (shader.Get_Alpha_Test() != ShaderClass::ALPHATEST_DISABLE)
     {
@@ -10411,6 +10463,64 @@ static void UpdateTextureTransforms()
     }
 }
 
+static bool TssOpUsesArg(float op, unsigned argIndex)
+{
+    if (op < 0.5f)
+    {
+        return false;
+    }
+    if (op > 0.5f && op < 1.5f)
+    {
+        return argIndex == 1;
+    }
+    if (op > 1.5f && op < 2.5f)
+    {
+        return argIndex == 2;
+    }
+    if (op > kTssMultiplyAdd - 0.5f)
+    {
+        return true;
+    }
+    return argIndex != 0;
+}
+
+// Packs the stage 0 and 1 arguments that their operations read and reports the states the uber shader cannot emulate.
+static void RefreshPackedTextureStageArgs()
+{
+    g_draw.tssArgsDirty = false;
+    const bool stage1Enabled = g_draw.tssOps0[2] > 0.5f;
+    for (unsigned stage = 0; stage < 2; ++stage)
+    {
+        const bool stageEnabled = (stage == 0) ? g_draw.tssOps0[0] > 0.5f : stage1Enabled;
+        for (unsigned channel = 0; channel < 2; ++channel)
+        {
+            const float op = g_draw.tssOps0[stage * 2 + channel];
+            static const unsigned kArgStates[2][3] = {
+                { TSS::COLORARG0, TSS::COLORARG1, TSS::COLORARG2 },
+                { TSS::ALPHAARG0, TSS::ALPHAARG1, TSS::ALPHAARG2 },
+            };
+            unsigned codes[3] = { 0, 0, 0 };
+            for (unsigned index = 0; index < 3; ++index)
+            {
+                if (stageEnabled && TssOpUsesArg(op, index))
+                {
+                    codes[index] = TextureArgToTssArgCode(stage, kArgStates[channel][index], g_draw.tssArgs[stage][channel][index]);
+                }
+            }
+            g_draw.tssOps1[stage * 2 + channel] = static_cast<float>(codes[1] + 32u * codes[2] + 1024u * codes[0]);
+        }
+        if (stageEnabled && g_draw.tssResultArg[stage] != kTextureArgCurrent)
+        {
+            ReportUnsupportedTextureStageState(TSS_UNSUPPORTED_RESULT, stage, kLegacyTextureStageResultArg, g_draw.tssResultArg[stage]);
+        }
+    }
+    if (stage1Enabled && g_draw.tssStage2ColorOp != kTextureOpDisable
+        && g_draw.legacyPixelShaderMode[0] < 0.5f && g_draw.texcoordSelect[1] < 0.5f)
+    {
+        ReportUnsupportedTextureStageState(TSS_UNSUPPORTED_STAGE, 2, TSS::COLOROP, g_draw.tssStage2ColorOp);
+    }
+}
+
 static void UploadMaterialUniforms_Body(bgfx::ViewId submitView);
 static void UploadMaterialUniforms(bgfx::ViewId submitView)
 {
@@ -10442,7 +10552,12 @@ static void UploadMaterialUniforms_Body(bgfx::ViewId submitView)
         // dropped the shroud multiply W3DShaderManager::setShroudTex installs on stage 1.
         m[MU_TssOps0][2] = g_draw.tssOps0[2];
         m[MU_TssOps0][3] = g_draw.tssOps0[3];
+        if (g_draw.tssArgsDirty)
+        {
+            RefreshPackedTextureStageArgs();
+        }
         std::memcpy(m[MU_TssOps1], g_draw.tssOps1, sizeof(float) * 4);
+        std::memcpy(m[MU_TextureFactor], g_draw.textureFactor, sizeof(float) * 4);
         {
             const float effectiveAtestRef = g_overrides.atestActive ? g_overrides.atestRef : g_draw.atestRef;
             const float effectiveAtestFunc = g_overrides.atestActive ? g_overrides.atestFunc : (g_draw.atestEnabled ? g_draw.atestFunc : 0.0f);
@@ -11403,7 +11518,8 @@ void BgfxBackend::Set_Shader(const ShaderClass & shader)
     g_draw.depthWriteEnabled = shader.Get_Depth_Mask() == ShaderClass::DEPTH_WRITE_ENABLE;
     g_draw.depthFuncBits = TranslateDepthCompare(shader.Get_Depth_Compare());
     g_draw.depthFunc = static_cast<unsigned>(MapShaderDepthCompareToBackendCompare(shader.Get_Depth_Compare()));
-    BuildTssOpsForShader(shader, g_draw.tssOps0, g_draw.tssOps1, &g_draw.atestRef, &g_draw.atestFunc);
+    BuildTssOpsForShader(shader, g_draw.tssOps0, g_draw.tssArgs, &g_draw.atestRef, &g_draw.atestFunc);
+    g_draw.tssArgsDirty = true;
     // Keep pristine copies of the shader-derived alpha test, so Draw can restore them when
     // nothing set the alpha test explicitly. BuildTssOpsForShader depends only on the shader,
     // so recomputing it here would produce the values just written.
@@ -12099,43 +12215,36 @@ void BgfxBackend::Set_Texture_Stage_State(unsigned stage, unsigned state, unsign
         return;
     }
 
-    if (stage == 0)
+    if (stage < 2)
     {
-        if (state == TSS::COLOROP)
+        if (state == TSS::COLOROP || state == TSS::ALPHAOP)
         {
-            g_draw.tssOps0[0] = TextureOpToTssOp(value);
+            const unsigned channel = (state == TSS::COLOROP) ? 0u : 1u;
+            g_draw.tssOps0[stage * 2 + channel] = TextureOpToTssOp(stage, state, value);
+            g_draw.tssArgsDirty = true;
         }
-        else if (state == TSS::ALPHAOP)
+        else if (state == TSS::COLORARG0 || state == TSS::COLORARG1 || state == TSS::COLORARG2)
         {
-            g_draw.tssOps0[1] = TextureOpToTssOp(value);
+            const unsigned index = (state == TSS::COLORARG0) ? 0u : (state == TSS::COLORARG1 ? 1u : 2u);
+            g_draw.tssArgs[stage][0][index] = value;
+            g_draw.tssArgsDirty = true;
         }
-        else if (state == TSS::COLORARG1)
+        else if (state == TSS::ALPHAARG0 || state == TSS::ALPHAARG1 || state == TSS::ALPHAARG2)
         {
-            g_draw.tssOps1[0] = TextureArgToTssArg(value);
+            const unsigned index = (state == TSS::ALPHAARG0) ? 0u : (state == TSS::ALPHAARG1 ? 1u : 2u);
+            g_draw.tssArgs[stage][1][index] = value;
+            g_draw.tssArgsDirty = true;
         }
-        else if (state == TSS::ALPHAARG1)
+        else if (state == kLegacyTextureStageResultArg)
         {
-            g_draw.tssOps1[1] = TextureArgToTssArg(value);
+            g_draw.tssResultArg[stage] = value;
+            g_draw.tssArgsDirty = true;
         }
     }
-    else if (stage == 1)
+    else if (stage == 2 && state == TSS::COLOROP)
     {
-        if (state == TSS::COLOROP)
-        {
-            g_draw.tssOps0[2] = TextureOpToTssOp(value);
-        }
-        else if (state == TSS::ALPHAOP)
-        {
-            g_draw.tssOps0[3] = TextureOpToTssOp(value);
-        }
-        else if (state == TSS::COLORARG1)
-        {
-            g_draw.tssOps1[2] = TextureArgToTssArg(value);
-        }
-        else if (state == TSS::ALPHAARG1)
-        {
-            g_draw.tssOps1[3] = TextureArgToTssArg(value);
-        }
+        g_draw.tssStage2ColorOp = value;
+        g_draw.tssArgsDirty = true;
     }
 
     if (state == TSS::ADDRESSU)
@@ -12834,6 +12943,10 @@ void BgfxBackend::Set_Projected_Decal_Mode(RenderBackendProjectedDecalMode mode)
 void BgfxBackend::Set_Texture_Factor(unsigned argb)
 {
     FixedFunctionState::Set_Texture_Factor(argb);
+    g_draw.textureFactor[0] = static_cast<float>((argb >> 16) & 0xFFu) / 255.0f;
+    g_draw.textureFactor[1] = static_cast<float>((argb >> 8) & 0xFFu) / 255.0f;
+    g_draw.textureFactor[2] = static_cast<float>(argb & 0xFFu) / 255.0f;
+    g_draw.textureFactor[3] = static_cast<float>((argb >> 24) & 0xFFu) / 255.0f;
 }
 
 void BgfxBackend::Set_Shadow_Volume_Shader_Active(bool active)
