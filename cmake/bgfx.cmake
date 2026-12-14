@@ -54,34 +54,37 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(bgfx_cmake)
 
-# Bounds-checks writes into the fixed Metal per-frame uniform buffer.
-# Applied at configure time with git apply, and skipped when already applied.
-set(_ggc_bgfx_patch "${CMAKE_CURRENT_LIST_DIR}/patches/bgfx-metal-uniform-buffer.patch")
-if(GGC_BGFX_RENDERER STREQUAL "metal")
-    set(_ggc_bgfx_patch_failure FATAL_ERROR)
-else()
-    set(_ggc_bgfx_patch_failure WARNING)
-endif()
-if(NOT GIT_FOUND)
-    message(${_ggc_bgfx_patch_failure} "git not found, cannot apply ${_ggc_bgfx_patch}.")
-else()
-    execute_process(
-        COMMAND "${GIT_EXECUTABLE}" -C "${bgfx_cmake_SOURCE_DIR}/bgfx" apply --reverse --check --ignore-whitespace "${_ggc_bgfx_patch}"
-        RESULT_VARIABLE _ggc_bgfx_patch_applied
-        OUTPUT_QUIET
-        ERROR_QUIET
-    )
-    if(NOT _ggc_bgfx_patch_applied EQUAL 0)
+# Patches applied at configure time with git apply, and skipped when already applied.
+# bgfx-metal-uniform-buffer.patch bounds-checks writes into the fixed Metal per-frame uniform buffer.
+# bgfx-stencil-write-mask.patch adds a stencil write mask, which the building occlusion pass needs.
+foreach(_ggc_bgfx_patch_name bgfx-metal-uniform-buffer.patch bgfx-stencil-write-mask.patch)
+    set(_ggc_bgfx_patch "${CMAKE_CURRENT_LIST_DIR}/patches/${_ggc_bgfx_patch_name}")
+    if(_ggc_bgfx_patch_name STREQUAL "bgfx-metal-uniform-buffer.patch" AND NOT GGC_BGFX_RENDERER STREQUAL "metal")
+        set(_ggc_bgfx_patch_failure WARNING)
+    else()
+        set(_ggc_bgfx_patch_failure FATAL_ERROR)
+    endif()
+    if(NOT GIT_FOUND)
+        message(${_ggc_bgfx_patch_failure} "git not found, cannot apply ${_ggc_bgfx_patch}.")
+    else()
         execute_process(
-            COMMAND "${GIT_EXECUTABLE}" -C "${bgfx_cmake_SOURCE_DIR}/bgfx" apply --ignore-whitespace "${_ggc_bgfx_patch}"
-            RESULT_VARIABLE _ggc_bgfx_patch_result
-            ERROR_VARIABLE _ggc_bgfx_patch_error
+            COMMAND "${GIT_EXECUTABLE}" -C "${bgfx_cmake_SOURCE_DIR}/bgfx" apply --reverse --check --ignore-whitespace "${_ggc_bgfx_patch}"
+            RESULT_VARIABLE _ggc_bgfx_patch_applied
+            OUTPUT_QUIET
+            ERROR_QUIET
         )
-        if(NOT _ggc_bgfx_patch_result EQUAL 0)
-            message(${_ggc_bgfx_patch_failure} "Failed to apply ${_ggc_bgfx_patch}: ${_ggc_bgfx_patch_error}")
+        if(NOT _ggc_bgfx_patch_applied EQUAL 0)
+            execute_process(
+                COMMAND "${GIT_EXECUTABLE}" -C "${bgfx_cmake_SOURCE_DIR}/bgfx" apply --ignore-whitespace "${_ggc_bgfx_patch}"
+                RESULT_VARIABLE _ggc_bgfx_patch_result
+                ERROR_VARIABLE _ggc_bgfx_patch_error
+            )
+            if(NOT _ggc_bgfx_patch_result EQUAL 0)
+                message(${_ggc_bgfx_patch_failure} "Failed to apply ${_ggc_bgfx_patch}: ${_ggc_bgfx_patch_error}")
+            endif()
         endif()
     endif()
-endif()
+endforeach()
 
 foreach(_t bgfx bx bimg shaderc bimg_decode bimg_encode)
     if(TARGET ${_t})

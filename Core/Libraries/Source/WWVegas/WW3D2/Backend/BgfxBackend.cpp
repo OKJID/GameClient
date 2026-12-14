@@ -1493,24 +1493,6 @@ static uint32_t MapStencilOpToBgfx(StencilOp op, uint32_t shift)
     return ord << shift;
 }
 
-// bgfx has no stencil write mask. An always or never test that replaces the
-// value writes only the masked bits of the reference instead, which is exact
-// where the bits outside the mask are still zero.
-static uint32_t EffectiveStencilRef()
-{
-    const uint32_t writeMask = g_draw.stencilWriteMask & 0xFF;
-    const bool replaces = g_draw.stencilPassOpBits == BGFX_STENCIL_OP_PASS_Z_REPLACE
-        || g_draw.stencilFailOpBits == BGFX_STENCIL_OP_FAIL_S_REPLACE
-        || g_draw.stencilZFailOpBits == BGFX_STENCIL_OP_FAIL_Z_REPLACE;
-    const bool constantTest = g_draw.stencilFuncBits == BGFX_STENCIL_TEST_ALWAYS
-        || g_draw.stencilFuncBits == BGFX_STENCIL_TEST_NEVER;
-    if (writeMask != 0xFF && replaces && constantTest)
-    {
-        return g_draw.stencilRef & writeMask;
-    }
-    return g_draw.stencilRef & 0xFF;
-}
-
 static uint32_t BuildCurrentStencilState()
 {
     if (!g_draw.stencilEnabled)
@@ -1518,11 +1500,17 @@ static uint32_t BuildCurrentStencilState()
         return BGFX_STENCIL_NONE;
     }
     return g_draw.stencilFuncBits
-        | BGFX_STENCIL_FUNC_REF(EffectiveStencilRef())
+        | BGFX_STENCIL_FUNC_REF(g_draw.stencilRef & 0xFF)
         | BGFX_STENCIL_FUNC_RMASK(g_draw.stencilReadMask & 0xFF)
         | g_draw.stencilFailOpBits
         | g_draw.stencilZFailOpBits
         | g_draw.stencilPassOpBits;
+}
+
+static void SetDrawStencil(uint32_t frontStencil, uint32_t backStencil = BGFX_STENCIL_NONE)
+{
+    bgfx::setStencil(frontStencil, backStencil);
+    bgfx::setStencilWriteMask(static_cast<uint8_t>(g_draw.stencilWriteMask & 0xFF));
 }
 
 static void UpdateShadowStencilState()
@@ -13057,8 +13045,8 @@ void BgfxBackend::Submit_Shadow_Volume_Caps(unsigned strip_start_vertex,
         | BGFX_STENCIL_FUNC_RMASK(g_draw.stencilReadMask & 0xFF)
         | g_draw.stencilFailOpBits
         | g_draw.stencilZFailOpBits;
-    bgfx::setStencil(commonBits | BGFX_STENCIL_OP_PASS_Z_DECRSAT,
-                     commonBits | BGFX_STENCIL_OP_PASS_Z_INCRSAT);
+    SetDrawStencil(commonBits | BGFX_STENCIL_OP_PASS_Z_DECRSAT,
+                   commonBits | BGFX_STENCIL_OP_PASS_Z_INCRSAT);
 
     bgfx::setVertexBuffer(0, g_draw.vb);
     bgfx::setIndexBuffer(&tib);
@@ -13139,7 +13127,7 @@ void BgfxBackend::Submit_Shadow_Volume_Triangulated_Caps(
         state |= BGFX_STATE_CULL_CCW;
     }
     bgfx::setState(state);
-    bgfx::setStencil(g_draw.shadowStencilFront, g_draw.shadowStencilBack);
+    SetDrawStencil(g_draw.shadowStencilFront, g_draw.shadowStencilBack);
 
     bgfx::setVertexBuffer(0, g_draw.vb);
     bgfx::setIndexBuffer(&tib);
@@ -14550,18 +14538,18 @@ void SubmitEngineDraw(unsigned short start_index,
                     | g_draw.stencilZFailOpBits;
                 if (BgfxSwapTwoSidedStencilVolumeOps())
                 {
-                    bgfx::setStencil(common | BGFX_STENCIL_OP_PASS_Z_DECRSAT,
-                                     common | BGFX_STENCIL_OP_PASS_Z_INCR);
+                    SetDrawStencil(common | BGFX_STENCIL_OP_PASS_Z_DECRSAT,
+                                   common | BGFX_STENCIL_OP_PASS_Z_INCR);
                 }
                 else
                 {
-                    bgfx::setStencil(common | BGFX_STENCIL_OP_PASS_Z_INCR,
-                                     common | BGFX_STENCIL_OP_PASS_Z_DECRSAT);
+                    SetDrawStencil(common | BGFX_STENCIL_OP_PASS_Z_INCR,
+                                   common | BGFX_STENCIL_OP_PASS_Z_DECRSAT);
                 }
             }
             else
             {
-                bgfx::setStencil(BuildCurrentStencilState());
+                SetDrawStencil(BuildCurrentStencilState());
             }
             BindShadowVolumeBiasUniform();
             bgfx::submit(BgfxShadowVolumeSubmitView(), g_device.shadowVolumeProgram);
@@ -14631,7 +14619,7 @@ void SubmitEngineDraw(unsigned short start_index,
     bgfx::setState(state);
     if (applyStencil)
     {
-        bgfx::setStencil(BuildCurrentStencilState());
+        SetDrawStencil(BuildCurrentStencilState());
     }
 
     BindSoftParticleDepth(submitView == kBgfxEngineSortView

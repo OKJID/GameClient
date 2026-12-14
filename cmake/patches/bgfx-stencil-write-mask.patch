@@ -1,0 +1,330 @@
+diff --git a/include/bgfx/bgfx.h b/include/bgfx/bgfx.h
+index 3565fba1e..fb664d28c 100644
+--- a/include/bgfx/bgfx.h
++++ b/include/bgfx/bgfx.h
+@@ -1069,6 +1069,13 @@ namespace bgfx
+ 			, uint32_t _bstencil = BGFX_STENCIL_NONE
+ 			);
+ 
++		/// Set stencil write mask for front and back facing primitives. Reset to 0xff
++		/// when draw state is discarded.
++		///
++		/// @param[in] _mask Bits of the stencil buffer the draw may change.
++		///
++		void setStencilWriteMask(uint8_t _mask);
++
+ 		/// Set scissor for draw primitive.
+ 		///
+ 		/// @param[in] _x Position x from the left corner of the window.
+@@ -4024,6 +4031,13 @@ namespace bgfx
+ 		, uint32_t _bstencil = BGFX_STENCIL_NONE
+ 		);
+ 
++	/// Set stencil write mask for front and back facing primitives. Reset to 0xff
++	/// when draw state is discarded.
++	///
++	/// @param[in] _mask Bits of the stencil buffer the draw may change.
++	///
++	void setStencilWriteMask(uint8_t _mask);
++
+ 	/// Set scissor for draw primitive.
+ 	///
+ 	/// @param[in] _x Position x from the left corner of the window.
+diff --git a/src/bgfx.cpp b/src/bgfx.cpp
+index 471583429..b47b5daac 100644
+--- a/src/bgfx.cpp
++++ b/src/bgfx.cpp
+@@ -3997,6 +3997,11 @@ namespace bgfx
+ 		BGFX_ENCODER(setStencil(_fstencil, _bstencil) );
+ 	}
+ 
++	void Encoder::setStencilWriteMask(uint8_t _mask)
++	{
++		BGFX_ENCODER(setStencilWriteMask(_mask) );
++	}
++
+ 	uint16_t Encoder::setScissor(uint16_t _x, uint16_t _y, uint16_t _width, uint16_t _height)
+ 	{
+ 		return BGFX_ENCODER(setScissor(_x, _y, _width, _height) );
+@@ -5703,6 +5708,12 @@ namespace bgfx
+ 		s_ctx->m_encoder0->setStencil(_fstencil, _bstencil);
+ 	}
+ 
++	void setStencilWriteMask(uint8_t _mask)
++	{
++		BGFX_CHECK_ENCODER0();
++		s_ctx->m_encoder0->setStencilWriteMask(_mask);
++	}
++
+ 	uint16_t setScissor(uint16_t _x, uint16_t _y, uint16_t _width, uint16_t _height)
+ 	{
+ 		BGFX_CHECK_ENCODER0();
+diff --git a/src/bgfx_p.h b/src/bgfx_p.h
+index db8bd2434..fe59ddb66 100644
+--- a/src/bgfx_p.h
++++ b/src/bgfx_p.h
+@@ -1856,6 +1856,7 @@ namespace bgfx
+ 
+ 				m_stateFlags    = BGFX_STATE_DEFAULT;
+ 				m_stencil       = packStencil(BGFX_STENCIL_DEFAULT, BGFX_STENCIL_DEFAULT);
++				m_stencilWriteMask = 0xff;
+ 				m_rgba          = 0;
+ 				m_scissor       = UINT16_MAX;
+ 			}
+@@ -1933,6 +1934,7 @@ namespace bgfx
+ 		uint32_t m_streamMask;
+ 		uint16_t m_instanceDataStride;
+ 		uint16_t m_numMatrices;
++		uint8_t  m_stencilWriteMask;
+ 		uint16_t m_scissor;
+ 		uint8_t  m_submitFlags;
+ 		uint8_t  m_uniformIdx;
+@@ -2868,6 +2870,11 @@ namespace bgfx
+ 			m_draw.m_stencil = packStencil(_fstencil, _bstencil);
+ 		}
+ 
++		void setStencilWriteMask(uint8_t _mask)
++		{
++			m_draw.m_stencilWriteMask = _mask;
++		}
++
+ 		uint16_t setScissor(uint16_t _x, uint16_t _y, uint16_t _width, uint16_t _height)
+ 		{
+ 			uint16_t scissor = bx::narrowCast<uint16_t>(m_frame->m_frameCache.m_rectCache.add(_x, _y, _width, _height) );
+diff --git a/src/renderer_d3d11.cpp b/src/renderer_d3d11.cpp
+index c1e8443f1..2572b4fc2 100644
+--- a/src/renderer_d3d11.cpp
++++ b/src/renderer_d3d11.cpp
+@@ -2959,7 +2959,7 @@ namespace bgfx { namespace d3d11
+ 			m_deviceCtx->OMSetBlendState(bs, blendFactor, 0xffffffff);
+ 		}
+ 
+-		void setDepthStencilState(uint64_t _state, uint64_t _stencil = 0)
++		void setDepthStencilState(uint64_t _state, uint64_t _stencil = 0, uint8_t _stencilWriteMask = 0xff)
+ 		{
+ 			uint32_t func = (_state&BGFX_STATE_DEPTH_TEST_MASK)>>BGFX_STATE_DEPTH_TEST_SHIFT;
+ 			_state &= 0 == func ? 0 : BGFX_D3D11_DEPTH_STENCIL_MASK;
+@@ -2972,6 +2972,7 @@ namespace bgfx { namespace d3d11
+ 			murmur.begin();
+ 			murmur.add(_state);
+ 			murmur.add(_stencil);
++			murmur.add(_stencilWriteMask);
+ 			uint32_t hash = murmur.end();
+ 
+ 			ID3D11DepthStencilState* dss = m_depthStencilStateCache.find(hash);
+@@ -2989,7 +2990,7 @@ namespace bgfx { namespace d3d11
+ 
+ 				desc.StencilEnable    = 0 != _stencil;
+ 				desc.StencilReadMask  = (fstencil&BGFX_STENCIL_FUNC_RMASK_MASK)>>BGFX_STENCIL_FUNC_RMASK_SHIFT;
+-				desc.StencilWriteMask = 0xff;
++				desc.StencilWriteMask = _stencilWriteMask;
+ 				desc.FrontFace.StencilFailOp      = s_stencilOp[(fstencil&BGFX_STENCIL_OP_FAIL_S_MASK)>>BGFX_STENCIL_OP_FAIL_S_SHIFT];
+ 				desc.FrontFace.StencilDepthFailOp = s_stencilOp[(fstencil&BGFX_STENCIL_OP_FAIL_Z_MASK)>>BGFX_STENCIL_OP_FAIL_Z_SHIFT];
+ 				desc.FrontFace.StencilPassOp      = s_stencilOp[(fstencil&BGFX_STENCIL_OP_PASS_Z_MASK)>>BGFX_STENCIL_OP_PASS_Z_SHIFT];
+@@ -5957,7 +5958,9 @@ namespace bgfx { namespace d3d11
+ 				const uint64_t newStencil = draw.m_stencil;
+ 				uint64_t changedStencil = currentState.m_stencil ^ draw.m_stencil;
+ 				changedFlags |= 0 != changedStencil ? BGFX_D3D11_DEPTH_STENCIL_MASK : 0;
++				changedFlags |= currentState.m_stencilWriteMask != draw.m_stencilWriteMask ? BGFX_D3D11_DEPTH_STENCIL_MASK : 0;
+ 				currentState.m_stencil = newStencil;
++				currentState.m_stencilWriteMask = draw.m_stencilWriteMask;
+ 
+ 				if (resetState)
+ 				{
+@@ -5969,6 +5972,7 @@ namespace bgfx { namespace d3d11
+ 					changedStencil = packStencil(BGFX_STENCIL_MASK, BGFX_STENCIL_MASK);
+ 					currentState.m_stateFlags = newFlags;
+ 					currentState.m_stencil    = newStencil;
++					currentState.m_stencilWriteMask = draw.m_stencilWriteMask;
+ 
+ 					currentBind.clear();
+ 
+@@ -6022,7 +6026,7 @@ namespace bgfx { namespace d3d11
+ 
+ 				if (BGFX_D3D11_DEPTH_STENCIL_MASK & changedFlags)
+ 				{
+-					setDepthStencilState(newFlags, newStencil);
++					setDepthStencilState(newFlags, newStencil, draw.m_stencilWriteMask);
+ 				}
+ 
+ 				if (BGFX_D3D11_BLEND_STATE_MASK & changedFlags)
+diff --git a/src/renderer_d3d12.cpp b/src/renderer_d3d12.cpp
+index 785a0c698..0dec3b978 100644
+--- a/src/renderer_d3d12.cpp
++++ b/src/renderer_d3d12.cpp
+@@ -3198,7 +3198,7 @@ namespace bgfx { namespace d3d12
+ 				;
+ 		}
+ 
+-		void setDepthStencilState(D3D12_DEPTH_STENCIL_DESC& _desc, uint64_t _state, uint64_t _stencil = 0)
++		void setDepthStencilState(D3D12_DEPTH_STENCIL_DESC& _desc, uint64_t _state, uint64_t _stencil = 0, uint8_t _stencilWriteMask = 0xff)
+ 		{
+ 			const uint32_t fstencil = unpackStencil(0, _stencil);
+ 
+@@ -3217,7 +3217,7 @@ namespace bgfx { namespace d3d12
+ 
+ 			_desc.StencilEnable    = 0 != _stencil;
+ 			_desc.StencilReadMask  = (fstencil & BGFX_STENCIL_FUNC_RMASK_MASK) >> BGFX_STENCIL_FUNC_RMASK_SHIFT;
+-			_desc.StencilWriteMask = 0xff;
++			_desc.StencilWriteMask = _stencilWriteMask;
+ 
+ 			_desc.FrontFace.StencilFailOp      = s_stencilOp[(fstencil & BGFX_STENCIL_OP_FAIL_S_MASK) >> BGFX_STENCIL_OP_FAIL_S_SHIFT];
+ 			_desc.FrontFace.StencilDepthFailOp = s_stencilOp[(fstencil & BGFX_STENCIL_OP_FAIL_Z_MASK) >> BGFX_STENCIL_OP_FAIL_Z_SHIFT];
+@@ -3392,6 +3392,7 @@ namespace bgfx { namespace d3d12
+ 			, const VertexLayout** _layouts
+ 			, ProgramHandle _program
+ 			, uint8_t _numInstanceData
++			, uint8_t _stencilWriteMask = 0xff
+ 			)
+ 		{
+ 			ProgramD3D12& program = m_program[_program.idx];
+@@ -3433,6 +3434,7 @@ namespace bgfx { namespace d3d12
+ 			murmur.begin();
+ 			murmur.add(_state);
+ 			murmur.add(_stencil);
++			murmur.add(_stencilWriteMask);
+ 			murmur.add(program.m_vsh->m_hash);
+ 			murmur.add(program.m_vsh->m_attrMask, sizeof(program.m_vsh->m_attrMask) );
+ 
+@@ -3497,7 +3499,7 @@ namespace bgfx { namespace d3d12
+ 			setBlendState(desc.BlendState, _state);
+ 			desc.SampleMask = UINT32_MAX;
+ 			setRasterizerState(desc.RasterizerState, _state);
+-			setDepthStencilState(desc.DepthStencilState, _state, _stencil);
++			setDepthStencilState(desc.DepthStencilState, _state, _stencil, _stencilWriteMask);
+ 
+ 			D3D12_INPUT_ELEMENT_DESC vertexElements[Attrib::Count + 1 + BGFX_CONFIG_MAX_INSTANCE_DATA_COUNT];
+ 			desc.InputLayout.NumElements = setInputLayout(vertexElements, _numStreams, _layouts, program, _numInstanceData);
+@@ -7488,6 +7490,7 @@ namespace bgfx { namespace d3d12
+ 						, layouts
+ 						, key.m_program
+ 						, uint8_t(draw.m_instanceDataStride/16)
++						, draw.m_stencilWriteMask
+ 						);
+ 
+ 					const uint32_t bindHash = bx::hash<bx::HashMurmur2A>(renderBind.m_bind, sizeof(renderBind.m_bind) );
+diff --git a/src/renderer_mtl.cpp b/src/renderer_mtl.cpp
+index c4da6d70f..e29d65eec 100644
+--- a/src/renderer_mtl.cpp
++++ b/src/renderer_mtl.cpp
+@@ -2250,7 +2250,7 @@ static_assert(BX_COUNTOF(s_accessNames) == Access::Count, "Invalid s_accessNames
+ 			return isValid(fb.m_depthHandle);
+ 		}
+ 
+-		void setDepthStencilState(uint64_t _state, uint64_t _stencil = 0)
++		void setDepthStencilState(uint64_t _state, uint64_t _stencil = 0, uint8_t _stencilWriteMask = 0xff)
+ 		{
+ 			_state &= BGFX_STATE_WRITE_Z|BGFX_STATE_DEPTH_TEST_MASK;
+ 
+@@ -2268,6 +2268,7 @@ static_assert(BX_COUNTOF(s_accessNames) == Access::Count, "Invalid s_accessNames
+ 			murmur.begin();
+ 			murmur.add(_state);
+ 			murmur.add(_stencil);
++			murmur.add(_stencilWriteMask);
+ 			uint32_t hash = murmur.end();
+ 
+ 			MTL::DepthStencilState* dss = m_depthStencilStateCache.find(hash);
+@@ -2289,7 +2290,7 @@ static_assert(BX_COUNTOF(s_accessNames) == Access::Count, "Invalid s_accessNames
+ 					MTL::StencilDescriptor* backfaceDesc  = m_backFaceStencilDescriptor;
+ 
+ 					uint32_t readMask  = (fstencil&BGFX_STENCIL_FUNC_RMASK_MASK)>>BGFX_STENCIL_FUNC_RMASK_SHIFT;
+-					uint32_t writeMask = 0xff;
++					uint32_t writeMask = _stencilWriteMask;
+ 
+ 					frontFaceDesc->setStencilFailureOperation(   (MTL::StencilOperation)s_stencilOp[(fstencil&BGFX_STENCIL_OP_FAIL_S_MASK)>>BGFX_STENCIL_OP_FAIL_S_SHIFT]);
+ 					frontFaceDesc->setDepthFailureOperation(     (MTL::StencilOperation)s_stencilOp[(fstencil&BGFX_STENCIL_OP_FAIL_Z_MASK)>>BGFX_STENCIL_OP_FAIL_Z_SHIFT]);
+@@ -5081,7 +5082,9 @@ static_assert(BX_COUNTOF(s_accessNames) == Access::Count, "Invalid s_accessNames
+ 
+ 				const uint64_t newStencil = draw.m_stencil;
+ 				uint64_t changedStencil = currentState.m_stencil ^ draw.m_stencil;
++				changedStencil |= currentState.m_stencilWriteMask != draw.m_stencilWriteMask ? packStencil(BGFX_STENCIL_MASK, BGFX_STENCIL_MASK) : 0;
+ 				currentState.m_stencil = newStencil;
++				currentState.m_stencilWriteMask = draw.m_stencilWriteMask;
+ 
+ 				if (resetState)
+ 				{
+@@ -5091,6 +5094,7 @@ static_assert(BX_COUNTOF(s_accessNames) == Access::Count, "Invalid s_accessNames
+ 					changedStencil = packStencil(BGFX_STENCIL_MASK, BGFX_STENCIL_MASK);
+ 					currentState.m_stateFlags = newFlags;
+ 					currentState.m_stencil    = newStencil;
++					currentState.m_stencilWriteMask = draw.m_stencilWriteMask;
+ 
+ 					currentBind.clear();
+ 
+@@ -5149,7 +5153,7 @@ static_assert(BX_COUNTOF(s_accessNames) == Access::Count, "Invalid s_accessNames
+ 					 ) & changedFlags
+ 				|| 0 != changedStencil)
+ 				{
+-					setDepthStencilState(newFlags,newStencil);
++					setDepthStencilState(newFlags, newStencil, draw.m_stencilWriteMask);
+ 				}
+ 
+ 				if ( (0
+diff --git a/src/renderer_vk.cpp b/src/renderer_vk.cpp
+index 75ada1bb7..c90061ef0 100644
+--- a/src/renderer_vk.cpp
++++ b/src/renderer_vk.cpp
+@@ -3281,7 +3281,7 @@ VK_IMPORT_DEVICE
+ 			_desc.lineStipplePattern = 0;
+ 		}
+ 
+-		void setDepthStencilState(VkPipelineDepthStencilStateCreateInfo& _desc, uint64_t _state, uint64_t _stencil = 0)
++		void setDepthStencilState(VkPipelineDepthStencilStateCreateInfo& _desc, uint64_t _state, uint64_t _stencil = 0, uint8_t _stencilWriteMask = 0xff)
+ 		{
+ 			const uint32_t fstencil = unpackStencil(0, _stencil);
+ 			uint32_t func = (_state&BGFX_STATE_DEPTH_TEST_MASK)>>BGFX_STATE_DEPTH_TEST_SHIFT;
+@@ -3304,16 +3304,16 @@ VK_IMPORT_DEVICE
+ 			_desc.front.passOp      = s_stencilOp[(fstencil & BGFX_STENCIL_OP_PASS_Z_MASK) >> BGFX_STENCIL_OP_PASS_Z_SHIFT];
+ 			_desc.front.depthFailOp = s_stencilOp[(fstencil & BGFX_STENCIL_OP_FAIL_Z_MASK) >> BGFX_STENCIL_OP_FAIL_Z_SHIFT];
+ 			_desc.front.compareOp   = s_cmpFunc[(fstencil & BGFX_STENCIL_TEST_MASK) >> BGFX_STENCIL_TEST_SHIFT];
+-			_desc.front.compareMask = UINT32_MAX;
+-			_desc.front.writeMask   = UINT32_MAX;
++			_desc.front.compareMask = (fstencil & BGFX_STENCIL_FUNC_RMASK_MASK) >> BGFX_STENCIL_FUNC_RMASK_SHIFT;
++			_desc.front.writeMask   = _stencilWriteMask;
+ 			_desc.front.reference   = 0;
+ 
+ 			_desc.back.failOp       = s_stencilOp[(bstencil & BGFX_STENCIL_OP_FAIL_S_MASK) >> BGFX_STENCIL_OP_FAIL_S_SHIFT];
+ 			_desc.back.passOp       = s_stencilOp[(bstencil & BGFX_STENCIL_OP_PASS_Z_MASK) >> BGFX_STENCIL_OP_PASS_Z_SHIFT];
+ 			_desc.back.depthFailOp  = s_stencilOp[(bstencil & BGFX_STENCIL_OP_FAIL_Z_MASK) >> BGFX_STENCIL_OP_FAIL_Z_SHIFT];
+ 			_desc.back.compareOp    = s_cmpFunc[(bstencil&BGFX_STENCIL_TEST_MASK) >> BGFX_STENCIL_TEST_SHIFT];
+-			_desc.back.compareMask  = UINT32_MAX;
+-			_desc.back.writeMask    = UINT32_MAX;
++			_desc.back.compareMask  = (fstencil & BGFX_STENCIL_FUNC_RMASK_MASK) >> BGFX_STENCIL_FUNC_RMASK_SHIFT;
++			_desc.back.writeMask    = _stencilWriteMask;
+ 			_desc.back.reference    = 0;
+ 
+ 			_desc.minDepthBounds = 0.0f;
+@@ -3780,7 +3780,7 @@ VK_IMPORT_DEVICE
+ 			return pipeline;
+ 		}
+ 
+-		VkPipeline getPipeline(uint64_t _state, uint64_t _stencil, uint8_t _numStreams, const VertexLayout** _layouts, ProgramHandle _program, uint8_t _numInstanceData)
++		VkPipeline getPipeline(uint64_t _state, uint64_t _stencil, uint8_t _numStreams, const VertexLayout** _layouts, ProgramHandle _program, uint8_t _numInstanceData, uint8_t _stencilWriteMask = 0xff)
+ 		{
+ 			ProgramVK& program = m_program[_program.idx];
+ 
+@@ -3824,6 +3824,7 @@ VK_IMPORT_DEVICE
+ 			murmur.begin();
+ 			murmur.add(_state);
+ 			murmur.add(_stencil);
++			murmur.add(_stencilWriteMask);
+ 			murmur.add(program.m_vsh->m_hash);
+ 			murmur.add(program.m_vsh->m_attrMask, sizeof(program.m_vsh->m_attrMask) );
+ 
+@@ -3883,7 +3884,7 @@ VK_IMPORT_DEVICE
+ 			}
+ 
+ 			VkPipelineDepthStencilStateCreateInfo depthStencilState;
+-			setDepthStencilState(depthStencilState, _state, _stencil);
++			setDepthStencilState(depthStencilState, _state, _stencil, _stencilWriteMask);
+ 
+ 			VkVertexInputBindingDescription  inputBinding[BGFX_CONFIG_MAX_VERTEX_STREAMS + 1];
+ 			VkVertexInputAttributeDescription inputAttrib[Attrib::Count + BGFX_CONFIG_MAX_INSTANCE_DATA_COUNT];
+@@ -9663,6 +9664,7 @@ retry:
+ 							, layouts
+ 							, key.m_program
+ 							, uint8_t(draw.m_instanceDataStride/16)
++							, draw.m_stencilWriteMask
+ 							);
+ 
+ 					if (currentPipeline != pipeline)
