@@ -131,6 +131,7 @@ if [ "$RUN_VANILLA" = true ]; then
     GAME_DATA_DIR="$HOME/Command and Conquer Generals Data"
     GAME_EXECUTABLE="genonline_generals"
     GAME_RESOURCE_DIR="$GENERALS_INSTALL_PATH/Command and Conquer Generals"
+    STEAM_RESOURCE_DIR="$GENERALS_INSTALL_PATH/ZH_Generals"
     GENONLINE_GAME="generals"
     WB_EXECUTABLE="WorldBuilderV"
     WB_BUILD_OPTION="RTS_BUILD_GENERALS_WORLDBUILDER"
@@ -139,9 +140,13 @@ else
     GAME_DATA_DIR="$HOME/Command and Conquer Generals Zero Hour Data"
     GAME_EXECUTABLE="genonline_zerohour"
     GAME_RESOURCE_DIR="$GENERALS_INSTALL_PATH/Command and Conquer Generals Zero Hour"
+    STEAM_RESOURCE_DIR="$GENERALS_INSTALL_PATH/Assets"
     GENONLINE_GAME="zerohour"
     WB_EXECUTABLE="WorldBuilderZH"
     WB_BUILD_OPTION="RTS_BUILD_ZEROHOUR_WORLDBUILDER"
+fi
+if [ ! -d "$GAME_RESOURCE_DIR" ] && [ -d "$STEAM_RESOURCE_DIR" ]; then
+    GAME_RESOURCE_DIR="$STEAM_RESOURCE_DIR"
 fi
 export GENONLINE_ROOT_DIR="$GAME_DATA_DIR/GeneralsOnlineData"
 
