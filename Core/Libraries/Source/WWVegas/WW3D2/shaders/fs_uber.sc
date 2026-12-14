@@ -1012,6 +1012,13 @@ void main()
 	float secAlphaOp = u_tssOps0.w;
 	float priArg1Src = u_tssOps1.x;
 
+	// GenOnline @bugfix bobtista 13/12/2026 D3D lighting replaces the vertex color, and its alpha is the material alpha unless the diffuse source is the vertex color.
+	if (u_lightingEnabled.x > 0.5 && u_vertexColorFlags.y < 0.5
+		&& ((priColorOp > 2.5 && priColorOp < 5.5) || (priColorOp > 1.5 && priColorOp < 2.5)))
+	{
+		diffuse.a = 1.0;
+	}
+
 	vec4 current;
 
 	// Fast paths for the most common TSS combos. These are uniform branches
