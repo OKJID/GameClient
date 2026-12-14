@@ -87,9 +87,10 @@ jobs:
           path: C:\VC6
           key: vc6-permanent-cache-v2
 
-      - name: Cache CMake Dependencies
+      # Pull requests only restore, so each pull request does not store its own copy of the dependencies.
+      - name: Restore CMake Dependencies
         id: cache-cmake-deps
-        uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        uses: actions/cache/restore@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
         with:
           path: build\${{ inputs.preset }}\_deps
           key: cmake-deps-${{ inputs.preset }}-${{ hashFiles('CMakePresets.json','cmake/**/*.cmake','GenOnline/cmake/**/*.cmake','**/CMakeLists.txt') }}
@@ -168,7 +169,8 @@ jobs:
           # The game sources compile only with their force-included precompiled header, so ccache must accept PCH users.
           "CCACHE_SLOPPINESS=pch_defines,time_macros" >> $env:GITHUB_ENV
           # Bound each game/preset cache to limit storage across the build matrix.
-          "CCACHE_MAXSIZE=500M" >> $env:GITHUB_ENV
+          # The bgfx presets compile about 2400 files, which overflow 500M and evict the entries the next build needs.
+          "CCACHE_MAXSIZE=${{ contains(inputs.preset, 'bgfx') && '1200M' || '500M' }}" >> $env:GITHUB_ENV
           "toolchain=$($env:VCToolsVersion ?? 'VC6SP6')" >> $env:GITHUB_OUTPUT
 
       - name: Restore MSVC Compilation Cache
@@ -239,6 +241,13 @@ jobs:
         shell: pwsh
         run: |
           cmake --build --preset ${{ inputs.preset }}
+
+      - name: Save CMake Dependencies
+        if: ${{ github.event_name != 'pull_request' && steps.cache-cmake-deps.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: build\${{ inputs.preset }}\_deps
+          key: ${{ steps.cache-cmake-deps.outputs.cache-primary-key }}
 
       - name: Show ccache Statistics
         if: ${{ always() && steps.ccache.outcome == 'success' }}

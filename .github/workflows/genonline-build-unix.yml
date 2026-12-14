@@ -28,7 +28,8 @@ jobs:
       CCACHE_COMPILERCHECK: content
       # The game sources compile only with their force-included precompiled header, so ccache must accept PCH users.
       CCACHE_SLOPPINESS: pch_defines,time_macros
-      CCACHE_MAXSIZE: 500M
+      # A full build compiles about 2400 files, which overflow 500M and evict the entries the next build needs.
+      CCACHE_MAXSIZE: 1200M
 
     steps:
       # The build reads its release tag with git describe, so it needs the history and the tags.
