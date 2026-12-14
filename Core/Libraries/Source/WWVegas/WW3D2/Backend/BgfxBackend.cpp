@@ -8049,9 +8049,21 @@ void BgfxBackend::Upload_Vertex_Buffer_Sub_Range(const VertexBufferClass * vb,
         // is not freed before bgfx::frame() - the RefCount-leak / one-frame use-after-free case.
         DeferDestroyStaticVertexResource(*entry);
     }
+    // GenOnline @bugfix bobtista 13/12/2026 A newly created dynamic buffer starts undefined, so it gets the whole CPU copy and not only the locked range.
+    const auto cached = g_caches.vb.find(vb);
+    const bool reusesBuffer = cached != g_caches.vb.end()
+        && bgfx::isValid(cached->second.handle)
+        && cached->second.stride == stride
+        && cached->second.num_verts >= static_cast<uint32_t>(vb->Get_Vertex_Count());
     bgfx::DynamicVertexBufferHandle h = EnsureDynamicVertexBuffer(vb);
     if (!bgfx::isValid(h))
     {
+        return;
+    }
+    if (!reusesBuffer && vb->Has_CPU_Buffer_Data() && vb->Get_CPU_Buffer_Size() >= buffer_bytes)
+    {
+        g_caches.pendingVbRangeUploads.erase(vb);
+        bgfx::update(h, 0, bgfx::copy(vb->Peek_CPU_Buffer_Data(), buffer_bytes));
         return;
     }
     const uint32_t byte_offset = start_vertex * stride;
@@ -11017,7 +11029,8 @@ void BgfxBackend::Submit_Sorted_Draw(const DynamicVBAccessClass & dyn_vb,
     {
         g_draw.zBias[0] = static_cast<float>(g_draw.zBiasUnits) * kZBiasPerUnit;
         TraceLegacyZBiasTranslation();
-        const bool applySubmittedNormalBias = ShouldApplySubmittedNormalBias(GetEffectiveDrawState());
+        // GenOnline @performance bobtista 13/12/2026 The decal and texture name checks only matter while the vertex normal bias is active.
+        const bool applySubmittedNormalBias = g_draw.activeVertexNormalBias && ShouldApplySubmittedNormalBias(GetEffectiveDrawState());
         const bool normalBiasFromGeometry =
             g_draw.normalBias[0] != 0.0f
             || (g_draw.activeVertexNormalBias && applySubmittedNormalBias)
@@ -14238,7 +14251,8 @@ void SubmitEngineDraw(unsigned short start_index,
     {
         g_draw.zBias[0] = static_cast<float>(g_draw.zBiasUnits) * kZBiasPerUnit;
         TraceLegacyZBiasTranslation();
-        const bool applySubmittedNormalBias = ShouldApplySubmittedNormalBias(routeState);
+        // GenOnline @performance bobtista 13/12/2026 The decal and texture name checks only matter while the vertex normal bias is active.
+        const bool applySubmittedNormalBias = g_draw.activeVertexNormalBias && ShouldApplySubmittedNormalBias(routeState);
         const bool normalBiasFromGeometry =
             !is2D
             && (g_draw.normalBias[0] != 0.0f
