@@ -750,6 +750,10 @@ void RTS3DScene::renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, I
 			if (!pDyna->isEnabled()) {
 				continue;
 			}
+			// GenOnline @bugfix bobtista 14/12/2026 A light that lights the scene through the shadowed point light path stays out of the light environment.
+			if (pDyna->getExcludeFromLightEnv()) {
+				continue;
+			}
 			SphereClass lSph = pDyna->Get_Bounding_Sphere();
 			if (pDyna->Get_Type() == LightClass::POINT && !Spheres_Intersect(sph, lSph)) {
 				continue;
@@ -1640,6 +1644,11 @@ W3DDynamicLight * RTS3DScene::getADynamicLight()
 	{
 		pLight = (W3DDynamicLight*)dynaLightIt.Peek_Obj();
 		if (!pLight->isEnabled()) {
+			// GenOnline @bugfix bobtista 14/12/2026 A recycled light drops the shadow settings that its previous owner set.
+			pLight->setCastsShadows(false);
+			pLight->setExcludeFromLightEnv(false);
+			pLight->setShadowBias(0.0f);
+			pLight->setShadowStrength(0.0f);
 			pLight->setEnabled(true);
 			return(pLight);
 		}

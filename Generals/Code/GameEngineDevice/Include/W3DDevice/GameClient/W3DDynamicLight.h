@@ -48,12 +48,20 @@ protected:
 
 	Bool		m_enabled;
 
+	// GenOnline @bugfix bobtista 14/12/2026 The shared W3DDisplay and HeightMap code reads these shadow fields in both games.
+	Bool		m_castsShadows;
+	Real		m_shadowBias;
+	Real		m_shadowStrength;
+	Real		m_targetShadowStrength;
+	Bool		m_excludeFromLightEnv;
+
 	Bool		m_decayRange;
 	Bool		m_decayColor;
 	UnsignedInt m_curDecayFrameCount;
 	UnsignedInt m_curIncreaseFrameCount;
 	UnsignedInt m_decayFrameCount;
 	UnsignedInt m_increaseFrameCount;
+	UnsignedInt m_lastFadeLogicFrame;
 	Real		m_targetRange;
 	Vector3 m_targetAmbient;
 	Vector3 m_targetDiffuse;
@@ -68,6 +76,15 @@ public:
 
 	void setEnabled(Bool enabled) { m_enabled = enabled; m_decayRange = false; m_decayFrameCount = 0; m_decayColor = false; m_increaseFrameCount = 0;};
 	Bool isEnabled() {return m_enabled;};
+
+	void setCastsShadows(Bool b) { m_castsShadows = b; }
+	Bool getCastsShadows() const { return m_castsShadows; }
+	void setExcludeFromLightEnv(Bool b) { m_excludeFromLightEnv = b; }
+	Bool getExcludeFromLightEnv() const { return m_excludeFromLightEnv; }
+	void setShadowBias(Real b) { m_shadowBias = b; }
+	Real getShadowBias() const { return m_shadowBias; }
+	void setShadowStrength(Real s) { m_shadowStrength = s; m_targetShadowStrength = s; }
+	Real getShadowStrength() const { return m_shadowStrength; }
 
 
 	/// 0 frameIncreaseTime means it starts out full size/intensity, 0 decay time means it lasts forever.
