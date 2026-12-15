@@ -170,6 +170,64 @@ inline int64_t RestRetryDelayMs(const RestOutcome& outcome, int sendsSoFar)
 	return DELAYS_MS[index];
 }
 
+// Decides what follows a REST answer that refuses the access token. Each token is renewed at most once here,
+// so a service that keeps refusing never causes a refresh loop.
+class RejectedTokenPolicy
+{
+public:
+	enum class Step
+	{
+		// The answer goes to the caller.
+		Finish,
+		// The token changed while the call was out, so the call is sent again with the new one.
+		Resend,
+		// The token is renewed first, then the call is sent again.
+		Renew,
+	};
+
+	// sentToken is the token of the call, currentToken the one the session holds now.
+	// resent is true for a call that was already sent again after a refused token.
+	Step OnAnswer(const RestOutcome& outcome, const std::string& sentToken, const std::string& currentToken, bool resent)
+	{
+		if (outcome.Succeeded() && sentToken == m_rejectedToken)
+		{
+			m_rejectedToken.clear();
+		}
+		if (!outcome.delivered || outcome.status != 401 || outcome.error.code != "unauthorized" || sentToken.empty())
+		{
+			return Step::Finish;
+		}
+		if (!resent && !currentToken.empty() && currentToken != sentToken)
+		{
+			return Step::Resend;
+		}
+		if (resent || sentToken == m_rejectedToken)
+		{
+			m_rejectedToken = sentToken;
+			return Step::Finish;
+		}
+		return Step::Renew;
+	}
+
+	void OnRenewFailed(const std::string& token)
+	{
+		m_rejectedToken = token;
+	}
+
+	// True while the service refuses this token and no renewal replaced it.
+	bool IsRejected(const std::string& token) const
+	{
+		return !token.empty() && token == m_rejectedToken;
+	}
+
+	void Reset()
+	{
+		m_rejectedToken.clear();
+	}
+
+private:
+	std::string m_rejectedToken;
+};
 
 constexpr int64_t STANDBY_RETRY_DELAY_MS = 1000;
 // Standby answers in a row for this long count as a normal failure.
