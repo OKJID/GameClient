@@ -61,6 +61,10 @@ public:
 	void reset();
 
 	UnsignedInt doSend();
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 A connection sends at most its share of the packets the transport can take in one send.
+	UnsignedInt doSend(Int maxPackets);
+#endif
 	void doRecv();
 
 	Bool allCommandsReady(UnsignedInt frame);

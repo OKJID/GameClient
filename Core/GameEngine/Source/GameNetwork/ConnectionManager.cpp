@@ -2653,6 +2653,17 @@ void ConnectionManager::update(Bool isInGame) {
 	// send any necessary keep-alive packets.
 	doKeepAlive();
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 The first connection filled the whole transport buffer each frame, so map transfers reached the players one after another.
+	Int sendingConnections = 0;
+	for (Int i = 0; i < MAX_SLOTS; ++i) {
+		if ((m_connections[i] != nullptr) && (m_connections[i]->isQueueEmpty() == FALSE)) {
+			++sendingConnections;
+		}
+	}
+	const Int packetShare = (std::max)(1, MAX_MESSAGES / (std::max)(1, sendingConnections));
+#endif
+
 	for (Int i = 0; i < MAX_SLOTS; ++i) {
 		if (m_connections[i] != nullptr) {
 			/*
@@ -2661,7 +2672,11 @@ void ConnectionManager::update(Bool isInGame) {
 			}
 			*/
 
+#if defined(GENONLINE)
+			m_connections[i]->doSend(packetShare);
+#else
 			m_connections[i]->doSend();
+#endif
 
 			if (m_connections[i]->isQuitting() && m_connections[i]->isQueueEmpty())
 			{
