@@ -60,9 +60,10 @@ void dumpBufferToLog(const void *vBuf, Int len, const char *fname, Int line)
 		for (dumpindex2 = 0; dumpindex2 < numBytesThisLine; ++dumpindex2)
 		{
 			char c = buf[offset + dumpindex2];
-			DEBUG_LOG_RAW(("%c", (isprint(c)?c:'.')));
 #if defined(GENONLINE)
 			DEBUG_LOG_RAW(("%c", (isprint((unsigned char)c)?c:'.')));
+#else
+			DEBUG_LOG_RAW(("%c", (isprint(c)?c:'.')));
 #endif
 		}
 		DEBUG_LOG_RAW(("\n"));
