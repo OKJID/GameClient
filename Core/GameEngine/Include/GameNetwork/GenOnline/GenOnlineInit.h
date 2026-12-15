@@ -180,7 +180,6 @@ public:
 	void SendData_RemoveLobbyPassword();
 
 
-	void SendData_HostStartIntent();
 
 	void Tick();
 

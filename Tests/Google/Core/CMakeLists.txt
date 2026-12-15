@@ -89,6 +89,7 @@ set(COREI_GOOGLETEST_SRC
     GameEngine/GameNetwork/GenOnline/GenOnlineLobbyGameTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineCreateLobbySettingsTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineSlotsTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineLobbyMemberUpdateTest.cpp
     GameEngine/GameNetwork/NetCommandWrapperListTest.cpp
     GameEngineDevice/StdDevice/Common/StdLocalFileSystemTest.cpp
     Libraries/Compression/CompressionManagerTest.cpp

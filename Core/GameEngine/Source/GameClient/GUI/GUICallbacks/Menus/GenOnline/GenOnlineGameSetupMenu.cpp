@@ -1605,13 +1605,16 @@ static void StartPressed()
 	}
 	else if (allHaveMap)
 	{
-		// local msg
-		GadgetListBoxAddEntryText(GenOnlineListboxGameSetupChat, TheGameText->fetch("GUI:NotifiedStartIntent"), GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
-
+		static const int64_t START_NOTICE_INTERVAL_MS = 5000;
+		static int64_t lastNotice = 0;
+		const int64_t now = NowMs();
 		std::shared_ptr<WebSocket> pWS = GenOnlineServicesManager::GetWebSocket();
-		if (pWS != nullptr)
+		if (pWS != nullptr && now - lastNotice >= START_NOTICE_INTERVAL_MS)
 		{
-			pWS->SendData_HostStartIntent();
+			lastNotice = now;
+			// The announcement reaches the host as well, so its line in the chat shows that it was delivered.
+			UnicodeString notice = TheGameText->fetch("GUI:HostWantsToStart");
+			pWS->SendData_LobbyChatMessage(notice, false, true, false);
 		}
 	}
 }
@@ -2290,6 +2293,7 @@ static void refreshPlayerCombos(GenOnlineGame *game, Bool isHost)
 
 static void updateRowButtons(GenOnlineGame *game, Bool isHost)
 {
+	const Bool extraRows = GenOnlineIsWideSlotCount(GenOnlineOfferedSlotCount(game));
 	for (Int i = 0; i < GenOnlineSetupSlots(); ++i)
 	{
 		GenOnlineGameSlot *slot = game->getGameSpySlot(i);
@@ -2297,14 +2301,16 @@ static void updateRowButtons(GenOnlineGame *game, Bool isHost)
 		const Bool hostRow = i == 0;
 		// Every other row keeps its buttons so the column never leaves a gap, and only a row the host may act on enables them.
 		const Bool usable = isHost && !hostRow && i != game->getLocalSlotNum() && slot != nullptr && slot->isHuman();
+		// A button shown in a hidden extra row stays on screen until the next update hides it again.
+		const Bool hidden = hostRow || (i >= GENONLINE_RETAIL_SLOTS && !extraRows);
 		if (kickButton[i] != nullptr)
 		{
-			kickButton[i]->winHide(hostRow);
+			kickButton[i]->winHide(hidden);
 			kickButton[i]->winEnable(usable);
 		}
 		if (banButton[i] != nullptr)
 		{
-			banButton[i]->winHide(hostRow);
+			banButton[i]->winHide(hidden);
 			banButton[i]->winEnable(usable);
 		}
 	}
@@ -3694,7 +3700,7 @@ static void UpdateStartControls()
 	}
 	else if (isHost)
 	{
-		// The host waits for every other human, the host slot itself never blocks.
+		// The tooltip names the players the start waits for, and a press before all of them accept tells them that the host wants to start.
 		std::vector<std::wstring> waiting;
 		for (Int i = 0; i < MAX_SLOTS; ++i)
 		{
@@ -3703,7 +3709,7 @@ static void UpdateStartControls()
 				waiting.push_back(slot->getName().str());
 		}
 		s_startWaitingText.set(GenOnlineLinkHealth::WaitingForText(waiting).c_str());
-		buttonStart->winEnable(waiting.empty());
+		buttonStart->winEnable(TRUE);
 	}
 	else
 	{

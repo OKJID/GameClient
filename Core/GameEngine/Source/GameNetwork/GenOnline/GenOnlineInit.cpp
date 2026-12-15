@@ -2537,18 +2537,3 @@ void WebSocket::SendData_StartGame()
 			}
 		});
 }
-
-
-void WebSocket::SendData_HostStartIntent()
-{
-	// StartGame runs the ready check on the hub and refuses the start while a player is not ready.
-	GenOnlineRealtime::StartGameRequest request;
-	InvokeHub(request, [](const GenOnlineRealtime::InvokeOutcome& outcome)
-		{
-			GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
-			if (pLobbyInterface != nullptr)
-			{
-				pLobbyInterface->OnRealtimeStartGameOutcome(outcome);
-			}
-		});
-}

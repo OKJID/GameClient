@@ -857,6 +857,11 @@ void RegisterHandlers(HubSession& session)
 			{
 				pRooms->OnRealtimeMemberUpdate(event.member);
 			}
+			GenOnlineLobbyInterface* pLobby = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+			if (pLobby != nullptr)
+			{
+				pLobby->OnRealtimeMemberUpdate(event.member);
+			}
 			GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
 			if (pSocial != nullptr)
 			{
