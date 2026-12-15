@@ -5,6 +5,7 @@
 #include <charconv>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -273,11 +274,12 @@ class GnsSignalingClient
 	// connection.
 	struct ConnectionSignaling : ISteamNetworkingConnectionSignaling
 	{
-		GnsSignalingClient* const m_pOwner;
+		// Shared with the client, so a signal the library sends after the client is gone still has a queue to land in.
+		std::shared_ptr<PeerSignalOutbox> const m_pOutbox;
 		int64_t const m_targetUserID;
 
-		ConnectionSignaling(GnsSignalingClient* owner, int64_t target_user_id)
-			: m_pOwner(owner)
+		ConnectionSignaling(std::shared_ptr<PeerSignalOutbox> outbox, int64_t target_user_id)
+			: m_pOutbox(std::move(outbox))
 			, m_targetUserID(target_user_id)
 		{
 		}
@@ -297,7 +299,7 @@ class GnsSignalingClient
 			std::vector<uint8_t> vecPayload(cbMsg);
 			memcpy_s(vecPayload.data(), vecPayload.size(), pMsg, cbMsg);
 
-			m_pOwner->Send(m_targetUserID, vecPayload);
+			m_pOutbox->Push(m_targetUserID, std::move(vecPayload));
 			return true;
 		}
 
@@ -317,7 +319,7 @@ class GnsSignalingClient
 	IPeerSignalChannel* const m_pChannel;
 
 	// SendSignal() may run on any thread and queues here, Poll() drains on the main thread.
-	PeerSignalOutbox m_outbox;
+	std::shared_ptr<PeerSignalOutbox> m_pOutbox = std::make_shared<PeerSignalOutbox>();
 
 public:
 	GnsSignalingClient(ISteamNetworkingSockets* pSteamNetworkingSockets, IPeerSignalChannel* pChannel)
@@ -343,7 +345,7 @@ public:
 	// May be called from any thread; always queues, Poll() flushes on the main thread.
 	void Send(int64_t target_user_id, std::vector<uint8_t>& vecPayload)
 	{
-		m_outbox.Push(target_user_id, vecPayload);
+		m_pOutbox->Push(target_user_id, vecPayload);
 	}
 
 	ISteamNetworkingConnectionSignaling* CreateSignalingForConnection(
@@ -367,14 +369,14 @@ public:
 			return nullptr;
 		}
 
-		return new ConnectionSignaling(this, user_id);
+		return new ConnectionSignaling(m_pOutbox, user_id);
 	}
 
 	void Poll()
 	{
 		if (m_pChannel != nullptr && m_pChannel->IsOpen())
 		{
-			m_outbox.FlushTo(*m_pChannel);
+			m_pOutbox->FlushTo(*m_pChannel);
 
 			std::deque<PeerSignal> pendingSignals;
 			m_pChannel->DrainSignals(pendingSignals);

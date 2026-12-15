@@ -921,7 +921,7 @@ WindowMsgHandledType GenOnlineWelcomeMenuSystem( GameWindow *window, UnsignedInt
 
 					// Killing the websocket connection logs out, so no logout call is needed.
 					// The teardown runs here once, because a pending one makes the update callback pop this screen again and restart its exit animation.
-					GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::USER_REQUESTED_SILENT);
+					GenOnlineServicesManager::RequestFullTeardown(EGOTearDownReason::USER_REQUESTED_SILENT);
 					GenOnlineServicesManager::GetInstance()->ConsumePendingFullTeardown();
 
 					DEBUG_LOG(("Tearing down GenOnline from WOLWelcomeMenuSystem(GBM_SELECTED)\n"));

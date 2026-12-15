@@ -704,6 +704,15 @@ public:
 		m_bPendingFullTeardown = true;
 		m_teardownReason = reason;
 	}
+	// Asks the running manager for a teardown, a request after the manager is gone does nothing, as a second click on log out.
+	static void RequestFullTeardown(EGOTearDownReason reason)
+	{
+		std::scoped_lock<std::recursive_mutex> lock(m_singletonMutex);
+		if (m_pOnlineServicesManager != nullptr)
+		{
+			m_pOnlineServicesManager->SetPendingFullTeardown(reason);
+		}
+	}
 	bool IsPendingFullTeardown() const { return m_bPendingFullTeardown; }
 	EGOTearDownReason GetTeardownReason() const { return m_teardownReason; }
 	void ConsumePendingFullTeardown() { m_bPendingFullTeardown = false; }

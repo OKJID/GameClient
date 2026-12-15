@@ -274,7 +274,7 @@ void GenOnlineStartPatchCheck()
 
 			if (!bSuccess)
 			{
-				GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::USER_REQUESTED_SILENT);
+				GenOnlineServicesManager::RequestFullTeardown(EGOTearDownReason::USER_REQUESTED_SILENT);
 
 				showOnlineError(TheGameText->fetch("GUI:CannotConnectToServservTitle"),
 					TheGameText->fetch("GUI:CannotConnectToServserv"),

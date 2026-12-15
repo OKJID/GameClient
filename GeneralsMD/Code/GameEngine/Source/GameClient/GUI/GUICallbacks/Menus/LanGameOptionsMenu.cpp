@@ -433,6 +433,11 @@ void StartPressed()
 
 void LANEnableStartButton(Bool enabled)
 {
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 The LAN game resets its accepts while the options menu is closed, during map select among others.
+	if (buttonStart == nullptr || buttonSelectMap == nullptr)
+		return;
+#endif
 	buttonStart->winEnable(enabled);
 	buttonSelectMap->winEnable(enabled);
 }
