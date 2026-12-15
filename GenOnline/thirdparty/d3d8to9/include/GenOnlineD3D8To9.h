@@ -13,6 +13,8 @@ extern "C"
 	// While set, the next reset builds a composed swap chain instead of the flip model one. Returns the previous value.
 	bool GenOnlineD3D8To9SetComposed(bool composed);
 	bool GenOnlineD3D8To9IsComposed();
+	// True when the last device creation or reset built a flip model swap chain.
+	bool GenOnlineD3D8To9IsFlipModel();
 	// Matches the signature of Direct3DCreate8.
 	IDirect3D8 *__stdcall GenOnlineD3D8To9Create(unsigned int sdkVersion);
 

@@ -328,14 +328,44 @@ void DX8Wrapper::Set_GenOnline_VSync(bool vsync)
 	Apply_GenOnline_VSync();
 }
 
-void DX8Wrapper::Set_GenOnline_Minimized(bool minimized)
+bool DX8Wrapper::Should_Present_Composed(bool minimized)
 {
-	if (!GenOnlineD3D8To9IsEnabled() || (!IsWindowed && !GenOnlineD3D8To9IsBorderless()) || GenOnlineD3D8To9IsComposed() == minimized)
+	return minimized;
+}
+
+void DX8Wrapper::Set_GenOnline_Composed(bool composed)
+{
+	static const unsigned RETRY_DELAY_MS = 1000;
+	static bool retry = false;
+	static unsigned lastAttempt = 0;
+
+	if (!IsInitted || D3DDevice == nullptr || DeviceRemoved)
 		return;
 
-	GenOnlineD3D8To9SetComposed(minimized);
-	if (!Reset_Device())
-		GenOnlineD3D8To9SetComposed(!minimized);
+	// Only a flip model swap chain holds the refresh mode, and only a composed one has to go back.
+	const bool change = composed ? GenOnlineD3D8To9IsFlipModel() : GenOnlineD3D8To9IsComposed();
+	const unsigned now = ::GetTickCount();
+	if (!change && !retry)
+		return;
+	if (retry && now - lastAttempt < RETRY_DELAY_MS)
+		return;
+
+	lastAttempt = now;
+	const bool previous = GenOnlineD3D8To9SetComposed(composed);
+	retry = !Reset_Device(true, true);
+	if (retry)
+	{
+		GenOnlineD3D8To9SetComposed(previous);
+		return;
+	}
+	GenOnline_Log("[RENDER] d3d9ex: presents %s", composed ? "composed" : "through the flip model");
+
+	// A minimized window draws nothing, so one empty frame tells the driver about the new swap chain.
+	if (composed && ::IsIconic(_Hwnd))
+	{
+		_Get_D3D_Device8()->Clear(0, nullptr, D3DCLEAR_TARGET, 0, 1.0f, 0);
+		_Get_D3D_Device8()->Present(nullptr, nullptr, nullptr, nullptr);
+	}
 }
 
 // The D3D9 results of a removed or hung device, which the DirectX 8 SDK headers do not define.
@@ -958,7 +988,11 @@ bool DX8Wrapper::Create_Device()
 }
 #endif
 
+#if defined(GENONLINE)
+bool DX8Wrapper::Reset_Device(bool reload_assets, bool keep_textures)
+#else
 bool DX8Wrapper::Reset_Device(bool reload_assets)
+#endif
 {
 	WWDEBUG_SAY(("Resetting device."));
 	DX8_THREAD_ASSERT();
@@ -975,7 +1009,10 @@ bool DX8Wrapper::Reset_Device(bool reload_assets)
 
 #if defined(GENONLINE)
 	// Release all non-MANAGED stuff
-	WW3D::_Invalidate_Textures();
+	if (keep_textures)
+		TextureLoader::Flush_Pending_Load_Tasks();
+	else
+		WW3D::_Invalidate_Textures();
 
 	for (unsigned i = 0;i < MAX_VERTEX_STREAMS;++i)
 	{
