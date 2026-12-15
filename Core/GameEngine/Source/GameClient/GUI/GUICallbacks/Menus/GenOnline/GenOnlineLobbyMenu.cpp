@@ -31,6 +31,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "GameClient/GameFont.h"
+#include "GameClient/GenOnlineFeedbackDialog.h"
 #include "GameClient/GenOnlineChatWrap.h"
 #include "GameClient/GenOnlineContextMenu.h"
 #include "GameClient/GenOnlineMenus.h"
@@ -2200,6 +2201,8 @@ void GenOnlineLobbyExitState()
 void GenOnlineLobbyMenuUpdate( WindowLayout * layout, void *userData)
 {
 	GenOnlineLobbyDockRaiseHandles();
+	// The bottom row has a free place between Join Game and Back.
+	GenOnlineUpdateMenuFeedbackButton(buttonHost, buttonBack, 2, 3);
 
 	// need to exit?
 	if (GenOnlineServicesManager::GetInstance() != nullptr && GenOnlineServicesManager::GetInstance()->IsPendingFullTeardown())
@@ -2459,6 +2462,12 @@ WindowMsgHandledType GenOnlineLobbyMenuSystem( GameWindow *window, UnsignedInt m
 
 				GameWindow *control = (GameWindow *)mData1;
 				Int controlID = control->winGetWindowId();
+				// Send feedback sits in a free place of the bottom row and opens the feedback screen.
+				if (GenOnlineIsMenuFeedbackButton(control))
+				{
+					GenOnlineOpenFeedbackDialog();
+					break;
+				}
 
 				if (HandleSortButton((NameKeyType)controlID))
 					break;

@@ -396,6 +396,12 @@ inline std::string RestReportsPath()
 	return "/api/v1/reports";
 }
 
+// POST sends the report of the feedback screen (GenOnlineFeedback::RequestBody).
+inline std::string RestFeedbackPath()
+{
+	return "/api/v1/feedback";
+}
+
 // GET lists the reports of the caller, newest first (MyReportsResponse).
 inline std::string RestMyReportsPath()
 {
