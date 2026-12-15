@@ -473,6 +473,7 @@ void ConnectionManager::init()
 		m_ctlReportStall[ctl] = 0;
 		m_ctlReportTime[ctl] = 0;
 		m_lastHeardMs[ctl] = 0;
+		m_leaveOrderFrame[ctl] = 0;
 		m_paceLastFreshMs[ctl] = 0;
 		m_paceGapAvgMs[ctl] = 0.0f;
 		m_paceGapDevMs[ctl] = 0.0f;
@@ -2569,6 +2570,11 @@ void ConnectionManager::sendRemoteCommand(NetCommandRef *msg) {
 			if (isNew && m_currentSenderSlot >= 0 && (Int)playerID != m_currentSenderSlot) {
 				noteFramePassedOn((Int)playerID, msg->getCommand()->getExecutionFrame(), m_currentSenderSlot, TRUE);
 			}
+			// GenOnline @bugfix arcticdolphin 15/12/2026 A player's own leave order says on which frame it leaves, which the disconnect handling waits for.
+			if (msg->getCommand()->getNetCommandType() == NETCOMMANDTYPE_PLAYERLEAVE
+				&& ((NetPlayerLeaveCommandMsg *)msg->getCommand())->getLeavingPlayerID() == playerID) {
+				m_leaveOrderFrame[playerID] = msg->getCommand()->getExecutionFrame();
+			}
 #endif
 		}
 	}
@@ -3884,6 +3890,11 @@ PlayerLeaveCode ConnectionManager::disconnectPlayer(Int slot) {
 
 #endif
 #if defined(GENONLINE)
+UnsignedInt ConnectionManager::getLeaveOrderFrame(Int playerID) const
+{
+	return (playerID >= 0 && playerID < MAX_SLOTS) ? m_leaveOrderFrame[playerID] : 0;
+}
+
 void ConnectionManager::playerClosedGracefully(Int64 userID)
 {
 	Int slot = slotForUserID(userID);
