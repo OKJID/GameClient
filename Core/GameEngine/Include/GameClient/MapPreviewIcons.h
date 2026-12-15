@@ -26,6 +26,8 @@
 
 #if defined(GENONLINE)
 
+#include "GameClient/MapUtil.h"
+
 class Image;
 class MapMetaData;
 class ThingTemplate;
@@ -45,6 +47,8 @@ Int getMapPreviewMarkerSize();
 
 /// Fills m_typedMarkers from the typed objects of the cached map. Returns FALSE to keep the retail position lists.
 Bool positionTypedPreviewImages( const MapMetaData *mmd, const ICoord2D &ul, Int smallWidth, Int smallHeight );
+/// The markers of a preview drawn at ul in screen pixels, each markerSize square, from the typed objects or else the retail positions.
+void collectMapPreviewMarkers( const MapMetaData *mmd, const ICoord2D &ul, Int smallWidth, Int smallHeight, Int markerSize, MapPreviewMarkerList &outMarkers );
 
 Bool getMapPreviewMarkerTooltip( Int x, Int y, UnicodeString &outTooltip );
 

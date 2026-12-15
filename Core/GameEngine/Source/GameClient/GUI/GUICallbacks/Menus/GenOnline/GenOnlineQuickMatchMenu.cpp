@@ -202,7 +202,6 @@ static Bool raiseMessageBoxes = false;
 static Bool isInInit = FALSE;
 static const Image *selectedImage = nullptr;
 static const Image *unselectedImage = nullptr;
-static const Image *mapHoverPreview = nullptr;
 static GameWinDrawFunc mapListboxPreviewFunc = nullptr;
 
 static bool isPopulatingLadderBox = false;
@@ -373,29 +372,15 @@ void GenOnlineUpdateMapHoverPreview(GameWindow* window, WinInstanceData* instDat
 	listboxMapSelect->winGetScreenPosition(&listboxX, &listboxY);
 	listboxMapSelect->winGetSize(&listboxW, &listboxH);
 
-	// mouse is outside the listbox?
+	// The card hides itself once the mouse leaves the list.
 	if (mouseX < listboxX || mouseX > listboxX + listboxW || mouseY < listboxY || mouseY > listboxY + listboxH)
 		return;
 
 	Int hoveredRow, col;
 	GadgetListBoxGetEntryBasedOnXY(listboxMapSelect, mouseX, mouseY, hoveredRow, col);
 	const MapMetaData* mapData = (const MapMetaData*)GadgetListBoxGetItemData(listboxMapSelect, hoveredRow, 1);
-	mapHoverPreview = mapData ? getMapPreviewImage(mapData->m_fileName) : nullptr;
-
-	if (mapHoverPreview == nullptr)
-		return;
-
-	Real wScale = TheDisplay->getWidth() / (Real)DEFAULT_DISPLAY_WIDTH;
-	Real hScale = TheDisplay->getHeight() / (Real)DEFAULT_DISPLAY_HEIGHT;
-	Real scale = (wScale + hScale) * 0.5f;
-	Int  previewSize = (Int)(50 * scale);
-	Int  offset = (Int)(6 * scale);
-	// The preview follows the cursor like a tooltip, right of it or left of it at the screen edge.
-	Int  previewX = mouseX + 3 * offset;
-	if (previewX + previewSize > (Int)TheDisplay->getWidth())
-		previewX = mouseX - 3 * offset - previewSize;
-	Int  previewY = (std::max)(0, (std::min)(mouseY - (previewSize / 2), (Int)TheDisplay->getHeight() - previewSize));
-	TheWindowManager->winDrawImage(mapHoverPreview, previewX, previewY, previewX + previewSize, previewY + previewSize);
+	// The map shows in a hover card like the players and games of the other screens.
+	GenOnlineShowMapCard(mapData != nullptr ? mapData->m_fileName : AsciiString::TheEmptyString, listboxX, listboxY, listboxX + listboxW, listboxY + listboxH);
 }
 
 void GenOnlineUpdateQuickMatchStartButton()
@@ -1531,7 +1516,7 @@ void GenOnlineQuickMatchMenuShutdown( WindowLayout *layout, void *userData )
 		listboxMapSelect->winSetDrawFunc(mapListboxPreviewFunc);
 
 	mapListboxPreviewFunc = nullptr;
-	mapHoverPreview = nullptr;
+	GenOnlineHidePlayerCard();
 	listboxMapSelect = nullptr;
 
 	parentWOLQuickMatch = nullptr;
