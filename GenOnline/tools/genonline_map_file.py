@@ -1,5 +1,6 @@
-"""Reads Generals and Zero Hour .map files: RefPack (EAR) decompression, the CkMp chunk table, objects and terrain blends."""
+"""Reads Generals and Zero Hour .map files: RefPack (EAR) and zlib (ZL1 to ZL9) decompression, the CkMp chunk table, objects and terrain blends."""
 import struct
+import zlib
 
 
 def refpack(src):
@@ -73,7 +74,10 @@ class R:
 
 def parse(path):
     raw = open(path, 'rb').read()
-    d = refpack(raw) if raw[:4] != b'CkMp' else raw
+    if raw[:2] == b'ZL' and raw[3:4] == b'\0':
+        d = zlib.decompress(raw[8:])
+    else:
+        d = refpack(raw) if raw[:4] != b'CkMp' else raw
     assert d[:4] == b'CkMp', d[:4]
     r = R(d, 4)
     names = {}
