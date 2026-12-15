@@ -594,6 +594,8 @@ struct BgfxViewFlags
     bool projectedShadowDecalActive = false;
     unsigned projectedDecalMode    = 0;
     bool skipNextSubmitEngineDraw  = false;
+    bool engineViewDrawnThisFrame  = false;
+    bool engineClearColorOverridden = false;
     bool pointGroupRenderActive    = false;
     bool streakRenderActive        = false;
     bool meshRenderActive          = false;
