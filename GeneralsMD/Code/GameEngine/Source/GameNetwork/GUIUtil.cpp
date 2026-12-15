@@ -68,8 +68,17 @@ void EnableAcceptControls(Bool Enabled, GameInfo *myGame, GameWindow *comboPlaye
 										GameWindow *comboTeam[], GameWindow *buttonAccept[], GameWindow *buttonStart,
 										GameWindow *buttonMapStartPosition[], Int slotNum)
 {
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 A click after the player left the LAN game has no game or seat to read.
+	if (myGame == nullptr)
+		return;
+#endif
 	if(slotNum == -1 || slotNum >= MAX_SLOTS )
 		slotNum = myGame->getLocalSlotNum();
+#if defined(GENONLINE)
+	if (slotNum < 0 || slotNum >= MAX_SLOTS || myGame->getConstSlot(slotNum) == nullptr)
+		return;
+#endif
 
 	Bool isObserver = myGame->getConstSlot(slotNum)->getPlayerTemplate() == PLAYERTEMPLATE_OBSERVER;
 

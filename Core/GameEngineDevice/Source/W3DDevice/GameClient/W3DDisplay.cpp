@@ -784,6 +784,11 @@ Int W3DDisplay::getDisplayModeCount()
 		return Build_Options_Resolution_List(list, 32);
 	}
 #endif
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 A machine without a Direct3D device has no modes to list.
+	if (WW3D::Get_Render_Device_Count() <= 0)
+		return 0;
+#endif
 	const RenderDeviceDescClass &devDesc=WW3D::Get_Render_Device_Desc(0);
 	const DynamicVectorClass <ResolutionDescClass> &resolutions=devDesc.Enumerate_Resolutions();
 
@@ -831,6 +836,10 @@ void W3DDisplay::getDisplayModeDescription(Int modeIndex, Int *xres, Int *yres, 
 	}
 #endif
 	Int numResolutions=0;
+#if defined(GENONLINE)
+	if (WW3D::Get_Render_Device_Count() <= 0)
+		return;
+#endif
 	const RenderDeviceDescClass &devDesc=WW3D::Get_Render_Device_Desc(0);
 	const DynamicVectorClass <ResolutionDescClass> &resolutions=devDesc.Enumerate_Resolutions();
 

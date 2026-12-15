@@ -1252,7 +1252,7 @@ static void messageBoxYes()
 			{
 				if (GenOnlineServicesManager::GetInstance() != nullptr)
 				{
-					GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::USER_LOGOUT);
+					GenOnlineServicesManager::RequestFullTeardown(EGOTearDownReason::USER_LOGOUT);
 				}
 			});
 	}

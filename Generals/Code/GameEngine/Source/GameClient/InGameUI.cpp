@@ -4235,7 +4235,13 @@ void InGameUI::postDraw()
 			{
 				// found one - draw it
 				UnicodeString line;
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 15/12/2026 A named timer whose script counter is gone shows as run out.
+				const TCounter *counter = TheScriptEngine->getCounter(timerName);
+				Int framesLeft = counter != nullptr ? counter->value : 0;
+#else
 				Int framesLeft = TheScriptEngine->getCounter(timerName)->value;
+#endif
 				UnsignedInt readyFrame = TheGameLogic->getFrame();
 				if (framesLeft > 0)
 					readyFrame += framesLeft;

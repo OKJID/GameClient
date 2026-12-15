@@ -77,10 +77,22 @@
 //#define PERF_TEST
 static LogClass s_perfLog("QMPerf.txt");
 static Bool s_inQM = FALSE;
+
 #define PERF_LOG(x) s_perfLog.log x
 #else // DEBUG_LOGGING
 #define PERF_LOG(x)
 #endif // DEBUG_LOGGING
+
+// The ladder list belongs to the stats interface, which a sign out shuts down while the menu can still be open.
+static const LadderInfo *quickMatchLadderByIndex( Int index )
+{
+	return TheLadderList != nullptr ? TheLadderList->findLadderByIndex( index ) : nullptr;
+}
+
+static const LadderInfo *quickMatchLadder( const AsciiString &addr, UnsignedShort port )
+{
+	return TheLadderList != nullptr ? TheLadderList->findLadder( addr, port ) : nullptr;
+}
 
 #include "GameNetwork/GenOnline/GenOnlineInit.h"
 #include "GameNetwork/GenOnline/GenOnlineAnticheatKind.h"
@@ -392,7 +404,7 @@ void GenOnlineUpdateQuickMatchStartButton()
 	Int selected;
 	GadgetComboBoxGetSelectedPos( comboBoxLadder, &selected );
 	index = (Int)(intptr_t)GadgetComboBoxGetItemData( comboBoxLadder, selected );
-	const LadderInfo *li = TheLadderList->findLadderByIndex( index );
+	const LadderInfo *li = quickMatchLadderByIndex( index );
 	if (li)
 	{
 		buttonStart->winEnable(TRUE);
@@ -534,7 +546,7 @@ void GenOnlineHandleQMLadderSelection(Int ladderID)
 		return;
 	}
 
-	const LadderInfo *info = TheLadderList->findLadderByIndex(ladderID);
+	const LadderInfo *info = quickMatchLadderByIndex(ladderID);
 	if (!info)
 	{
 		pref.setLastLadder(AsciiString::TheEmptyString, 0);
@@ -604,7 +616,7 @@ static const LadderInfo * getLadderInfo()
 	Int selected;
 	GadgetComboBoxGetSelectedPos( comboBoxLadder, &selected );
 	index = (Int)(intptr_t)GadgetComboBoxGetItemData( comboBoxLadder, selected );
-	const LadderInfo *li = TheLadderList->findLadderByIndex( index );
+	const LadderInfo *li = quickMatchLadderByIndex( index );
 	return li;
 }
 
@@ -633,7 +645,7 @@ void GenOnlinePopulateQMLadderComboBox()
 	Int selectedPos = 0;
 	AsciiString lastLadderAddr = pref.getLastLadderAddr();
 	UnsignedShort lastLadderPort = pref.getLastLadderPort();
-	const LadderInfo *info = TheLadderList->findLadder( lastLadderAddr, lastLadderPort );
+	const LadderInfo *info = quickMatchLadder( lastLadderAddr, lastLadderPort );
 	if (isValidLadder(info))
 	{
 		usedLadders.insert(info);
@@ -659,7 +671,7 @@ void GenOnlinePopulateQMLadderComboBox()
 		UnsignedShort port = cit->second.port;
 		if (addr == lastLadderAddr && port == lastLadderPort)
 			continue;
-		const LadderInfo *info = TheLadderList->findLadder( addr, port );
+		const LadderInfo *info = quickMatchLadder( addr, port );
 		if (isValidLadder(info) && usedLadders.find(info) == usedLadders.end())
 		{
 			usedLadders.insert(info);
@@ -746,7 +758,7 @@ static void populateQuickMatchMapSelectListbox( QuickMatchPreferences& pref )
 	Int selected;
 	GadgetComboBoxGetSelectedPos( comboBoxLadder, &selected );
 	index = (Int)(intptr_t)GadgetComboBoxGetItemData( comboBoxLadder, selected );
-	const LadderInfo *li = TheLadderList->findLadderByIndex( index );
+	const LadderInfo *li = quickMatchLadderByIndex( index );
 	//listboxMapSelect->winEnable( li == nullptr || li->randomMaps == FALSE );
 
 	// GO does this differently (and does it above)
@@ -930,7 +942,7 @@ void GenOnlineQuickMatchMenuInit( WindowLayout *layout, void *userData )
 	comboBoxSide = TheWindowManager->winGetWindowFromId( parentWOLQuickMatch, comboBoxSideID );
 	comboBoxColor = TheWindowManager->winGetWindowFromId( parentWOLQuickMatch, comboBoxColorID );
 
-	if (TheLadderList->getStandardLadders()->empty() &&
+	if (TheLadderList == nullptr || TheLadderList->getStandardLadders()->empty() &&
 		TheLadderList->getSpecialLadders()->empty() &&
 		TheLadderList->getLocalLadders()->empty())
 	{
@@ -1786,7 +1798,7 @@ WindowMsgHandledType GenOnlineQuickMatchMenuSystem( GameWindow *window, Unsigned
 						else if (ladderID > 0)
 						{
 							// ladder selected - disable buttons
-							const LadderInfo *li = TheLadderList->findLadderByIndex(ladderID);
+							const LadderInfo *li = quickMatchLadderByIndex(ladderID);
 							if (li)
 								GadgetComboBoxSetSelectedPos(comboBoxNumPlayers, li->playersPerTeam-1);
 							else

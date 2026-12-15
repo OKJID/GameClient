@@ -221,7 +221,7 @@ void GenOnlineAuthInterface::CancelLogin()
 
 	if (GenOnlineServicesManager::GetInstance() != nullptr)
 	{
-		GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::USER_REQUESTED_SILENT);
+		GenOnlineServicesManager::RequestFullTeardown(EGOTearDownReason::USER_REQUESTED_SILENT);
 
 		// GenOnline @bugfix arcticdolphin 09/11/2026 Nothing on the main menu acts on the pending teardown, so tear down now. This also closes a websocket a finishing login opened.
 		GenOnlineServicesManager::GetInstance()->ConsumePendingFullTeardown();
@@ -697,7 +697,7 @@ void GenOnlineAuthInterface::RefreshTokens(std::function<void(bool bRefreshed)> 
 				DeleteSavedCredentials();
 				m_strRefreshToken = std::string();
 				StopRefreshing();
-				GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::AUTH_FAILED);
+				GenOnlineServicesManager::RequestFullTeardown(EGOTearDownReason::AUTH_FAILED);
 			}
 			else if (UtcNowMs() + m_secondsUntilRefreshRetry * 1000 < m_accessTokenExpiry)
 			{
@@ -708,7 +708,7 @@ void GenOnlineAuthInterface::RefreshTokens(std::function<void(bool bRefreshed)> 
 			{
 				NetworkLog(ELogVerbosity::LOG_RELEASE, "[AUTH]: Token refresh failed before the token expired, tearing down");
 				StopRefreshing();
-				GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::AUTH_FAILED);
+				GenOnlineServicesManager::RequestFullTeardown(EGOTearDownReason::AUTH_FAILED);
 			}
 
 			std::vector<std::function<void(bool)>> waiters;
