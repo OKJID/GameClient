@@ -971,11 +971,9 @@ void main()
 		}
 		else if (u_legacyPixelShaderMode.x > 0.5 && u_legacyPixelShaderMode.x < 1.5)
 		{
-			// River water ps.1.1 uses the same sparkle/noise contribution
-			// and adds the stage-3 shroud contribution before the final add.
-			water.rgb += tex3.rgb;
-			water.a *= tex3.a;
-			water.rgb += tex1.rgb * tex2.rgb;
+			// GenOnline @bugfix bobtista 14/12/2026 The river ps.1.1 shader keeps the vertex alpha out of the base alpha and scales the sparkle and shroud sum by the vertex alpha.
+			water.a = tex0.a * tex3.a;
+			water.rgb += (tex1.rgb * tex2.rgb + tex3.rgb) * diffuse.a;
 		}
 		gl_FragColor = water;
 		return;
