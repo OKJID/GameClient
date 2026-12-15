@@ -213,6 +213,13 @@ void HTTPRequest::Threaded_SetComplete(CURLcode result)
 	}
 	m_result = result;
 
+	// A plain http URL has no TLS step, so its TCP connect is the whole connection.
+	curl_off_t connectedAt = 0;
+	curl_off_t securedAt = 0;
+	curl_easy_getinfo(m_pCURL, CURLINFO_CONNECT_TIME_T, &connectedAt);
+	curl_easy_getinfo(m_pCURL, CURLINFO_APPCONNECT_TIME_T, &securedAt);
+	m_bReachedServer = securedAt > 0 || (connectedAt > 0 && m_strURI.rfind("https://", 0) != 0);
+
 	if (result == CURLE_OK && m_proxyPolicy.routes[m_proxyRoute].direct && GenOnlineServicesManager::IsServiceURLTrusted(m_strURI))
 	{
 		HTTPManager* pHTTPManager = static_cast<HTTPManager*>(GenOnlineServicesManager::GetInstance()->GetHTTPManager());
@@ -372,7 +379,12 @@ void HTTPRequest::PlatformStartRequest()
 	// proxy lookup and earlier routes share the request deadline
 	const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - m_setupStarted).count();
 	const long remaining = static_cast<long>(std::max<int64_t>(1, m_timeoutMS - elapsed));
-	option(CURLOPT_CONNECTTIMEOUT_MS, ServiceConnection::RouteConnectTimeoutMs(remaining, m_proxyRoute + 1 >= m_proxyPolicy.routes.size()));
+	long connectTimeout = ServiceConnection::RouteConnectTimeoutMs(remaining, m_proxyRoute + 1 >= m_proxyPolicy.routes.size());
+	if (m_connectTimeoutMS > 0)
+	{
+		connectTimeout = std::min<long>(connectTimeout, m_connectTimeoutMS);
+	}
+	option(CURLOPT_CONNECTTIMEOUT_MS, connectTimeout);
 	option(CURLOPT_TIMEOUT_MS, remaining);
 	option(CURLOPT_IPRESOLVE, static_cast<long>(m_protover == EIPProtocolVersion::FORCE_IPV4 ? CURL_IPRESOLVE_V4 :
 		m_protover == EIPProtocolVersion::FORCE_IPV6 ? CURL_IPRESOLVE_V6 : CURL_IPRESOLVE_WHATEVER));

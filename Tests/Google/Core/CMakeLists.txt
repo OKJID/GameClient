@@ -37,6 +37,7 @@ set(COREI_GOOGLETEST_SRC
     GameEngine/GameNetwork/GenOnline/GenOnlinePluginRolesTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineProbeRequestTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineProxyFallbackTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineMatchDataProxyTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineSignInDiscoveryTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineRealtimeTimeoutTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineRealtimeRecordSizeTest.cpp

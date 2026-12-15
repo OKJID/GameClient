@@ -121,6 +121,28 @@ std::vector<std::string> BootstrapRoutes(const std::string& environment, const S
 	return {"https://api.generals.online", "https://api.go.oldanal.com", "https://api.go.killtoll.dad", "https://api.go.youbantoo.club"};
 }
 
+std::vector<std::string> MatchDataProxyHosts()
+{
+	// The mirror domains of the services, as for the API routes above.
+	return {"matchdata.go.oldanal.com", "matchdata.go.killtoll.dad", "matchdata.go.youbantoo.club"};
+}
+
+std::string ThroughMatchDataProxy(const std::string& signedURL, const std::string& proxyHost)
+{
+	static const std::string scheme = "https://";
+	if (proxyHost.empty() || signedURL.compare(0, scheme.size(), scheme) != 0)
+		return {};
+	const size_t pathStart = signedURL.find('/', scheme.size());
+	if (pathStart == std::string::npos)
+		return {};
+	// the proxies forward the match data buckets of live and test, and refuse everything else
+	const std::string path = signedURL.substr(pathStart);
+	static const std::string bucketPrefix = "/genonline-matchdata-";
+	if (path.compare(0, bucketPrefix.size(), bucketPrefix) != 0)
+		return {};
+	return scheme + proxyHost + path;
+}
+
 std::string SignInIssuer(const std::string& origin)
 {
 	// Live issues its tokens from its sign-in host, every other service issues them from its own origin.

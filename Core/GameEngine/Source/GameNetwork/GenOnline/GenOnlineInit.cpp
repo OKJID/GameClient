@@ -331,19 +331,133 @@ static void ReportUploadEnd(uint64_t matchID, const std::string& key, int status
 }
 
 // A PUT of the bytes to the URL, or a multipart POST form to it when the service sent form fields.
-static void SendUploadBytes(HTTPManager* pHTTP, const std::string& uri, const UploadFormFields& fields, const char* contentType, std::vector<uint8_t> bytes, std::function<void(bool bSuccess, int statusCode, std::string strBody, HTTPRequest* pReq)> completion, int timeoutMS, int maxSendBytesPerSec)
+static void SendUploadBytesTo(HTTPManager* pHTTP, const std::string& uri, const UploadFormFields& fields, const char* contentType, std::vector<uint8_t> bytes, std::function<void(bool bSuccess, int statusCode, std::string strBody, HTTPRequest* pReq)> completion, int timeoutMS, int maxSendBytesPerSec, int connectTimeoutMS = 0)
 {
 	std::map<std::string, std::string> mapHeaders;
 	if (fields.empty())
 	{
 		mapHeaders["Content-Type"] = contentType;
-		pHTTP->SendS3PUTRequest(uri.c_str(), EIPProtocolVersion::DONT_CARE, mapHeaders, std::move(bytes), completion, nullptr, timeoutMS, maxSendBytesPerSec);
+		pHTTP->SendS3PUTRequest(uri.c_str(), EIPProtocolVersion::DONT_CARE, mapHeaders, std::move(bytes), completion, nullptr, timeoutMS, maxSendBytesPerSec, connectTimeoutMS);
 		return;
 	}
 	const std::string boundary = NewFormBoundary();
 	const auto type = fields.find("Content-Type");
 	mapHeaders["Content-Type"] = "multipart/form-data; boundary=" + boundary;
-	pHTTP->SendS3POSTRequest(uri.c_str(), EIPProtocolVersion::DONT_CARE, mapHeaders, BuildUploadForm(fields, boundary, type != fields.end() ? type->second : contentType, bytes), completion, nullptr, timeoutMS, maxSendBytesPerSec);
+	pHTTP->SendS3POSTRequest(uri.c_str(), EIPProtocolVersion::DONT_CARE, mapHeaders, BuildUploadForm(fields, boundary, type != fields.end() ? type->second : contentType, bytes), completion, nullptr, timeoutMS, maxSendBytesPerSec, connectTimeoutMS);
+}
+
+typedef std::function<void(bool bSuccess, int statusCode, std::string strBody, HTTPRequest* pReq)> UploadCompletion;
+
+// Set once the bucket could not be reached directly and a proxy carried an upload, so the later uploads of the session go to a
+// proxy first instead of waiting for the direct connect to fail each time.
+static std::atomic<bool> s_matchDataPreferProxy{ false };
+
+// One upload on its way through its routes (GenOnlineMatchUploads::UploadRouteOrder).
+struct RoutedUpload
+{
+	HTTPManager* pHTTP = nullptr;
+	std::string uri;
+	UploadFormFields fields;
+	std::string contentType;
+	std::vector<uint8_t> bytes;
+	UploadCompletion completion;
+	int timeoutMS = 0;
+	int maxSendBytesPerSec = 0;
+	std::vector<int> routes;
+	size_t next = 0;
+	std::chrono::steady_clock::time_point startedAt;
+	bool directFailed = false;
+	int directStatus = 0;
+	std::string directBody;
+};
+
+// Without a route or time left the caller hears of the failure of the direct upload, so its own retries go on as before and the
+// refusal of a proxy never costs a fresh URL.
+static void SendUploadOnNextRoute(std::shared_ptr<RoutedUpload> upload)
+{
+	const std::vector<std::string> hosts = ServiceConnection::MatchDataProxyHosts();
+	const auto elapsedMS = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - upload->startedAt).count();
+	const int timeoutMS = GenOnlineMatchUploads::UploadRouteTimeoutMS(upload->timeoutMS, elapsedMS);
+	if (upload->next >= upload->routes.size() || timeoutMS == 0)
+	{
+		upload->completion(false, upload->directStatus, upload->directBody, nullptr);
+		return;
+	}
+	const int route = upload->routes[upload->next++];
+	const bool direct = route < 0 || static_cast<size_t>(route) >= hosts.size();
+	const std::string target = direct ? upload->uri : ServiceConnection::ThroughMatchDataProxy(upload->uri, hosts[route]);
+	if (!direct)
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] Sending the upload through %s", hosts[route].c_str());
+	}
+	const int connectTimeoutMS = upload->next < upload->routes.size() ? GenOnlineMatchUploads::UploadRouteConnectTimeoutMS : 0;
+	const auto routeStartedAt = std::chrono::steady_clock::now();
+	SendUploadBytesTo(upload->pHTTP, target, upload->fields, upload->contentType.c_str(), std::vector<uint8_t>(upload->bytes),
+		[upload, direct, route, routeStartedAt, timeoutMS](bool bSuccess, int statusCode, std::string strBody, HTTPRequest* pReq)
+		{
+			const bool reachedServer = pReq != nullptr && pReq->ReachedServer();
+			const auto routeElapsedMS = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - routeStartedAt).count();
+			if (direct)
+			{
+				if (!GenOnlineMatchUploads::ShouldTryNextUploadRoute(statusCode, reachedServer, routeElapsedMS, timeoutMS))
+				{
+					if (statusCode > 0)
+					{
+						s_matchDataPreferProxy = false;
+					}
+					upload->completion(bSuccess, statusCode, std::move(strBody), pReq);
+					return;
+				}
+				NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The bucket could not be reached (%s)", reachedServer ? "no answer" : "no connection");
+				upload->directFailed = true;
+				upload->directStatus = statusCode;
+				upload->directBody = std::move(strBody);
+				SendUploadOnNextRoute(upload);
+				return;
+			}
+			const std::string host = ServiceConnection::MatchDataProxyHosts()[route];
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The upload through %s ended with %d", host.c_str(), statusCode);
+			if (GenOnlineMatchUploads::IsProxyOwnAnswer(statusCode, strBody))
+			{
+				// a proxy that took the upload and then went silent may have passed it on, so it is not sent again
+				if (statusCode > 0 || GenOnlineMatchUploads::ShouldTryNextUploadRoute(statusCode, reachedServer, routeElapsedMS, timeoutMS))
+				{
+					SendUploadOnNextRoute(upload);
+					return;
+				}
+				upload->completion(false, upload->directStatus, upload->directBody, nullptr);
+				return;
+			}
+			if (upload->directFailed)
+			{
+				s_matchDataPreferProxy = true;
+			}
+			upload->completion(bSuccess, statusCode, std::move(strBody), pReq);
+		}, timeoutMS, upload->maxSendBytesPerSec, connectTimeoutMS);
+}
+
+// An upload the match data proxies carry tries the signed URL and then the proxies, which pass the signed request on unchanged,
+// or the proxies first once the bucket could not be reached in this session, and any other upload goes to its URL alone.
+static void SendUploadBytes(HTTPManager* pHTTP, const std::string& uri, const UploadFormFields& fields, const char* contentType, std::vector<uint8_t> bytes, UploadCompletion completion, int timeoutMS, int maxSendBytesPerSec)
+{
+	const std::vector<std::string> hosts = ServiceConnection::MatchDataProxyHosts();
+	if (hosts.empty() || ServiceConnection::ThroughMatchDataProxy(uri, hosts.front()).empty())
+	{
+		SendUploadBytesTo(pHTTP, uri, fields, contentType, std::move(bytes), std::move(completion), timeoutMS, maxSendBytesPerSec);
+		return;
+	}
+	auto upload = std::make_shared<RoutedUpload>();
+	upload->pHTTP = pHTTP;
+	upload->uri = uri;
+	upload->fields = fields;
+	upload->contentType = contentType != nullptr ? contentType : "";
+	upload->bytes = std::move(bytes);
+	upload->completion = std::move(completion);
+	upload->timeoutMS = timeoutMS;
+	upload->maxSendBytesPerSec = maxSendBytesPerSec;
+	upload->routes = GenOnlineMatchUploads::UploadRouteOrder(hosts.size(), s_matchDataPreferProxy);
+	upload->startedAt = std::chrono::steady_clock::now();
+	SendUploadOnNextRoute(upload);
 }
 
 // Staggers the screenshot upload by match slot so players do not upload at once.
