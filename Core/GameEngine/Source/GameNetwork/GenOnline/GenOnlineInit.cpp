@@ -777,7 +777,7 @@ void GenOnlineServicesManager::CommitReplay(AsciiString absoluteReplayPath)
 				return;
 			}
 			std::string replayPath;
-			std::string uploadedStatsPath;
+			std::vector<uint8_t> uploadedStats;
 			if (serviceConf.telemetry.replay_upload)
 			{
 				FILE* pFile = fopen(absoluteReplayPath.str(), "rb");
@@ -804,42 +804,24 @@ void GenOnlineServicesManager::CommitReplay(AsciiString absoluteReplayPath)
 				GenOnlineServicesManager::GetInstance()->CacheReplayBytes(matchID, std::move(replayData));
 			}
 
-			// The stats file written next to the replay is uploaded the same way, under its own flag
+			// The stats come from memory under their own flag, so the upload never depends on the player keeping stats files.
 			if (serviceConf.telemetry.stats_upload)
 			{
-				AsciiString statsPath;
-				StatsExporterGetStatsPathForReplay(statsPath, absoluteReplayPath);
-
-				std::vector<unsigned char> statsData;
-				FILE* pStatsFile = fopen(statsPath.str(), "rb");
-				if (pStatsFile)
+				uploadedStats = StatsExporterTakeLiveMatchBytes();
+				NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The stats of match %llu are %zu bytes", matchID, uploadedStats.size());
+				if (!IsWithinUploadLimit(uploadedStats.size(), "stats"))
 				{
-					fseek(pStatsFile, 0, SEEK_END);
-					long statsSize = ftell(pStatsFile);
-					fseek(pStatsFile, 0, SEEK_SET);
-					if (statsSize > 0 && !IsWithinUploadLimit(static_cast<size_t>(statsSize), "stats file"))
-					{
-						statsSize = 0;
-					}
-					if (statsSize > 0)
-					{
-						statsData.resize(statsSize);
-						if (fread(statsData.data(), 1, statsSize, pStatsFile) != static_cast<size_t>(statsSize))
-							statsData.clear();
-					}
-					fclose(pStatsFile);
+					uploadedStats.clear();
 				}
-				NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The stats file of match %llu is %zu bytes", matchID, statsData.size());
-				if (!statsData.empty())
+				if (!uploadedStats.empty())
 				{
-					uploadedStatsPath = statsPath.str();
-					GenOnlineServicesManager::GetInstance()->CacheStatsBytes(matchID, std::move(statsData));
+					GenOnlineServicesManager::GetInstance()->CacheStatsBytes(matchID, uploadedStats);
 				}
 			}
 
-			if (!replayPath.empty() || !uploadedStatsPath.empty())
+			if (!replayPath.empty() || !uploadedStats.empty())
 			{
-				WritePendingUploadRecord(matchID, replayPath, uploadedStatsPath);
+				WritePendingUploadRecord(matchID, replayPath, uploadedStats);
 			}
 		}
 	}
@@ -904,21 +886,31 @@ static std::vector<uint8_t> ReadStampedFile(const std::string& path, const std::
 	return IsWithinUploadLimit(bytes.size(), "pending file") ? bytes : std::vector<uint8_t>();
 }
 
+static std::vector<uint8_t> ReadPendingStats(const std::filesystem::path& recordPath)
+{
+	std::ifstream file(GenOnlineMatchUploads::PendingStatsPath(recordPath), std::ios::binary);
+	std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	return IsWithinUploadLimit(bytes.size(), "pending stats") ? bytes : std::vector<uint8_t>();
+}
+
+static void RemovePendingFiles(const std::filesystem::path& recordPath)
+{
+	std::error_code error;
+	std::filesystem::remove(GenOnlineMatchUploads::PendingStatsPath(recordPath), error);
+	std::filesystem::remove(recordPath, error);
+}
+
 // The delete runs on a thread because the upload that ends the record can finish during the next match.
 static void DeletePendingUploadRecord(uint64_t matchID)
 {
 	const std::wstring path = PendingUploadPath(matchID);
 	if (!path.empty())
 	{
-#if !defined(_WIN32)
-		std::thread([path]() { std::error_code error; std::filesystem::remove(path, error); }).detach();
-#else
-		std::thread([path]() { DeleteFileW(path.c_str()); }).detach();
-#endif
+		std::thread([path]() { RemovePendingFiles(path); }).detach();
 	}
 }
 
-void GenOnlineServicesManager::WritePendingUploadRecord(uint64_t matchID, const std::string& replayPath, const std::string& statsPath)
+void GenOnlineServicesManager::WritePendingUploadRecord(uint64_t matchID, const std::string& replayPath, const std::vector<uint8_t>& stats)
 {
 	GenOnlineAuthInterface* pAuthInterface = GetInterface<GenOnlineAuthInterface>();
 	GenOnlineStatsInterface* pStatsInterface = GetInterface<GenOnlineStatsInterface>();
@@ -945,11 +937,6 @@ void GenOnlineServicesManager::WritePendingUploadRecord(uint64_t matchID, const 
 		record.replayPath = replayPath;
 		record.replayStamp = replayPath.empty() ? std::string() : FileStamp(replayPath);
 	}
-	if (m_noStatsURLMatchID != matchID)
-	{
-		record.statsPath = statsPath;
-		record.statsStamp = statsPath.empty() ? std::string() : FileStamp(statsPath);
-	}
 
 	std::string text;
 	try
@@ -969,16 +956,27 @@ void GenOnlineServicesManager::WritePendingUploadRecord(uint64_t matchID, const 
 	CreateDirectoryW(GenOnlineClientFile::RootFolder().c_str(), nullptr);
 	CreateDirectoryW(folder.c_str(), nullptr);
 #endif
-	std::ofstream file(std::filesystem::path(PendingUploadPath(matchID)), std::ios::binary | std::ios::trunc);
+	const std::filesystem::path recordPath(PendingUploadPath(matchID));
+	bool bStatsKept = false;
+	if (!stats.empty() && m_noStatsURLMatchID != matchID)
+	{
+		std::ofstream statsFile(GenOnlineMatchUploads::PendingStatsPath(recordPath), std::ios::binary | std::ios::trunc);
+		statsFile.write(reinterpret_cast<const char*>(stats.data()), static_cast<std::streamsize>(stats.size()));
+		statsFile.close();
+		bStatsKept = !statsFile.fail();
+	}
+	std::ofstream file(recordPath, std::ios::binary | std::ios::trunc);
 	file << text;
-	if (!file.good())
+	file.close();
+	if (file.fail())
 	{
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The pending upload record of match %llu could not be written", matchID);
+		RemovePendingFiles(recordPath);
 		return;
 	}
 	m_pendingRecordMatchID = matchID;
 	m_pendingRecordReplay = !record.replayPath.empty();
-	m_pendingRecordStats = !record.statsPath.empty();
+	m_pendingRecordStats = bStatsKept;
 }
 
 void GenOnlineServicesManager::NotePendingUploadDone(uint64_t matchID, bool bReplay)
@@ -1008,7 +1006,7 @@ bool GenOnlineServicesManager::HasStatsFile(uint64_t matchID)
 	{
 		return false;
 	}
-	// The stats file is written when the replay closes, which comes before or after the result.
+	// The stats are finished when the replay closes, which comes before or after the result.
 	if (StatsExporterIsActive())
 	{
 		return true;
@@ -1064,7 +1062,7 @@ void GenOnlineServicesManager::ResumePendingUploads()
 		if (!bRead || GenOnlineMatchUploads::IsPendingRecordExpired(record, now))
 		{
 			file.close();
-			std::filesystem::remove(entry.path(), error);
+			RemovePendingFiles(entry.path());
 			continue;
 		}
 		records.push_back(std::move(record));
@@ -1079,11 +1077,11 @@ void GenOnlineServicesManager::ResumePendingUploads()
 	}
 	const GenOnlineMatchUploads::PendingUploadRecord& record = records[index];
 	std::vector<uint8_t> replay = ReadStampedFile(record.replayPath, record.replayStamp);
-	std::vector<uint8_t> stats = ReadStampedFile(record.statsPath, record.statsStamp);
+	std::vector<uint8_t> stats = ReadPendingStats(paths[index]);
 	if (replay.empty() && stats.empty())
 	{
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The files of pending match %llu are gone or changed, so its record is deleted", record.matchID);
-		std::filesystem::remove(paths[index], error);
+		RemovePendingFiles(paths[index]);
 		return;
 	}
 

@@ -136,9 +136,7 @@ static PendingUploadRecord MakeRecord(uint64_t matchID, int64_t createdAt)
 	record.createdAt = createdAt;
 	record.resultBody = R"({"won":true,"duration_s":600})";
 	record.replayPath = R"(C:\Replays\Last Replay.rep)";
-	record.statsPath = R"(C:\Replays\Last Replay.stats.json.gz)";
 	record.replayStamp = "1024:133000000000000000";
-	record.statsStamp = "512:133000000000000001";
 	return record;
 }
 
@@ -153,9 +151,7 @@ TEST(GenOnlineMatchUploads, KeepsEveryFieldOfAPendingRecordThroughTheFile)
 	EXPECT_EQ(read.createdAt, record.createdAt);
 	EXPECT_EQ(read.resultBody, record.resultBody);
 	EXPECT_EQ(read.replayPath, record.replayPath);
-	EXPECT_EQ(read.statsPath, record.statsPath);
 	EXPECT_EQ(read.replayStamp, record.replayStamp);
-	EXPECT_EQ(read.statsStamp, record.statsStamp);
 }
 
 TEST(GenOnlineMatchUploads, KeepsAPendingRecordPathWithNonASCIIBytes)
@@ -163,13 +159,11 @@ TEST(GenOnlineMatchUploads, KeepsAPendingRecordPathWithNonASCIIBytes)
 	PendingUploadRecord record = MakeRecord(7, 1795850000);
 	// 0xE9 is a letter in the ANSI code pages and an invalid lone byte in UTF-8.
 	record.replayPath = "C:\\Users\\Ren\xE9\\Replays\\Last Replay.rep";
-	record.statsPath = "C:\\Users\\Ren\xE9\\Replays\\Last Replay.stats.json.gz";
 	std::string text;
 	ASSERT_NO_THROW(text = PendingRecordToText(record));
 	PendingUploadRecord read;
 	ASSERT_TRUE(PendingRecordFromText(text, read));
 	EXPECT_EQ(read.replayPath, record.replayPath);
-	EXPECT_EQ(read.statsPath, record.statsPath);
 }
 
 TEST(GenOnlineMatchUploads, RefusesAPendingRecordThatIsMalformed)
@@ -184,7 +178,15 @@ TEST(GenOnlineMatchUploads, RefusesAPendingRecordThatIsMalformed)
 
 	EXPECT_TRUE(PendingRecordFromText(R"({"match_id":7,"user_id":42,"environment":"live","created_at":1,"result":"{}"})", read));
 	EXPECT_TRUE(read.replayPath.empty());
-	EXPECT_TRUE(read.statsPath.empty());
+}
+
+TEST(GenOnlineMatchUploads, KeepsPendingStatsBesideTheirRecordUnderItsName)
+{
+	const std::filesystem::path record = std::filesystem::path("pending_uploads") / "1953161328640.json";
+	const std::filesystem::path stats = GenOnlineMatchUploads::PendingStatsPath(record);
+	EXPECT_EQ(stats, std::filesystem::path("pending_uploads") / "1953161328640.stats.json.gz");
+	// The scan for records takes the .json files only, so it never reads the stats as a record.
+	EXPECT_NE(stats.extension(), record.extension());
 }
 
 TEST(GenOnlineMatchUploads, ExpiresAPendingRecordAfterADay)

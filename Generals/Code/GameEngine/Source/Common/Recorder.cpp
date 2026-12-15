@@ -573,8 +573,7 @@ void RecorderClass::startRecording(GameDifficulty diff, GameMode originalGameMod
 		AsciiString staleStatsPath;
 		StatsExporterGetStatsPathForReplay(staleStatsPath, filepath);
 		DeleteFile(staleStatsPath.str());
-		if (StatsExporterLiveRecordingEnabled())
-			StatsExporterBeginRecording();
+		StatsExporterStartLiveMatch(originalGameMode == GAME_INTERNET);
 	}
 
 #endif
@@ -769,9 +768,8 @@ void RecorderClass::stopRecording() {
 		m_file = nullptr;
 
 #if defined(GENONLINE)
-		// GenOnline @feature arcticdolphin 21/11/2026 Write the stats file next to the finished replay before it is archived and before the replay upload hook
-		if (StatsExporterIsActive())
-			ExportGameStatsJSON(getReplayDir(), m_fileName);
+		// GenOnline @feature arcticdolphin 12/12/2026 The stats are finished before the replay is archived and before the replay upload hook takes them
+		StatsExporterFinishLiveMatch(getReplayDir(), m_fileName);
 
 #endif
 		if (m_archiveReplays)

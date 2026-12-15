@@ -34,6 +34,7 @@
 #include "GameLogic/Module/BattlePlanUpdate.h"
 
 #include <stdio.h>
+#include <utility>
 // Keep zconf.h from redefining 'Byte' (BaseTypeCore.h) when using unprefixed zlib (vcpkg).
 #define __MACTYPES__
 #include <zlib.h>
@@ -228,6 +229,7 @@ struct StatsExporterState
 };
 
 static StatsExporterState s_state;
+static std::vector<uint8_t> s_liveMatchBytes;
 
 //-----------------------------------------------------------------------------
 
@@ -268,9 +270,27 @@ static void initPlayerMapping()
 
 //-----------------------------------------------------------------------------
 
-bool StatsExporterLiveRecordingEnabled()
+static bool playerKeepsStatsFiles()
 {
 	return (TheGlobalData != nullptr && TheGlobalData->m_exportStats) || GenOnlineServicesManager::Settings.GetStatsExport();
+}
+
+static bool serviceTakesStats()
+{
+	GenOnlineServicesManager *manager = GenOnlineServicesManager::GetInstance();
+	return manager != nullptr && manager->GetServiceConfig().telemetry.stats_upload;
+}
+
+void StatsExporterStartLiveMatch(bool onlineMatch)
+{
+	s_liveMatchBytes = std::vector<uint8_t>();
+	if (playerKeepsStatsFiles() || (onlineMatch && serviceTakesStats()))
+		StatsExporterBeginRecording();
+}
+
+std::vector<uint8_t> StatsExporterTakeLiveMatchBytes()
+{
+	return std::exchange(s_liveMatchBytes, std::vector<uint8_t>());
 }
 
 //-----------------------------------------------------------------------------
@@ -846,17 +866,15 @@ static bool writeFileAtomic(const char *path, const std::string& bytes)
 
 //-----------------------------------------------------------------------------
 
-bool ExportGameStatsJSON(const AsciiString& replayDir, const AsciiString& replayFileName)
+// Ends the recording and returns its gzipped JSON, empty when it could not be built.
+static std::string finishRecording(const AsciiString& replayFileName)
 {
 	if (ThePlayerList == nullptr || TheGameLogic == nullptr || TheGlobalData == nullptr)
 	{
 		s_state.resetData();
 		s_state.exportingActive = FALSE;
-		return false;
+		return std::string();
 	}
-
-	AsciiString statsPath;
-	StatsExporterGetStatsPath(statsPath, replayDir, replayFileName);
 
 	initPlayerMapping();
 
@@ -946,17 +964,25 @@ bool ExportGameStatsJSON(const AsciiString& replayDir, const AsciiString& replay
 
 	std::string jsonStr = root.dump(2);
 
+	s_state.resetData();
+	s_state.exportingActive = FALSE;
+
 	std::string gzipped;
 	if (!gzipInMemory(jsonStr, gzipped))
 	{
-		printf("[stats] ERROR: Failed to compress the stats of %s\n", statsPath.str());
+		printf("[stats] ERROR: Failed to compress the stats of %s\n", replayFileName.str());
 		fflush(stdout);
-		s_state.resetData();
-		s_state.exportingActive = FALSE;
-		return false;
+		return std::string();
 	}
+	return gzipped;
+}
 
-	printf("[stats] Writing %u bytes JSON (%u bytes compressed) to %s\n", static_cast<unsigned int>(jsonStr.size()), static_cast<unsigned int>(gzipped.size()), statsPath.str());
+static bool writeStatsFile(const AsciiString& replayDir, const AsciiString& replayFileName, const std::string& gzipped)
+{
+	AsciiString statsPath;
+	StatsExporterGetStatsPath(statsPath, replayDir, replayFileName);
+
+	printf("[stats] Writing %u bytes to %s\n", static_cast<unsigned int>(gzipped.size()), statsPath.str());
 	fflush(stdout);
 	const bool written = writeFileAtomic(statsPath.str(), gzipped);
 	if (!written)
@@ -970,8 +996,23 @@ bool ExportGameStatsJSON(const AsciiString& replayDir, const AsciiString& replay
 		fflush(stdout);
 		UploadStatsToServer(TheGlobalData->m_statsUrl, gzipped.data(), static_cast<unsigned int>(gzipped.size()), GetGameLogicRandomSeed());
 	}
-
-	s_state.resetData();
-	s_state.exportingActive = FALSE;
 	return written;
+}
+
+bool ExportGameStatsJSON(const AsciiString& replayDir, const AsciiString& replayFileName)
+{
+	const std::string gzipped = finishRecording(replayFileName);
+	return !gzipped.empty() && writeStatsFile(replayDir, replayFileName, gzipped);
+}
+
+void StatsExporterFinishLiveMatch(const AsciiString& replayDir, const AsciiString& replayFileName)
+{
+	if (!s_state.exportingActive)
+		return;
+	const std::string gzipped = finishRecording(replayFileName);
+	if (gzipped.empty())
+		return;
+	if (playerKeepsStatsFiles())
+		writeStatsFile(replayDir, replayFileName, gzipped);
+	s_liveMatchBytes.assign(gzipped.begin(), gzipped.end());
 }

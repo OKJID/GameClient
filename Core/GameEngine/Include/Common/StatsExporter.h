@@ -17,6 +17,9 @@
 
 #pragma once
 
+#include <cstdint>
+#include <vector>
+
 class AsciiString;
 
 /// Export game statistics as a JSON file alongside the replay file.
@@ -31,10 +34,16 @@ void StatsExporterGetStatsPath(AsciiString& statsPath, const AsciiString& replay
 /// Build the path of the stats file that belongs to a replay file path, same folder and base name: C:/x/Replays/Foo.rep -> C:/x/Replays/Foo.stats.json.gz
 void StatsExporterGetStatsPathForReplay(AsciiString& statsPath, const AsciiString& replayPath);
 
-/// True when live games are recorded: -exportStats or the settings.client.json setting stats.export. Off by default.
-bool StatsExporterLiveRecordingEnabled();
+/// Records a live game when the player keeps stats files (-exportStats or the setting stats.export) or when it is an online match and the service takes stats uploads.
+void StatsExporterStartLiveMatch(bool onlineMatch);
 
-/// True between StatsExporterBeginRecording and the export of the match.
+/// Ends the recording of a live game, keeps the compressed stats for the upload and writes them beside the replay only when the player keeps stats files.
+void StatsExporterFinishLiveMatch(const AsciiString& replayDir, const AsciiString& replayFileName);
+
+/// The compressed stats of the live game that ended last, empty when it was not recorded or they were taken already.
+std::vector<uint8_t> StatsExporterTakeLiveMatchBytes();
+
+/// True while a game is recorded, until its stats are exported.
 bool StatsExporterIsActive();
 
 /// Collect a time-series snapshot of all players' stats (called every game logic frame). Does nothing while no recording is active.

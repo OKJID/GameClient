@@ -797,7 +797,7 @@ public:
 	void NoteNoStatsURL(uint64_t matchID);
 	/// The result answer of the match has no replay URL, so its replay is not waited for.
 	void NoteNoReplayURL(uint64_t matchID);
-	/// TRUE when a stats file of the match is uploaded, so the result asks the service for its URL.
+	/// TRUE when stats of the match are uploaded, so the result asks the service for their URL.
 	bool HasStatsFile(uint64_t matchID);
 	/// The match tells the service once that its map is loaded, at the first tick after the load.
 	void NoteMatchStarted(uint64_t matchID) { m_matchLoadedPendingID = matchID; }
@@ -847,7 +847,7 @@ private:
 	bool m_resultAnswerPending = false;
 
 	// The match whose pending upload record is on disk, and which of its files still have to upload.
-	void WritePendingUploadRecord(uint64_t matchID, const std::string& replayPath, const std::string& statsPath);
+	void WritePendingUploadRecord(uint64_t matchID, const std::string& replayPath, const std::vector<uint8_t>& stats);
 	void NotePendingUploadDone(uint64_t matchID, bool bReplay);
 	uint64_t m_pendingRecordMatchID = 0;
 	bool m_pendingRecordReplay = false;

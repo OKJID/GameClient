@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -193,9 +194,7 @@ namespace GenOnlineMatchUploads
 		int64_t createdAt = 0;	// Unix seconds
 		std::string resultBody;
 		std::string replayPath;	// empty when the replay is not uploaded
-		std::string statsPath;	// empty when the stats file is not uploaded
 		std::string replayStamp;	// the size and write time of the replay, a later match that overwrote it has another one
-		std::string statsStamp;
 	};
 
 #if defined(_WIN32)
@@ -244,11 +243,9 @@ namespace GenOnlineMatchUploads
 		json["environment"] = record.environment;
 		json["created_at"] = record.createdAt;
 		json["result"] = record.resultBody;
-		// The paths are ANSI in memory and UTF-8 in the file because the JSON writer throws on bytes that are not UTF-8.
+		// The path is ANSI in memory and UTF-8 in the file because the JSON writer throws on bytes that are not UTF-8.
 		json["replay_path"] = ConvertCodePage(record.replayPath, CP_ACP, CP_UTF8);
-		json["stats_path"] = ConvertCodePage(record.statsPath, CP_ACP, CP_UTF8);
 		json["replay_stamp"] = record.replayStamp;
-		json["stats_stamp"] = record.statsStamp;
 		return json.dump();
 	}
 
@@ -271,19 +268,19 @@ namespace GenOnlineMatchUploads
 		{
 			record.replayPath = ConvertCodePage(json["replay_path"].get<std::string>(), CP_UTF8, CP_ACP);
 		}
-		if (json.contains("stats_path") && json["stats_path"].is_string())
-		{
-			record.statsPath = ConvertCodePage(json["stats_path"].get<std::string>(), CP_UTF8, CP_ACP);
-		}
 		if (json.contains("replay_stamp") && json["replay_stamp"].is_string())
 		{
 			record.replayStamp = json["replay_stamp"].get<std::string>();
 		}
-		if (json.contains("stats_stamp") && json["stats_stamp"].is_string())
-		{
-			record.statsStamp = json["stats_stamp"].get<std::string>();
-		}
 		return record.matchID != 0 && !record.resultBody.empty();
+	}
+
+	// The stats of a pending match wait beside its record under the same name, so they need no copy among the replays of the player.
+	inline std::filesystem::path PendingStatsPath(const std::filesystem::path& recordPath)
+	{
+		std::filesystem::path path = recordPath;
+		path.replace_extension(".stats.json.gz");
+		return path;
 	}
 
 	// A record from the future comes from a clock that was set back, so it is not trusted either.
