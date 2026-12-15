@@ -189,6 +189,7 @@ list(APPEND GAMEENGINE_SRC
     Include/GameNetwork/GenOnline/GenOnlineClientDescription.h
     Include/GameNetwork/GenOnline/GenOnlineClientFile.h
     Include/GameNetwork/GenOnline/GenOnlineGameFolder.h
+    Include/GameNetwork/GenOnline/GenOnlineMapArchive.h
     Include/GameNetwork/GenOnline/GenOnlineCrashReport.h
     Include/GameNetwork/GenOnline/GenOnlinePluginRoles.h
     Include/GameNetwork/GenOnline/GenOnlineSettings.h
@@ -228,6 +229,7 @@ list(APPEND GAMEENGINE_SRC
     Source/GameNetwork/GenOnline/GenOnlineClientDescription.cpp
     Source/GameNetwork/GenOnline/GenOnlineClientFile.cpp
     Source/GameNetwork/GenOnline/GenOnlineGameFolder.cpp
+    Source/GameNetwork/GenOnline/GenOnlineMapArchive.cpp
     Source/GameNetwork/GenOnline/GenOnlineChatFilterList.cpp
     Source/GameNetwork/GenOnline/GenOnlineOptionValues.cpp
     Source/GameNetwork/GenOnline/GenOnlineContentTables.cpp

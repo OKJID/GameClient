@@ -108,6 +108,9 @@
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/NetworkInterface.h"
 #if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineMapArchive.h"
+#endif
+#if defined(GENONLINE)
 #include "GameNetwork/Online/IOnlineGameHooks.h"
 #include "Common/LocalApiLive.h"
 #include "Common/MatchEvents.h"
@@ -2437,6 +2440,11 @@ void GameLogic::loadMapINI( AsciiString mapName )
 	}
 
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 15/12/2026 The archive of the map is mounted before its map.ini names files of it.
+	GenOnlineMapArchive::Mount(filename);
+
+#endif
 	char fullFledgeFilename[_MAX_PATH];
 	snprintf(fullFledgeFilename, ARRAY_SIZE(fullFledgeFilename), "%s\\map.ini", filename);
 	if (TheFileSystem->doesFileExist(fullFledgeFilename)) {

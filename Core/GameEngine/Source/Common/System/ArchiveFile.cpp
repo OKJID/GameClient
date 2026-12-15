@@ -248,6 +248,20 @@ const ArchivedFileInfo * ArchiveFile::getArchivedFileInfo(const AsciiString& fil
 
 }
 
+#if defined(GENONLINE)
+Bool ArchiveFile::getFileLocation(const AsciiString& filename, UnsignedInt* offset, UnsignedInt* size) const
+{
+	const ArchivedFileInfo *fileInfo = getArchivedFileInfo(filename);
+	if (fileInfo == nullptr) {
+		return FALSE;
+	}
+
+	*offset = fileInfo->m_offset;
+	*size = fileInfo->m_size;
+	return TRUE;
+}
+
+#endif
 //============================================================================
 // ArchiveFile::openFile
 //============================================================================

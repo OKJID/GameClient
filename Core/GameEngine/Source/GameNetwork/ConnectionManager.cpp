@@ -68,6 +68,7 @@
 #include "GameClient/GUI/ChatMentions.h"
 #include "GameNetwork/GenOnline/GenOnlineModeration.h"
 #include "GameNetwork/GenOnline/RunAheadCeiling.h"
+#include "GameNetwork/GenOnline/GenOnlineMapArchive.h"
 #include "GameNetwork/GenOnline/GenOnlineMatchEvents.h"
 #include "GameClient/GenOnlineChatWrap.h"
 
@@ -99,6 +100,9 @@ static Bool hasValidTransferFileExtension(const AsciiString& filePath)
 		"str",
 		"wak",
 		"tga",
+#if defined(GENONLINE)
+		"big",
+#endif
 		"txt"
 	};
 
@@ -115,6 +119,13 @@ static Bool hasValidTransferFileExtension(const AsciiString& filePath)
 	{
 		if (stricmp(fileExt, validExtensions[i]) == 0)
 		{
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 15/12/2026 The game folder scan mounts any other archive as game data at the next start, so only the archive of the map may come in.
+			if (stricmp(fileExt, "big") == 0)
+			{
+				return GenOnlineMapArchive::IsTransferableArchive(filePath.str());
+			}
+#endif
 			return true;
 		}
 	}
@@ -131,6 +142,9 @@ enum TransferFileType
 	TransferFileType_Txt,
 	TransferFileType_Tga,
 	TransferFileType_Wak,
+#if defined(GENONLINE)
+	TransferFileType_Big,
+#endif
 	TransferFileType_Count
 };
 
@@ -148,6 +162,10 @@ static const TransferFileRule transferFileRules[] =
 	{ ".txt", 1 * 1024 * 1024 },
 	{ ".tga", 2 * 1024 * 1024 },
 	{ ".wak", 128 * 1024 },
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 15/12/2026 A map sends its own archive of models, textures and sounds.
+	{ ".big", 8 * 1024 * 1024 },
+#endif
 };
 static_assert(ARRAY_SIZE(transferFileRules) == TransferFileType_Count, "Incorrect array size");
 
@@ -226,6 +244,18 @@ static Bool hasValidTransferFileContent(const AsciiString& filePath, const Unsig
 		break;
 	}
 
+#if defined(GENONLINE)
+	case TransferFileType_Big:
+	{
+		if (dataSize < 16 || memcmp(data, "BIGF", 4) != 0)
+		{
+			DEBUG_LOG(("BIG file '%s' is missing the BIGF signature.", filePath.str()));
+			return false;
+		}
+		break;
+	}
+
+#endif
 	default:
 	{
 		break;

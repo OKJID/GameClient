@@ -339,6 +339,14 @@ Bool FileSystem::isLooseFileExcluded(const Char *filename) const
 	return m_excludedPaths.matchesPath(filename);
 }
 
+void FileSystem::clearFileExistCache()
+{
+#if ENABLE_FILESYSTEM_EXISTENCE_CACHE
+	FastCriticalSectionClass::LockClass lock(m_fileExistMutex);
+	m_fileExist.clear();
+#endif
+}
+
 Bool FileSystem::isGenOnlineMenuFile(const Char *filename) const
 {
 	// A loose file wins over every archive in openFile, so it is never a GO menu file.

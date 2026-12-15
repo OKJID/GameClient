@@ -142,7 +142,8 @@ enum ArchivePriority
 	ARCHIVE_PRIORITY_GAME_FOLDER_GENERALS = 1100,	///< BIGs of the Generals data (ZH_Generals or the Generals install) that are not retail
 	ARCHIVE_PRIORITY_DATA = 100000,				///< the first data pack of data.include, ARCHIVE_PRIORITY_PACK_STRIDE more for each pack after it
 	ARCHIVE_PRIORITY_RETAIL = 3000000,		///< Zero Hour retail and official patch BIGs
-	ARCHIVE_PRIORITY_RETAIL_GENERALS = 3000100	///< Generals retail and official patch BIGs
+	ARCHIVE_PRIORITY_RETAIL_GENERALS = 3000100,	///< Generals retail and official patch BIGs
+	ARCHIVE_PRIORITY_MAP = 4000000	///< the archive of the loaded map, below every other archive so that it only adds files
 };
 
 // The priorities of one data pack, from its base: the loose files of a folder pack, the BIGs and GPKs at the top of the folder
@@ -224,6 +225,10 @@ public:
 	void applyDataExcludes(const std::vector<std::string>& excludes);
 	/// Mounts the data packs in list order, the first one wins. nullptr mounts the baseline pack of the game next to the executable.
 	void mountDataPacks(const std::vector<std::string>* include);
+	/// Where an archived file lies on disk: the archive file or pack folder file that holds it, and its place in that file.
+	Bool findFileOnDisk(const AsciiString& filename, AsciiString* diskPath, UnsignedInt* offset, UnsignedInt* size) const;
+	/// Replaces the archive of the loaded map and takes ownership of the new one. nullptr only unmounts.
+	void mountMapArchive(ArchiveFile* archive);
 
 #endif
 protected:
@@ -260,6 +265,9 @@ protected:
 	Int m_nextModPriority = ARCHIVE_PRIORITY_MOD + 999;
 	std::map<ArchiveFile*, AsciiString> m_packFolderArchives;	///< the loose files of a pack folder and that folder, opened from the folder
 	std::vector<ArchiveFile*> m_unmountedArchives;	///< game folder BIGs that data.exclude excludes after init mounted them, kept until shutdown
+	ArchiveFile* m_mapArchive = nullptr;	///< the archive of the loaded map
+	ArchiveFile* m_retiredMapArchive = nullptr;	///< the map archive before it, kept for one more map because a stream may still read it
+	mutable FastCriticalSectionClass m_directoryMutex;	///< the texture load thread looks files up while a map archive is mounted
 #endif
 	ArchivedDirectoryInfo m_rootDirectory;
 };
