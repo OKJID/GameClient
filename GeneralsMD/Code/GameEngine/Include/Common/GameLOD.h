@@ -187,7 +187,12 @@ public:
 	BenchProfile *newBenchProfile();
 	Bool didMemPass();
 	void setReallyLowMHz(Int mhz) { m_reallyLowMHz = mhz; }
+#if defined(GENONLINE)
+	// GenOnline @bugfix bobtista 14/12/2026 A CPU without a frequency reading reports 0 MHz, which is unknown and not really low.
+	Bool isReallyLowMHz() const { return m_cpuFreq > 0 && m_cpuFreq < m_reallyLowMHz; }
+#else
 	Bool isReallyLowMHz() const { return m_cpuFreq < m_reallyLowMHz; }
+#endif
 #if defined(GENONLINE)
 	void setAdaptiveParticleLevel(Int adaptiveQualityLevel);	///< particle LOD of the adaptive quality, the stricter of it and the dynamic LOD applies.
 #endif
