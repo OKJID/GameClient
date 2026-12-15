@@ -282,6 +282,12 @@ const Int MAX_ENABLED_MODULES								= 16;
 		if (pip != nullptr)
 			const_cast<Image*>(pip)->setStatus(IMAGE_STATUS_SAMPLE_EDGES);
 	}
+	// GenOnline @tweak arcticdolphin 15/12/2026 The rank chevrons are the retail art again, drawn a little larger, so their outline keeps its look the same way.
+	for (Int level = LEVEL_REGULAR + 1; level < LEVEL_COUNT; ++level)
+	{
+		if (s_veterancyImage[level] != nullptr)
+			const_cast<Image*>(s_veterancyImage[level])->setStatus(IMAGE_STATUS_SAMPLE_EDGES);
+	}
 #endif
 
 	s_animationTemplates = NEW Anim2DTemplate* [ MAX_ICONS ];
