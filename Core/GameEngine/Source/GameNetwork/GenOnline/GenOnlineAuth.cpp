@@ -766,6 +766,27 @@ void GenOnlineAuthInterface::RecoverRealtimeSession(bool bRefreshToken, bool bRe
 		});
 }
 
+void GenOnlineAuthInterface::RenewRejectedToken(const std::string& strRejectedToken, std::function<void(bool bRenewed)> fnDone)
+{
+	if (!IsLoggedIn())
+	{
+		fnDone(false);
+		return;
+	}
+	if (m_strToken != strRejectedToken)
+	{
+		fnDone(true);
+		return;
+	}
+	// The expiry is unset once StopRefreshing ended the sign-in.
+	if (m_strRefreshToken.empty() || m_accessTokenExpiry == -1 || m_nextRefreshRetry != -1)
+	{
+		fnDone(false);
+		return;
+	}
+	RefreshTokens(fnDone);
+}
+
 void GenOnlineAuthInterface::FailLogin(const wchar_t* szText)
 {
 	m_loginStage = ELoginStage::Failed;
