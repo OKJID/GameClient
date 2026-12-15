@@ -20,25 +20,31 @@ static_assert(k_gnsIceEnableAll == k_nSteamNetworkingConfig_P2P_Transport_ICE_En
 
 static IGnsPeerListener* s_pListener = nullptr;
 
+// The library interface has no virtual destructor, so the deferred deletion needs this one.
+struct DeletableConnectionSignaling : ISteamNetworkingConnectionSignaling
+{
+	virtual ~DeletableConnectionSignaling() {}
+};
+
 // Pool for deferred deletion of ConnectionSignaling objects; avoids "delete this" races during
 // async Steam callbacks.
 static std::mutex g_pendingDeletionMutex;
-static std::vector<void*> g_pendingConnSignalingDeletions;
+static std::vector<DeletableConnectionSignaling*> g_pendingConnSignalingDeletions;
 
 // Clean up pending ConnectionSignaling objects that were deferred during Release()
 
 static void CleanupPendingConnSignalingDeletions()
 {
-	std::vector<void*> objectsToDelete;
+	std::vector<DeletableConnectionSignaling*> objectsToDelete;
 	{
 		std::scoped_lock<std::mutex> lock(g_pendingDeletionMutex);
 		objectsToDelete.swap(g_pendingConnSignalingDeletions);
 	}
 
-	for (void* pObj : objectsToDelete)
+	for (DeletableConnectionSignaling* pObj : objectsToDelete)
 	{
 		// SECURITY: Delete through base interface to avoid nested class visibility issues
-		delete static_cast<ISteamNetworkingConnectionSignaling*>(pObj);
+		delete pObj;
 	}
 }
 
@@ -271,13 +277,14 @@ class GnsSignalingClient
 
 	// This is the thing we'll actually create to send signals for a particular
 	// connection.
-	struct ConnectionSignaling : ISteamNetworkingConnectionSignaling
+	struct ConnectionSignaling : DeletableConnectionSignaling
 	{
-		GnsSignalingClient* const m_pOwner;
+		// The library keeps a closed connection for seconds, so it outlives the client of the lobby that was left.
+		std::weak_ptr<PeerSignalOutbox> const m_clientOutbox;
 		int64_t const m_targetUserID;
 
-		ConnectionSignaling(GnsSignalingClient* owner, int64_t target_user_id)
-			: m_pOwner(owner)
+		ConnectionSignaling(const std::shared_ptr<PeerSignalOutbox>& clientOutbox, int64_t target_user_id)
+			: m_clientOutbox(clientOutbox)
 			, m_targetUserID(target_user_id)
 		{
 		}
@@ -294,10 +301,16 @@ class GnsSignalingClient
 			(void)info;
 			(void)hConn;
 
+			const std::shared_ptr<PeerSignalOutbox> outbox = m_clientOutbox.lock();
+			if (outbox == nullptr)
+			{
+				return true;
+			}
+
 			std::vector<uint8_t> vecPayload(cbMsg);
 			memcpy_s(vecPayload.data(), vecPayload.size(), pMsg, cbMsg);
 
-			m_pOwner->Send(m_targetUserID, vecPayload);
+			outbox->Push(m_targetUserID, vecPayload);
 			return true;
 		}
 
@@ -309,7 +322,7 @@ class GnsSignalingClient
 			// races where CSignalingClient might be destroyed while this object is still
 			// being accessed or its owner pointer is being used.
 			std::scoped_lock<std::mutex> lock(g_pendingDeletionMutex);
-			g_pendingConnSignalingDeletions.push_back(static_cast<void*>(this));
+			g_pendingConnSignalingDeletions.push_back(this);
 		}
 	};
 
@@ -317,7 +330,7 @@ class GnsSignalingClient
 	IPeerSignalChannel* const m_pChannel;
 
 	// SendSignal() may run on any thread and queues here, Poll() drains on the main thread.
-	PeerSignalOutbox m_outbox;
+	std::shared_ptr<PeerSignalOutbox> const m_outbox = std::make_shared<PeerSignalOutbox>();
 
 public:
 	GnsSignalingClient(ISteamNetworkingSockets* pSteamNetworkingSockets, IPeerSignalChannel* pChannel)
@@ -338,12 +351,6 @@ public:
 			PeerTransportLog(PeerLogLevel::Release, "CSignalingClient: Local identity is localhost\n");
 		}
 
-	}
-
-	// May be called from any thread; always queues, Poll() flushes on the main thread.
-	void Send(int64_t target_user_id, std::vector<uint8_t>& vecPayload)
-	{
-		m_outbox.Push(target_user_id, vecPayload);
 	}
 
 	ISteamNetworkingConnectionSignaling* CreateSignalingForConnection(
@@ -367,14 +374,14 @@ public:
 			return nullptr;
 		}
 
-		return new ConnectionSignaling(this, user_id);
+		return new ConnectionSignaling(m_outbox, user_id);
 	}
 
 	void Poll()
 	{
 		if (m_pChannel != nullptr && m_pChannel->IsOpen())
 		{
-			m_outbox.FlushTo(*m_pChannel);
+			m_outbox->FlushTo(*m_pChannel);
 
 			std::deque<PeerSignal> pendingSignals;
 			m_pChannel->DrainSignals(pendingSignals);
