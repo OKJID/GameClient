@@ -64,6 +64,20 @@ namespace AdaptiveQualityTuning
 		return period > values().overFrameMs ? DEADLINE_CAP : DEADLINE_FLOOR;
 	}
 
+	// the median limit grows with a deadline that a fps cap or a synced display set above the floor, so a frame that keeps up never counts
+	inline double stepDownP50LimitMs(double deadlineMs)
+	{
+		const double floor = values().overFrameMs;
+		return values().stepDownP50Ms * (deadlineMs > floor ? deadlineMs / floor : 1.0);
+	}
+
+	// the median above which a step need not wait for the saving of the last one, scaled like the limit
+	inline double farAboveBudgetMs(double deadlineMs)
+	{
+		const double floor = values().overFrameMs;
+		return values().budgetMs * (deadlineMs > floor ? deadlineMs / floor : 1.0);
+	}
+
 	// frame cost: the CPU side, plus the Present wait when the frame missed its deadline (GPU bound, not vsync)
 	inline double frameCostMs(double cpuMs, double presentMs, double deadlineMs)
 	{
@@ -78,6 +92,7 @@ struct AdaptiveSecond
 	float p50Ms;
 	float p95Ms;
 	float meanMs;
+	float deadlineMs;	// the frame deadline of the second, 0 when unknown
 };
 
 class AdaptiveQualityModel
@@ -134,12 +149,12 @@ public:
 
 		const double over = s.frames ? (double)s.over / (double)s.frames : 0.0;
 		m_overStreak = over >= values().stepDownOverFraction ? m_overStreak + 1 : 0;
-		m_p50Streak = s.p50Ms > values().stepDownP50Ms ? m_p50Streak + 1 : 0;
+		m_p50Streak = s.p50Ms > stepDownP50LimitMs(s.deadlineMs) ? m_p50Streak + 1 : 0;
 		// a step waits until the saving of the last one was measured, unless the median is far above the budget
 		// it goes to the next level not learned to be useless, and a useless current level never blocks it
 		const bool savingKnown = m_learnLeft == 0;
 		const int target = nextUsefulLevel();
-		const bool wantDown = target > m_level && ((m_overStreak >= values().stepDownOverSeconds && savingKnown) || (m_p50Streak >= values().stepDownP50Seconds && (savingKnown || s.p50Ms > values().budgetMs)));
+		const bool wantDown = target > m_level && ((m_overStreak >= values().stepDownOverSeconds && savingKnown) || (m_p50Streak >= values().stepDownP50Seconds && (savingKnown || s.p50Ms > farAboveBudgetMs(s.deadlineMs))));
 		// the saving of the level being restored, or a stricter limit while it was never learned
 		const bool headroom = m_deltaLearned[m_level] ? s.p95Ms + delta() < values().stepUpP95Ms : s.p95Ms < values().stepUpUnlearnedP95Ms;
 		const bool calm = over < values().stepUpOverFraction && headroom;
