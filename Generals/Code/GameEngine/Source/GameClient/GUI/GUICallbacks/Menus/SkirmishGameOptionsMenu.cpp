@@ -72,6 +72,7 @@
 #if defined(GENONLINE)
 #include "GameClient/GenOnlineStartingCash.h"
 #include "GameNetwork/GenOnline/GenOnlineDefines.h"
+#include "GameNetwork/GenOnline/GenOnlineInclude.h"
 #endif
 #include "GameNetwork/IPEnumeration.h"
 #include "WWDownload/Registry.h"
@@ -145,6 +146,11 @@ static NameKeyType staticTextGameSpeedID = NAMEKEY_INVALID;
 // Window Pointers ------------------------------------------------------------------------
 static GameWindow *staticTextGameSpeed = nullptr;
 static GameWindow *parentSkirmishGameOptions = nullptr;
+#if defined(GENONLINE)
+// GenOnline @bugfix arcticdolphin 15/12/2026 The layout the shell opened, so the screen finds its windows in it and not in another skirmish layout.
+static WindowLayout *s_skirmishLayout = nullptr;
+static Int s_skirmishRows = GENONLINE_RETAIL_SLOTS;
+#endif
 static GameWindow *buttonExit = nullptr;
 static GameWindow *buttonStart = nullptr;
 static GameWindow *buttonSelectMap = nullptr;
@@ -1179,6 +1185,10 @@ void InitSkirmishGameGadgets()
 	windowMapID = TheNameKeyGenerator->nameToKey( "SkirmishGameOptionsMenu.wnd:MapWindow" );
 	staticTextGameSpeedID = TheNameKeyGenerator->nameToKey( "SkirmishGameOptionsMenu.wnd:StaticTextGameSpeed" );
 	// Initialize the pointers to our gadgets
+#if defined(GENONLINE)
+	parentSkirmishGameOptions = s_skirmishLayout ? TheWindowManager->winGetWindowFromId( s_skirmishLayout->getFirstWindow(), parentSkirmishGameOptionsID ) : nullptr;
+	if (parentSkirmishGameOptions == nullptr)
+#endif
 	parentSkirmishGameOptions = TheWindowManager->winGetWindowFromId( nullptr, parentSkirmishGameOptionsID );
 	DEBUG_ASSERTCRASH(parentSkirmishGameOptions, ("Could not find the parentSkirmishGameOptions" ));
 	buttonSelectMap = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions,buttonSelectMapID  );
@@ -1280,6 +1290,23 @@ void InitSkirmishGameGadgets()
 		buttonMapStartPosition[i] = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, buttonMapStartPositionID[i] );
 		DEBUG_ASSERTCRASH(buttonMapStartPosition[i], ("Could not find the ButtonMapStartPosition[%d]",i ));
 	}
+
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 The game keeps only the slots whose whole row the screen found, so a missing row cannot crash the screen.
+	s_skirmishRows = skirmishSlots();
+	for (i = 0; i < skirmishSlots(); ++i)
+	{
+		if ((i > 0 && comboBoxPlayer[i] == nullptr) || comboBoxColor[i] == nullptr || comboBoxPlayerTemplate[i] == nullptr
+			|| comboBoxTeam[i] == nullptr || buttonMapStartPosition[i] == nullptr)
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Skirmish] Row %d of %d is missing from %s, so the game has %d slots",
+				i + 1, skirmishSlots(), s_skirmishLayout ? s_skirmishLayout->getFilename().str() : "an unknown layout", i);
+			s_skirmishRows = i;
+			TheSkirmishGameInfo->setSlotCount(i);
+			break;
+		}
+	}
+#endif
 
 	for (i = 0; i < skirmishSlots(); ++i)
 	{
@@ -1416,6 +1443,7 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	// GenOnline @feature arcticdolphin 11/12/2026 The game has the slots of the layout the shell opened.
 	const Int layoutSlots = GenOnlineLayoutSlotCount(layout->getFilename().str());
 	TheSkirmishGameInfo->setSlotCount(layoutSlots);
+	s_skirmishLayout = layout;
 #endif
   Int localIP = TheSkirmishGameInfo->getSlot(0)->getIP();
 	TheSkirmishGameInfo->setLocalIP(localIP);
@@ -1447,8 +1475,8 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	ParseAsciiStringToGameInfo(TheSkirmishGameInfo, prefs.getSlotList());
 #if defined(GENONLINE)
 	// GenOnline @feature arcticdolphin 11/12/2026 The saved slot list can come from a game with the other slot count.
-	if (TheSkirmishGameInfo->getSlotCount() != layoutSlots)
-		TheSkirmishGameInfo->setSlotCount(layoutSlots);
+	if (TheSkirmishGameInfo->getSlotCount() != std::min(layoutSlots, s_skirmishRows))
+		TheSkirmishGameInfo->setSlotCount(std::min(layoutSlots, s_skirmishRows));
 #endif
 	TheSkirmishGameInfo->setSeed(GetTickCount());
 
