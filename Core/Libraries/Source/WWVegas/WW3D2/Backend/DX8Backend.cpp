@@ -1936,6 +1936,19 @@ void Renderer::Draw_Road(const RenderRoadDraw & road, unsigned int start_index, 
 {
 }
 
+void Renderer::Create_Effect_Resources(bool allow_pixel_shaders)
+{
+}
+
+void Renderer::Release_Effect_Resources()
+{
+}
+
+void Renderer::Draw_Water(const RenderWaterDraw & water, unsigned int start_index, unsigned int polygon_count,
+                          unsigned int min_vertex_index, unsigned int vertex_count)
+{
+}
+
 void Renderer::Set_Projected_Decal_Mode(RenderProjectedDecal mode)
 {
 }
