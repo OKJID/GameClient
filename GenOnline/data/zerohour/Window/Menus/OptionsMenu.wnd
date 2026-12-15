@@ -663,7 +663,7 @@ WINDOW
         WINDOW
           WINDOWTYPE = STATICTEXT;
           SCREENRECT = UPPERLEFT: 176 80,
-                       BOTTOMRIGHT: 628 103,
+                       BOTTOMRIGHT: 628 99,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:SectionGameplay1";
           STATUS = ENABLED+WRAP_CENTERED;
@@ -710,8 +710,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 172 103,
-                       BOTTOMRIGHT: 628 104,
+          SCREENRECT = UPPERLEFT: 172 99,
+                       BOTTOMRIGHT: 628 100,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:";
           STATUS = ENABLED;
@@ -1223,7 +1223,7 @@ WINDOW
         WINDOW
           WINDOWTYPE = STATICTEXT;
           SCREENRECT = UPPERLEFT: 176 208,
-                       BOTTOMRIGHT: 628 231,
+                       BOTTOMRIGHT: 628 227,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:SectionGameplay2";
           STATUS = ENABLED+WRAP_CENTERED;
@@ -1270,8 +1270,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 172 231,
-                       BOTTOMRIGHT: 628 232,
+          SCREENRECT = UPPERLEFT: 172 227,
+                       BOTTOMRIGHT: 628 228,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:";
           STATUS = ENABLED;
@@ -1793,7 +1793,7 @@ WINDOW
         WINDOW
           WINDOWTYPE = STATICTEXT;
           SCREENRECT = UPPERLEFT: 176 360,
-                       BOTTOMRIGHT: 628 383,
+                       BOTTOMRIGHT: 628 379,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:SectionGameplay3";
           STATUS = ENABLED+WRAP_CENTERED;
@@ -1840,8 +1840,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 172 383,
-                       BOTTOMRIGHT: 628 384,
+          SCREENRECT = UPPERLEFT: 172 379,
+                       BOTTOMRIGHT: 628 380,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:";
           STATUS = ENABLED;
@@ -2223,7 +2223,7 @@ WINDOW
         WINDOW
           WINDOWTYPE = STATICTEXT;
           SCREENRECT = UPPERLEFT: 176 80,
-                       BOTTOMRIGHT: 628 103,
+                       BOTTOMRIGHT: 628 99,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:SectionGameplay4";
           STATUS = ENABLED+WRAP_CENTERED;
@@ -2270,8 +2270,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 172 103,
-                       BOTTOMRIGHT: 628 104,
+          SCREENRECT = UPPERLEFT: 172 99,
+                       BOTTOMRIGHT: 628 100,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:";
           STATUS = ENABLED;
@@ -2834,7 +2834,7 @@ WINDOW
         WINDOW
           WINDOWTYPE = STATICTEXT;
           SCREENRECT = UPPERLEFT: 176 184,
-                       BOTTOMRIGHT: 628 207,
+                       BOTTOMRIGHT: 628 203,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:SectionGameplay5";
           STATUS = ENABLED+WRAP_CENTERED;
@@ -2881,8 +2881,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 172 207,
-                       BOTTOMRIGHT: 628 208,
+          SCREENRECT = UPPERLEFT: 172 203,
+                       BOTTOMRIGHT: 628 204,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:";
           STATUS = ENABLED;
@@ -3406,7 +3406,7 @@ WINDOW
         WINDOW
           WINDOWTYPE = STATICTEXT;
           SCREENRECT = UPPERLEFT: 176 336,
-                       BOTTOMRIGHT: 628 359,
+                       BOTTOMRIGHT: 628 355,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:SectionDisplay3";
           STATUS = ENABLED+WRAP_CENTERED;
@@ -3453,8 +3453,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 172 359,
-                       BOTTOMRIGHT: 628 360,
+          SCREENRECT = UPPERLEFT: 172 355,
+                       BOTTOMRIGHT: 628 356,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:";
           STATUS = ENABLED;
@@ -3929,7 +3929,7 @@ WINDOW
         WINDOW
           WINDOWTYPE = STATICTEXT;
           SCREENRECT = UPPERLEFT: 176 80,
-                       BOTTOMRIGHT: 628 103,
+                       BOTTOMRIGHT: 628 99,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:SectionDisplay1";
           STATUS = ENABLED+WRAP_CENTERED;
@@ -3976,8 +3976,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 172 103,
-                       BOTTOMRIGHT: 628 104,
+          SCREENRECT = UPPERLEFT: 172 99,
+                       BOTTOMRIGHT: 628 100,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:";
           STATUS = ENABLED;
@@ -5450,7 +5450,7 @@ WINDOW
         WINDOW
           WINDOWTYPE = STATICTEXT;
           SCREENRECT = UPPERLEFT: 176 256,
-                       BOTTOMRIGHT: 628 279,
+                       BOTTOMRIGHT: 628 275,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:SectionDisplay2";
           STATUS = ENABLED+WRAP_CENTERED;
@@ -5497,8 +5497,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 172 279,
-                       BOTTOMRIGHT: 628 280,
+          SCREENRECT = UPPERLEFT: 172 275,
+                       BOTTOMRIGHT: 628 276,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:";
           STATUS = ENABLED;
@@ -5928,7 +5928,7 @@ WINDOW
           WINDOW
             WINDOWTYPE = STATICTEXT;
             SCREENRECT = UPPERLEFT: 176 80,
-                         BOTTOMRIGHT: 628 103,
+                         BOTTOMRIGHT: 628 99,
                          CREATIONRESOLUTION: 800 600;
             NAME = "OptionsMenu.wnd:SectionGraphics1";
             STATUS = ENABLED+WRAP_CENTERED;
@@ -5975,8 +5975,8 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = USER;
-            SCREENRECT = UPPERLEFT: 172 103,
-                         BOTTOMRIGHT: 628 104,
+            SCREENRECT = UPPERLEFT: 172 99,
+                         BOTTOMRIGHT: 628 100,
                          CREATIONRESOLUTION: 800 600;
             NAME = "OptionsMenu.wnd:";
             STATUS = ENABLED;
@@ -7045,7 +7045,7 @@ WINDOW
           WINDOW
             WINDOWTYPE = STATICTEXT;
             SCREENRECT = UPPERLEFT: 176 232,
-                         BOTTOMRIGHT: 628 255,
+                         BOTTOMRIGHT: 628 251,
                          CREATIONRESOLUTION: 800 600;
             NAME = "OptionsMenu.wnd:SectionGraphics2";
             STATUS = ENABLED+WRAP_CENTERED;
@@ -7092,8 +7092,8 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = USER;
-            SCREENRECT = UPPERLEFT: 172 255,
-                         BOTTOMRIGHT: 628 256,
+            SCREENRECT = UPPERLEFT: 172 251,
+                         BOTTOMRIGHT: 628 252,
                          CREATIONRESOLUTION: 800 600;
             NAME = "OptionsMenu.wnd:";
             STATUS = ENABLED;
@@ -7815,7 +7815,7 @@ WINDOW
           WINDOW
             WINDOWTYPE = STATICTEXT;
             SCREENRECT = UPPERLEFT: 176 360,
-                         BOTTOMRIGHT: 628 383,
+                         BOTTOMRIGHT: 628 379,
                          CREATIONRESOLUTION: 800 600;
             NAME = "OptionsMenu.wnd:SectionGraphics4";
             STATUS = ENABLED+WRAP_CENTERED;
@@ -7862,8 +7862,8 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = USER;
-            SCREENRECT = UPPERLEFT: 172 383,
-                         BOTTOMRIGHT: 628 384,
+            SCREENRECT = UPPERLEFT: 172 379,
+                         BOTTOMRIGHT: 628 380,
                          CREATIONRESOLUTION: 800 600;
             NAME = "OptionsMenu.wnd:";
             STATUS = ENABLED;
@@ -8445,7 +8445,7 @@ WINDOW
         WINDOW
           WINDOWTYPE = STATICTEXT;
           SCREENRECT = UPPERLEFT: 176 80,
-                       BOTTOMRIGHT: 628 103,
+                       BOTTOMRIGHT: 628 99,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:SectionAudio1";
           STATUS = ENABLED+WRAP_CENTERED;
@@ -8492,8 +8492,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 172 103,
-                       BOTTOMRIGHT: 628 104,
+          SCREENRECT = UPPERLEFT: 172 99,
+                       BOTTOMRIGHT: 628 100,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:";
           STATUS = ENABLED;
@@ -9282,7 +9282,7 @@ WINDOW
         WINDOW
           WINDOWTYPE = STATICTEXT;
           SCREENRECT = UPPERLEFT: 176 80,
-                       BOTTOMRIGHT: 628 103,
+                       BOTTOMRIGHT: 628 99,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:SectionInterface1";
           STATUS = ENABLED+WRAP_CENTERED;
@@ -9329,8 +9329,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 172 103,
-                       BOTTOMRIGHT: 628 104,
+          SCREENRECT = UPPERLEFT: 172 99,
+                       BOTTOMRIGHT: 628 100,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:";
           STATUS = ENABLED;
@@ -9838,7 +9838,7 @@ WINDOW
         WINDOW
           WINDOWTYPE = STATICTEXT;
           SCREENRECT = UPPERLEFT: 176 160,
-                       BOTTOMRIGHT: 628 183,
+                       BOTTOMRIGHT: 628 179,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:SectionInterface2";
           STATUS = ENABLED+WRAP_CENTERED;
@@ -9885,8 +9885,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 172 183,
-                       BOTTOMRIGHT: 628 184,
+          SCREENRECT = UPPERLEFT: 172 179,
+                       BOTTOMRIGHT: 628 180,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:";
           STATUS = ENABLED;
@@ -10511,7 +10511,7 @@ WINDOW
         WINDOW
           WINDOWTYPE = STATICTEXT;
           SCREENRECT = UPPERLEFT: 176 240,
-                       BOTTOMRIGHT: 628 263,
+                       BOTTOMRIGHT: 628 259,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:SectionInterface4";
           STATUS = ENABLED+WRAP_CENTERED;
@@ -10558,8 +10558,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 172 263,
-                       BOTTOMRIGHT: 628 264,
+          SCREENRECT = UPPERLEFT: 172 259,
+                       BOTTOMRIGHT: 628 260,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:";
           STATUS = ENABLED;
@@ -12677,7 +12677,7 @@ WINDOW
         WINDOW
           WINDOWTYPE = STATICTEXT;
           SCREENRECT = UPPERLEFT: 176 80,
-                       BOTTOMRIGHT: 628 103,
+                       BOTTOMRIGHT: 628 99,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:SectionInterface3";
           STATUS = ENABLED+WRAP_CENTERED;
@@ -12724,8 +12724,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 172 103,
-                       BOTTOMRIGHT: 628 104,
+          SCREENRECT = UPPERLEFT: 172 99,
+                       BOTTOMRIGHT: 628 100,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:";
           STATUS = ENABLED;
@@ -13436,7 +13436,7 @@ WINDOW
         WINDOW
           WINDOWTYPE = STATICTEXT;
           SCREENRECT = UPPERLEFT: 176 232,
-                       BOTTOMRIGHT: 628 255,
+                       BOTTOMRIGHT: 628 251,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:SectionNetwork1";
           STATUS = ENABLED+WRAP_CENTERED;
@@ -13483,8 +13483,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 172 255,
-                       BOTTOMRIGHT: 628 256,
+          SCREENRECT = UPPERLEFT: 172 251,
+                       BOTTOMRIGHT: 628 252,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:";
           STATUS = ENABLED;
@@ -14309,7 +14309,7 @@ WINDOW
         WINDOW
           WINDOWTYPE = STATICTEXT;
           SCREENRECT = UPPERLEFT: 176 360,
-                       BOTTOMRIGHT: 628 383,
+                       BOTTOMRIGHT: 628 379,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:SectionNetwork2";
           STATUS = ENABLED+WRAP_CENTERED;
@@ -14356,8 +14356,8 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 172 383,
-                       BOTTOMRIGHT: 628 384,
+          SCREENRECT = UPPERLEFT: 172 379,
+                       BOTTOMRIGHT: 628 380,
                        CREATIONRESOLUTION: 800 600;
           NAME = "OptionsMenu.wnd:";
           STATUS = ENABLED;
