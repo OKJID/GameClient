@@ -44,6 +44,8 @@ void GenOnlinePlayKitClick();
 
 // Gives a static text the look of the lobby section labels: the small label font, the muted colour and upper case text.
 void GenOnlineMakeKitSectionLabel(GameWindow *label);
+// Shrinks a window that shows an image to the aspect of that image, centred, as a layout scaled to a wide screen stretches it.
+void GenOnlineFitWindowToImage(GameWindow *window);
 
 // Makes a text entry a search field: the hint shows while it is empty, and a clear button at its right end empties it and
 // sends GEM_UPDATE_TEXT to its owner, as typing does, so the owner filters again. The hint is kept as the window text.

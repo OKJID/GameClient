@@ -109,6 +109,7 @@
 #include "GameClient/GenOnlineUserSection.h"
 #include "GameClient/GenOnlineScoreScreenActions.h"
 #include "GameClient/GenOnlineFeedbackDialog.h"
+#include "GameClient/GenOnlineUIKit.h"
 #include "Common/LocalApiLive.h"
 
 #endif
@@ -356,6 +357,15 @@ void ScoreScreenInit( WindowLayout *layout, void *userData )
 	}
 #endif
 	buttonOk = TheWindowManager->winGetWindowFromId( parent, buttonOkID );
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 The pictures above the stat columns keep their own aspect on a wide screen.
+	for (const char *picture : { "CameoUnitsCreated", "CameoUnitsLost", "CameoUnitsDestroyed", "CameoBuildingCreated", "CameoBuildingLost", "CameoBuildingDestroyed", "CameoSuppliesCollected" })
+	{
+		AsciiString name;
+		name.format("ScoreScreen.wnd:%s", picture);
+		GenOnlineFitWindowToImage(TheWindowManager->winGetWindowFromId( parent, TheNameKeyGenerator->nameToKey( name ) ));
+	}
+#endif
 	textEntryChat = TheWindowManager->winGetWindowFromId( parent, textEntryChatID );
 	buttonChat = TheWindowManager->winGetWindowFromId( parent,buttonChatID  );
 	listboxChatWindowScoreScreen = TheWindowManager->winGetWindowFromId( parent, listboxChatWindowScoreScreenID );
