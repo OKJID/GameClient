@@ -335,6 +335,8 @@ int64_t s_menuUser = -1;
 int64_t s_menuGroup = 0;
 Int s_menuX = 0;
 Int s_menuY = 0;
+// Covers the screen while a menu is open, because a menu reaches past the communicator and a window gets no clicks outside its own rect.
+GameWindow *s_menuWindow = nullptr;
 std::vector<Item> s_items[VIEW_COUNT];
 std::vector<Hit> s_hits;
 std::unordered_set<int64_t> s_statsRequested;
@@ -2948,14 +2950,6 @@ void drawCommunicator(GameWindow *window, WinInstanceData *)
 		s_filter->winHide(!s_filterShown);
 	}
 	drawFooter(rect);
-	if (s_manageOpen)
-	{
-		drawManageMenu(mouse->pos.x, mouse->pos.y);
-	}
-	if (s_menuUser > 0)
-	{
-		drawPlayerMenu(mouse->pos.x, mouse->pos.y);
-	}
 }
 
 // The actions of the row buttons come first, then the actions every player has. A row button that already adds,
@@ -3096,6 +3090,56 @@ void openMenu(int64_t user, Int x, Int y, int64_t group = 0)
 	s_menuY = y;
 }
 
+// The window draws after the communicator, so the entries of the menu go in front of the hits the communicator collected in the same frame.
+void drawMenuWindow(GameWindow *, WinInstanceData *)
+{
+	const MouseIO *mouse = TheMouse->getMouseStatus();
+	if (s_manageOpen)
+	{
+		drawManageMenu(mouse->pos.x, mouse->pos.y);
+	}
+	if (s_menuUser > 0)
+	{
+		drawPlayerMenu(mouse->pos.x, mouse->pos.y);
+	}
+}
+
+WindowMsgHandledType menuWindowInput(GameWindow *, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2)
+{
+	return s_parent != nullptr ? GenOnlineBuddyOverlayInput(s_parent, msg, mData1, mData2) : MSG_IGNORED;
+}
+
+void destroyMenuWindow()
+{
+	if (s_menuWindow != nullptr)
+	{
+		TheWindowManager->winDestroy(s_menuWindow);
+		s_menuWindow = nullptr;
+	}
+}
+
+// Runs from the layout update, since the window list must not change while it is drawn or while a click walks it.
+void updateMenuWindow()
+{
+	const Bool wanted = s_parent != nullptr && (s_menuUser > 0 || s_manageOpen);
+	if (!wanted)
+	{
+		destroyMenuWindow();
+		return;
+	}
+	if (s_menuWindow != nullptr)
+	{
+		return;
+	}
+	s_menuWindow = TheWindowManager->winCreate(nullptr, WIN_STATUS_ENABLED | WIN_STATUS_ABOVE | WIN_STATUS_NO_FOCUS, 0, 0, TheDisplay->getWidth(), TheDisplay->getHeight(), nullptr, nullptr);
+	if (s_menuWindow != nullptr)
+	{
+		s_menuWindow->winSetDrawFunc(drawMenuWindow);
+		s_menuWindow->winSetInputFunc(menuWindowInput);
+		s_menuWindow->winBringToTop();
+	}
+}
+
 const Hit *hitAt(Int x, Int y)
 {
 	for (const Hit &hit : s_hits)
@@ -3187,6 +3231,7 @@ void clickAt(Int x, Int y)
 	if (found == nullptr)
 	{
 		closeMenu();
+		s_manageOpen = FALSE;
 		return;
 	}
 	const Hit hit = *found;
@@ -3407,6 +3452,7 @@ void GenOnlineBuddyOverlayInit(WindowLayout *layout, void *userData)
 	s_showConversation = FALSE;
 	s_menuUser = -1;
 	s_menuGroup = 0;
+	s_menuWindow = nullptr;
 	s_pick = Pick();
 	s_dirty = TRUE;
 	s_scrollDragView = -1;
@@ -3496,6 +3542,7 @@ void GenOnlineBuddyOverlayShutdown(WindowLayout *layout, void *userData)
 		social->DeregisterForRealtimeServiceUpdates();
 	}
 	closeMenu();
+	destroyMenuWindow();
 	GenOnlineConversationPaneHide();
 	GenOnlineHidePlayerCard();
 	GenOnlineCloseRightClickMenus();
@@ -3520,7 +3567,9 @@ void GenOnlineBuddyOverlayUpdate(WindowLayout *layout, void *userData)
 	if (pOnlineServicesManager == nullptr || pOnlineServicesManager->IsPendingFullTeardown())
 	{
 		GameSpyCloseOverlay(GSOVERLAY_BUDDY);
+		return;
 	}
+	updateMenuWindow();
 }
 
 WindowMsgHandledType GenOnlineBuddyOverlayInput(GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2)
@@ -3609,6 +3658,7 @@ WindowMsgHandledType GenOnlineBuddyOverlayInput(GameWindow *window, UnsignedInt 
 	{
 		// A friend without a row button, such as an offline friend, is only a direct conversation row keyed by the user id of the friend.
 		closeMenu();
+		s_manageOpen = FALSE;
 		const Hit *hit = hitAt(mouse->pos.x, mouse->pos.y);
 		const Bool playerHit = hit != nullptr && (hit->kind == HIT_ROW || hit->kind == HIT_BUTTON
 			|| (hit->kind == HIT_CONVERSATION && !GenOnlineRealtime::IsGroupConversationKey(hit->user)));
@@ -3677,7 +3727,7 @@ Bool GenOnlineCommunicatorMenuOpen()
 
 Bool GenOnlineCommunicatorOwnsWindow(GameWindow *window)
 {
-	if (GenOnlineDockIsCommunicatorButton(window))
+	if (GenOnlineDockIsCommunicatorButton(window) || (window != nullptr && window == s_menuWindow))
 	{
 		return TRUE;
 	}
