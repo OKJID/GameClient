@@ -39,6 +39,8 @@ list(APPEND GAMEENGINE_SRC
     Include/GameClient/GenOnlineLobbyFilterMenu.h
     Include/GameNetwork/GenOnline/GenOnlineStatsRequests.h
     Include/GameNetwork/GenOnline/GenOnlineMapSuggestionLimit.h
+    Include/GameNetwork/GenOnline/GenOnlinePlayableArea.h
+    Source/GameNetwork/GenOnline/GenOnlinePlayableArea.cpp
     Include/GameClient/GenOnlineMenus.h
     Include/GameClient/GenOnlineMiniProfile.h
     Include/GameClient/GenOnlineMotd.h
