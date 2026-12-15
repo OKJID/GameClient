@@ -8974,6 +8974,13 @@ static bool ShouldForceUnlitForBakedColorDraw(uint64_t state)
     {
         return false;
     }
+    // GenOnline @bugfix bobtista 15/12/2026 D3D lights a blended mesh with normals and lighting on, such as a command center emblem plane, so its vertex color is not a baked final color.
+    if (g_draw.lightingEnabled[0] > 0.5f
+        && g_draw.fvfHasNormal
+        && !IsAnyAdditiveBlend(state))
+    {
+        return false;
+    }
     if (DrawHasSelfIllumEmissive())
     {
         static const bool s_trace = (GgcFlags::Enabled(GgcFlag_Trace));
@@ -9419,14 +9426,6 @@ static void UpdateAlphaMaskAndSortedModes(uint64_t state)
         // pass, which makes the wide dirt stain disappear while the opaque
         // mound geometry remains. Keep this path texture-alpha driven.
         g_draw.texcoordSelect2[2] = 3.0f;
-    }
-    else if (IsCommandCenterEmblemTexture(g_draw.sourceTextures[0]))
-    {
-        // ZH command-center driveway emblems are sorted local-model decals
-        // with player color baked into tex0 and black RGB used as the matte.
-        // Keep them out of the generic material-opacity path, which can
-        // inherit zero alpha from surrounding water/shroud submits.
-        g_draw.texcoordSelect2[2] = 4.0f;
     }
 }
 
