@@ -1707,6 +1707,8 @@ void GameState::xferSaveData( Xfer *xfer, SnapshotType which )
 				try
 				{
 
+					DEBUG_FILESYSTEM_MAC(( "save block '%s'", blockInfo->blockName.str() ));
+
 					// read block start
 					blockSize = xfer->beginBlock();
 

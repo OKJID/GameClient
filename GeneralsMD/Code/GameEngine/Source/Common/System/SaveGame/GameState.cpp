@@ -739,6 +739,7 @@ SaveCode GameState::loadGame( AvailableGameInfo gameInfo )
 	}
 	catch( ... )
 	{
+		DEBUG_FILESYSTEM_MAC(( "save load failed while reading '%s'", filepath.str() ));
 		error = TRUE;
 	}
 
@@ -755,6 +756,7 @@ SaveCode GameState::loadGame( AvailableGameInfo gameInfo )
 	}
 	catch (...)
 	{
+		DEBUG_FILESYSTEM_MAC(( "save load failed in post process of '%s'", filepath.str() ));
 		error = TRUE;
 	}
 
@@ -1685,6 +1687,8 @@ void GameState::xferSaveData( Xfer *xfer, SnapshotType which )
 				try
 				{
 
+					DEBUG_FILESYSTEM_MAC(( "save block '%s'", blockInfo->blockName.str() ));
+
 					// read block start
 					blockSize = xfer->beginBlock();
 
@@ -1698,6 +1702,7 @@ void GameState::xferSaveData( Xfer *xfer, SnapshotType which )
 				catch( ... )
 				{
 
+					DEBUG_FILESYSTEM_MAC(( "save block '%s' failed", blockInfo->blockName.str() ));
 					DEBUG_CRASH(( "Error loading block '%s' in file '%s'",
 												blockInfo->blockName.str(), xfer->getIdentifier().str() ));
 					throw;

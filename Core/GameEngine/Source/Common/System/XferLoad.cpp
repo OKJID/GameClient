@@ -44,6 +44,9 @@ XferLoad::XferLoad()
 
 	m_xferMode = XFER_LOAD;
 	m_fileFP = nullptr;
+#ifdef __APPLE__
+	m_diskCharacterSize = DISK_CHARACTER_SIZE_UNKNOWN;
+#endif
 
 }
 
@@ -98,6 +101,10 @@ void XferLoad::open( AsciiString identifier )
 		throw XFER_FILE_NOT_FOUND;
 
 	}
+
+#ifdef __APPLE__
+	m_diskCharacterSize = DISK_CHARACTER_SIZE_UNKNOWN;
+#endif
 
 }
 
@@ -224,6 +231,37 @@ void XferLoad::xferAsciiString( AsciiString *asciiStringData )
 
 }
 
+#ifdef __APPLE__
+// GenOnline @bugfix Okladnoj 15/12/2026 Mac saves made before 3.1.0 hold four bytes per character, so the upper half of their first character is zero, which no two byte save has at this place.
+Bool XferLoad::isOldMacSave()
+{
+
+	if( m_diskCharacterSize == DISK_CHARACTER_SIZE_UNKNOWN )
+		m_diskCharacterSize = detectDiskCharacterSize();
+
+	return m_diskCharacterSize == DISK_CHARACTER_SIZE_OLD_MAC;
+
+}
+
+XferLoad::DiskCharacterSize XferLoad::detectDiskCharacterSize()
+{
+
+	UnsignedShort firstCharacterHalves[ 2 ];
+	const long stringStart = ftell( m_fileFP );
+	const Bool isRead = fread( firstCharacterHalves, sizeof( firstCharacterHalves ), 1, m_fileFP ) == 1;
+	fseek( m_fileFP, stringStart, SEEK_SET );
+
+	if( !isRead )
+		return DISK_CHARACTER_SIZE_WINDOWS;
+
+	if( firstCharacterHalves[ 1 ] != 0 )
+		return DISK_CHARACTER_SIZE_WINDOWS;
+
+	return DISK_CHARACTER_SIZE_OLD_MAC;
+
+}
+#endif
+
 // ------------------------------------------------------------------------------------------------
 /** Read string from file and store in unicode string */
 // ------------------------------------------------------------------------------------------------
@@ -243,6 +281,11 @@ void XferLoad::xferUnicodeString( UnicodeString *unicodeStringData )
 		xferUser( buffer, sizeof( WideChar ) * len );
 #else
 	static UnsignedShort diskBuffer[ MAX_XFER_LOAD_STRING_BUFFER ];
+#ifdef __APPLE__
+	if( len > 0 && isOldMacSave() )
+		xferUser( buffer, sizeof( WideChar ) * len );
+	else
+#endif
 	if( len > 0 )
 	{
 		xferUser( diskBuffer, sizeof( UnsignedShort ) * len );
