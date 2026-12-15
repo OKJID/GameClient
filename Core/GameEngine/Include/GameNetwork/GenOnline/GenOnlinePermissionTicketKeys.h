@@ -6,9 +6,9 @@
 // An empty slot holds no key. With both slots of an environment empty, the client keeps no permissions while it is not signed in.
 namespace GenOnlinePermissionTicketKeys
 {
-inline constexpr const char* kLiveCurrent = "";
+inline constexpr const char* kLiveCurrent = "i/qtjlrD20qux3n6t76uXRnZrZ2efFE8eE8Nn6hrnY0=";
 inline constexpr const char* kLiveNext = "";
-inline constexpr const char* kTestCurrent = "";
+inline constexpr const char* kTestCurrent = "KRV982x8IKwq0qDyNnicFwVZyrDLcBvIG1xc/RP8Mww=";
 inline constexpr const char* kTestNext = "";
 inline constexpr const char* kDevCurrent = "";
 inline constexpr const char* kDevNext = "";
