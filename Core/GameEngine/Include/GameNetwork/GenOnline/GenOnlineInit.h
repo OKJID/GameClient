@@ -371,6 +371,11 @@ struct ServiceConfig
 		bool host_migration = false;
 	} lobby;
 
+	struct Feedback
+	{
+		bool enabled = false; // off until the service takes POST /api/v1/feedback
+	} feedback;
+
 	struct Telemetry
 	{
 		bool screenshot_probes = true;
@@ -481,6 +486,10 @@ inline void ReadServiceConfig(const nlohmann::json& j, ServiceConfig& c)
 	if (j.contains("lobby"))
 	{
 		ReadServiceConfigValue(j["lobby"], "host_migration", c.lobby.host_migration);
+	}
+	if (j.contains("feedback"))
+	{
+		ReadServiceConfigValue(j["feedback"], "enabled", c.feedback.enabled);
 	}
 	if (j.contains("telemetry"))
 	{
