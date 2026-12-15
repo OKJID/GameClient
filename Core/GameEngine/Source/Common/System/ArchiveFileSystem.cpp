@@ -750,6 +750,20 @@ void ArchiveFileSystem::mountDataPacks(const std::vector<std::string>* include)
 		mountListedArchive(entry, priority + ARCHIVE_PRIORITY_PACK_TOP_BIGS, &genOnlineArchives);
 	}
 
+	// GenOnline @bugfix bobtista 14/12/2026 A release build without its baseline pack falls back to the retail menus, which players report as the old options menu.
+	if (include == nullptr && genOnlineArchives.empty() && GenOnlineRealtime::IsReleaseTag(GitTag))
+	{
+		const std::string missing = executableFolder + baseline[0];
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "Baseline data pack could not be mounted, the game exits: %s", missing.c_str());
+		if (!(TheGlobalData && TheGlobalData->m_headless))
+		{
+			const std::string message = "Generals Online could not load its data file:\n\n" + missing
+				+ "\n\nAntivirus software may have quarantined or deleted it. Restore the file or reinstall Generals Online, then start the game again.";
+			::MessageBoxA(nullptr, message.c_str(), "Generals Online", MB_OK | MB_SYSTEMMODAL | MB_ICONERROR);
+		}
+		_exit(1);
+	}
+
 	mountGenOnlineMenus(genOnlineArchives);
 }
 #endif

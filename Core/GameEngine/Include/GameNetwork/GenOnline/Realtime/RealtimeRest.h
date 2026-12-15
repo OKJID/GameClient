@@ -995,6 +995,34 @@ inline std::string CompatibilityVersion(const std::string& releaseTag, const std
 	return "1970.1.0";
 }
 
+// TRUE when exactTag is a release tag, vYYYY.M.P or vYYYY.M.P-rc.N with nothing after it, as the live and test channels of version-info.cmake.
+// A development build past a tag has a describe output such as v2026.12.3-25-gabcdef and is not a release.
+inline bool IsReleaseTag(const std::string& exactTag)
+{
+	int year = 0;
+	int month = 0;
+	int patch = 0;
+	int candidate = 0;
+	size_t pos = 1;
+	if (exactTag.empty() || exactTag[0] != 'v' || !Detail::ReadVersionNumber(exactTag, pos, year) || pos - 1 != 4
+		|| pos >= exactTag.size() || exactTag[pos++] != '.' || !Detail::ReadVersionNumber(exactTag, pos, month)
+		|| pos >= exactTag.size() || exactTag[pos++] != '.' || !Detail::ReadVersionNumber(exactTag, pos, patch)
+		|| month < 1 || month > 12)
+	{
+		return false;
+	}
+	if (pos == exactTag.size())
+	{
+		return true;
+	}
+	if (exactTag.compare(pos, 4, "-rc.") != 0)
+	{
+		return false;
+	}
+	pos += 4;
+	return Detail::ReadVersionNumber(exactTag, pos, candidate) && pos == exactTag.size();
+}
+
 // The version a build shows: the release tag it sits on (2026.11.0 or 2026.11.0-rc.1), else the release it follows with the commit.
 inline std::string ClientVersionText(const std::string& exactTag, const std::string& releaseTag, const std::string& commitDate, const std::string& shortCommit)
 {
