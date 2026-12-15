@@ -376,6 +376,7 @@ struct ServiceConfig
 		bool screenshot_probes = true;
 		bool replay_upload = true;
 		bool stats_upload = true;
+		bool match_events = false; // off until the service takes POST /api/v1/matches/:id/events
 		int screenshot_width = 960;
 		int screenshot_height = 600;
 		int screenshot_upload_bytes_per_sec = 131072; // 128 KB/s
@@ -487,6 +488,7 @@ inline void ReadServiceConfig(const nlohmann::json& j, ServiceConfig& c)
 		ReadServiceConfigValue(s, "screenshot_probes", c.telemetry.screenshot_probes);
 		ReadServiceConfigValue(s, "replay_upload", c.telemetry.replay_upload);
 		ReadServiceConfigValue(s, "stats_upload", c.telemetry.stats_upload);
+		ReadServiceConfigValue(s, "match_events", c.telemetry.match_events);
 		ReadServiceConfigValue(s, "screenshot_width", c.telemetry.screenshot_width);
 		ReadServiceConfigValue(s, "screenshot_height", c.telemetry.screenshot_height);
 		ReadServiceConfigValue(s, "screenshot_upload_bytes_per_sec", c.telemetry.screenshot_upload_bytes_per_sec);
