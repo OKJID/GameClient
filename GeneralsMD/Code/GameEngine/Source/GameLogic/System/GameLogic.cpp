@@ -3021,6 +3021,13 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 		DEBUG_LOG(("Failed to find initial camera position waypoint %s", startingCamName.str()));
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 A skirmish or LAN match takes the camera height its setup chose, as an online match takes the height of its lobby.
+	if (m_gameMode == GAME_SKIRMISH || m_gameMode == GAME_LAN)
+	{
+		TheTacticalView->setDefaultView(DEG_TO_RADF(TheGlobalData->m_cameraPitch), DEG_TO_RADF(TheGlobalData->m_cameraYaw), 1.0f, false);
+	}
+#endif
 	// Set up the camera height based on the map height & globalData.
 	TheTacticalView->initHeightForMap();
 	TheTacticalView->setAngleToDefault();

@@ -892,6 +892,8 @@ void InitLanGameGadgets()
 		textEntryCameraHeight = TheWindowManager->winGetWindowFromId( parentLanGameOptions, TheNameKeyGenerator->nameToKey( "LanGameOptionsMenu.wnd:TextEntryMaxCameraHeight" ) );
 		s_cameraHeightFocused = FALSE;
 		GenOnlineCameraFieldSetup( cameraHeightLabel, textEntryCameraHeight );
+		// GenOnline @bugfix arcticdolphin 15/12/2026 The column headings and the starting cash label take the look of the lobby section labels as on the skirmish and online setups.
+		GenOnlineStyleSetupHeadings( parentLanGameOptions, "LanGameOptionsMenu.wnd" );
 		GenOnlineCameraFieldShow( textEntryCameraHeight, TheLAN->GetMyGame()->getMaxCameraHeight() );
 		checkBoxAllowObservers = TheWindowManager->winGetWindowFromId( parentLanGameOptions, TheNameKeyGenerator->nameToKey( "LanGameOptionsMenu.wnd:CheckBoxAllowObservers" ) );
 		if ( checkBoxAllowObservers != nullptr )
