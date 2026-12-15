@@ -3400,7 +3400,7 @@ def _popup_replay_rects():
     save, back = popup_buttons(frame, 2)
     entry = (left, save[1] - 28, right, save[1] - 6)
     return {"ListboxGames": (left, 108, right, entry[1] - 6), "TextEntryReplayName": entry, "ButtonSave": save,
-            "ButtonBack": back, "MenuButtonFrame": None}
+            "ButtonBack": back, "MenuButtonFrame": (left, save[1], right, save[3])}
 
 
 def _popup_save_load_rects():
@@ -3409,7 +3409,8 @@ def _popup_save_load_rects():
     left, right = frame[0] + POPUP_INSET, frame[2] - POPUP_INSET
     save, load, delete, back = popup_buttons(frame, 4)
     rects = {"GUI:SelectAGame": (left, 54, right, 94), "ListboxGames": (left, 104, right, save[1] - 6), "ButtonSave": save,
-             "ButtonLoad": load, "ButtonDelete": delete, "ButtonBack": back, "MenuButtonFrame": None}
+             "ButtonLoad": load, "ButtonDelete": delete, "ButtonBack": back,
+             "MenuButtonFrame": (left, save[1], right, save[3])}
     box = (221, 233, 609, 405)
     ok, cancel = popup_buttons(box, 2)
     for kind, text in (("Load", "GUI:LoadGameConfirmation"), ("Overwrite", "GUI:OverwriteSaveConfirmation"),

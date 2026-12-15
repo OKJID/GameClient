@@ -98,11 +98,11 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = USER;
-      SCREENRECT = UPPERLEFT: 148 448,
-                   BOTTOMRIGHT: 676 501,
+      SCREENRECT = UPPERLEFT: 140 454,
+                   BOTTOMRIGHT: 680 486,
                    CREATIONRESOLUTION: 800 600;
       NAME = "PopupReplay.wnd:MenuButtonFrame";
-      STATUS = HIDDEN+ENABLED;
+      STATUS = ENABLED;
       STYLE = USER;
       SYSTEMCALLBACK = "PassSelectedButtonsToParentSystem";
       INPUTCALLBACK = "[None]";
