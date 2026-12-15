@@ -45,6 +45,7 @@ std::vector<Row> s_rows;
 Int s_pinned = 0;
 Int s_sortColumn = -1;
 Bool s_descending = FALSE;
+Int s_carvedHeight = 0;		///< the room the strip took from the top of the list
 
 Int scaled(Int value)
 {
@@ -244,11 +245,39 @@ void drawStrip(GameWindow *strip, WinInstanceData *)
 	}
 }
 
-WindowMsgHandledType stripSystem(GameWindow *, UnsignedInt msg, WindowMsgData mData1, WindowMsgData)
+void giveBackCarvedHeight()
+{
+	if (s_list == nullptr || s_carvedHeight == 0)
+		return;
+	Int x, y, width, height;
+	s_list->winGetScreenPosition(&x, &y);
+	s_list->winGetSize(&width, &height);
+	setScreenRect(s_list, x, y - s_carvedHeight, width, height + s_carvedHeight);
+}
+
+void forgetList()
+{
+	s_strip = nullptr;
+	s_search = nullptr;
+	for (GameWindow *&header : s_headers)
+		header = nullptr;
+	s_count = 0;
+	s_list = nullptr;
+	s_extraText = nullptr;
+	s_rows.clear();
+	s_pinned = 0;
+	s_carvedHeight = 0;
+}
+
+WindowMsgHandledType stripSystem(GameWindow *strip, UnsignedInt msg, WindowMsgData mData1, WindowMsgData)
 {
 	GameWindow *control = reinterpret_cast<GameWindow *>(mData1);
 	switch (msg)
 	{
+	case GWM_DESTROY:
+		if (strip == s_strip)
+			forgetList();
+		return MSG_HANDLED;
 	case GEM_UPDATE_TEXT:
 		if (control != nullptr && control == s_search)
 		{
@@ -299,6 +328,7 @@ void GenOnlineListViewAttach(GameWindow *listbox, const GenOnlineListColumn *col
 	{
 		setScreenRect(listbox, x, y + stripHeight, width, height - stripHeight);
 		setScreenRect(s_strip, x, y, width, stripHeight);
+		s_carvedHeight = stripHeight;
 	}
 
 	// the search field takes the font of the other text fields, the header cells the small label font
@@ -361,17 +391,10 @@ void GenOnlineListViewRefresh(GameWindow *listbox, Int pinned)
 
 void GenOnlineListViewDetach()
 {
+	giveBackCarvedHeight();
 	if (s_strip != nullptr)
 		TheWindowManager->winDestroy(s_strip);
-	s_strip = nullptr;
-	s_search = nullptr;
-	for (GameWindow *&header : s_headers)
-		header = nullptr;
-	s_count = 0;
-	s_list = nullptr;
-	s_extraText = nullptr;
-	s_rows.clear();
-	s_pinned = 0;
+	forgetList();
 }
 
 UnsignedInt GenOnlineListViewTimeKey(Int year, Int month, Int day, Int hour, Int minute, Int second)
