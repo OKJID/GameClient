@@ -128,6 +128,7 @@
 
 #include "Common/LocalApiReaders.h"
 #include "Common/LocalApiLive.h"
+#include "GameNetwork/GenOnline/GenOnlineMemoryLog.h"
 #include <chrono>
 #include "WW3D2/ww3d.h"
 #endif
@@ -1016,6 +1017,8 @@ void GameEngine::update()
 		// keeps the stats readers feed up so a reader can connect from the shell
 		LocalApiReadersStart();
 		LocalApiLiveTick();
+		// GenOnline @feature arcticdolphin 13/12/2026 The log holds the memory use over time, which a crash from a full address space leaves no other trace of
+		GenOnlineMemoryLogTick();
 
 #endif
 		{

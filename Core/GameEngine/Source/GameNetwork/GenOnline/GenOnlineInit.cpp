@@ -1,4 +1,5 @@
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
+#include "GameNetwork/GenOnline/GenOnlineLogFile.h"
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
 #include "GameNetwork/GenOnline/GenOnlineRegionPing.h"
 #include "GameNetwork/GenOnline/NetworkMesh.h"
@@ -2142,6 +2143,10 @@ void GenOnlineServicesManager::InitSentry()
 #else
 		sentry_set_tag("game", "generals");
 #endif
+		const MemoryProtections protections = GetMemoryProtections();
+		sentry_set_tag("dep", protections.dep);
+		sentry_set_tag("bottom_up_aslr", protections.bottomUpAslr);
+		sentry_set_tag("cfg", protections.controlFlowGuard);
 	}
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Sentry] Crash handling: %s", s_sentryCrashFilter != nullptr ? "game dumps, then Sentry" : "game dumps only");
 

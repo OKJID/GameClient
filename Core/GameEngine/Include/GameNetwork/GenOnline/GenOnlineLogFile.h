@@ -317,6 +317,48 @@ inline std::string GetLocaleForLog()
 	return strLocale + ", ANSI code page " + std::to_string(GetACP());
 }
 
+// The log and the crash reports hold these because Easy Anti-Cheat crashes cluster on systems that turn them off.
+struct MemoryProtections
+{
+	const char* dep = "unknown";
+	const char* bottomUpAslr = "unknown";
+	const char* controlFlowGuard = "unknown";
+};
+
+inline MemoryProtections GetMemoryProtections()
+{
+	MemoryProtections protections;
+	// Windows 7 does not export the function.
+	typedef BOOL(WINAPI* GetPolicyFunction)(HANDLE, PROCESS_MITIGATION_POLICY, PVOID, SIZE_T);
+	const GetPolicyFunction getPolicy = reinterpret_cast<GetPolicyFunction>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetProcessMitigationPolicy"));
+	if (getPolicy == nullptr)
+	{
+		return protections;
+	}
+	PROCESS_MITIGATION_DEP_POLICY dep = {};
+	if (getPolicy(GetCurrentProcess(), ProcessDEPPolicy, &dep, sizeof(dep)))
+	{
+		protections.dep = dep.Enable ? "on" : "off";
+	}
+	PROCESS_MITIGATION_ASLR_POLICY aslr = {};
+	if (getPolicy(GetCurrentProcess(), ProcessASLRPolicy, &aslr, sizeof(aslr)))
+	{
+		protections.bottomUpAslr = aslr.EnableBottomUpRandomization ? "on" : "off";
+	}
+	PROCESS_MITIGATION_CONTROL_FLOW_GUARD_POLICY guard = {};
+	if (getPolicy(GetCurrentProcess(), ProcessControlFlowGuardPolicy, &guard, sizeof(guard)))
+	{
+		protections.controlFlowGuard = guard.EnableControlFlowGuard ? "on" : "off";
+	}
+	return protections;
+}
+
+inline std::string GetMemoryProtectionsForLog()
+{
+	const MemoryProtections protections = GetMemoryProtections();
+	return std::string("DEP ") + protections.dep + ", bottom-up ASLR " + protections.bottomUpAslr + ", CFG " + protections.controlFlowGuard;
+}
+
 // system part of the session header, one "Label: value" entry per line
 inline std::vector<std::string> GetSystemInfoLogLines()
 {
@@ -328,6 +370,7 @@ inline std::vector<std::string> GetSystemInfoLogLines()
 	lines.push_back("Process: " + GetProcessBitnessForLog());
 	lines.push_back("CPU: " + GetCpuBrandForLog());
 	lines.push_back("Physical RAM: " + GetPhysicalMemoryForLog());
+	lines.push_back("Memory protection: " + GetMemoryProtectionsForLog());
 	lines.push_back("Locale: " + GetLocaleForLog());
 	lines.push_back("Process start (UTC): " + GetProcessStartUtcTimestamp());
 	lines.push_back("Local UTC offset: " + GetLocalUtcOffsetString());
