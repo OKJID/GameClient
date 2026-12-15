@@ -9467,13 +9467,6 @@ static bool IsEffectiveProjectedBlobShadowDraw()
     return GetEffectiveProjectedDecalModeForCurrentDraw() == RB_PROJECTED_DECAL_BLOB_SHADOW;
 }
 
-static bool IsEffectiveProjectedShadowDraw()
-{
-    const RenderBackendProjectedDecalMode mode = GetEffectiveProjectedDecalModeForCurrentDraw();
-    return mode == RB_PROJECTED_DECAL_BLOB_SHADOW
-        || mode == RB_PROJECTED_DECAL_MULTIPLY;
-}
-
 static bool IsProjectedAdditiveDecalDraw()
 {
     return g_views.projectedDecalMode == RB_PROJECTED_DECAL_ADDITIVE;
@@ -14281,18 +14274,6 @@ void SubmitEngineDraw(unsigned short start_index,
     }
     UpdateProjectedDecalModeForCurrentDraw();
     const uint64_t earlyState = GetEffectiveDrawState();
-    if (IsMultiplicativeBlend(earlyState)
-        && (earlyState & BGFX_STATE_WRITE_Z) == 0
-        && (earlyState & BGFX_STATE_DEPTH_TEST_MASK) != BGFX_STATE_DEPTH_TEST_EQUAL
-        && !IsEffectiveProjectedShadowDraw())
-    {
-        LogBgfxRevealDraw("submit-engine", submitView,
-                          polygon_count, vertex_count, earlyState,
-                          "skip-multiply");
-        g_stats.skippedDraws++;
-        bgfx::discard(BGFX_DISCARD_ALL);
-        return;
-    }
     // TheSuperHackers @bugfix bobtista 17/07/2026 Shroud detection must run BEFORE the
     // guarded uniform uploads below: it can reassign submitView to the shroud overlay
     // view, and FrameConstUniformGuard keys on the view. Keying the uploads to the
