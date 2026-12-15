@@ -4,6 +4,7 @@
 #include "GameNetwork/GenOnline/Realtime/RealtimeRest.h"
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 using namespace GenOnlineMatchUploads;
@@ -275,4 +276,60 @@ TEST(GenOnlineMatchUploads, NamesTheServiceReasonOfACaptureThatCannotUpload)
 	EXPECT_STREQ(CaptureFailureReason(UploadMaxBytes + 1), "size_limit");
 	EXPECT_EQ(CaptureFailureReason(UploadMaxBytes), nullptr);
 	EXPECT_EQ(CaptureFailureReason(1), nullptr);
+}
+
+TEST(GenOnlineMatchUploads, TriesTheSignedURLFirstUntilTheBucketCouldNotBeReached)
+{
+	EXPECT_EQ(UploadRouteOrder(3, false), (std::vector<int>{ -1, 0, 1, 2 }));
+	EXPECT_EQ(UploadRouteOrder(3, true), (std::vector<int>{ 0, 1, 2, -1 }));
+	EXPECT_EQ(UploadRouteOrder(0, true), (std::vector<int>{ -1 }));
+}
+
+TEST(GenOnlineMatchUploads, AnUploadThatNeverConnectedTriesTheNextRouteWhateverTimeItTook)
+{
+	EXPECT_TRUE(ShouldTryNextUploadRoute(0, false, 600000, 600000));
+	EXPECT_TRUE(ShouldTryNextUploadRoute(0, false, 10000, 600000));
+}
+
+TEST(GenOnlineMatchUploads, AnUploadThatConnectedTriesTheNextRouteOnlyWithinItsTimeout)
+{
+	EXPECT_TRUE(ShouldTryNextUploadRoute(0, true, 5000, 600000));
+	EXPECT_FALSE(ShouldTryNextUploadRoute(0, true, 600000, 600000));
+	EXPECT_TRUE(ShouldTryNextUploadRoute(0, true, 600000, 0));
+}
+
+TEST(GenOnlineMatchUploads, AnAnswerEndsTheRoutes)
+{
+	EXPECT_FALSE(ShouldTryNextUploadRoute(204, true, 100, 600000));
+	EXPECT_FALSE(ShouldTryNextUploadRoute(403, true, 100, 600000));
+	EXPECT_FALSE(ShouldTryNextUploadRoute(503, false, 100, 600000));
+}
+
+TEST(GenOnlineMatchUploads, ALaterRouteGetsWhatIsLeftOfTheTimeout)
+{
+	EXPECT_EQ(UploadRouteTimeoutMS(600000, 10000), 590000);
+	EXPECT_EQ(UploadRouteTimeoutMS(600000, 600000), 0);
+	EXPECT_EQ(UploadRouteTimeoutMS(600000, 700000), 0);
+	EXPECT_EQ(UploadRouteTimeoutMS(-1, 10000), -1);
+}
+
+TEST(GenOnlineMatchUploads, TellsTheErrorDocumentOfTheBucketFromTheAnswerOfAProxy)
+{
+	const std::string signature = "<?xml version='1.0' encoding='UTF-8'?>\n<Error><Code>SignatureDoesNotMatch</Code><Message>The request signature we calculated does not match</Message></Error>";
+	const std::string form = "<?xml version='1.0' encoding='UTF-8'?>\n<Error><Code>MalformedPOSTRequest</Code></Error>";
+	const std::string crowdsec = "{\"error\":\"Access blocked\"}";
+	EXPECT_TRUE(IsBucketErrorBody(signature));
+	EXPECT_FALSE(IsBucketErrorBody(crowdsec));
+	EXPECT_FALSE(IsBucketErrorBody(""));
+
+	// The refusal of the bucket is about the signed URL and is not tried elsewhere.
+	EXPECT_FALSE(IsProxyOwnAnswer(403, signature));
+	EXPECT_FALSE(IsProxyOwnAnswer(400, form));
+	EXPECT_FALSE(IsProxyOwnAnswer(204, ""));
+
+	// A block or a rate limit of the proxy, or no answer at all, sends the upload on to the next route.
+	EXPECT_TRUE(IsProxyOwnAnswer(403, crowdsec));
+	EXPECT_TRUE(IsProxyOwnAnswer(403, ""));
+	EXPECT_TRUE(IsProxyOwnAnswer(429, ""));
+	EXPECT_TRUE(IsProxyOwnAnswer(0, ""));
 }

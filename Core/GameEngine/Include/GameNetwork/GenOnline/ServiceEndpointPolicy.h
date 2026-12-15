@@ -23,6 +23,11 @@ bool NormalizeCustomEndpoint(const std::string& typed, std::string& origin, std:
 // The key the login token is stored under: one for every GO route, one per custom origin, empty when a custom server has no valid address
 std::string CredentialServerKey(const ServiceConnectionSettings& settings);
 std::vector<std::string> BootstrapRoutes(const std::string& environment, const ServiceConnectionSettings& settings);
+// The hosts that pass a signed match data upload on to its bucket unchanged, for players whose network cannot reach the bucket
+std::vector<std::string> MatchDataProxyHosts();
+// The signed upload URL with https and the proxy host in place of its scheme and host, the path and query byte for byte, empty
+// for a URL the proxies do not serve
+std::string ThroughMatchDataProxy(const std::string& signedURL, const std::string& proxyHost);
 // The token issuer the service at origin must announce, without a trailing slash
 std::string SignInIssuer(const std::string& origin);
 // The discovery document of the service at origin, read from its issuer so the browser sign-in runs on the host the providers know
