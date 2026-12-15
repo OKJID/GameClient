@@ -14,6 +14,7 @@ list(REMOVE_ITEM GAMEENGINE_SRC
 list(APPEND GAMEENGINE_SRC
     Include/Common/AdaptiveQuality.h
     Include/Common/AdaptiveQualityModel.h
+    Include/Common/ExceptionDetails.h
     Include/Common/AdaptiveQualityPower.h
     Include/Common/GOUIColors.h
     Include/Common/StatsExporter.h
@@ -75,6 +76,7 @@ list(APPEND GAMEENGINE_SRC
     Include/GameNetwork/TransportFactory.h
     Include/GameNetwork/UDPTransport.h
     Source/Common/AdaptiveQuality.cpp
+    Source/Common/ExceptionDetails.cpp
     Source/Common/GOUIColors.cpp
     Source/Common/StatsExporter.cpp
     Source/Common/MatchEvents.cpp
