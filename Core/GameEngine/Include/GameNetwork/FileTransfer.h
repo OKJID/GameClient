@@ -41,6 +41,9 @@ AsciiString GetStrFileFromMap( const AsciiString &path );
 AsciiString GetSoloINIFromMap( const AsciiString &path );
 AsciiString GetAssetUsageFromMap( const AsciiString &path );
 AsciiString GetReadmeFromMap( const AsciiString &path );
+#if defined(GENONLINE)
+AsciiString GetArchiveFromMap( const AsciiString &path );
+#endif
 
 // The meat of file (map) transfers
 Bool DoAnyMapTransfers(GameInfo *game);

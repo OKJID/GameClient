@@ -626,6 +626,18 @@ void GameInfo::setMap( AsciiString mapName )
 				fp->close();
 				fp = nullptr;
 			}
+#if defined(GENONLINE)
+
+			// GenOnline @feature arcticdolphin 15/12/2026 A map sends its own archive of models, textures and sounds.
+			path = GetArchiveFromMap(m_mapName);
+			fp = TheFileSystem->openFile(path.str());
+			if (fp)
+			{
+				m_mapMask |= 128;
+				fp->close();
+				fp = nullptr;
+			}
+#endif
 		}
 		else
 		{

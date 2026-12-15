@@ -323,6 +323,12 @@ Bool BIGFileSystem::loadArchiveFilesFromDirectory(AsciiString dir, AsciiString f
 #endif
 
 #if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 15/12/2026 The archive of a map is mounted with its map only, where it cannot replace a file.
+		if (it->endsWithNoCase("\\map.big") || it->endsWithNoCase("/map.big")) {
+			it++;
+			continue;
+		}
+
 #if RTS_ZEROHOUR
 		const Bool zeroHour = TRUE;
 #else

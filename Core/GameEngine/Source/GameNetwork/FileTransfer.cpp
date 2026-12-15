@@ -34,6 +34,9 @@
 #include "GameClient/LoadScreen.h"
 #include "GameClient/Shell.h"
 #include "GameNetwork/FileTransfer.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineMapArchive.h"
+#endif
 #include "GameNetwork/networkutil.h"
 
 #include <Utility/algorithm_adapter.h>
@@ -199,6 +202,13 @@ AsciiString GetReadmeFromMap( const AsciiString &path )
 	return GetFileInMapDirectory(path, "readme.txt");
 }
 
+#if defined(GENONLINE)
+AsciiString GetArchiveFromMap( const AsciiString &path )
+{
+	return GetFileInMapDirectory(path, GenOnlineMapArchive::FileName);
+}
+
+#endif
 //-------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------
 
@@ -234,6 +244,10 @@ Bool DoAnyMapTransfers(GameInfo *game)
 		ok = doFileTransfer(GetAssetUsageFromMap(game->getMap()), ls, mask);
 	if (ok && TheGameInfo->getMapContentsMask() & 64)
 		ok = doFileTransfer(GetReadmeFromMap(game->getMap()), ls, mask);
+#if defined(GENONLINE)
+	if (ok && TheGameInfo->getMapContentsMask() & 128)
+		ok = doFileTransfer(GetArchiveFromMap(game->getMap()), ls, mask);
+#endif
 	if (ok)
 		ok = doFileTransfer(game->getMap(), ls, mask);
 	delete ls;
