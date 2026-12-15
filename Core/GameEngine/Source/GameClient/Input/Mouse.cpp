@@ -55,6 +55,8 @@
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/ScriptEngine.h"
 
+#include <Utility/algorithm_adapter.h>
+
 
 // PUBLIC DATA ////////////////////////////////////////////////////////////////////////////////////
 Mouse *TheMouse = nullptr;
@@ -1250,8 +1252,8 @@ void Mouse::drawTooltip()
 		m_tooltipDisplayString->getSize(&width,&height);
 #if defined(GENONLINE)
 		// GenOnline @tweak arcticdolphin 08/11/2026 Keep the text clear of the box edges, scaled with the display height
-		const Int padX = max(2, (Int)REAL_TO_INT_CEIL(3.0f * TheDisplay->getHeight() / 600.0f));
-		const Int padY = max(1, (Int)REAL_TO_INT_CEIL(2.0f * TheDisplay->getHeight() / 600.0f));
+		const Int padX = std::max(2, (Int)REAL_TO_INT_CEIL(3.0f * TheDisplay->getHeight() / 600.0f));
+		const Int padY = std::max(1, (Int)REAL_TO_INT_CEIL(2.0f * TheDisplay->getHeight() / 600.0f));
 #endif
 		xPos = m_currMouse.pos.x + 20;
 		yPos = m_currMouse.pos.y;// + 20;
@@ -1283,7 +1285,7 @@ void Mouse::drawTooltip()
 #endif
 		}
 
-		Int boxWidth = (m_tooltipAnimateBackground)?(min(width, m_highlightPos)):width;
+		Int boxWidth = (m_tooltipAnimateBackground)?(std::min(m_highlightPos, width)):width;
 
 #define GMC(x) GameMakeColor(x.red, x.green, x.blue, x.alpha)
 #define COLOR(x) GMC(m_tooltipColor##x)

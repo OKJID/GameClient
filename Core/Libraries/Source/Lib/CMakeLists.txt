@@ -45,7 +45,6 @@ endif()
 
 target_link_libraries(core_libraries PUBLIC
     deps_precompiled # Gives force included headers. Link early.
-    core_profile_legacy
     core_profile_tracy
 )
 

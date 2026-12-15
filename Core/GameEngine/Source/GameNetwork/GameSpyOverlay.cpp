@@ -181,7 +181,7 @@ void GSMessageBoxOkCancelWithLabels(
 
 		// Stop at the screen bottom; text past that clips.
 		const Int maxDeltaY = TheDisplay->getHeight() - (parentPos.y + parentSize.y) - 10;
-		const Int deltaY = min(neededHeight - messageSize.y, maxDeltaY);
+		const Int deltaY = std::min(neededHeight - messageSize.y, maxDeltaY);
 
 		if (deltaY > 0)
 		{

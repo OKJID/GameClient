@@ -222,7 +222,7 @@ void ArchiveFileSystem::loadIntoDirectoryTree(ArchiveFile *archiveFile, Bool ove
 			dirInfo->m_files.insert(std::make_pair(token, archiveFile));
 #else
 			// When overwriting, try place the new value at the beginning of the key list.
-			fileIt = dirInfo->m_files.find(token);
+			fileIt = dirInfo->m_files.lower_bound(token);
 #endif
 		}
 		else

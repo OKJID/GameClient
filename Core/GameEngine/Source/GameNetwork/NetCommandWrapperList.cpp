@@ -36,6 +36,8 @@
 // GenOnline @bugfix arcticdolphin 24/11/2026 Map file transfers stay far below these caps.
 static constexpr const UnsignedInt MAX_WRAPPED_COMMAND_SIZE = 16 * 1024 * 1024;
 
+#include <Utility/algorithm_adapter.h>
+
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 ////// NetCommandWrapperListNode ///////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -76,7 +78,7 @@ Int NetCommandWrapperListNode::getPercentComplete() {
 	if (isComplete())
 		return 100;
 	else
-		return min(99, REAL_TO_INT( ((Real)m_numChunksPresent)/((Real)m_numChunks)*100.0f ));
+		return std::min(REAL_TO_INT( ((Real)m_numChunksPresent)/((Real)m_numChunks)*100.0f ), 99);
 }
 
 UnsignedShort NetCommandWrapperListNode::getCommandID() {

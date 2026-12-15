@@ -63,6 +63,8 @@
 #include "GameLogic/Module/DamageModule.h"
 #include "GameLogic/Module/DieModule.h"
 
+#include <Utility/algorithm_adapter.h>
+
 
 
 #define YELLOW_DAMAGE_PERCENT (0.25f)
@@ -257,7 +259,7 @@ void ActiveBody::setDamageState( BodyDamageType newState )
 		ratio = 0.0f;
 	}
 	Real desiredHealth = m_maxHealth * ratio - 1;// -1 because < not <= in calcState
-	desiredHealth = max( desiredHealth, 0.0f );
+	desiredHealth = std::max( 0.0f, desiredHealth );
 	internalChangeHealth( desiredHealth - m_currentHealth );
 	setCorrectDamageState();
 }
@@ -1286,7 +1288,7 @@ void ActiveBody::internalAddSubdualDamage( Real delta )
 
 	m_currentSubdualDamage += delta;
 #if RETAIL_COMPATIBLE_CRC
-	m_currentSubdualDamage = min(m_currentSubdualDamage, data->m_subdualDamageCap);
+	m_currentSubdualDamage = std::min(data->m_subdualDamageCap, m_currentSubdualDamage);
 #else
 	// TheSuperHackers @bugfix Stubbjax 25/01/2026 Subdual damage can no longer go negative, which
 	// stops weak subdual damage + rapid healing from negatively stacking subdual damage over time.

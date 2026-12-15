@@ -105,6 +105,8 @@
 
 #include "GameNetwork/GameInfo.h"
 
+#include <Utility/algorithm_adapter.h>
+
 
 //Grey for neutral.
 #define NEUTRAL_PLAYER_COLOR 0xffffffff
@@ -1467,6 +1469,13 @@ Object* Player::findNaturalCommandCenter()
 //-------------------------------------------------------------------------------------------------
 Object* Player::findMostReadyShortcutSpecialPowerOfType( SpecialPowerType spType )
 {
+	// TheSuperHackers @info Cargo planes also carry the command center special powers, so the command center takes precedence.
+	Object* commandCenter = findNaturalCommandCenter();
+	if( commandCenter == nullptr || commandCenter->hasSpecialPower( spType ) )
+	{
+		return commandCenter;
+	}
+
 	PlayerObjectFindInfo info;
 	info.player = this;
 	info.obj = nullptr;
@@ -1708,19 +1717,61 @@ void Player::onStructureConstructionComplete( Object *builder, Object *structure
 
 	// This object may require us to play some EVA sounds.
 	Player *localPlayer = ThePlayerList->getLocalPlayer();
-	if (localPlayer == structure->getControllingPlayer() || localPlayer->getRelationship(structure->getTeam()) != ENEMIES)
-		return;
 
-	// We need to play some EVA sounds.
-	if (structure->hasSpecialPower(SPECIAL_PARTICLE_UPLINK_CANNON))
-		TheEva->setShouldPlay(EVA_SuperweaponDetected_ParticleCannon);
+	if( structure->hasSpecialPower( SPECIAL_PARTICLE_UPLINK_CANNON ) ||
+			structure->hasSpecialPower( SUPW_SPECIAL_PARTICLE_UPLINK_CANNON ) ||
+			structure->hasSpecialPower( LAZR_SPECIAL_PARTICLE_UPLINK_CANNON ) )
+  {
+    if ( localPlayer == structure->getControllingPlayer() )
+    {
+		  TheEva->setShouldPlay(EVA_SuperweaponDetected_Own_ParticleCannon);
+    }
+    else if ( localPlayer->getRelationship(structure->getTeam()) != ENEMIES )
+    {
+      // Note: treating NEUTRAL as ally. Is this correct?
+      TheEva->setShouldPlay(EVA_SuperweaponDetected_Ally_ParticleCannon);
+    }
+    else
+    {
+      TheEva->setShouldPlay(EVA_SuperweaponDetected_Enemy_ParticleCannon);
+    }
+  }
 
-	if (structure->hasSpecialPower(SPECIAL_NEUTRON_MISSILE))
-		TheEva->setShouldPlay(EVA_SuperweaponDetected_Nuke);
+	if( structure->hasSpecialPower( SPECIAL_NEUTRON_MISSILE ) ||
+			structure->hasSpecialPower( NUKE_SPECIAL_NEUTRON_MISSILE ) ||
+			structure->hasSpecialPower( SUPW_SPECIAL_NEUTRON_MISSILE ) )
+  {
+    if ( localPlayer == structure->getControllingPlayer() )
+    {
+      TheEva->setShouldPlay(EVA_SuperweaponDetected_Own_Nuke);
+    }
+    else if ( localPlayer->getRelationship(structure->getTeam()) != ENEMIES )
+    {
+      // Note: treating NEUTRAL as ally. Is this correct?
+      TheEva->setShouldPlay(EVA_SuperweaponDetected_Ally_Nuke);
+    }
+    else
+    {
+      TheEva->setShouldPlay(EVA_SuperweaponDetected_Enemy_Nuke);
+    }
+  }
 
 	if (structure->hasSpecialPower(SPECIAL_SCUD_STORM))
-		TheEva->setShouldPlay(EVA_SuperweaponDetected_ScudStorm);
-
+  {
+    if ( localPlayer == structure->getControllingPlayer() )
+    {
+      TheEva->setShouldPlay(EVA_SuperweaponDetected_Own_ScudStorm);
+    }
+    else if ( localPlayer->getRelationship(structure->getTeam()) != ENEMIES )
+    {
+      // Note: treating NEUTRAL as ally. Is this correct?
+      TheEva->setShouldPlay(EVA_SuperweaponDetected_Ally_ScudStorm);
+    }
+    else
+    {
+      TheEva->setShouldPlay(EVA_SuperweaponDetected_Enemy_ScudStorm);
+    }
+  }
 }
 
 //=============================================================================
@@ -2503,11 +2554,11 @@ Bool Player::addSkillPoints(Int delta)
 	if( delta == 0 )
 		return false;
 
-	Int levelCap = min( TheGameLogic->getRankLevelLimit(), TheRankInfoStore->getRankLevelCount() );
+	Int levelCap = std::min( TheRankInfoStore->getRankLevelCount(), TheGameLogic->getRankLevelLimit() );
 	Int pointCap = TheRankInfoStore->getRankInfo(levelCap)->m_skillPointsNeeded; // Cap at lowest point of cap level, not highest.
 
 	Bool levelGained = FALSE;
-	m_skillPoints = min( pointCap, (m_skillPoints + delta) );
+	m_skillPoints = std::min( (m_skillPoints + delta), pointCap );
 	while( m_skillPoints >= m_levelUp )
 	{
 		// LevelUp gets increased as a side effect of setRankLevel, and this won't infinitely loop,
@@ -3563,8 +3614,8 @@ void Player::changeBattlePlan( BattlePlanStatus plan, Int delta, const BattlePla
 		//First, inverse the bonuses
 		BattlePlanBonusesData invertedBonus = *bonus;
 
-		invertedBonus.m_armorScalar = 1.0f / __max(bonus->m_armorScalar, 0.01f);
-		invertedBonus.m_sightRangeScalar = 1.0f / __max(bonus->m_sightRangeScalar, 0.01f);
+		invertedBonus.m_armorScalar = 1.0f / std::max(0.01f, bonus->m_armorScalar);
+		invertedBonus.m_sightRangeScalar = 1.0f / std::max(0.01f, bonus->m_sightRangeScalar);
 		if (invertedBonus.m_bombardment > 0)
 		{
 			invertedBonus.m_bombardment = -1;
@@ -3695,8 +3746,8 @@ void Player::removeBattlePlanBonusesForObject( Object *obj ) const
 {
 	//Create inverted bonuses.
 	BattlePlanBonusesData bonus;
-	bonus.m_armorScalar = 1.0f / __max( m_battlePlanBonuses->m_armorScalar, 0.01f );
-	bonus.m_sightRangeScalar = 1.0f / __max( m_battlePlanBonuses->m_sightRangeScalar, 0.01f );
+	bonus.m_armorScalar = 1.0f / std::max( 0.01f, m_battlePlanBonuses->m_armorScalar );
+	bonus.m_sightRangeScalar = 1.0f / std::max( 0.01f, m_battlePlanBonuses->m_sightRangeScalar );
 	bonus.m_bombardment = -ALL_PLANS; //Safe to remove as it clears the weapon bonus flag
 	bonus.m_searchAndDestroy = -ALL_PLANS; //Safe to remove as it clears the weapon bonus flag
 	bonus.m_holdTheLine = -ALL_PLANS; //Safe to remove as it clears the weapon bonus flag

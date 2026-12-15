@@ -15,6 +15,10 @@ endif()
 if(RTS_BUILD_OPTION_MODERN_MEDIA)
     target_compile_definitions(core_config INTERFACE RTS_HAS_MODERN_MEDIA)
 endif()
+# unichar stays wchar_t on macOS and Linux. Every target needs it, the dependencies included, so it is set before they are added.
+if(NOT WIN32)
+    add_compile_definitions(GENONLINE_UNICHAR_WCHAR)
+endif()
 set(RTS_SOURCE_URL "https://github.com/community-outpost/genonline-client" CACHE STRING "Public repository of this source that the audio library notice names as the source of the build.")
 
 add_feature_info(OptimizedBuild RTS_BUILD_OPTION_OPTIMIZED "Aggressive Release optimization")

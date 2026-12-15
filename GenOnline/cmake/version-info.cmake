@@ -108,6 +108,12 @@ function(genonline_version_info target game description)
     configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Version.rc.in" "${_out}" @ONLY)
     target_sources(${target} PRIVATE "${_out}")
 
+    # RTS.RC includes the FileInfo.rc of cmake/fileinfo.cmake, and a binary holds only one version resource.
+    # An empty FileInfo.rc ahead of that one on the resource include path leaves this resource as the only one.
+    set(_shadow "${CMAKE_CURRENT_BINARY_DIR}/genonline_fileinfo")
+    file(CONFIGURE OUTPUT "${_shadow}/FileInfo.rc" CONTENT "// The version resource is genonline_version.rc.\n" @ONLY)
+    target_include_directories(${target} BEFORE PRIVATE "$<$<COMPILE_LANGUAGE:RC>:${_shadow}>")
+
     # A new commit changes the git index, so CMake configures again and the resource follows.
     _genonline_git_output(_index_path rev-parse --git-path index)
     if(NOT _index_path STREQUAL "")

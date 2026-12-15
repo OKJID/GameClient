@@ -57,6 +57,25 @@ static unsigned To_D3D_Texcoord_Index(RenderTexcoordSource source)
     return D3DTSS_TCI_PASSTHRU;
 }
 
+static unsigned To_D3D_Texture_Transform_Flags(unsigned coord_count)
+{
+    switch (coord_count)
+    {
+    case 0:
+        return D3DTTFF_DISABLE;
+    case 1:
+        return D3DTTFF_COUNT1;
+    case 2:
+        return D3DTTFF_COUNT2;
+    case 3:
+        return D3DTTFF_COUNT3;
+    case 4:
+        return D3DTTFF_COUNT4;
+    }
+    WWASSERT(0);
+    return D3DTTFF_DISABLE;
+}
+
 static D3DCMPFUNC To_D3D_Compare(RenderCompare compare)
 {
     switch (compare)
@@ -790,18 +809,20 @@ void Renderer::Set_Transform(RenderTransform transform, const Matrix3D & m)
 
 void Renderer::Set_Texture_Transform(unsigned stage, const Matrix4x4 & m)
 {
+    WWASSERT(stage < MAX_TEXTURE_STAGES);
     DX8Wrapper::Set_Transform(static_cast<D3DTRANSFORMSTATETYPE>(D3DTS_TEXTURE0 + stage), m);
 }
 
 void Renderer::Set_Texture_Coord_Source(unsigned stage, RenderTexcoordSource source, unsigned uv_array_index)
 {
+    WWASSERT(stage < MAX_TEXTURE_STAGES);
     DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_TEXCOORDINDEX, To_D3D_Texcoord_Index(source) | uv_array_index);
 }
 
 void Renderer::Set_Texture_Transform_Count(unsigned stage, unsigned coord_count)
 {
-    const unsigned flags = coord_count == 0 ? D3DTTFF_DISABLE : coord_count;
-    DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_TEXTURETRANSFORMFLAGS, flags);
+    WWASSERT(stage < MAX_TEXTURE_STAGES);
+    DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_TEXTURETRANSFORMFLAGS, To_D3D_Texture_Transform_Flags(coord_count));
 }
 
 void Renderer::Get_Transform(RenderTransform transform, Matrix4x4 & m)
@@ -1162,7 +1183,7 @@ bool Renderer::Is_Legacy_Voodoo3()
 int Renderer::Get_Max_Texture_Size()
 {
     const D3DCAPS8 & caps = DX8Wrapper::Get_Current_Caps()->Get_DX8_Caps();
-    return (int)min(caps.MaxTextureWidth, caps.MaxTextureHeight);
+    return (int)std::min(caps.MaxTextureWidth, caps.MaxTextureHeight);
 }
 
 void Renderer::Begin_Device_Statistics()

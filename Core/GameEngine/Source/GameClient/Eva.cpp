@@ -32,6 +32,7 @@
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 #include "GameLogic/GameLogic.h"
+#include <Utility/erase_adapter.h>
 
 
 //-------------------------------------------------------------------------------------------------
@@ -39,6 +40,8 @@ const char *const TheEvaMessageNames[] =
 {
 	"LOWPOWER",
 	"INSUFFICIENTFUNDS",
+
+	// TheSuperHackers @info Added in Zero Hour, with legacy names for Generals data in INI::parseEvaEvent:
 	"SUPERWEAPONDETECTED_OWN_PARTICLECANNON",
 	"SUPERWEAPONDETECTED_OWN_NUKE",
 	"SUPERWEAPONDETECTED_OWN_SCUDSTORM",
@@ -66,16 +69,20 @@ const char *const TheEvaMessageNames[] =
   "SUPERWEAPONREADY_ENEMY_PARTICLECANNON",
   "SUPERWEAPONREADY_ENEMY_NUKE",
   "SUPERWEAPONREADY_ENEMY_SCUDSTORM",
+
 	"BUILDINGLOST",
 	"BASEUNDERATTACK",
 	"ALLYUNDERATTACK",
 	"BEACONDETECTED",
+
+	// TheSuperHackers @info Added in Zero Hour:
   "ENEMYBLACKLOTUSDETECTED",
   "ENEMYJARMENKELLDETECTED",
   "ENEMYCOLONELBURTONDETECTED",
   "OWNBLACKLOTUSDETECTED",
   "OWNJARMENKELLDETECTED",
   "OWNCOLONELBURTONDETECTED",
+
 	"UNITLOST",
 	"GENERALLEVELUP",
 	"VEHICLESTOLEN",
@@ -83,6 +90,8 @@ const char *const TheEvaMessageNames[] =
 	"CASHSTOLEN",
 	"UPGRADECOMPLETE",
 	"BUILDINGBEINGSTOLEN",
+
+	// TheSuperHackers @info Added in Zero Hour:
 	"BUILDINGSABOTAGED",
   "SUPERWEAPONLAUNCHED_OWN_GPS_SCRAMBLER",
   "SUPERWEAPONLAUNCHED_ALLY_GPS_SCRAMBLER",
@@ -155,6 +164,33 @@ const ShouldPlayFunc Eva::s_shouldPlayFuncs[] =
   Eva::shouldPlayGenericHandler,
 };
 
+#if RTS_GENERALS
+//-------------------------------------------------------------------------------------------------
+// TheSuperHackers @info Generals INI data uses one event name per superweapon for all launches.
+// Copy its settings to the separate Own, Ally and Enemy launch events used by the shared code.
+// Map the legacy detected names only to the Enemy events, matching Generals behavior.
+struct EvaLegacyEventName
+{
+	const char *m_name;
+	EvaMessage m_message;
+};
+
+static const EvaLegacyEventName TheEvaLegacyEventNames[] =
+{
+	{ "SUPERWEAPONDETECTED_PARTICLECANNON", EVA_SuperweaponDetected_Enemy_ParticleCannon },
+	{ "SUPERWEAPONDETECTED_NUKE", EVA_SuperweaponDetected_Enemy_Nuke },
+	{ "SUPERWEAPONDETECTED_SCUDSTORM", EVA_SuperweaponDetected_Enemy_ScudStorm },
+	{ "SUPERWEAPONLAUNCHED_PARTICLECANNON", EVA_SuperweaponLaunched_Own_ParticleCannon },
+	{ "SUPERWEAPONLAUNCHED_PARTICLECANNON", EVA_SuperweaponLaunched_Ally_ParticleCannon },
+	{ "SUPERWEAPONLAUNCHED_PARTICLECANNON", EVA_SuperweaponLaunched_Enemy_ParticleCannon },
+	{ "SUPERWEAPONLAUNCHED_NUKE", EVA_SuperweaponLaunched_Own_Nuke },
+	{ "SUPERWEAPONLAUNCHED_NUKE", EVA_SuperweaponLaunched_Ally_Nuke },
+	{ "SUPERWEAPONLAUNCHED_NUKE", EVA_SuperweaponLaunched_Enemy_Nuke },
+	{ "SUPERWEAPONLAUNCHED_SCUDSTORM", EVA_SuperweaponLaunched_Own_ScudStorm },
+	{ "SUPERWEAPONLAUNCHED_SCUDSTORM", EVA_SuperweaponLaunched_Ally_ScudStorm },
+	{ "SUPERWEAPONLAUNCHED_SCUDSTORM", EVA_SuperweaponLaunched_Enemy_ScudStorm },
+};
+#endif
 
 //------------------------------------------------------------------------------ INI::parseEvaEvent
 void INI::parseEvaEvent( INI* ini )
@@ -164,6 +200,36 @@ void INI::parseEvaEvent( INI* ini )
 	// read the name
 	const char* c = ini->getNextToken();
 	name.set( c );
+
+#if RTS_GENERALS
+	Bool isLegacyName = FALSE;
+	EvaCheckInfo *legacyCheck = nullptr;
+	for (size_t i = 0; i < ARRAY_SIZE(TheEvaLegacyEventNames); ++i)
+	{
+		if (name.compareNoCase(TheEvaLegacyEventNames[i].m_name) != 0)
+			continue;
+
+		isLegacyName = TRUE;
+		EvaCheckInfo *check = TheEva->newEvaCheckInfo( Eva::messageToName( TheEvaLegacyEventNames[i].m_message ) );
+		if (!check) {
+			// could be null because it already exists.
+			continue;
+		}
+
+		if (legacyCheck) {
+			// copy the definition parsed for the first message of this legacy name
+			*check = *legacyCheck;
+			check->m_message = TheEvaLegacyEventNames[i].m_message;
+		} else {
+			// parse the ini definition
+			ini->initFromINI( check, check->getFieldParse() );
+			legacyCheck = check;
+		}
+	}
+
+	if (isLegacyName)
+		return;
+#endif
 
 	EvaCheckInfo *check = TheEva->newEvaCheckInfo( name );
 	if (!check) {
@@ -274,10 +340,7 @@ void Eva::reset()
 	m_previousBuildingCount = 0;
 
 	// remove all pending counters, etc, here.
-	EvaCheckVecIt it;
-	for (it = m_checks.begin(); it != m_checks.end(); /* empty */) {
-		it = m_checks.erase(it);
-	}
+	m_checks.clear();
 
 	// remove all things flagged as "need to play"
 	for (Int i = 0; i < EVA_COUNT; ++i) {
@@ -467,25 +530,30 @@ void Eva::playMessage(EvaMessage messageToTest, UnsignedInt currentFrame)
 }
 
 //-------------------------------------------------------------------------------------------------
-void Eva::processPlayingMessages(UnsignedInt currentFrame)
+struct EvaCheckIsFinished
 {
-	// First pass, remove all the objects that can check after this frame.
-	EvaCheckVecIt it;
-	for (it = m_checks.begin(); it != m_checks.end(); /* empty */) {
+	explicit EvaCheckIsFinished(UnsignedInt currentFrame) : m_currentFrame(currentFrame) {}
+
+	Bool operator()(const EvaCheck& check) const
+	{
 		// These are requests that will be available next frame because they've played.
-		if (it->m_timeForNextCheck <= currentFrame + 1 && it->m_alreadyPlayed) {
-			it = m_checks.erase(it);
-			continue;
+		if (check.m_timeForNextCheck <= m_currentFrame + 1 && check.m_alreadyPlayed)
+		{
+			return true;
 		}
 
 		// These are requests that never got a chance to play and have since expired.
-		if (it->m_triggeredOnFrame + it->m_evaInfo->m_framesToExpire <= currentFrame && !it->m_alreadyPlayed) {
-			it = m_checks.erase(it);
-			continue;
-		}
-
-		++it;
+		return check.m_triggeredOnFrame + check.m_evaInfo->m_framesToExpire <= m_currentFrame && !check.m_alreadyPlayed;
 	}
+
+	UnsignedInt m_currentFrame;
+};
+
+//-------------------------------------------------------------------------------------------------
+void Eva::processPlayingMessages(UnsignedInt currentFrame)
+{
+	// First pass, remove all the objects that can check after this frame.
+	std::erase_if(m_checks, EvaCheckIsFinished(currentFrame));
 
 	// It's possible, although unlikely, that we removed everything in the list.
 	if (m_checks.begin() == m_checks.end()) {
@@ -501,7 +569,7 @@ void Eva::processPlayingMessages(UnsignedInt currentFrame)
 	EvaCheckVecIt storedIt = m_checks.end();
 
 	UnsignedInt highestPriority = 0;
-	for (it = m_checks.begin(); it != m_checks.end(); ++it) {
+	for (EvaCheckVecIt it = m_checks.begin(); it != m_checks.end(); ++it) {
 		if (it->m_evaInfo->m_priority > highestPriority && !it->m_alreadyPlayed) {
 			storedIt = it;
 			highestPriority = it->m_evaInfo->m_priority;

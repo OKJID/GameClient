@@ -50,6 +50,8 @@
 #include "GameLogic/ObjectCreationList.h"
 #include "GameLogic/Weapon.h"
 
+#include <Utility/algorithm_adapter.h>
+
 
 const Real BEGIN_MIDPOINT_RATIO = 0.35f;
 const Real END_MIDPOINT_RATIO = 0.65f;
@@ -184,7 +186,7 @@ Int SlowDeathBehavior::getProbabilityModifier( const DamageInfo *damageInfo ) co
 	// GenOnline @bugfix bobtista 03/12/2026 An out of range value converts to the x86 result so arm64 builds compute the same modifier.
 	Int overkillModifier = (overkillScaled >= -2147483648.0f && overkillScaled < 2147483648.0f) ? (Int)overkillScaled : (Int)0x80000000;
 
-	return max( getSlowDeathBehaviorModuleData()->m_probabilityModifier + overkillModifier, 1 );
+	return std::max( 1, getSlowDeathBehaviorModuleData()->m_probabilityModifier + overkillModifier );
 }
 
 //-------------------------------------------------------------------------------------------------

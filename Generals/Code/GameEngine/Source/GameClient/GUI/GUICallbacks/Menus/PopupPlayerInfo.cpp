@@ -64,6 +64,8 @@
 #endif
 #include "WWDownload/Registry.h"
 
+#include <Utility/algorithm_adapter.h>
+
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
 // window ids ------------------------------------------------------------------------------
@@ -544,7 +546,7 @@ void InsertBattleHonor(GameWindow *list, const Image *image, Bool enabled, Int i
 	{
 		column = 0;
 		row = row + 1 + rowsToSkip;
-		rowsToSkip = max(rowsToSkip-1, 0);
+		rowsToSkip = std::max(0, rowsToSkip-1);
 	}
 }
 
@@ -775,7 +777,7 @@ Int CalculateRank( const PSPlayerStats& stats )
 		rankPoints += 1 * TheRankPointValues->m_completedSoloCampaigns;
 	}
 
-	rankPoints = max(0, rankPoints); // clip off negative values, since discons can push us below 0.
+	rankPoints = std::max(rankPoints, 0); // clip off negative values, since discons can push us below 0.
 
 	return rankPoints;
 
@@ -955,7 +957,7 @@ void PopulatePlayerInfoWindows( AsciiString parentWindowName )
 #endif
 	if(win)
 	{
-		Int streak = max(stats.lossesInARow, stats.winsInARow);
+		Int streak = std::max(stats.winsInARow, stats.lossesInARow);
 		uStr.format(L"%d", streak);
 		GadgetStaticTextSetText(win, uStr);
 	}

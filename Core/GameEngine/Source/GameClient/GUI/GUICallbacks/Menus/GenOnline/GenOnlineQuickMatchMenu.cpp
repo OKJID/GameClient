@@ -869,10 +869,10 @@ static void saveQuickMatchOptions()
 	{
 		GadgetComboBoxGetSelectedPos(comboBoxSide, &selected);
 		item = (Int)(intptr_t)GadgetComboBoxGetItemData(comboBoxSide, selected);
-		pref.setSide(max(0, item));
+		pref.setSide(std::max(0, item));
 	}
 	GadgetComboBoxGetSelectedPos(comboBoxColor, &selected);
-	pref.setColor(max(0, selected));
+	pref.setColor(std::max(0, selected));
 
 	GadgetComboBoxGetSelectedPos(comboBoxMaxDisconnects, &selected);
 	pref.setMaxDisconnects(selected);
@@ -1040,7 +1040,7 @@ void GenOnlineQuickMatchMenuInit( WindowLayout *layout, void *userData )
 		s.format(L"%d", MAX_DISCONNECTS[i]);
 		GadgetComboBoxAddEntry( comboBoxMaxDisconnects, s, c );
 	}
-	Int maxDisconIndex = max(0, pref.getMaxDisconnects());
+	Int maxDisconIndex = std::max(0, pref.getMaxDisconnects());
 	GadgetComboBoxSetSelectedPos(comboBoxMaxDisconnects, maxDisconIndex);
 
 	GadgetComboBoxReset( comboBoxMaxPing );
@@ -1794,7 +1794,7 @@ WindowMsgHandledType GenOnlineQuickMatchMenuSystem( GameWindow *window, Unsigned
 						if (ladderID == 0)
 						{
 							// no ladder selected - enable buttons
-							GadgetComboBoxSetSelectedPos(comboBoxNumPlayers, max(0, pref.getNumPlayers()/2-1));
+							GadgetComboBoxSetSelectedPos(comboBoxNumPlayers, std::max(0, pref.getNumPlayers()/2-1));
 							comboBoxNumPlayers->winEnable( TRUE );
 							populateQMSideComboBox(pref.getSide()); // this will set side to random and disable if necessary
 						}

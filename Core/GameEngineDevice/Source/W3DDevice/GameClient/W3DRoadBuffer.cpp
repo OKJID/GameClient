@@ -68,6 +68,8 @@
 #include "WW3D2/mesh.h"
 #include "WW3D2/meshmdl.h"
 
+#include <Utility/algorithm_adapter.h>
+
 static const Real TEE_WIDTH_ADJUSTMENT = 1.03f;
 
 
@@ -3126,7 +3128,8 @@ void W3DRoadBuffer::allocateRoadBuffers()
 	m_maxRoadSegments = TheGlobalData->m_maxRoadSegments;
 	m_maxRoadVertex = TheGlobalData->m_maxRoadVertex;
 	m_maxRoadIndex = TheGlobalData->m_maxRoadIndex;
-	m_maxRoadTypes = TheGlobalData->m_maxRoadTypes;
+	// TheSuperHackers @bugfix Jaredl-Dev 27/11/2026 Ensure m_maxRoadTypes fits all roads defined in Roads.ini.
+	m_maxRoadTypes = std::max(TheTerrainRoads->roadCount(), TheGlobalData->m_maxRoadTypes);
 
 #ifdef LOAD_TEST_ASSETS
 	m_maxRoadTypes+=4;

@@ -128,6 +128,8 @@
 #include <chrono>
 #include "WW3D2/ww3d.h"
 #endif
+#include <Utility/algorithm_adapter.h>
+
 
 //-------------------------------------------------------------------------------------------------
 
@@ -771,11 +773,7 @@ void GameEngine::init()
 		//
 		if (TheMapCache && TheGlobalData->m_shellMapOn)
 		{
-			AsciiString lowerName = TheGlobalData->m_shellMapName;
-			lowerName.toLower();
-
-			MapCache::const_iterator it = TheMapCache->find(lowerName);
-			if (it == TheMapCache->end())
+			if (TheMapCache->findMap(TheGlobalData->m_shellMapName) == nullptr)
 			{
 				TheWritableGlobalData->m_shellMapOn = FALSE;
 			}
@@ -917,7 +915,7 @@ Bool GameEngine::canUpdateRegularGameLogic(UnsignedInt logicTimeQueryFlags)
 		{
 			const Real targetFrameTime = 1.0f / logicTimeScaleFps;
 			const Real owed = TheFramePacer->getUpdateTime() - targetFrameTime;
-			m_logicTimeAccumulator = owed >= targetFrameTime ? min(owed, targetFrameTime * (catchUpFrames - 1)) : 0.0f;
+			m_logicTimeAccumulator = owed >= targetFrameTime ? std::min(owed, targetFrameTime * (catchUpFrames - 1)) : 0.0f;
 		}
 #endif
 		// Logic time scale is uncapped or larger equal Render FPS. Update straight away.
@@ -932,9 +930,9 @@ Bool GameEngine::canUpdateRegularGameLogic(UnsignedInt logicTimeQueryFlags)
 		// one drawn frame credits up to the catch-up frames of the quality level and the catch-up loop spends the rest
 		// the bound only holds a backlog the loop could not spend and never applies at 1
 		const Real maxCredit = targetFrameTime * catchUpFrames;
-		m_logicTimeAccumulator = min(m_logicTimeAccumulator + min(TheFramePacer->getUpdateTime(), maxCredit), maxCredit + targetFrameTime);
+		m_logicTimeAccumulator = std::min(m_logicTimeAccumulator + std::min(TheFramePacer->getUpdateTime(), maxCredit), maxCredit + targetFrameTime);
 #else
-		m_logicTimeAccumulator += min(TheFramePacer->getUpdateTime(), targetFrameTime);
+		m_logicTimeAccumulator += std::min(targetFrameTime, TheFramePacer->getUpdateTime());
 #endif
 
 		if (m_logicTimeAccumulator >= targetFrameTime)

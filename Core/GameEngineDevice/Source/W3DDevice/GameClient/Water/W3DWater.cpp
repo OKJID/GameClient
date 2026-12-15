@@ -2951,6 +2951,7 @@ void WaterRenderObjClass::drawRiverWater(PolygonTrigger *pTrig)
 
 	//In additive blending we need to use the alpha at the edges of river to darken
 	//rgb instead.
+	// TheSuperHackers @info bobtista 11/12/2026 Destination factor One matches _PresetAdditiveShader set in setupJbaWaterShader.
 	if (TheWaterTransparency->m_additiveBlend)
 		Renderer::Set_Blend_Factors(RenderBlend_SrcAlpha, RenderBlend_One);
 
@@ -2967,19 +2968,11 @@ void WaterRenderObjClass::drawRiverWater(PolygonTrigger *pTrig)
 
 
 	if (wireframeForDebug) {
-#if defined(GGC_RENDER_BACKEND_BGFX)
 		Renderer::Set_Fill_Mode(RenderFillMode_Wireframe);
-#else
-		DX8Wrapper::_Get_D3D_Device8()->SetRenderState(D3DRS_FILLMODE,D3DFILL_WIREFRAME);
-#endif
 	}
 	Renderer::Draw_Triangles(	0,rectangleCount*2, 0,	(rectangleCount+1)*2);
 	if (wireframeForDebug) {
-#if defined(GGC_RENDER_BACKEND_BGFX)
 		Renderer::Set_Fill_Mode(RenderFillMode_Solid);
-#else
-		DX8Wrapper::_Get_D3D_Device8()->SetRenderState(D3DRS_FILLMODE,D3DFILL_SOLID);
-#endif
 	}
 
 	if (m_riverWaterPixelShader) Renderer::Set_Pixel_Shader_Raw(0);
@@ -3339,12 +3332,14 @@ void WaterRenderObjClass::drawTrapezoidWater(Vector3 points[4])
 
 	//If video card supports it and it's enabled, feather the water edge using destination alpha
 	if (Renderer::Get_Back_Buffer_Format() == WW3D_FORMAT_A8R8G8B8 && TheGlobalData->m_showSoftWaterEdge && TheWaterTransparency->m_transparentWaterDepth !=0)
-	{		if (!TheWaterTransparency->m_additiveBlend)
+	{
+			if (!TheWaterTransparency->m_additiveBlend)
 			{
 				Renderer::Set_Blend_Factors(RenderBlend_DestAlpha, RenderBlend_InvDestAlpha);
 			}
 			else
 			{
+				// TheSuperHackers @info bobtista 11/12/2026 Destination factor One matches _PresetAdditiveShader set in setupFlatWaterShader.
 				Renderer::Set_Blend_Factors(RenderBlend_DestAlpha, RenderBlend_One);
 			}
 	}
@@ -3387,11 +3382,11 @@ void WaterRenderObjClass::drawTrapezoidWater(Vector3 points[4])
 
 #if !defined(GGC_RENDER_BACKEND_BGFX)
 	if (false) {
-		DX8Wrapper::_Get_D3D_Device8()->SetRenderState(D3DRS_FILLMODE,D3DFILL_WIREFRAME);
+		Renderer::Set_Fill_Mode(RenderFillMode_Wireframe);
 		m_pDev->SetRenderState(D3DRS_ALPHABLENDENABLE , false);
 		Renderer::Draw_Triangles(	0,rectangleCount*2, 0,	(rectangleCount+1)*2);
 		m_pDev->SetRenderState(D3DRS_ALPHABLENDENABLE , true);
-		DX8Wrapper::_Get_D3D_Device8()->SetRenderState(D3DRS_FILLMODE,D3DFILL_SOLID);
+		Renderer::Set_Fill_Mode(RenderFillMode_Solid);
 	}
 #endif
 

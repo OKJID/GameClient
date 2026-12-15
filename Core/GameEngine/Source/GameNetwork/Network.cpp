@@ -60,6 +60,8 @@
 #include "Common/AdaptiveQuality.h"
 #endif
 
+#include <Utility/algorithm_adapter.h>
+
 
 #if defined(DEBUG_CRC) && !RETAIL_COMPATIBLE_NETWORKING
 Int NET_CRC_INTERVAL = 1;
@@ -454,9 +456,9 @@ void Network::init()
 
 	m_lastFrame = 0;
 #if defined(GENONLINE)
-	m_runAhead = min(max(30, MIN_RUNAHEAD), MAX_FRAMES_AHEAD / 2); ///< @todo: don't hard-code the run-ahead.
+	m_runAhead = std::min(MAX_FRAMES_AHEAD / 2, std::max(MIN_RUNAHEAD, 30)); ///< @todo: don't hard-code the run-ahead.
 #else
-	m_runAhead = min(max(30, MIN_RUNAHEAD), MAX_FRAMES_AHEAD/2); ///< @todo: don't hard-code the run-ahead.
+	m_runAhead = std::min(MAX_FRAMES_AHEAD/2, std::max(MIN_RUNAHEAD, 30)); ///< @todo: don't hard-code the run-ahead.
 #endif
 #if defined(GENONLINE)
 	m_frameRate = LOGICFRAMES_PER_SECOND; // the logic rate update() sets once the match runs
@@ -1303,9 +1305,9 @@ void Network::updatePace() {
 	const Real share = (1.0f - PACE_FLOOR_SPEED) / (Real)lowFrames;
 	const Real target = 1.0f - share * (Real)shortFrames;
 	if (target < m_paceSpeed) {
-		m_paceSpeed = max(target, m_paceSpeed - (1.0f - PACE_FLOOR_SPEED) / (Real)PACE_SLOW_FRAMES);
+		m_paceSpeed = std::max(target, m_paceSpeed - (1.0f - PACE_FLOOR_SPEED) / (Real)PACE_SLOW_FRAMES);
 	} else {
-		m_paceSpeed = min(target, m_paceSpeed + (1.0f - PACE_FLOOR_SPEED) / (Real)PACE_RECOVER_FRAMES);
+		m_paceSpeed = std::min(target, m_paceSpeed + (1.0f - PACE_FLOOR_SPEED) / (Real)PACE_RECOVER_FRAMES);
 	}
 }
 #endif

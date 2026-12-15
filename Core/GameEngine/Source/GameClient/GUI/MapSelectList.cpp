@@ -137,7 +137,7 @@ MapSelectSize getMapSizeClass( const MapMetaData &mapData )
 {
 	const Real width = mapData.m_extent.hi.x - mapData.m_extent.lo.x;
 	const Real height = mapData.m_extent.hi.y - mapData.m_extent.lo.y;
-	const Real extent = max(width, height);
+	const Real extent = std::max(width, height);
 	if (extent < MAP_SIZE_MEDIUM_MIN_EXTENT)
 		return MAP_SIZE_SMALL;
 	if (extent < MAP_SIZE_LARGE_MIN_EXTENT)
@@ -417,7 +417,7 @@ static void drawMapSelectListbox( GameWindow *window, WinInstanceData *instData 
 	const Int inset = GameWindowManager::winScaleLayoutSize(TEXT_X_OFFSET) * 2;
 	if (s_emptyString->getFont() != window->winGetFont())
 		s_emptyString->setFont(window->winGetFont());
-	s_emptyString->setWordWrap(max(1, width - inset * 2));
+	s_emptyString->setWordWrap(std::max(1, width - inset * 2));
 	s_emptyString->setWordWrapCentered(TRUE);
 	Int textWidth = 0;
 	Int textHeight = 0;
@@ -558,9 +558,9 @@ static Int cellImageSize( GameWindow *listbox, Int column, const Image *image )
 {
 	// GenOnline @tweak arcticdolphin 08/11/2026 The art size is in layout units, so it grows with the screen like the map icons.
 	Int size = GameWindowManager::winScaleLayoutSize( image ? image->getImageWidth() : 10 );
-	size = min(size, GadgetListBoxGetColumnWidth(listbox, column));
-	size = min(size, TheWindowManager->winFontHeight(listbox->winGetFont()));
-	return max(size, 1);
+	size = std::min(size, GadgetListBoxGetColumnWidth(listbox, column));
+	size = std::min(size, TheWindowManager->winFontHeight(listbox->winGetFont()));
+	return std::max(size, 1);
 }
 
 // Clicks in the star column toggle the favourite instead of selecting the row.
@@ -1127,7 +1127,7 @@ void MapSelectList::repopulate( const AsciiString &mapToSelect )
 		entry.m_path = path;
 		entry.m_name = mapData.m_displayName;
 		entry.m_numPlayers = mapData.m_numPlayers;
-		entry.m_extent = max(mapData.m_extent.hi.x - mapData.m_extent.lo.x, mapData.m_extent.hi.y - mapData.m_extent.lo.y);
+		entry.m_extent = std::max(mapData.m_extent.hi.x - mapData.m_extent.lo.x, mapData.m_extent.hi.y - mapData.m_extent.lo.y);
 		entry.m_favourite = favourite;
 		entries.push_back(entry);
 	}
@@ -1153,7 +1153,7 @@ void MapSelectList::repopulate( const AsciiString &mapToSelect )
 	Int selection = count > 0 ? 0 : -1;
 
 	GadgetListBoxReset(m_listbox);
-	GadgetListBoxSetListLength(m_listbox, max(count, 1));
+	GadgetListBoxSetListLength(m_listbox, std::max(count, 1));
 	{
 		GadgetListBoxBatchAddScope batch(m_listbox);
 		for (Int i = 0; i < count; ++i)
@@ -1207,7 +1207,7 @@ void MapSelectList::repopulate( const AsciiString &mapToSelect )
 
 		if (selection < topIndex || selection >= bottomIndex)
 		{
-			GadgetListBoxSetTopVisibleEntry(m_listbox, max(0, selection - max(1, rowsOnScreen / 2)));
+			GadgetListBoxSetTopVisibleEntry(m_listbox, std::max(0, selection - std::max(1, rowsOnScreen / 2)));
 		}
 	}
 }

@@ -387,7 +387,7 @@ void GenOnlineInsertBattleHonor(GameWindow *list, const Image *image, Bool enabl
 		column = 0;
 		// A spacer row above each honor row holds the extra data of its honors and keeps the rows evenly apart.
 		row = row + 1 + rowsToSkip;
-		rowsToSkip = max(rowsToSkip-1, 0);
+		rowsToSkip = std::max(rowsToSkip-1, 0);
 		GadgetListBoxAddEntryImage(list, NULL, row, 0, 10, 10, TRUE, GameMakeColor(255,255,255,255));
 		++row;
 	}
@@ -805,7 +805,7 @@ void GenOnlinePopulatePlayerInfoWindows( AsciiString parentWindowName )
 			win = findWindow(parentWindow, parentWindowName, "StaticTextStreakValue");
 			if (win)
 			{
-				Int streak = max(stats.lossesInARow, stats.winsInARow);
+				Int streak = std::max(stats.lossesInARow, stats.winsInARow);
 				uStr.format(L"%d", streak);
 				GadgetStaticTextSetText(win, uStr);
 			}

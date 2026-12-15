@@ -87,6 +87,8 @@ static Int runAheadCap(const NetworkSettings &settings)
 }
 #endif
 
+#include <Utility/algorithm_adapter.h>
+
 static Bool hasValidTransferFileExtension(const AsciiString& filePath)
 {
 	static const char* const validExtensions[] = {
@@ -1752,7 +1754,7 @@ void ConnectionManager::processRunAheadMetrics(NetRunAheadMetricsCommandMsg *msg
 		if (timeGetTime() >= m_ctlIgnoreUntil) {
 			for (Int sender = 0; sender < MAX_SLOTS; ++sender) {
 				// NO_CUSHION is above any cushion, the lowest report of the window wins
-				m_ctlMin[playerID][sender] = min(m_ctlMin[playerID][sender], msg->getCushionMin(sender));
+				m_ctlMin[playerID][sender] = std::min(m_ctlMin[playerID][sender], msg->getCushionMin(sender));
 				m_ctlReportLate[playerID] += msg->getLate(sender);
 			}
 			m_ctlReportStall[playerID] += msg->getStallMs();
@@ -2088,7 +2090,7 @@ void ConnectionManager::processFileProgress(NetFileProgressCommandMsg *msg)
 	}
 	const UnsignedShort fileID = msg->getFileID();
 	const Int oldProgress = s_fileProgressMap[playerID][fileID];
-	s_fileProgressMap[playerID][fileID] = max(oldProgress, msg->getProgress());
+	s_fileProgressMap[playerID][fileID] = std::max(msg->getProgress(), oldProgress);
 }
 
 void ConnectionManager::processProgress( NetProgressCommandMsg *msg )
@@ -2139,7 +2141,7 @@ void ConnectionManager::processFrameInfo(NetFrameCommandMsg *msg) {
 				// frame infos of one packet share the ms
 				enum { PACE_SAME_BURST_MS = 2, PACE_GAP_SAMPLE_CAP_MS = 100 };	// caps the gap sample
 				if (m_paceLastFreshMs[playerID] != 0 && (cushionTime - m_paceLastFreshMs[playerID]) >= PACE_SAME_BURST_MS) {
-					const Real gap = (Real)min<time_t>(cushionTime - m_paceLastFreshMs[playerID], PACE_GAP_SAMPLE_CAP_MS);
+					const Real gap = (Real)std::min<time_t>(cushionTime - m_paceLastFreshMs[playerID], PACE_GAP_SAMPLE_CAP_MS);
 					if (m_paceGapAvgMs[playerID] <= 0.0f) {
 						m_paceGapAvgMs[playerID] = gap;
 						m_paceGapDevMs[playerID] = gap * 0.5f;
@@ -2151,7 +2153,7 @@ void ConnectionManager::processFrameInfo(NetFrameCommandMsg *msg) {
 				}
 				m_paceLastFreshMs[playerID] = cushionTime;
 				if (msg->getExecutionFrame() >= m_ctlValidFromExec[playerID]) {
-					m_ctlWindowMin[playerID] = min(m_ctlWindowMin[playerID], cushion);
+					m_ctlWindowMin[playerID] = std::min(m_ctlWindowMin[playerID], cushion);
 					if (cushion <= 0) {
 						++m_ctlLateCount[playerID];
 					}
@@ -2937,7 +2939,7 @@ Int ConnectionManager::applyDecreaseHold(Int oldRunAhead, Int askedRunAhead, Int
 		return askedRunAhead;
 	}
 	if (decreaseAfter > 0 && askedRunAhead < oldRunAhead) {
-		m_runAheadLowerPeak = (m_runAheadLowerCount == 0) ? askedRunAhead : max(m_runAheadLowerPeak, askedRunAhead);
+		m_runAheadLowerPeak = (m_runAheadLowerCount == 0) ? askedRunAhead : std::max(m_runAheadLowerPeak, askedRunAhead);
 		++m_runAheadLowerCount;
 		if (m_runAheadLowerCount >= decreaseAfter) {
 			m_runAheadLowerCount = 0;
@@ -3141,7 +3143,7 @@ Int ConnectionManager::decideControllerRunAhead(Int oldRunAhead, Int formulaRunA
 			m_ctlScreenshotSeen = TRUE;
 		}
 		for (Int sender = 0; sender < MAX_SLOTS; ++sender) {
-			m_ctlMin[m_localSlot][sender] = min(m_ctlMin[m_localSlot][sender], ownLowest[sender]);
+			m_ctlMin[m_localSlot][sender] = std::min(m_ctlMin[m_localSlot][sender], ownLowest[sender]);
 			m_ctlReportLate[m_localSlot] += ownLate[sender];
 		}
 		m_ctlReportStall[m_localSlot] += ownStallMs;
@@ -3172,7 +3174,7 @@ Int ConnectionManager::decideControllerRunAhead(Int oldRunAhead, Int formulaRunA
 			continue;
 		}
 		late += m_ctlReportLate[a];
-		stallMs = max(stallMs, m_ctlReportStall[a]);
+		stallMs = std::max(stallMs, m_ctlReportStall[a]);
 		for (Int b = a + 1; b < MAX_SLOTS; ++b) {
 			if (b != m_localSlot && !isPlayerConnected(b)) {
 				continue;
@@ -3194,7 +3196,7 @@ Int ConnectionManager::decideControllerRunAhead(Int oldRunAhead, Int formulaRunA
 	Int slowFps = 0;
 	Int slowCushion = noCushion;
 	{
-		const Int lagFrames = max<Int>(SLOW_PRODUCER_MIN_LAG_FRAMES, oldRunAhead / 4);
+		const Int lagFrames = std::max<Int>(SLOW_PRODUCER_MIN_LAG_FRAMES, oldRunAhead / 4);
 		for (Int p = 0; p < MAX_SLOTS && slowSlot < 0; ++p) {
 			if (p != m_localSlot && !isPlayerConnected(p)) {
 				continue;
@@ -3202,7 +3204,7 @@ Int ConnectionManager::decideControllerRunAhead(Int oldRunAhead, Int formulaRunA
 			Int ownCushion = noCushion;
 			for (Int sender = 0; sender < MAX_SLOTS; ++sender) {
 				if (sender != p) {
-					ownCushion = min(ownCushion, m_ctlMin[p][sender]);
+					ownCushion = std::min(ownCushion, m_ctlMin[p][sender]);
 				}
 			}
 			const Bool lowFps = m_fpsAverages[p] > 0 && m_fpsAverages[p] < SLOW_PRODUCER_FPS;
@@ -3235,7 +3237,7 @@ Int ConnectionManager::decideControllerRunAhead(Int oldRunAhead, Int formulaRunA
 	const Int twiceShort = 2 * oldRunAhead - minSum;
 	Int need = havePair ? (((twiceShort >= 0) ? ((twiceShort + 1) / 2) : -((-twiceShort) / 2)) + margin) : 0;
 	if (stalled) {
-		need = max(need, oldRunAhead + (Int)ceil(stallMs / frameMs) + margin);
+		need = std::max(need, oldRunAhead + (Int)ceil(stallMs / frameMs) + margin);
 	}
 	if (havePair) {
 		m_ctlLastPairTime = now;
@@ -3262,7 +3264,7 @@ Int ConnectionManager::decideControllerRunAhead(Int oldRunAhead, Int formulaRunA
 		NetworkMesh *pMesh = GenOnlineServicesManager::GetNetworkMesh();
 		if (pMesh != nullptr) {
 			for (auto &kvPair : pMesh->GetAllConnections()) {
-				jitterMs = max(jitterMs, kvPair.second.m_probeStats.getJitter());
+				jitterMs = std::max(jitterMs, kvPair.second.m_probeStats.getJitter());
 			}
 		}
 		const RunAheadSpikeController::Decision d = m_spikeController.onWindow(now, windowMs, need, stalled, stalled ? stallMs : 0, jitterMs, oldRunAhead, margin, frameMs, floorRunAhead, cap, config.fast_recovery, slowSlot >= 0);
@@ -3324,7 +3326,7 @@ Real ConnectionManager::getLiveProbeLatency()
 #endif
 		}
 #if defined(GENONLINE)
-		highestMs = max(highestMs, kvPair.second.GetSeedLatency());
+		highestMs = std::max(highestMs, kvPair.second.GetSeedLatency());
 #endif
 	}
 #if defined(GENONLINE)
