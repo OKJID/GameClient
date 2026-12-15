@@ -661,6 +661,14 @@ void positionStartSpotControls( GameWindow *win, GameWindow *mapWindow, Coord3D 
 	mapWindow->winGetSize(&winMapSize.x, &winMapSize.y);
 	mapWindow->winGetScreenPosition(&winMapPos.x, &winMapPos.y);
 	win->winGetSize(&gadgetSize.x, &gadgetSize.y);
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 The marker takes its height as its width, as the 800x600 layout widens it on a wide screen.
+	if (gadgetSize.x != gadgetSize.y)
+	{
+		gadgetSize.x = gadgetSize.y;
+		win->winSetSize(gadgetSize.x, gadgetSize.y);
+	}
+#endif
 	ICoord2D ul, lr;
 	findDrawPositions(0,0, winMapSize.x, winMapSize.y,mmd->m_extent, &ul, &lr);
 	Int smallWidth = lr.x - ul.x;
@@ -899,6 +907,16 @@ void positionStartSpots( GameInfo *myGame, GameWindow *buttonMapStartPositions[]
 	positionStartSpots(localMapFname, buttonMapStartPositions, mapWindow);
 }
 
+#if defined(GENONLINE)
+// GenOnline @bugfix arcticdolphin 13/12/2026 The string table has no number past 9, so the players 10 to 12 of a 12 slot game show their digits.
+static UnicodeString slotNumberText( Int number )
+{
+	AsciiString label;
+	label.format("NUMBER:%d", number);
+	return TheGameText->FETCH_OR_SUBSTITUTE_FORMAT(label.str(), L"%d", number);
+}
+#endif
+
 void updateMapStartSpots( GameInfo *myGame, GameWindow *buttonMapStartPositions[], Bool onLoadScreen )
 {
 	AsciiString lowerMap = myGame->getMap();
@@ -941,7 +959,11 @@ void updateMapStartSpots( GameInfo *myGame, GameWindow *buttonMapStartPositions[
 			{
 				AsciiString displayNumber;
 				displayNumber.format("NUMBER:%d",i + 1);
+#if defined(GENONLINE)
+				GadgetButtonSetText(buttonMapStartPositions[gs->getApparentStartPos()], slotNumberText(i + 1));
+#else
 				GadgetButtonSetText(buttonMapStartPositions[gs->getApparentStartPos()], TheGameText->fetch(displayNumber));
+#endif
 #if defined(GENONLINE)
 				// GenOnline @feature arcticdolphin 21/11/2026 Colour the start position number by team.
 				// GenOnline @bugfix arcticdolphin 08/12/2026 The load screen has 8 start position buttons, so a 12 player map start past them has no button to colour.
@@ -966,7 +988,7 @@ void updateMapStartSpots( GameInfo *myGame, GameWindow *buttonMapStartPositions[
 				AsciiString displayNumber;
 #if defined(GENONLINE)
 				displayNumber.format("NUMBER:%d", i + 1);
-				GadgetButtonSetText(btn, TheGameText->fetch(displayNumber));
+				GadgetButtonSetText(btn, slotNumberText(i + 1));
 
 #else
 				displayNumber.format("NUMBER:%d",i + 1);
@@ -1584,12 +1606,8 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	if( sliderGameSpeed->winGetChild() != nullptr )
 		sliderGameSpeed->winGetChild()->winSetTooltipFunc( gameSpeedTooltip );
 	// GenOnline @tweak arcticdolphin 09/12/2026 The column headings take the look of the lobby section labels as on the online setup screen.
-	for (const char *heading : { "StaticTextPlayers", "StaticTextColor", "StaticTextFaction", "StaticTextTeam", "StaticTextMapPreview" })
-	{
-		AsciiString name;
-		name.format("SkirmishGameOptionsMenu.wnd:%s", heading);
-		GenOnlineMakeKitSectionLabel(TheWindowManager->winGetWindowFromId(parentSkirmishGameOptions, TheNameKeyGenerator->nameToKey(name)));
-	}
+	// GenOnline @bugfix arcticdolphin 15/12/2026 The starting cash label takes that look too, as on the online setup screen.
+	GenOnlineStyleSetupHeadings(parentSkirmishGameOptions, "SkirmishGameOptionsMenu.wnd");
 #endif
 	setFPSTextBox(sliderPos);
 	buttonStart->winSetText(TheGameText->fetch("GUI:Start"));
