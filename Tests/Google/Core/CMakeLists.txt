@@ -29,6 +29,7 @@ set(COREI_GOOGLETEST_SRC
     GameEngine/GameNetwork/GenOnline/GenOnlineSlotValidationTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineLocalApiPipeTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineFailureTextTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineLogFileTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlinePermissionTicketTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineConnectionTimelineTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlinePluginRolesTest.cpp
@@ -89,6 +90,7 @@ set(COREI_GOOGLETEST_SRC
     GameEngine/GameNetwork/GenOnline/GenOnlineLobbyGameTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineCreateLobbySettingsTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineSlotsTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineMemoryLogTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineLobbyMemberUpdateTest.cpp
     GameEngine/GameNetwork/NetCommandWrapperListTest.cpp
     GameEngineDevice/StdDevice/Common/StdLocalFileSystemTest.cpp

@@ -216,6 +216,8 @@ list(APPEND GAMEENGINE_SRC
     Source/GameNetwork/GenOnline/GenOnlineHelpers.cpp
     Source/GameNetwork/GenOnline/GenOnlineGame.cpp
     Source/GameNetwork/GenOnline/GenOnlineSlots.cpp
+    Include/GameNetwork/GenOnline/GenOnlineMemoryLog.h
+    Source/GameNetwork/GenOnline/GenOnlineMemoryLog.cpp
     Source/GameNetwork/GenOnline/ProxyLogin.cpp
     Source/GameNetwork/GenOnline/ServiceConnectionPolicy.cpp
     Source/GameNetwork/GenOnline/ServiceEndpointPolicy.cpp
