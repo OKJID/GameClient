@@ -55,6 +55,7 @@
 #include "Common/version.h"
 #if defined(GENONLINE)
 #include "GameNetwork/Online/IOnlineGameHooks.h"
+#include "GameNetwork/GenOnline/GenOnlineInclude.h"
 #endif
 #include <Utility/bit_adapter.h>
 
@@ -554,8 +555,9 @@ void RecorderClass::startRecording(GameDifficulty diff, GameMode originalGameMod
 	m_fileName.concat(getReplayExtention());
 	filepath.concat(m_fileName);
 #if defined(GENONLINE)
-	// GenOnline @feature arcticdolphin 21/11/2026 Lock the replay while it is written, a second instance on the same profile then records nothing
-	m_file = TheFileSystem->openFile(filepath.str(), File::WRITE | File::BINARY | File::EXCLUSIVE);
+	// GenOnline @feature arcticdolphin 21/11/2026 Keep other writers out of the replay while it is written, a second instance on the same profile then records nothing
+	m_file = TheFileSystem->openFile(filepath.str(), File::WRITE | File::BINARY | File::DENYWRITE);
+	const Int openError = errno;
 #else
 	m_file = TheFileSystem->openFile(filepath.str(), File::WRITE | File::BINARY);
 #endif
@@ -563,7 +565,7 @@ void RecorderClass::startRecording(GameDifficulty diff, GameMode originalGameMod
 		DEBUG_ASSERTCRASH(m_file != nullptr, ("Failed to create replay file"));
 #if defined(GENONLINE)
 		// GenOnline @feature arcticdolphin 21/11/2026 The game carries on without recording when the replay file is locked or cannot be created
-		DEBUG_LOG(("RecorderClass::startRecording: Cannot open %s, this game is not recorded", filepath.str()));
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[Replay] Cannot write %s (error %d), this match is not recorded", m_fileName.str(), openError);
 #endif
 		return;
 	}

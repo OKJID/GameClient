@@ -3,6 +3,7 @@ set(COREI_GOOGLETEST_SRC
     GoogleTestMain.cpp
     GameEngine/Common/AsciiStringTest.cpp
     GameEngine/Common/ExceptionDetailsTest.cpp
+    GameEngine/Common/LocalFileSharingTest.cpp
     GameEngine/Common/FramePacerTest.cpp
     GameEngine/Common/FileSystemTest.cpp
     GameEngine/Common/FileSystemTestFixture.h
