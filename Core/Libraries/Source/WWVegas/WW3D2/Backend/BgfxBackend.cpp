@@ -5554,6 +5554,10 @@ bool BgfxBackend::Init_Render_System(void * hwnd, bool lite)
 {
     FixedFunctionState::Clear_Cached_State();
     FixedFunctionState::Clear_Raw();
+    // GenOnline @bugfix bobtista 15/12/2026 Clear_Raw zeroes the world and view that sorted draws capture, so a sorted draw
+    // before the first identity call collapsed to a point.
+    FixedFunctionState::Set_World_Identity();
+    FixedFunctionState::Set_View_Identity();
     g_device.window = static_cast<HWND>(hwnd);
     m_curRenderDevice = -1;
     Render2DClass::Set_Screen_Resolution(RectClass(0, 0, 640, 480));
