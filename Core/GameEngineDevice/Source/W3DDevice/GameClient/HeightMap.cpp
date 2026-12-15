@@ -47,6 +47,8 @@
 //-----------------------------------------------------------------------------
 #include "W3DDevice/GameClient/HeightMap.h"
 
+#include <Utility/algorithm_adapter.h>
+
 #ifndef USE_FLAT_HEIGHT_MAP // Flat height map uses flattened textures. jba. [3/20/2003]
 
 #include <stdlib.h>
@@ -90,6 +92,7 @@
 #include "W3DDevice/GameClient/W3DCustomScene.h"
 
 #include "Common/UnitTimings.h" //Contains the DO_UNIT_TIMINGS define jba.
+#include <algorithm>
 
 
 #define no_OPTIMIZED_HEIGHTMAP_LIGHTING	01
@@ -1390,6 +1393,15 @@ void HeightMapRenderObjClass::On_Frame_Update()
 	{
 		W3DDynamicLight *pLight = (W3DDynamicLight*)pDynamicLightsIterator.Peek_Obj();
 		pLight->m_processMe = false;
+#ifdef RTS_ZEROHOUR
+		// TheSuperHackers @bugfix bobtista 15/07/2026 Lights that illuminate through the dedicated
+		// shadowed point-light path skip the legacy CPU terrain vertex lighting too: its per-channel
+		// clamp bleaches already-bright daylight vertex colors to white, flashing the terrain toward
+		// its raw (warm) albedo instead of adding the light's own colour.
+		if (pLight->getExcludeFromLightEnv()) {
+			continue;
+		}
+#endif
 		if (pLight->m_enabled || pLight->m_priorEnable) {
 			Real range = pLight->Get_Attenuation_Range();
 			if (pLight->m_priorEnable) {
@@ -1460,9 +1472,7 @@ void HeightMapRenderObjClass::On_Frame_Update()
 				}
 			} else {
 				// wrap occurred, so we are outside of this range.
-				int tmp=yCoordMin;
-				yCoordMin = yCoordMax;
-				yCoordMax = tmp;
+				std::swap(yCoordMin, yCoordMax);
 				for (k=0; k<numDynaLights; k++) {
 					if (enabledLights[k]->m_minY <=  yCoordMin ||
 						enabledLights[k]->m_maxY >= yCoordMax) {
@@ -1506,9 +1516,7 @@ void HeightMapRenderObjClass::On_Frame_Update()
 					}
 				} else {
 					// wrap occurred, so we are outside of this range.
-					int tmp=xCoordMin;
-					xCoordMin = xCoordMax;
-					xCoordMax = tmp;
+					std::swap(xCoordMin, xCoordMax);
 					for (k=0; k<numDynaLights; k++) {
 						if (enabledLights[k]->m_minX <=  xCoordMin ||
 							enabledLights[k]->m_maxX >= xCoordMax) {

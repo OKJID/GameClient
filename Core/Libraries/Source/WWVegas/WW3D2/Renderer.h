@@ -233,6 +233,10 @@ public:
                                          unsigned char * output_pixels, unsigned int output_capacity,
                                          unsigned int * output_width, unsigned int * output_height);
     static bool Request_Native_Screen_Shot(const char * path);
+    // GenOnline @feature bobtista 13/12/2026 Reads the back buffer back a frame or two later. The callback gets BGRA8 rows, top row first and
+    // packed, or null pixels if the capture is dropped. It always runs once when the request is accepted.
+    typedef void (*ScreenShotPixelsCallback)(void * context, unsigned int width, unsigned int height, const unsigned char * bgra);
+    static bool Request_Screen_Shot_Pixels(ScreenShotPixelsCallback callback, void * context);
     static void Begin_Effect_Overlay();
     static void End_Effect_Overlay();
     static bool Begin_Smudge_Distortion(float tactical_width_fraction = 1.0f, float tactical_height_fraction = 1.0f);
@@ -350,6 +354,10 @@ public:
                              unsigned int polygon_count, unsigned int vertex_count);
     static void Draw_Road(const RenderRoadDraw & road, unsigned int start_index, unsigned int polygon_count,
                           unsigned int min_vertex_index, unsigned int vertex_count);
+    static void Create_Effect_Resources(bool allow_pixel_shaders);
+    static void Release_Effect_Resources();
+    static void Draw_Water(const RenderWaterDraw & water, unsigned int start_index, unsigned int polygon_count,
+                           unsigned int min_vertex_index, unsigned int vertex_count);
     static void Set_Projected_Decal_Mode(RenderProjectedDecal mode);
     static void Set_Shadow_Volume_Shader_Active(bool active);
     static void Apply_Stencil_Shadow_Darken(unsigned shadow_color, unsigned stencil_read_mask, unsigned stencil_ref,

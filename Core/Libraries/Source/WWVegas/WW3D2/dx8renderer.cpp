@@ -1461,7 +1461,12 @@ void DX8SkinFVFCategoryContainer::Render()
 						verts[v].diffuse=*diffuse++;
 					}
 					else {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+						// GenOnline @bugfix bobtista 13/12/2026 The bgfx shader multiplies by the vertex diffuse of a skin, so a skin without a color array needs opaque white.
+						verts[v].diffuse=0xFFFFFFFF;
+#else
 						verts[v].diffuse=0;
+#endif
 					}
 					if (uv0) {
 						verts[v].u1=(*uv0)[0];
@@ -1813,6 +1818,7 @@ void DX8TextureCategoryClass::Render()
 		//DX8Wrapper::Set_Material(material);
 		//REF_PTR_RELEASE(material);
 		Renderer::Apply_Render_State_Changes();
+		// TheSuperHackers @info bobtista 11/12/2026 Destination factor SrcColor matches the DSTBLEND_SRC_COLOR set on theShader above.
 		Renderer::Set_Blend_Factors(RenderBlend_DestColor, RenderBlend_SrcColor);
 	}
 

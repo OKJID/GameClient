@@ -750,6 +750,10 @@ void RTS3DScene::renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, I
 			if (!pDyna->isEnabled()) {
 				continue;
 			}
+			// GenOnline @bugfix bobtista 14/12/2026 A light that lights the scene through the shadowed point light path stays out of the light environment.
+			if (pDyna->getExcludeFromLightEnv()) {
+				continue;
+			}
 			SphereClass lSph = pDyna->Get_Bounding_Sphere();
 			if (pDyna->Get_Type() == LightClass::POINT && !Spheres_Intersect(sph, lSph)) {
 				continue;
@@ -821,7 +825,7 @@ void RTS3DScene::Flush(RenderInfoClass & rinfo)
 #ifdef USE_NON_STENCIL_OCCLUSION
 	flushOccludedObjects(rinfo);
 #else
-	if (DX8Wrapper::Has_Stencil())
+	if (Renderer::Has_Stencil())
 		flushOccludedObjectsIntoStencil(rinfo);
 #endif
 	// Draw the trees last so they alpha blend onto everything correctly.
@@ -927,7 +931,7 @@ void RTS3DScene::Render(RenderInfoClass & rinfo)
 	Renderer::Set_Fog(FogEnabled, FogColor, FogStart, FogEnd);
 
 	//Override the behind building selection if it's not available on current hardware (needs stencil).
-	TheWritableGlobalData->m_enableBehindBuildingMarkers = TheWritableGlobalData->m_enableBehindBuildingMarkers && DX8Wrapper::Has_Stencil();
+	TheWritableGlobalData->m_enableBehindBuildingMarkers = TheWritableGlobalData->m_enableBehindBuildingMarkers && Renderer::Has_Stencil();
 
 	if (Get_Extra_Pass_Polygon_Mode() == EXTRA_PASS_DISABLE)
 	{
@@ -1500,7 +1504,7 @@ void RTS3DScene::flushOccludedObjects(RenderInfoClass & rinfo)
 	{
 		const Int localPlayerIndex = rts::getObservedOrLocalPlayerIndex_Safe();
 
-		if (DX8Wrapper::Has_Stencil())	//just in case we have shadows, disable them over occluded pixels.
+		if (Renderer::Has_Stencil())	//just in case we have shadows, disable them over occluded pixels.
 		{
 			//Set all stencil pixels of potentially occluded objects to 128.
 			DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILENABLE, TRUE );
@@ -1539,7 +1543,7 @@ void RTS3DScene::flushOccludedObjects(RenderInfoClass & rinfo)
 		//Now draw the normal models so they cover up the colored models on any pixels that
 		//Normal models will clear stencil value from 128 back to 0 where the object pixels are
 		//not occluded but will leave  128 in stencil where still occluded.
-		if (DX8Wrapper::Has_Stencil())
+		if (Renderer::Has_Stencil())
 			DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILREF,      0 );
 
 		for (i=0; i<m_occludedObjectsCount; i++)
@@ -1594,29 +1598,6 @@ void RTS3DScene::flushTranslucentObjects(RenderInfoClass & rinfo)
 }
 
 //=============================================================================
-// RTS3DScene::createLightsIterator
-//=============================================================================
-/** Returns an iterator of the lights in the scene. */
-//=============================================================================
-RefRenderObjListIterator * RTS3DScene::createLightsIterator()
-{
-	RefRenderObjListIterator * it = NEW RefRenderObjListIterator(&LightList);	// poolify
-	return it;
-}
-
-
-//=============================================================================
-// RTS3DScene::destroyLightsIterator
-//=============================================================================
-/** Destroys the iterator returned by createLightsIterator. */
-//=============================================================================
-void RTS3DScene::destroyLightsIterator(RefRenderObjListIterator * it)
-{
-	delete it;
-}
-
-
-//=============================================================================
 // RTS3DScene::addDynamicLight
 //=============================================================================
 /** Adds a dynamic light. */
@@ -1640,6 +1621,11 @@ W3DDynamicLight * RTS3DScene::getADynamicLight()
 	{
 		pLight = (W3DDynamicLight*)dynaLightIt.Peek_Obj();
 		if (!pLight->isEnabled()) {
+			// GenOnline @bugfix bobtista 14/12/2026 A recycled light drops the shadow settings that its previous owner set.
+			pLight->setCastsShadows(false);
+			pLight->setExcludeFromLightEnv(false);
+			pLight->setShadowBias(0.0f);
+			pLight->setShadowStrength(0.0f);
 			pLight->setEnabled(true);
 			return(pLight);
 		}

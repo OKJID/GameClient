@@ -160,7 +160,7 @@ ZERO_HOUR_DATA = DATA / "zerohour"
 # rects, images and callbacks in Zero Hour and Generals. Every other layout is a Zero Hour retail layout or a GenOnline copy of
 # a retail layout that differs between the games, so it belongs to the Zero Hour folder and has a Generals version.
 CORE_LAYOUTS = {
-    "GenOnlineRCMessageMenu.wnd", "GenOnlineRCRemoveMenu.wnd", "GenOnlineRCReportMenu.wnd", "GenOnlineSanctionDialog.wnd", "GenOnlineMyReportsDialog.wnd", "MainMenuVersion.wnd", "ProxyLogin.wnd",
+    "GenOnlineRCMessageMenu.wnd", "GenOnlineRCRemoveMenu.wnd", "GenOnlineRCReportMenu.wnd", "GenOnlineSanctionDialog.wnd", "GenOnlineMyReportsDialog.wnd", "GenOnlineFeedbackDialog.wnd", "MainMenuVersion.wnd", "ProxyLogin.wnd",
     "GenOnlineMapSelectMenu.wnd",
     "GenOnlineCustomLobby.wnd",
     "GenOnlineLoginProfile.wnd",
@@ -3588,6 +3588,10 @@ def generals_moved_windows(text, retail_name, table=None):
         if key not in rects and win.rect in rects:
             key = win.rect
         if key in rects and rects[key] is None:
+            # the engine draws no child of a hidden window, so a window that holds a placed one cannot be hidden
+            placed = [c.name for c in win.walk() if c.name.split(":")[-1] in rects and rects[c.name.split(":")[-1]] is not None]
+            if placed:
+                raise ValueError(f"{retail_name}: {win.name} is hidden but holds {placed[0]}, which has a rect")
             status = STATUS_LINE_RE.search(text, win.block[0], win.block[1])
             if status and "HIDDEN" not in status["flags"]:
                 text = text[:status.start("flags")] + "HIDDEN+" + text[status.start("flags"):]

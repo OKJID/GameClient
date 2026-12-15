@@ -525,7 +525,6 @@ void PointGroupClass::Render(RenderInfoClass &rinfo)
 	// Each point's UV rect marks where its texture sits in the atlas.
 	if (TextureUVRects)
 	{
-		// Texture UV rects are incompatible with APT.
 		WWASSERT(APT == nullptr);
 		const int verts_per_point = (PointMode == QUADS) ? 4 : 3;
 		for (int point = 0, vert = 0; point < PointCount; ++point)

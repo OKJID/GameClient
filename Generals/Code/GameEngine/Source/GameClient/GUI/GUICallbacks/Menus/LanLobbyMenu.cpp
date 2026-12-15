@@ -347,6 +347,11 @@ static void playerTooltip(GameWindow *window,
 	}
 
 	UnsignedInt playerIP = (UnsignedInt)(uintptr_t)GadgetListBoxGetItemData( window, row, col );
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 14/12/2026 The tooltip of the player list can fire after the LAN lobby shut down.
+	if (TheLAN == nullptr)
+		return;
+#endif
 	LANPlayer *player = TheLAN->LookupPlayer(playerIP);
 	if (!player)
 	{

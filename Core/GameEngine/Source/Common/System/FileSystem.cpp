@@ -56,6 +56,8 @@
 #include "Common/LocalFileSystem.h"
 #include "Common/PerfTimer.h"
 
+#include <Utility/algorithm_adapter.h>
+
 
 #if defined(GENONLINE)
 #include <cctype>
@@ -436,6 +438,14 @@ Bool FileSystem::isLooseFileExcluded(const Char *filename) const
 	return m_excludedPaths.matchesPath(filename);
 }
 
+void FileSystem::clearFileExistCache()
+{
+#if ENABLE_FILESYSTEM_EXISTENCE_CACHE
+	FastCriticalSectionClass::LockClass lock(m_fileExistMutex);
+	m_fileExist.clear();
+#endif
+}
+
 Bool FileSystem::isGenOnlineMenuFile(const Char *filename) const
 {
 	// A loose file wins over every archive in openFile, so it is never a GO menu file.
@@ -724,7 +734,7 @@ Bool FileSystem::doesFileExist(const Char *filename, FileInstance instance) cons
 		{
 			FastCriticalSectionClass::LockClass lock(m_fileExistMutex);
 			FileExistMap::mapped_type& value = m_fileExist[key];
-			value.instanceExists = max(value.instanceExists, instance);
+			value.instanceExists = std::max(instance, value.instanceExists);
 		}
 #endif
 		return TRUE;
@@ -734,7 +744,7 @@ Bool FileSystem::doesFileExist(const Char *filename, FileInstance instance) cons
 	{
 		FastCriticalSectionClass::LockClass lock(m_fileExistMutex);
 		FileExistMap::mapped_type& value = m_fileExist[key];
-		value.instanceDoesNotExist = min(value.instanceDoesNotExist, instance);
+		value.instanceDoesNotExist = std::min(instance, value.instanceDoesNotExist);
 	}
 #endif
 	return FALSE;
@@ -852,18 +862,9 @@ Bool FileSystem::isPathInDirectory(const AsciiString& testPath, const AsciiStrin
 		return false;
 	}
 
-#ifdef _WIN32
-	const char* pathSep = "\\";
-#else
-	const char* pathSep = "/";
-#endif
+	const char pathSep = getNativePathSeparator();
 
-#ifdef __APPLE__
-	// TheSuperHackers @fix macOS: Normalizer forced to '\' for internal engine Windows compatibility, so pathSep must align.
-	pathSep = "\\";
-#endif
-
-	if (!basePathNormalized.endsWith(pathSep))
+	if (basePathNormalized.getCharAt(basePathNormalized.getLength() - 1) != pathSep)
 	{
 		basePathNormalized.concat(pathSep);
 	}
@@ -871,12 +872,7 @@ Bool FileSystem::isPathInDirectory(const AsciiString& testPath, const AsciiStrin
 #if defined(_WIN32) || defined(__APPLE__)
 	if (!testPathNormalized.startsWithNoCase(basePathNormalized))
 #else
-#ifdef __APPLE__
-	// TheSuperHackers @fix macOS: Replay paths from engine map cache are often mixed case, match Windows behavior
-	if (!testPathNormalized.startsWithNoCase(basePathNormalized))
-#else
 	if (!testPathNormalized.startsWith(basePathNormalized))
-#endif
 #endif
 	{
 		return false;
@@ -911,6 +907,22 @@ bool FileSystem::removeExtension(UnicodeString& path)
 	}
 
 	return false;
+}
+
+//============================================================================
+// FileSystem::normalizePathSeparators
+//============================================================================
+AsciiString FileSystem::normalizePathSeparators(const AsciiString& path)
+{
+	const char otherSeparator = getNativePathSeparator() == '/' ? '\\' : '/';
+	if (path.find(otherSeparator) == nullptr)
+	{
+		return path;
+	}
+
+	AsciiString normalized;
+	::normalizePathSeparators(normalized.getBufferForRead(path.getLength()), path.str());
+	return normalized;
 }
 
 //============================================================================

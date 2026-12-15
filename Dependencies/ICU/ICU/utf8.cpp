@@ -31,18 +31,6 @@
 #include <windows.h>
 #endif
 
-// unichar is a 16-bit UTF-16 code unit on Windows and a 32-bit UTF-32 codepoint on most other
-// platforms. ICU converts UTF-8 to and from UTF-16, so UTF-32 takes an extra step through UTF-16.
-#if defined(WCHAR_MAX) && (WCHAR_MAX <= 0xFFFF)
-#define UTF8_WCHAR_IS_UTF16 1
-#else
-#define UTF8_WCHAR_IS_UTF16 0
-#endif
-
-#if !UTF8_WCHAR_IS_UTF16 && !defined(RTS_HAS_ICU)
-#error "A 32-bit unichar requires linked ICU"
-#endif
-
 static const int UTF8_REPLACEMENT_CHAR = 0xFFFD;
 
 static bool Fits_Int(size_t length)
@@ -63,34 +51,9 @@ static bool Icu_Succeeded(UErrorCode error)
 	return U_SUCCESS(error) || error == U_BUFFER_OVERFLOW_ERROR;
 }
 
-#if UTF8_WCHAR_IS_UTF16
+#if defined(GENONLINE_UNICHAR_WCHAR)
 
-static size_t Wide_To_Utf8_Convert(char* dest, size_t destLen, const unichar* src, size_t srcLen)
-{
-	UErrorCode error = U_ZERO_ERROR;
-	int32_t length = 0;
-	u_strToUTF8WithSub(dest, static_cast<int32_t>(destLen), &length, reinterpret_cast<const UChar*>(src),
-		static_cast<int32_t>(srcLen), UTF8_REPLACEMENT_CHAR, nullptr, &error);
-	if (!Icu_Succeeded(error))
-	{
-		assert(false);
-		return 0;
-	}
-
-	return static_cast<size_t>(length);
-}
-
-static size_t Utf8_To_Wide_Convert(unichar* dest, size_t destLen, const char* src, size_t srcLen)
-{
-	UErrorCode error = U_ZERO_ERROR;
-	int32_t length = 0;
-	u_strFromUTF8(reinterpret_cast<UChar*>(dest), static_cast<int32_t>(destLen), &length, src,
-		static_cast<int32_t>(srcLen), &error);
-	return Icu_Succeeded(error) ? static_cast<size_t>(length) : UTF8_INVALID;
-}
-
-#else
-
+// GenOnline @tweak arcticdolphin 15/12/2026 A 32-bit unichar converts through UTF-16, as ICU converts UTF-8 to and from UTF-16 only.
 static size_t Wide_To_Utf8_Convert(char* dest, size_t destLen, const unichar* src, size_t srcLen)
 {
 	const UChar32* utf32 = reinterpret_cast<const UChar32*>(src);
@@ -144,6 +107,32 @@ static size_t Utf8_To_Wide_Convert(unichar* dest, size_t destLen, const char* sr
 			&utf16[0], utf16Len, &error);
 	}
 
+	return Icu_Succeeded(error) ? static_cast<size_t>(length) : UTF8_INVALID;
+}
+
+#else
+
+static size_t Wide_To_Utf8_Convert(char* dest, size_t destLen, const unichar* src, size_t srcLen)
+{
+	UErrorCode error = U_ZERO_ERROR;
+	int32_t length = 0;
+	u_strToUTF8WithSub(dest, static_cast<int32_t>(destLen), &length, src,
+		static_cast<int32_t>(srcLen), UTF8_REPLACEMENT_CHAR, nullptr, &error);
+	if (!Icu_Succeeded(error))
+	{
+		assert(false);
+		return 0;
+	}
+
+	return static_cast<size_t>(length);
+}
+
+static size_t Utf8_To_Wide_Convert(unichar* dest, size_t destLen, const char* src, size_t srcLen)
+{
+	UErrorCode error = U_ZERO_ERROR;
+	int32_t length = 0;
+	u_strFromUTF8(dest, static_cast<int32_t>(destLen), &length, src,
+		static_cast<int32_t>(srcLen), &error);
 	return Icu_Succeeded(error) ? static_cast<size_t>(length) : UTF8_INVALID;
 }
 
@@ -309,7 +298,7 @@ size_t Utf8_To_Wide(unichar* dest, size_t destLen, const char* src, size_t srcLe
 			std::vector<unichar> full(needed);
 			Utf8_To_Wide_Convert(&full[0], needed, src, srcLen);
 			out = destLen;
-#if UTF8_WCHAR_IS_UTF16
+#if !defined(GENONLINE_UNICHAR_WCHAR)
 			if (full[out - 1] >= 0xD800 && full[out - 1] <= 0xDBFF)
 			{
 				--out; // the low surrogate of this pair does not fit

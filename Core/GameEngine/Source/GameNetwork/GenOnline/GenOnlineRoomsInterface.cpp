@@ -485,7 +485,7 @@ void WebSocket::RecoverHubSession(const GenOnlineRealtime::SessionRecovery& reco
 	GenOnlineAuthInterface* pAuth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
 	if (pAuth == nullptr)
 	{
-		GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::AUTH_FAILED);
+		GenOnlineServicesManager::RequestFullTeardown(EGOTearDownReason::AUTH_FAILED);
 		return;
 	}
 	// The service closes with auth.revoked after a logout of this client, which already tears the session down.
@@ -550,7 +550,7 @@ void WebSocket::OnHubDisconnected(GenOnlineRealtime::DisconnectAction action, co
 		if (m_bHubSessionRecoveryTried)
 		{
 			EndReconnect();
-			GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::AUTH_FAILED);
+			GenOnlineServicesManager::RequestFullTeardown(EGOTearDownReason::AUTH_FAILED);
 			break;
 		}
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] Connection closed with %s, renewing the session", reason.c_str());
@@ -573,7 +573,7 @@ void WebSocket::OnHubDisconnected(GenOnlineRealtime::DisconnectAction action, co
 			HandleModerationKick(std::string());
 			break;
 		}
-		GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(reason == "moderation.banned" ? EGOTearDownReason::MODERATION_BAN : EGOTearDownReason::LOST_CONNECTION);
+		GenOnlineServicesManager::RequestFullTeardown(reason == "moderation.banned" ? EGOTearDownReason::MODERATION_BAN : EGOTearDownReason::LOST_CONNECTION);
 		break;
 	}
 }
@@ -799,7 +799,7 @@ void WebSocket::FailConnectionSetup()
 	}
 	else
 	{
-		GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::LOST_CONNECTION);
+		GenOnlineServicesManager::RequestFullTeardown(EGOTearDownReason::LOST_CONNECTION);
 	}
 }
 
@@ -1193,7 +1193,7 @@ void WebSocket::UpdateReconnect()
 	{
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] No connection after %lld ms of reconnecting, signing out", static_cast<long long>(currTime - m_firstLostAt));
 		EndReconnect();
-		GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::LOST_CONNECTION);
+		GenOnlineServicesManager::RequestFullTeardown(EGOTearDownReason::LOST_CONNECTION);
 		return;
 	}
 
@@ -1223,7 +1223,7 @@ void WebSocket::Tick()
 		m_fnWebsocketConnectedCallback = nullptr;
 		m_firstConnectStarted = -1;
 		EndReconnect();
-		GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::LOST_CONNECTION);
+		GenOnlineServicesManager::RequestFullTeardown(EGOTearDownReason::LOST_CONNECTION);
 	}
 	UpdateReconnect();
 	PollConnectionSetup();
@@ -1298,7 +1298,7 @@ void WebSocket::Tick()
                         else // give up immediately
                         {
                             NetworkLog(ELogVerbosity::LOG_RELEASE, "Going to teardown (initial connect)");
-                            GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::LOST_CONNECTION);
+                            GenOnlineServicesManager::RequestFullTeardown(EGOTearDownReason::LOST_CONNECTION);
                             m_bConnected = false;
                         }
                     }

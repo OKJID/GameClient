@@ -1034,6 +1034,7 @@ RenderTextureLimits Renderer::Get_Texture_Limits()
 
 void Renderer::Set_Gamma(float gamma, float bright, float contrast, bool calibrate, bool uselimit)
 {
+    BgfxBackend::Set_Gamma(gamma, bright, contrast, uselimit);
 }
 
 void Renderer::Begin_Scene()
@@ -1139,6 +1140,11 @@ bool Renderer::Capture_Back_Buffer_RGBA(unsigned int display_width, unsigned int
 bool Renderer::Request_Native_Screen_Shot(const char * path)
 {
     return BgfxBackend::Request_Native_Screen_Shot(path);
+}
+
+bool Renderer::Request_Screen_Shot_Pixels(ScreenShotPixelsCallback callback, void * context)
+{
+    return BgfxBackend::Request_Screen_Shot_Pixels(callback, context);
 }
 
 void Renderer::Begin_Effect_Overlay()
@@ -1657,6 +1663,48 @@ void Renderer::Draw_Road(const RenderRoadDraw & road, unsigned int start_index, 
     bgfx_road.trilinear_filtering = road.trilinear_filtering;
     BgfxBackend::Draw_Road(bgfx_road, static_cast<unsigned short>(start_index), static_cast<unsigned short>(polygon_count),
                            static_cast<unsigned short>(min_vertex_index), static_cast<unsigned short>(vertex_count));
+}
+
+void Renderer::Create_Effect_Resources(bool allow_pixel_shaders)
+{
+    BgfxBackend::Create_Effect_Resources(allow_pixel_shaders);
+}
+
+void Renderer::Release_Effect_Resources()
+{
+    BgfxBackend::Release_Effect_Resources();
+}
+
+static RenderBackendWaterSurface To_Bgfx_Water_Surface(RenderWaterSurface surface)
+{
+    switch (surface)
+    {
+        case RenderWaterSurface_River:
+            return RB_WATER_RIVER;
+        case RenderWaterSurface_Grid:
+            return RB_WATER_GRID;
+        case RenderWaterSurface_Standing:
+        default:
+            return RB_WATER_STANDING;
+    }
+}
+
+void Renderer::Draw_Water(const RenderWaterDraw & water, unsigned int start_index, unsigned int polygon_count,
+                          unsigned int min_vertex_index, unsigned int vertex_count)
+{
+    RenderBackendWaterDraw bgfx_water;
+    bgfx_water.surface = To_Bgfx_Water_Surface(water.surface);
+    bgfx_water.water_texture = water.water_texture;
+    bgfx_water.sparkle_texture = water.sparkle_texture;
+    bgfx_water.noise_texture = water.noise_texture;
+    bgfx_water.noise_projection = To_Bgfx_World_Projection(water.noise_projection);
+    bgfx_water.edge_texture = water.edge_texture;
+    bgfx_water.shroud.texture = water.shroud.texture;
+    bgfx_water.shroud.projection = To_Bgfx_World_Projection(water.shroud.projection);
+    bgfx_water.additive = water.additive;
+    bgfx_water.soft_edge = water.soft_edge;
+    BgfxBackend::Draw_Water(bgfx_water, static_cast<unsigned short>(start_index), static_cast<unsigned short>(polygon_count),
+                            static_cast<unsigned short>(min_vertex_index), static_cast<unsigned short>(vertex_count));
 }
 
 void Renderer::Set_Projected_Decal_Mode(RenderProjectedDecal mode)

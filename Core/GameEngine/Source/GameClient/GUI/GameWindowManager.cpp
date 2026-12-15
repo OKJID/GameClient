@@ -702,8 +702,14 @@ void GameWindowManager::windowHiding( GameWindow *window )
 		winUnsetModal( window );
 
 	// if this is the captor, it shall no longer be
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 winCapture refuses any window while a captor is set, so a hidden captor is released instead and no longer takes the mouse.
+	if( m_mouseCaptor == window )
+		winRelease( window );
+#else
 	if( m_mouseCaptor == window )
 		winCapture( nullptr );
+#endif
 
 	//
 	// since hiding a parent will also hide the children, when a parent

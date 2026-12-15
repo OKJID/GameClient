@@ -395,7 +395,7 @@ void W3DDisplayString::computeExtents()
 		// GenOnline @feature arcticdolphin 01/12/2026 Text with style spans loads the small and bold variants of its font once.
 		if( !m_textRenderer.Has_Span_Fonts() && wcschr( getText().str(), SENTENCE_SPAN_STYLE ) != nullptr )
 		{
-			GameFont *smallFont = TheFontLibrary->getFont( m_font->nameString, max( 1, m_font->pointSize * 3 / 4 ), m_font->bold );
+			GameFont *smallFont = TheFontLibrary->getFont( m_font->nameString, std::max( 1, m_font->pointSize * 3 / 4 ), m_font->bold );
 			GameFont *boldFont = TheFontLibrary->getFont( m_font->nameString, m_font->pointSize, TRUE );
 			m_textRenderer.Set_Span_Fonts( smallFont ? static_cast<FontCharsClass *>(smallFont->fontData) : nullptr,
 				boldFont ? static_cast<FontCharsClass *>(boldFont->fontData) : nullptr );

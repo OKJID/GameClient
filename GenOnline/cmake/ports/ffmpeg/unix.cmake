@@ -51,12 +51,17 @@ elseif(VCPKG_TARGET_IS_LINUX)
     else()
         set(ffmpeg_arch x86_64)
     endif()
+    # The compiler that builds the other ports, else configure picks gcc.
+    set(ffmpeg_cc gcc)
+    if(DEFINED ENV{CC})
+        set(ffmpeg_cc "$ENV{CC}")
+    endif()
     set(build_dir "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-rel")
     file(REMOVE_RECURSE "${build_dir}")
     file(MAKE_DIRECTORY "${build_dir}")
     vcpkg_execute_required_process(
         COMMAND "${SOURCE_PATH}/configure"
-            --arch=${ffmpeg_arch} --target-os=linux "--prefix=${CURRENT_PACKAGES_DIR}"
+            --cc=${ffmpeg_cc} --arch=${ffmpeg_arch} --target-os=linux "--prefix=${CURRENT_PACKAGES_DIR}"
             --disable-debug --enable-pic --disable-x86asm
             --disable-everything --disable-autodetect --disable-programs --disable-doc
             --disable-network --disable-avdevice --disable-avfilter --disable-protocols

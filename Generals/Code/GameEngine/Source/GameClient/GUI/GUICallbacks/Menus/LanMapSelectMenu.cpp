@@ -209,9 +209,11 @@ void LanMapSelectMenuInit( WindowLayout *layout, void *userData )
 		if (TheMapCache)
 			TheMapCache->updateCache();
 #if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 13/12/2026 A player removed from the game while this screen opens has no game to read.
+		const LANGameInfo *game = TheLAN != nullptr ? TheLAN->GetMyGame() : nullptr;
 		MapSelectOptions options;
-		options.m_maxPlayers = TheLAN->GetMyGame()->getSlotCount();
-		mapSelectList.init( parent, "LanMapSelectMenu.wnd", options, &mapSelectFilter, TheLAN->GetMyGame()->getMap() );
+		options.m_maxPlayers = game != nullptr ? game->getSlotCount() : GENONLINE_RETAIL_SLOTS;
+		mapSelectList.init( parent, "LanMapSelectMenu.wnd", options, &mapSelectFilter, game != nullptr ? game->getMap() : AsciiString::TheEmptyString );
 #else
 		populateMapListbox( mapList, usesSystemMapDir, TRUE, TheLAN->GetMyGame()->getMap() );
 #endif

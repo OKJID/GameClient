@@ -511,7 +511,7 @@ void NetworkMesh::ReportConnectivity(PlayerConnection* connection)
 		body.events = connection->m_timeline.Events();
 	}
 	const std::string path = GenOnlineRealtime::RestConnectionReportPath(pLobbyInterface->GetCurrentLobby().lobbyID);
-	GenOnlineRealtimeBridge::CallRest(GenOnlineRealtimeBridge::RestMethod::Post, path, nlohmann::json(body).dump(), nullptr);
+	GenOnlineRealtimeBridge::CallRestBestEffort(GenOnlineRealtimeBridge::RestMethod::Post, path, nlohmann::json(body).dump(), nullptr);
 }
 
 int NetworkMesh::SendGamePacket(void* pBuffer, uint32_t totalDataSize, int64_t user_id)

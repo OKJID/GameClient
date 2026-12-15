@@ -54,6 +54,9 @@
 
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
+#if defined(GENONLINE)
+#include "GameLogic/Pathfinder/GenOnlineQuickPathRule.h"
+#endif
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
@@ -70,6 +73,8 @@
 #include "GameLogic/TurretAI.h"
 #include "GameLogic/Weapon.h"
 #include "Common/Radar.h"									// For TheRadar
+
+#include <Utility/algorithm_adapter.h>
 
 #define SLEEPY_AI
 
@@ -354,7 +359,7 @@ void AIUpdateInterface::setGoalPositionClipped(const Coord3D* in, CommandSourceT
 			if (getObject()->isKindOf(KINDOF_AIRCRAFT) && getObject()->isSignificantlyAboveTerrain() && m_curLocomotor != nullptr)
 			{
 				// aircraft must stay further away from the map edges, to prevent getting "lost"
-				fudge = max(fudge, m_curLocomotor->getPreferredHeight());
+				fudge = std::max(m_curLocomotor->getPreferredHeight(), fudge);
 			}
 			Region3D mapRegion;
 			TheTerrainLogic->getExtent( &mapRegion );
@@ -1676,6 +1681,14 @@ Bool AIUpdateInterface::computePath( PathfindServicesInterface *pathServices, Co
 	{
 		return computeQuickPath(destination);
 	}
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 13/12/2026 A fire wall segment inside a structure stalled the game with a search of the whole map.
+	const PathfindCell *startCell = TheAI->pathfinder()->getCell(getObject()->getLayer(), getObject()->getPosition());
+	if (startCell != nullptr && GenOnlineUsesQuickPathFromCell(getObject()->isKindOf(KINDOF_NO_COLLIDE), startCell->getType()))
+	{
+		return computeQuickPath(destination);
+	}
+#endif
 	m_retryPath = false;
 	Region3D extent;
 	TheTerrainLogic->getMaximumPathfindExtent(&extent);

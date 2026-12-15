@@ -36,6 +36,9 @@
 #include "GameClient/FXList.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/GameClient.h"
+#include "GameClient/Display.h"
+
+extern "C" int GGC_GetBgfxDynamicLightShadowsEnabled();
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/ObjectIter.h"
@@ -46,6 +49,8 @@
 #include "GameLogic/Module/ToppleUpdate.h"
 #include "GameLogic/TerrainLogic.h"
 #include "WWMath/wwmath.h"
+
+#include <Utility/algorithm_adapter.h>
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -247,6 +252,21 @@ UpdateSleepTime NeutronMissileSlowDeathBehavior::update()
 		m_activationFrame = currFrame;
 
 		FXList::doFXPos( modData->m_fxList, &pos );
+
+		// TheSuperHackers @feature bobtista 23/06/2026 Spawn a shadow-casting dynamic light at the
+		// nuke blast so the detonation lights the surrounding area and structures cast real shadows.
+		// Gated on the BGFX dynamic-light shadow feature so it is a no-op on the DX8 reference path
+		// (which never reads the shadow flag). Render-only: a client display light, no CRC effect.
+		if( TheDisplay != nullptr && GGC_GetBgfxDynamicLightShadowsEnabled() != 0 )
+		{
+			Coord3D lightPos = pos;
+			lightPos.z += 300.0f;
+			RGBColor blastColor;
+			blastColor.red = 0.85f;
+			blastColor.green = 0.65f;
+			blastColor.blue = 0.4f;
+			TheDisplay->createLightPulse( &lightPos, &blastColor, 150.0f, 450.0f, 30, 330, TRUE, 0.0015f, 0.35f );
+		}
 	}
 
 	// see if it's time for any explosions
@@ -308,7 +328,7 @@ static void debugDrawBlastCircle( const Coord3D *center, Real radius, Real tileW
 		return;
 
 	// space the icons roughly one tile apart along the circumference, within sane bounds
-	tileWidth = max( tileWidth, 1.0f );
+	tileWidth = std::max( 1.0f, tileWidth );
 	Int segments = (Int)WWMath::Ceilf( (2.0f * PI * radius) / tileWidth * 0.5f );
 	segments = clamp(1, segments, 256);
 

@@ -215,6 +215,8 @@ public:
 	const PathExcludeList& getExcludedPaths() const { return m_excludedPaths; }
 	/// TRUE when the file this name opens comes from the GO menu layouts of the genonline_ archives, not from a loose file or another archive
 	Bool isGenOnlineMenuFile(const Char *filename) const;
+	/// Forgets which files exist. Mounting or unmounting an archive after init makes the remembered answers wrong.
+	void clearFileExistCache();
 
 #endif
 	static AsciiString normalizePath(const AsciiString& path);	///< normalizes a file path. The path can refer to a directory. File path must be absolute, but does not need to exist. Returns an empty string on failure.
@@ -222,6 +224,8 @@ public:
 
 	static bool removeExtension(AsciiString& path);
 	static bool removeExtension(UnicodeString& path);
+
+	static AsciiString normalizePathSeparators(const AsciiString& path);	///< converts game-data path separators to the native separator.
 
 	/// Appends the native separator to nonempty paths unless either separator is already at the end.
 	/// Existing separators are not converted.

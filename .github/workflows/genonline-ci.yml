@@ -52,6 +52,7 @@ jobs:
               - 'GenOnline/thirdparty/**'
               - 'GeneralsReplays/**'
               - 'Tests/**'
+              - 'triplets/**'
               - 'vcpkg.json'
               - 'vcpkg-configuration.json'
 
@@ -84,6 +85,17 @@ jobs:
           - preset: "win32-vcpkg-debug"
             tools: false
             extras: true
+          - preset: "win32-vcpkg-bgfx-sdl3"
+            tools: false
+            extras: false
+            ffmpeg: true
+            client: true
+          - preset: "win64-vcpkg-bgfx-sdl3"
+            arch: "x64"
+            tools: false
+            extras: false
+            ffmpeg: true
+            client: true
       fail-fast: false
     uses: ./.github/workflows/genonline-build-toolchain.yml
     with:
@@ -92,14 +104,36 @@ jobs:
       tools: ${{ matrix.tools }}
       extras: ${{ matrix.extras }}
       ffmpeg: ${{ matrix.ffmpeg || false}}
-      tests: true
+      # The bgfx presets have no test preset.
+      tests: ${{ !matrix.client }}
       benchmarks: ${{ matrix.preset == 'win32' }}
+      client: ${{ matrix.client || false }}
+      arch: ${{ matrix.arch || 'x86' }}
     secrets: inherit
+
+  build-generalsmd-unix:
+    name: Build GeneralsMD
+    needs: detect-changes
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.detect-changes.outputs.generalsmd == 'true' || needs.detect-changes.outputs.shared == 'true' }}
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        include:
+          - preset: "macos-bgfx"
+            runner: "macos-15"
+          - preset: "linux"
+            runner: "ubuntu-24.04"
+      fail-fast: false
+    uses: ./.github/workflows/genonline-build-unix.yml
+    with:
+      preset: ${{ matrix.preset }}
+      runner: ${{ matrix.runner }}
 
   # Runs separately so the build jobs, which also run for pull requests, do not need actions: write.
   cleanup-ccache:
     name: Delete Superseded Compiler Caches
-    needs: [build-generalsmd-win32]
+    needs: [build-generalsmd-win32, build-generalsmd-unix]
     if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

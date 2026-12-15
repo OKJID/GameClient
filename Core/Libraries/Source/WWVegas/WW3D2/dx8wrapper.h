@@ -606,10 +606,15 @@ public:
 #endif
 	/// Returns the display format - added by TR for video playback - not part of W3D
 	static WW3DFormat	getBackBufferFormat();
-	static bool Reset_Device(bool reload_assets=true);
 #if defined(GENONLINE)
-	/// Presents composed while the window is minimized, so the driver leaves its fullscreen refresh mode, and through the flip model again on restore. Only the D3D9Ex backend changes.
-	static void Set_GenOnline_Minimized(bool minimized);
+	/// Keeping the textures needs a device whose reset preserves them, which is the D3D9Ex one.
+	static bool Reset_Device(bool reload_assets=true, bool keep_textures=false);
+	/// Presents composed while nobody plays in the window, so the driver leaves its variable refresh mode, and through the flip model again afterwards. Only the D3D9Ex backend changes.
+	static void Set_GenOnline_Composed(bool composed);
+	/// True for a minimized window and for one that has been without focus long enough that a quick task switch causes no reset.
+	static bool Should_Present_Composed(bool minimized, bool active, unsigned inactive_ms);
+#else
+	static bool Reset_Device(bool reload_assets=true);
 #endif
 
 	static const DX8Caps*	Get_Current_Caps() { WWASSERT(CurrentCaps); return CurrentCaps; }

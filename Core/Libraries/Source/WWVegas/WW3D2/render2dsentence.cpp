@@ -73,6 +73,8 @@
 #include <fontconfig/fontconfig.h>
 #endif
 
+#include <Utility/algorithm_adapter.h>
+
 
 ////////////////////////////////////////////////////////////////////////////////////
 //	Local constants
@@ -96,7 +98,7 @@ namespace
 {
 int Apple_Font_Pixel_Size(int point_size)
 {
-	return max(1, MulDiv(point_size, 96, 72));
+	return std::max(1, MulDiv(point_size, 96, 72));
 }
 
 CFStringRef Create_Font_Name(const char *font_name)
@@ -743,10 +745,10 @@ Render2DSentenceClass::Draw_Sentence (uint32 color)
 				//	Clip the polygons to the specified area
 				//
 				RectClass clipped_rect;
-				clipped_rect.Left		= max (screen_rect.Left, ClipRect.Left);
-				clipped_rect.Right	= min (screen_rect.Right, ClipRect.Right);
-				clipped_rect.Top		= max (screen_rect.Top, ClipRect.Top);
-				clipped_rect.Bottom	= min (screen_rect.Bottom, ClipRect.Bottom);
+				clipped_rect.Left		= std::max (ClipRect.Left, screen_rect.Left);
+				clipped_rect.Right	= std::min (ClipRect.Right, screen_rect.Right);
+				clipped_rect.Top		= std::max (ClipRect.Top, screen_rect.Top);
+				clipped_rect.Bottom	= std::min (ClipRect.Bottom, screen_rect.Bottom);
 
 				//
 				//	Clip the texture to the specified area
@@ -857,7 +859,7 @@ Render2DSentenceClass::Record_Sentence_Chunk ()
 		if ((CurrentSpanStyle & SENTENCE_STYLE_BOX) != 0) {
 			const int caps_top = span_font->Get_Char_Internal_Leading ();
 			const int caps_height = span_font->Get_Char_Ascent () - caps_top;
-			const int pad = max (1, (span_font->Get_Char_Height () - caps_height) / 2);
+			const int pad = std::max (1, (span_font->Get_Char_Height () - caps_height) / 2);
 			sentence_data.BoxRect.Top		= sentence_data.ScreenRect.Top + caps_top - pad;
 			sentence_data.BoxRect.Bottom	= sentence_data.ScreenRect.Top + caps_top + caps_height + pad;
 		}
@@ -903,7 +905,7 @@ Render2DSentenceClass::Allocate_New_Surface (const WCHAR *text, bool justCalcExt
 	for (int index = 0; text[index] != 0; index ++) {
 		text_width += Font->Get_Char_Spacing (text[index]);
 		const int char_width = Font->Get_Char_Width (text[index]);
-		max_char_width = max (max_char_width, char_width);
+		max_char_width = std::max (char_width, max_char_width);
 	}
 
 	int char_height = Font->Get_Char_Height ();
@@ -919,13 +921,13 @@ Render2DSentenceClass::Allocate_New_Surface (const WCHAR *text, bool justCalcExt
 	constexpr const int TextureSizeSearchMaxPow2 = 8; // 256 px, largest texture searched for fonts that fit
 	constexpr const int TextureSizeMaxPow2 = 11; // 2048 px, largest texture for any font
 
-	const int min_extent = max (char_height + 1, max_char_width + TEXTURE_OFFSET + 1);
+	const int min_extent = std::max (max_char_width + TEXTURE_OFFSET + 1, char_height + 1);
 	int min_pow2 = TextureSizeMinPow2;
 	while (min_pow2 < TextureSizeMaxPow2 && (1 << min_pow2) < min_extent) {
 		min_pow2 ++;
 	}
 
-	int max_pow2 = max (TextureSizeSearchMaxPow2, min_pow2);
+	int max_pow2 = std::max (min_pow2, TextureSizeSearchMaxPow2);
 	if (max_pow2 > TextureSizeSearchMaxPow2) {
 		//
 		//	The font does not fit the search range, so use the smallest texture that fits, limited to
@@ -935,7 +937,7 @@ Render2DSentenceClass::Allocate_New_Surface (const WCHAR *text, bool justCalcExt
 		while (max_pow2 > TextureSizeMinPow2 && (1 << max_pow2) > max_device_size) {
 			max_pow2 --;
 		}
-		min_pow2 = min (min_pow2, max_pow2);
+		min_pow2 = std::min (max_pow2, min_pow2);
 	}
 
 	//
@@ -959,7 +961,7 @@ Render2DSentenceClass::Allocate_New_Surface (const WCHAR *text, bool justCalcExt
 			// the remaining text?
 			//
 			int texture_count	= row_count / rows_per_texture;
-			texture_count		= max (texture_count, 1);
+			texture_count		= std::max (1, texture_count);
 
 			//
 			//	Is this the best usage of texture memory we've found yet?
@@ -975,7 +977,7 @@ Render2DSentenceClass::Allocate_New_Surface (const WCHAR *text, bool justCalcExt
 	//
 	//	Use whichever is larger, the hint or the calculated size
 	//
-	CurrTextureSize = max (TextureSizeHint, CurrTextureSize);
+	CurrTextureSize = std::max (CurrTextureSize, TextureSizeHint);
 
 	if (!justCalcExtents)
 	{
@@ -1359,7 +1361,7 @@ Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WCHAR *text, i
 				Record_Sentence_Chunk ();
 			}
 			Cursor.X			+= (TextureOffset.I - TextureStartX);
-			maxX				= max(maxX, Cursor.X);
+			maxX				= std::max(maxX, Cursor.X);
 			TextureStartX	= TextureOffset.I;
 			if (span_length == 4) {
 				CurrentSpanColor = 0xFF000000 | ((remaining_text[1] - SENTENCE_SPAN_CHANNEL) << 16) | ((remaining_text[2] - SENTENCE_SPAN_CHANNEL) << 8) | (remaining_text[3] - SENTENCE_SPAN_CHANNEL);
@@ -1410,7 +1412,7 @@ Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WCHAR *text, i
 			//	Adjust the positions
 			//
 			Cursor.X			+= (TextureOffset.I - TextureStartX);
-			maxX = max(maxX, Cursor.X);
+			maxX = std::max(Cursor.X, maxX);
 			TextureStartX	= TextureOffset.I;
 
 			//
@@ -1418,7 +1420,7 @@ Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WCHAR *text, i
 			//
 			if (ch == L' ') {
 				//Cursor.X += char_spacing;
-				//maxX = max(maxX, Cursor.X);
+				//maxX = std::max(Cursor.X, maxX);
 
 				//
 				// Check to see if we need to wrap on this word-break
@@ -1811,7 +1813,7 @@ FontCharsClass::Blit_Char (WCHAR ch, uint16 *dest_ptr, int dest_stride, int x, i
 
 		// GenOnline @bugfix arcticdolphin 08/11/2026 The left overhang lands on the previous glyph and blends with it, but never left of the surface.
 		const int left_offset = data->LeftOffset;
-		const int first_col = max (left_offset - x, 0);
+		const int first_col = std::max (left_offset - x, 0);
 		const int blend_cols = left_offset + PixelOverlap;
 		dest_ptr				+= (dest_inc * y) + x - left_offset + first_col;
 
@@ -1828,7 +1830,7 @@ FontCharsClass::Blit_Char (WCHAR ch, uint16 *dest_ptr, int dest_stride, int x, i
 		//	this one, for example SimSun is 16 px where Arial is 18 px at 12 point. Read only the rows
 		//	the glyph has and clear the remaining rows, instead of reading past the glyph.
 		//
-		const int glyph_rows = min( Get_Char_Font( ch )->CharHeight, CharHeight );
+		const int glyph_rows = std::min( CharHeight, Get_Char_Font( ch )->CharHeight );
 
 #if !defined(GENONLINE)
 		int row;
@@ -1938,8 +1940,8 @@ FontCharsClass::Store_GDI_Char (WCHAR ch)
 	int glyph_width = static_cast<int>(std::ceil(bounds.size.width)) + left_pad + PixelOverlap + 1;
 	// GenOnline @fix bobtista 07/12/2026 The advance is rounded to the nearest pixel, as GDI reports it, so text is as wide as on Windows.
 	int advance_width = static_cast<int>(std::lround(advance.width)) + PixelOverlap;
-	int char_width = max(1, max(glyph_width, advance_width));
-	int bitmap_height = max(1, CharHeight);
+	int char_width = std::max(1, std::max(glyph_width, advance_width));
+	int bitmap_height = std::max(1, CharHeight);
 
 	std::vector<uint8> glyph_bitmap(static_cast<size_t>(char_width) * static_cast<size_t>(bitmap_height), 0);
 	CGColorSpaceRef color_space = CGColorSpaceCreateDeviceGray();
@@ -1960,7 +1962,7 @@ FontCharsClass::Store_GDI_Char (WCHAR ch)
 		CGContextSetAllowsAntialiasing(context, true);
 		CGContextSetGrayFillColor(context, 1.0, 1.0);
 		CGContextSetTextMatrix(context, CGAffineTransformIdentity);
-		CGPoint glyph_position = CGPointMake(left_pad, max(1, bitmap_height - CharAscent));
+		CGPoint glyph_position = CGPointMake(left_pad, std::max(1, bitmap_height - CharAscent));
 		CTFontDrawGlyphs(font, &glyph, &glyph_position, 1, context);
 		CGContextRelease(context);
 	}
@@ -2024,7 +2026,7 @@ FontCharsClass::Store_GDI_Char (WCHAR ch)
 	int glyph_right = glyph_x + static_cast<int>(bitmap.width);
 	// GenOnline @fix bobtista 07/12/2026 The advance is rounded to the nearest pixel, as GDI reports it, so text is as wide as on Windows.
 	int advance_width = static_cast<int>((glyph->advance.x + 32) >> 6);
-	int char_width = max(1, max(x_origin + left_pad + advance_width, glyph_right) + PixelOverlap);
+	int char_width = std::max(1, std::max(x_origin + left_pad + advance_width, glyph_right) + PixelOverlap);
 
 	Update_Current_Buffer(char_width);
 	uint8 *char_buffer = BufferList[BufferList.Count() - 1].Buffer + CurrPixelOffset;
@@ -2094,7 +2096,7 @@ FontCharsClass::Store_GDI_Char (WCHAR ch)
 	int left_offset = 0;
 	ABC abc_width = { 0 };
 	if (::GetCharABCWidthsW( MemDC, ch, ch, &abc_width ) && abc_width.abcA < 0) {
-		left_offset = min ((int)-abc_width.abcA, PixelOverlap);
+		left_offset = std::min ((int)-abc_width.abcA, PixelOverlap);
 	}
 
 #endif
@@ -2129,8 +2131,8 @@ FontCharsClass::Store_GDI_Char (WCHAR ch)
 	//	below must not read beyond it either, whatever extent GDI reports. A malformed font can
 	//	report nothing at all, which leaves a character of zero width that everything skips.
 	//
-	char_size.cx = min (max ((int)char_size.cx, 0), width);
-	char_size.cy = min (max ((int)char_size.cy, 0), height);
+	char_size.cx = std::min (width, std::max (0, (int)char_size.cx));
+	char_size.cy = std::min (height, std::max (0, (int)char_size.cy));
 
 	//
 	//	Get a pointer to the surface that this character should use
@@ -2215,7 +2217,7 @@ FontCharsClass::Store_GDI_Char (WCHAR ch)
 	char_data->Value				= ch;
 	char_data->Width				= char_size.cx;
 #if defined(GENONLINE)
-	char_data->LeftOffset		= (short)min (left_offset, (int)char_size.cx);
+	char_data->LeftOffset		= (short)std::min (left_offset, (int)char_size.cx);
 #endif
 	char_data->Advance			= char_size.cx;
 	char_data->Buffer				= glyph_buffer_p;
@@ -2279,11 +2281,11 @@ FontCharsClass::Update_Current_Buffer (int char_width)
 		//	Halving rather than one small first block is what keeps such a font from being pushed
 		//	into a full sized second block.
 		//
-		const int shift = 2 - min( 2, BufferList.Count() );
+		const int shift = 2 - std::min( BufferList.Count(), 2 );
 		// GenOnline @bugfix bobtista 29/10/2026 The CoreText and FreeType font paths do not size the
 		// glyph cell from GDI metrics, so fall back to the minimum block and never allocate less than this glyph.
 		const int blockBytes = GlyphBlockBytes > 0 ? GlyphBlockBytes : (int)GLYPH_BLOCK_MIN_BYTES;
-		const int length = max( max( blockBytes >> shift, GlyphCellBytes ), char_len );
+		const int length = std::max( std::max( blockBytes >> shift, GlyphCellBytes ), char_len );
 		WWASSERT( char_len <= length );
 
 		BufferList.Add( FontCharsBuffer( length, W3DNEWARRAY uint8[length] ) );
@@ -2413,11 +2415,15 @@ FontCharsClass::Create_GDI_Font (const char *font_name)
 		return false;
 	}
 
-	CharAscent = max(1, static_cast<int>(std::ceil(CTFontGetAscent(font))));
-	int descent = max(1, static_cast<int>(std::ceil(CTFontGetDescent(font))));
-	int leading = max(0, static_cast<int>(std::ceil(CTFontGetLeading(font))));
-	CharHeight = max(1, CharAscent + descent + leading);
+	CharAscent = std::max(1, static_cast<int>(std::ceil(CTFontGetAscent(font))));
+	int descent = std::max(1, static_cast<int>(std::ceil(CTFontGetDescent(font))));
+	int leading = std::max(0, static_cast<int>(std::ceil(CTFontGetLeading(font))));
+	CharHeight = std::max(1, CharAscent + descent + leading);
 	CharOverhang = doingGenerals ? 0 : 0;
+#if defined(GENONLINE)
+	// GenOnline @bugfix bobtista 13/12/2026 The internal leading of Windows, the cell above and below the em square, places the boxed chat tags on the capitals.
+	CharInternalLeading = std::max(0, CharAscent + descent - font_height);
+#endif
 
 	CFRelease(font);
 	return true;
@@ -2493,7 +2499,7 @@ FontCharsClass::Create_GDI_Font (const char *font_name)
 	}
 #endif
 
-	int font_height = max(1, static_cast<int>(FT_MulDiv(PointSize, 96, 72)));
+	int font_height = std::max(1, static_cast<int>(FT_MulDiv(PointSize, 96, 72)));
 	if (FT_Set_Pixel_Sizes(FTFace, 0, static_cast<FT_UInt>(font_height)) != 0) {
 		FT_Done_Face(FTFace);
 		FT_Done_FreeType(FTLibrary);
@@ -2506,11 +2512,15 @@ FontCharsClass::Create_GDI_Font (const char *font_name)
 	if (PixelOverlap < 0) PixelOverlap = 0;
 	if (PixelOverlap > 4) PixelOverlap = 4;
 
-	CharAscent = max(1, static_cast<int>((FTFace->size->metrics.ascender + 63) >> 6));
-	int descent = max(0, static_cast<int>((-FTFace->size->metrics.descender + 63) >> 6));
-	int metrics_height = max(1, static_cast<int>((FTFace->size->metrics.height + 63) >> 6));
-	CharHeight = max(CharAscent + descent, metrics_height);
+	CharAscent = std::max(1, static_cast<int>((FTFace->size->metrics.ascender + 63) >> 6));
+	int descent = std::max(0, static_cast<int>((-FTFace->size->metrics.descender + 63) >> 6));
+	int metrics_height = std::max(1, static_cast<int>((FTFace->size->metrics.height + 63) >> 6));
+	CharHeight = std::max(CharAscent + descent, metrics_height);
 	CharOverhang = doingGenerals ? 0 : 0;
+#if defined(GENONLINE)
+	// GenOnline @bugfix bobtista 13/12/2026 The internal leading of Windows, the cell above and below the em square, places the boxed chat tags on the capitals.
+	CharInternalLeading = std::max(0, CharAscent + descent - font_height);
+#endif
 	return true;
 #else
 	HDC screen_dc = ::GetDC ((HWND)WW3D::Get_Window());
@@ -2606,7 +2616,7 @@ FontCharsClass::Create_GDI_Font (const char *font_name)
 	//	The scratch bitmap must hold the widest glyph, the overlap column that Store_GDI_Char
 	//	appends to it and the one pixel it shifts 'W' by.
 	//
-	GlyphBitmapWidth = (int)text_metric.tmMaxCharWidth + max ((int)text_metric.tmOverhang, 0) + PixelOverlap + 1;
+	GlyphBitmapWidth = (int)text_metric.tmMaxCharWidth + std::max (0, (int)text_metric.tmOverhang) + PixelOverlap + 1;
 #if defined(GENONLINE)
 	// GenOnline @bugfix arcticdolphin 08/11/2026 Room for the left overhang Store_GDI_Char keeps, at most PixelOverlap.
 	GlyphBitmapWidth += PixelOverlap;
@@ -2631,7 +2641,7 @@ FontCharsClass::Create_GDI_Font (const char *font_name)
 	GlyphCellBytes = GlyphBitmapWidth * GlyphBitmapHeight;
 	GlyphBlockBytes = GlyphCellBytes * GLYPH_BLOCK_TARGET_CELLS;
 	GlyphBlockBytes = clamp ((int)GLYPH_BLOCK_MIN_BYTES, GlyphBlockBytes, (int)GLYPH_BLOCK_MAX_BYTES);
-	GlyphBlockBytes = max (GlyphBlockBytes, GlyphCellBytes);
+	GlyphBlockBytes = std::max (GlyphCellBytes, GlyphBlockBytes);
 
 	//
 	// Set-up the fields of the BITMAPINFOHEADER
@@ -2799,8 +2809,8 @@ FontCharsClass::Grow_Unicode_Array (WCHAR ch)
 		return ;
 	}
 
-	uint16 first_index	= min( FirstUnicodeChar, static_cast<uint16>(ch) );
-	uint16 last_index		= max( LastUnicodeChar, static_cast<uint16>(ch) );
+	uint16 first_index	= std::min( static_cast<uint16>(ch), FirstUnicodeChar );
+	uint16 last_index		= std::max( static_cast<uint16>(ch), LastUnicodeChar );
 	uint16 count			= (last_index - first_index) + 1;
 
 	//

@@ -296,6 +296,10 @@ windows:
                                                           - {component: row_check, name: Check3DShadows, tooltip: "TOOLTIP:Shadows3D"}
                                                           - {component: row_label, name: Check2DShadowsLabel, text: "GUI:Shadows2D"}
                                                           - {component: row_check, name: Check2DShadows, tooltip: "TOOLTIP:Shadows2D"}
+                                                          - {component: row_label, name: CheckSuperweaponEffectsLabel}
+                                                          - {component: row_check, name: CheckSuperweaponEffects}
+                                                          - {component: row_label, name: CheckSunShadowsLabel}
+                                                          - {component: row_check, name: CheckSunShadows}
                                                           - ~
                                                           - ~
                                               - column:

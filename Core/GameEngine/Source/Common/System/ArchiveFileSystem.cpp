@@ -150,6 +150,8 @@ ArchiveFileSystem::~ArchiveFileSystem()
 	{
 		delete m_unmountedArchives[i];
 	}
+	delete m_mapArchive;
+	delete m_retiredMapArchive;
 #endif
 }
 
@@ -225,7 +227,7 @@ void ArchiveFileSystem::loadIntoDirectoryTree(ArchiveFile *archiveFile, Bool ove
 			dirInfo->m_files.insert(std::make_pair(token, archiveFile));
 #else
 			// When overwriting, try place the new value at the beginning of the key list.
-			fileIt = dirInfo->m_files.find(token);
+			fileIt = dirInfo->m_files.lower_bound(token);
 #endif
 		}
 		else
@@ -917,7 +919,13 @@ void ArchiveFileSystem::mountPackFolderFiles(const std::string& folder, Int prio
 	for (FilenameListIter it = files.begin(); it != files.end(); ++it)
 	{
 		const std::string fullPath = it->str();
-		if (fullPath.size() <= static_cast<size_t>(root.getLength()) || it->endsWithNoCase(".big") || it->endsWithNoCase(".gpk"))
+		if (fullPath.size() <= static_cast<size_t>(root.getLength()))
+		{
+			continue;
+		}
+
+		// The archives at the top of the folder are mounted as archives. One deeper in the folder is a file, as the archive of a map is.
+		if ((it->endsWithNoCase(".big") || it->endsWithNoCase(".gpk")) && fullPath.find_first_of("\\/", root.getLength()) == std::string::npos)
 		{
 			continue;
 		}
@@ -954,9 +962,63 @@ void ArchiveFileSystem::mountPackFolderFiles(const std::string& folder, Int prio
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "Data pack folder %s: %d loose files at priority %d", folder.c_str(), count, priority);
 }
 
+Bool ArchiveFileSystem::findFileOnDisk(const AsciiString& filename, AsciiString* diskPath, UnsignedInt* offset, UnsignedInt* size) const
+{
+	ArchiveFile* archive = getArchiveFile(filename);
+	if (archive == nullptr)
+	{
+		return FALSE;
+	}
+
+	std::map<ArchiveFile*, AsciiString>::const_iterator folder = m_packFolderArchives.find(archive);
+	if (folder != m_packFolderArchives.end())
+	{
+		AsciiString path = folder->second;
+		path.concat(filename);
+		FileInfo info;
+		if (!TheLocalFileSystem->getFileInfo(path, &info) || info.sizeHigh != 0)
+		{
+			return FALSE;
+		}
+		*diskPath = path;
+		*offset = 0;
+		*size = static_cast<UnsignedInt>(info.sizeLow);
+		return TRUE;
+	}
+
+	if (!archive->getFileLocation(filename, offset, size))
+	{
+		return FALSE;
+	}
+	*diskPath = archive->getName();
+	return TRUE;
+}
+
+void ArchiveFileSystem::mountMapArchive(ArchiveFile* archive)
+{
+	FastCriticalSectionClass::LockClass lock(m_directoryMutex);
+
+	delete m_retiredMapArchive;
+	m_retiredMapArchive = m_mapArchive;
+	m_mapArchive = nullptr;
+	if (m_retiredMapArchive != nullptr)
+	{
+		removeUnmountedFiles(m_rootDirectory, std::vector<ArchiveFile*>(1, m_retiredMapArchive));
+	}
+
+	if (archive != nullptr)
+	{
+		loadIntoDirectoryTree(archive, ARCHIVE_PRIORITY_MAP);
+		m_mapArchive = archive;
+	}
+}
+
 #endif
 Bool ArchiveFileSystem::doesFileExist(const Char *filename, FileInstance instance) const
 {
+#if defined(GENONLINE)
+	FastCriticalSectionClass::LockClass lock(m_directoryMutex);
+#endif
 	ArchivedDirectoryInfoResult result = const_cast<ArchiveFileSystem*>(this)->getArchivedDirectoryInfo(filename);
 
 	if (!result.valid())
@@ -1134,6 +1196,9 @@ Bool ArchiveFileSystem::getFileInfo(const AsciiString& filename, FileInfo *fileI
 
 ArchiveFile* ArchiveFileSystem::getArchiveFile(const AsciiString& filename, FileInstance instance) const
 {
+#if defined(GENONLINE)
+	FastCriticalSectionClass::LockClass lock(m_directoryMutex);
+#endif
 	ArchivedDirectoryInfoResult result = const_cast<ArchiveFileSystem*>(this)->getArchivedDirectoryInfo(filename.str());
 
 	if (!result.valid())

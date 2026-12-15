@@ -105,7 +105,11 @@
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
 #include "GameClient/GenOnlineUserSection.h"
 #include "GameClient/GenOnlineScoreScreenActions.h"
+#include "GameClient/GenOnlineFeedbackDialog.h"
+#include "GameClient/GenOnlineUIKit.h"
 #endif
+
+#include <Utility/algorithm_adapter.h>
 
 
 //-----------------------------------------------------------------------------
@@ -300,6 +304,15 @@ void ScoreScreenInit( WindowLayout *layout, void *userData )
 	}
 #endif
 	buttonOk = TheWindowManager->winGetWindowFromId( parent, buttonOkID );
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 The pictures above the stat columns keep their own aspect on a wide screen.
+	for (const char *picture : { "CameoUnitsCreated", "CameoUnitsLost", "CameoUnitsDestroyed", "CameoBuildingCreated", "CameoBuildingLost", "CameoBuildingDestroyed", "CameoSuppliesCollected" })
+	{
+		AsciiString name;
+		name.format("ScoreScreen.wnd:%s", picture);
+		GenOnlineFitWindowToImage(TheWindowManager->winGetWindowFromId( parent, TheNameKeyGenerator->nameToKey( name ) ));
+	}
+#endif
 	textEntryChat = TheWindowManager->winGetWindowFromId( parent, textEntryChatID );
 	buttonChat = TheWindowManager->winGetWindowFromId( parent,buttonChatID  );
 	listboxChatWindowScoreScreen = TheWindowManager->winGetWindowFromId( parent, listboxChatWindowScoreScreenID );
@@ -428,6 +441,9 @@ void ScoreScreenShutdown( WindowLayout *layout, void *userData )
 {
 	DontShowMainMenu = FALSE; //KRIS
 #if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 15/12/2026 The feedback screen and the feedback button go with the score screen.
+	GenOnlineCloseFeedbackDialog();
+	GenOnlineForgetScoreScreenFeedbackButton();
 	// GenOnline @bugfix arcticdolphin 28/11/2026 The back buffer still holds the last drawn score screen, so a capture that is still pending is taken before the windows go.
 	if (GenOnlineServicesManager::UpdateScoreScreenCapture(g_bNeedToTakeDoneEOGScreenshot, s_scoreScreenDrawn, s_scoreScreenSettled, true))
 	{
@@ -469,6 +485,8 @@ void ScoreScreenUpdate( WindowLayout * layout, void *userData)
 #if defined(GENONLINE)
 // GenOnline @feature arcticdolphin 28/11/2026 The Block labels and the Report buttons follow the block list and the reports sent from the screen.
 	GenOnlineScoreActionsUpdate();
+	// GenOnline @feature arcticdolphin 15/12/2026 The score screen offers the feedback screen for the match that ended while the service takes feedback.
+	GenOnlineUpdateScoreScreenFeedbackButton(buttonOk);
 #endif
 	WindowLayout *popupReplayLayout = TheShell->getPopupReplayLayout();
 	if (popupReplayLayout != nullptr) {
@@ -611,6 +629,14 @@ WindowMsgHandledType ScoreScreenSystem( GameWindow *window, UnsignedInt msg,
 
 			GameWindow *control = (GameWindow *)mData1;
 			Int controlID = control->winGetWindowId();
+#if defined(GENONLINE)
+			// GenOnline @feature arcticdolphin 15/12/2026 The feedback button of the score screen opens the feedback screen for the match that ended.
+			if (GenOnlineIsScoreScreenFeedbackButton(control))
+			{
+				GenOnlineOpenFeedbackDialog(TRUE);
+				break;
+			}
+#endif
 			if( controlID == buttonOkID )
 			{
 #if defined(GENONLINE)
@@ -1225,15 +1251,15 @@ static void updateSkirmishBattleHonors(SkirmishBattleHonors& stats)
 		Int oldBrutal = stats.getEnduranceMedal(TheGameInfo->getMap(), SLOT_BRUTAL_AI);
 		if (numEasy)
 		{
-			stats.setEnduranceMedal(TheGameInfo->getMap(), SLOT_EASY_AI, max(oldEasy, numEasy + numMedium + numBrutal));
+			stats.setEnduranceMedal(TheGameInfo->getMap(), SLOT_EASY_AI, std::max(numEasy + numMedium + numBrutal, oldEasy));
 		}
 		if (numMedium)
 		{
-			stats.setEnduranceMedal(TheGameInfo->getMap(), SLOT_MED_AI, max(oldMedium, numMedium + numBrutal));
+			stats.setEnduranceMedal(TheGameInfo->getMap(), SLOT_MED_AI, std::max(numMedium + numBrutal, oldMedium));
 		}
 		if (numBrutal)
 		{
-			stats.setEnduranceMedal(TheGameInfo->getMap(), SLOT_BRUTAL_AI, max(oldBrutal, numBrutal));
+			stats.setEnduranceMedal(TheGameInfo->getMap(), SLOT_BRUTAL_AI, std::max(numBrutal, oldBrutal));
 		}
 	}
 }
@@ -1589,7 +1615,7 @@ winName.format("ScoreScreen.wnd:StaticTextScore%d", pos);
 		{
 			stats.setWins(stats.getWins()+1);
 			stats.setWinStreak(stats.getWinStreak()+1);
-			stats.setBestWinStreak(max(stats.getBestWinStreak(), stats.getWinStreak()));
+			stats.setBestWinStreak(std::max(stats.getWinStreak(), stats.getBestWinStreak()));
 			updateSkirmishBattleHonors(stats);
 			Int challengeMedals = stats.getChallengeMedals();
 			updateChallengeMedals(challengeMedals);
@@ -1651,13 +1677,13 @@ winName.format("ScoreScreen.wnd:StaticTextScore%d", pos);
 						}
 						if (slot->isOccupied())
 						{
-							lastFrameOfGame = max(lastFrameOfGame, slot->lastFrameInGame());
+							lastFrameOfGame = std::max(slot->lastFrameInGame(), lastFrameOfGame);
 						}
 						if (slot->isHuman())
 						{
 							if (i != localSlotNum)
 							{
-								latestHumanInGame = max(latestHumanInGame, slot->lastFrameInGame());
+								latestHumanInGame = std::max(slot->lastFrameInGame(), latestHumanInGame);
 							}
 						}
 						if (slot->isAI())
@@ -1696,7 +1722,7 @@ winName.format("ScoreScreen.wnd:StaticTextScore%d", pos);
 						{
 							// we pinged on the last frame someone was there - i.e. game ended in a disconnect.
 							// check if we were to blame.
-							if (TheNetwork->getPingsReceived() < max(1, TheNetwork->getPingsSent()/2)) /// @todo: what's a good percent of pings to have gotten?
+							if (TheNetwork->getPingsReceived() < std::max(TheNetwork->getPingsSent()/2, 1)) /// @todo: what's a good percent of pings to have gotten?
 							{
 								DEBUG_LOG(("We were to blame.  Leaving gameEndedInDisconnect = true"));
 							}
@@ -1825,7 +1851,7 @@ winName.format("ScoreScreen.wnd:StaticTextScore%d", pos);
 						stats.desyncsInARow++;
 						stats.disconsInARow = 0;
 						stats.winsInARow = 0;
-						stats.maxDesyncsInARow = max(stats.desyncsInARow, stats.maxDesyncsInARow);
+						stats.maxDesyncsInARow = std::max(stats.maxDesyncsInARow, stats.desyncsInARow);
 					}
 					else if (gameEndedInDisconnect)
 					{
@@ -1835,7 +1861,7 @@ winName.format("ScoreScreen.wnd:StaticTextScore%d", pos);
 						stats.desyncsInARow = 0;
 						stats.disconsInARow++;
 						stats.winsInARow = 0;
-						stats.maxDisconsInARow = max(stats.disconsInARow, stats.maxDisconsInARow);
+						stats.maxDisconsInARow = std::max(stats.maxDisconsInARow, stats.disconsInARow);
 					}
 					else if (TheVictoryConditions->isLocalAlliedVictory())
 					{
@@ -1845,7 +1871,7 @@ winName.format("ScoreScreen.wnd:StaticTextScore%d", pos);
 						stats.desyncsInARow = 0;
 						stats.disconsInARow = 0;
 						stats.winsInARow++;
-						stats.maxWinsInARow = max(stats.winsInARow, stats.maxWinsInARow);
+						stats.maxWinsInARow = std::max(stats.maxWinsInARow, stats.winsInARow);
 					}
 					else
 					{
@@ -1855,7 +1881,7 @@ winName.format("ScoreScreen.wnd:StaticTextScore%d", pos);
 						stats.desyncsInARow = 0;
 						stats.disconsInARow = 0;
 						stats.winsInARow = 0;
-						stats.maxLossesInARow = max(stats.lossesInARow, stats.maxLossesInARow);
+						stats.maxLossesInARow = std::max(stats.maxLossesInARow, stats.lossesInARow);
 					}
 
 					ScoreKeeper *s = player->getScoreKeeper();

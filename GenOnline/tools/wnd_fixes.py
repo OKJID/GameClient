@@ -177,8 +177,8 @@ def _quickmatch_rects(zero_hour=True):
     stats = ("GamesPlayed", "Wins", "Losses", "Disconnects", "BestStreak", "Streak", "WinPercent")
     for i, stat in enumerate(stats):
         top = 110 + i * 19
-        rects[p + f"StaticText{stat}"] = (183, top, 409, top + 19)
-        rects[p + f"StaticText{stat}Value"] = (409, top, 489, top + 19)
+        rects[p + f"StaticText{stat}"] = (183, top, 336, top + 19)
+        rects[p + f"StaticText{stat}Value"] = (336, top, 489, top + 19)
     columns = ((47, 193), (199, 345), (351, 497))
     grid = (("NumPlayers", "Side", "Color"), ("MaxPing", "MaxDisconnects", "Ladder"))
     for row, names in enumerate(grid):

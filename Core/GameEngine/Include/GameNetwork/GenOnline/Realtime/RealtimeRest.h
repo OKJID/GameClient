@@ -170,6 +170,64 @@ inline int64_t RestRetryDelayMs(const RestOutcome& outcome, int sendsSoFar)
 	return DELAYS_MS[index];
 }
 
+// Decides what follows a REST answer that refuses the access token. Each token is renewed at most once here,
+// so a service that keeps refusing never causes a refresh loop.
+class RejectedTokenPolicy
+{
+public:
+	enum class Step
+	{
+		// The answer goes to the caller.
+		Finish,
+		// The token changed while the call was out, so the call is sent again with the new one.
+		Resend,
+		// The token is renewed first, then the call is sent again.
+		Renew,
+	};
+
+	// sentToken is the token of the call, currentToken the one the session holds now.
+	// resent is true for a call that was already sent again after a refused token.
+	Step OnAnswer(const RestOutcome& outcome, const std::string& sentToken, const std::string& currentToken, bool resent)
+	{
+		if (outcome.Succeeded() && sentToken == m_rejectedToken)
+		{
+			m_rejectedToken.clear();
+		}
+		if (!outcome.delivered || outcome.status != 401 || outcome.error.code != "unauthorized" || sentToken.empty())
+		{
+			return Step::Finish;
+		}
+		if (!resent && !currentToken.empty() && currentToken != sentToken)
+		{
+			return Step::Resend;
+		}
+		if (resent || sentToken == m_rejectedToken)
+		{
+			m_rejectedToken = sentToken;
+			return Step::Finish;
+		}
+		return Step::Renew;
+	}
+
+	void OnRenewFailed(const std::string& token)
+	{
+		m_rejectedToken = token;
+	}
+
+	// True while the service refuses this token and no renewal replaced it.
+	bool IsRejected(const std::string& token) const
+	{
+		return !token.empty() && token == m_rejectedToken;
+	}
+
+	void Reset()
+	{
+		m_rejectedToken.clear();
+	}
+
+private:
+	std::string m_rejectedToken;
+};
 
 constexpr int64_t STANDBY_RETRY_DELAY_MS = 1000;
 // Standby answers in a row for this long count as a normal failure.
@@ -338,6 +396,12 @@ inline std::string RestReportsPath()
 	return "/api/v1/reports";
 }
 
+// POST sends the report of the feedback screen (GenOnlineFeedback::RequestBody).
+inline std::string RestFeedbackPath()
+{
+	return "/api/v1/feedback";
+}
+
 // GET lists the reports of the caller, newest first (MyReportsResponse).
 inline std::string RestMyReportsPath()
 {
@@ -395,6 +459,12 @@ inline std::string ConnectionReportOutcome(bool bConnected, bool bRelayed, bool 
 inline std::string RestMatchResultPath(int64_t matchID)
 {
 	return "/api/v1/matches/" + std::to_string(matchID) + "/results/me";
+}
+
+// POST adds what the caller saw decide the match. Safe to repeat, the service keeps one event per seq of a caller.
+inline std::string RestMatchEventsPath(int64_t matchID)
+{
+	return "/api/v1/matches/" + std::to_string(matchID) + "/events";
 }
 
 // POST tells the service how the upload of one file of the caller ended. Safe to repeat, the first failure reason is kept.
@@ -488,6 +558,42 @@ struct ConnectionReportBody : WireObject
 		v("transport", transport);
 		v("ip_version", ip_version);
 		v("attempt", attempt);
+		v("events", events);
+	}
+};
+
+struct MatchEventBody : WireObject
+{
+	// Counts from 1 per caller and match, in the order the caller saw the events.
+	int seq = 0;
+	// player_removed, vote or desync
+	std::string type;
+	int64_t frame = 0;
+	// The removed player or the player voted against.
+	std::optional<int64_t> subject_user_id;
+	// The voter.
+	std::optional<int64_t> actor_user_id;
+	// left, voted_out, connection_closed, timed_out or removed_by_router, only with player_removed
+	std::optional<std::string> reason;
+
+	template <class V> void Fields(V& v)
+	{
+		v("seq", seq);
+		v("type", type);
+		v("frame", frame);
+		v("subject_user_id", subject_user_id);
+		v("actor_user_id", actor_user_id);
+		v("reason", reason);
+	}
+};
+
+// POST /api/v1/matches/:id/events
+struct MatchEventsBody : WireObject
+{
+	std::vector<MatchEventBody> events;
+
+	template <class V> void Fields(V& v)
+	{
 		v("events", events);
 	}
 };

@@ -126,7 +126,6 @@ set(STUBS_SRC
 
 # ── Windows-only targets that shared CMake files link by name ──
 add_library(bcrypt INTERFACE)
-add_library(core_profile_legacy INTERFACE)
 add_library(d3d8lib INTERFACE)
 set(RTS_NEEDS_LEGACY_MEDIA FALSE PARENT_SCOPE)
 

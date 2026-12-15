@@ -19,4 +19,12 @@ if(GGC_RENDER_BACKEND STREQUAL "bgfx")
     get_target_property(_d3d8lib_libs d3d8lib INTERFACE_LINK_LIBRARIES)
     list(REMOVE_ITEM _d3d8lib_libs d3d8 d3dx8 d3dx8d)
     set_property(TARGET d3d8lib PROPERTY INTERFACE_LINK_LIBRARIES ${_d3d8lib_libs})
+
+    # The SDK folder holds x86 libraries only, so the x64 link takes dinput8 and dxguid from the Windows SDK.
+    if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+        set_property(TARGET d3d8lib PROPERTY INTERFACE_LINK_DIRECTORIES "")
+        get_target_property(_d3d8lib_options d3d8lib INTERFACE_LINK_OPTIONS)
+        list(REMOVE_ITEM _d3d8lib_options /SAFESEH:NO)
+        set_property(TARGET d3d8lib PROPERTY INTERFACE_LINK_OPTIONS ${_d3d8lib_options})
+    endif()
 endif()

@@ -768,8 +768,8 @@ void GameLODManager::applyDynamicLODLevel(DynamicGameLODLevel level)
 void GameLODManager::applyEffectiveParticleLOD()
 {
 	m_effectiveParticleSkipMask = m_dynamicParticleSkipMask | m_adaptiveParticleSkipMask;
-	m_effectiveMinParticlePriority = max(m_minDynamicParticlePriority, m_adaptiveMinParticlePriority);
-	m_effectiveMinParticleSkipPriority = max(m_minDynamicParticleSkipPriority, m_adaptiveMinParticleSkipPriority);
+	m_effectiveMinParticlePriority = std::max(m_minDynamicParticlePriority, m_adaptiveMinParticlePriority);
+	m_effectiveMinParticleSkipPriority = std::max(m_minDynamicParticleSkipPriority, m_adaptiveMinParticleSkipPriority);
 }
 
 void GameLODManager::setAdaptiveParticleLevel(Int adaptiveQualityLevel)

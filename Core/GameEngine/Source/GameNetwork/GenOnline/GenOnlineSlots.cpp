@@ -85,7 +85,7 @@ Int GenOnlineColorCount(const GameInfo *game, Bool afterClose)
 			if (slot != nullptr && slot->isOccupied() && (i >= GENONLINE_RETAIL_SLOTS || slot->getColor() >= GENONLINE_RETAIL_SLOTS))
 				return colors;
 		}
-		return min(colors, (Int)GENONLINE_RETAIL_SLOTS);
+		return std::min(colors, (Int)GENONLINE_RETAIL_SLOTS);
 	}
 	if (GenOnlineIsWideSlotCount(GenOnlineShownSlotCount(game)))
 		return colors;
@@ -100,5 +100,5 @@ Int GenOnlineColorCount(const GameInfo *game, Bool afterClose)
 				return colors;
 		}
 	}
-	return min(colors, (Int)GENONLINE_RETAIL_SLOTS);
+	return std::min(colors, (Int)GENONLINE_RETAIL_SLOTS);
 }

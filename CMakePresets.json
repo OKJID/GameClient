@@ -42,15 +42,6 @@
             }
         },
         {
-            "name": "vc6-profile",
-            "displayName": "Windows 32bit VC6 Profile",
-            "hidden": false,
-            "inherits": "vc6",
-            "cacheVariables": {
-                "RTS_BUILD_OPTION_PROFILE": "ON"
-            }
-        },
-        {
             "name": "vc6-debug",
             "displayName": "Windows 32bit VC6 Debug",
             "hidden": false,
@@ -126,7 +117,6 @@
             "inherits": "win32",
             "displayName": "Windows 32bit Profile",
             "cacheVariables": {
-                "RTS_BUILD_OPTION_PROFILE": "ON",
                 "RTS_BUILD_OPTION_PROFILE_TRACY": "ON"
             }
         },
@@ -172,7 +162,7 @@
             "inherits": "win32-vcpkg",
             "displayName": "Windows 32bit VCPKG Profile",
             "cacheVariables": {
-                "RTS_BUILD_OPTION_PROFILE": "ON"
+                "RTS_BUILD_OPTION_PROFILE_TRACY": "ON"
             }
         },
         {
@@ -248,6 +238,36 @@
             }
         },
         {
+            "name": "win64-vcpkg-bgfx-sdl3",
+            "inherits": "default-vcpkg",
+            "displayName": "Windows 64bit VCPKG Release (bgfx, SDL3)",
+            "description": "Zero Hour game only, with bgfx DX11, SDL3, OpenAL Soft and FFmpeg. The DX8 renderer, Miles and Bink are 32-bit only.",
+            "architecture": {
+                "value": "x64",
+                "strategy": "external"
+            },
+            "cacheVariables": {
+                "VCPKG_TARGET_TRIPLET": "x64-windows-static-md",
+                "VCPKG_INSTALL_OPTIONS": "--x-buildtrees-root=$env{LOCALAPPDATA}/vcpkg/bt",
+                "RTS_FLAGS": "/W3",
+                "GGC_RENDER_BACKEND": "bgfx",
+                "GGC_BGFX_RENDERER": "dx11",
+                "SAGE_USE_SDL3": "ON",
+                "RTS_GAMEMEMORY_ENABLE": "OFF",
+                "RTS_BUILD_OPTION_MODERN_MEDIA": "ON",
+                "RTS_BUILD_OPTION_LEGACY_MEDIA": "OFF",
+                "RTS_BUILD_GENERALS": "OFF",
+                "RTS_BUILD_GENERALS_TOOLS": "OFF",
+                "RTS_BUILD_ZEROHOUR_TOOLS": "OFF",
+                "RTS_BUILD_CORE_TOOLS": "OFF"
+            },
+            "vendor": {
+                "jetbrains.com/clion": {
+                    "toolchain": "Visual Studio"
+                }
+            }
+        },
+        {
             "name": "macos-bgfx",
             "inherits": "default-vcpkg",
             "displayName": "macOS VCPKG Release (bgfx Metal, SDL3)",
@@ -261,6 +281,7 @@
                 "CMAKE_BUILD_TYPE": "Release",
                 "GGC_RENDER_BACKEND": "bgfx",
                 "GGC_BGFX_RENDERER": "metal",
+                "CMAKE_OSX_DEPLOYMENT_TARGET": "13.3",
                 "SAGE_USE_SDL3": "ON",
                 "RTS_GAMEMEMORY_ENABLE": "OFF",
                 "RTS_BUILD_OPTION_LEGACY_MEDIA": "OFF",
@@ -317,7 +338,7 @@
             "hidden": false,
             "inherits": "mingw-w64-i686",
             "cacheVariables": {
-                "RTS_BUILD_OPTION_PROFILE": "ON"
+                "RTS_BUILD_OPTION_PROFILE_TRACY": "ON"
             }
         },
         {
@@ -348,12 +369,6 @@
             "configurePreset": "vc6",
             "displayName": "Build Windows 32bit VC6 Release",
             "description": "Build Windows 32bit VC6 Release"
-        },
-        {
-            "name": "vc6-profile",
-            "configurePreset": "vc6-profile",
-            "displayName": "Build Windows 32bit VC6 Profile",
-            "description": "Build Windows 32bit VC6 Profile"
         },
         {
             "name": "vc6-debug",
@@ -468,6 +483,14 @@
             "configurePreset": "win32-vcpkg-bgfx-sdl3",
             "displayName": "Build Windows 32bit VCPKG Release (bgfx, SDL3)",
             "description": "Build Windows 32bit VCPKG Release (bgfx, SDL3)",
+            "configuration": "Release",
+            "targets": ["z_generals"]
+        },
+        {
+            "name": "win64-vcpkg-bgfx-sdl3",
+            "configurePreset": "win64-vcpkg-bgfx-sdl3",
+            "displayName": "Build Windows 64bit VCPKG Release (bgfx, SDL3)",
+            "description": "Build Windows 64bit VCPKG Release (bgfx, SDL3)",
             "configuration": "Release",
             "targets": ["z_generals"]
         },
@@ -609,19 +632,6 @@
             ]
         },
         {
-            "name": "vc6-profile",
-            "steps": [
-                {
-                    "type": "configure",
-                    "name": "vc6-profile"
-                },
-                {
-                    "type": "build",
-                    "name": "vc6-profile"
-                }
-            ]
-        },
-        {
             "name": "vc6-releaselog",
             "steps": [
                 {
@@ -748,6 +758,19 @@
                 {
                     "type": "build",
                     "name": "win32-vcpkg-bgfx-sdl3"
+                }
+            ]
+        },
+        {
+            "name": "win64-vcpkg-bgfx-sdl3",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "win64-vcpkg-bgfx-sdl3"
+                },
+                {
+                    "type": "build",
+                    "name": "win64-vcpkg-bgfx-sdl3"
                 }
             ]
         },

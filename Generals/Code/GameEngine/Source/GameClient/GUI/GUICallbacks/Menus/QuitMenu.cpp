@@ -53,6 +53,9 @@
 #include "GameClient/GameWindowTransitions.h"
 #include "GameClient/DisconnectMenu.h"
 #include "GameLogic/ScriptEngine.h"
+#if defined(GENONLINE)
+#include "GameClient/GenOnlineFeedbackDialog.h"
+#endif
 
 
 
@@ -380,6 +383,11 @@ void ToggleQuitMenu()
 			buttonOptionsWin->winEnable(TRUE);
 		}
 
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 15/12/2026 The Esc menu offers the feedback screen while the service takes feedback.
+		GenOnlineShowEscMenuFeedbackButton(buttonOptionsWin);
+#endif
+
 		// Disable the restart, load, save, etc buttons in network games
 		if ( TheGameLogic->isInMultiplayerGame() || TheGameLogic->isInSkirmishGame() )
 		{
@@ -456,6 +464,14 @@ WindowMsgHandledType QuitMenuSystem( GameWindow *window, UnsignedInt msg,
 		{
 			GameWindow *control = (GameWindow *)mData1;
 			Int controlID = control->winGetWindowId();
+#if defined(GENONLINE)
+			// GenOnline @feature arcticdolphin 15/12/2026 The feedback button of the Esc menu opens the feedback screen over the menu.
+			if (GenOnlineIsEscMenuFeedbackButton(control))
+			{
+				GenOnlineOpenFeedbackDialog();
+				break;
+			}
+#endif
 
       if( controlID == buttonSaveLoad )
       {

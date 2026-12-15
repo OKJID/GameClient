@@ -8,20 +8,23 @@ genonline_version_info(z_generals zerohour "Generals Online client for Zero Hour
 
 macro(genonline_zerohour_main_targets)
     set_target_properties(z_generals PROPERTIES OUTPUT_NAME "genonline_zerohour${RTS_BUILD_OUTPUT_SUFFIX}")
-    if(MSVC)
+    if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 4)
         # The 32 bit game gets 4 GB of address space on 64 bit Windows instead of 2 GB.
         target_link_options(z_generals PRIVATE /LARGEADDRESSAWARE)
     endif()
 
     if(WIN32)
-        add_custom_command(TARGET z_generals POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${CMAKE_SOURCE_DIR}/Core/GameEngine/Source/GameNetwork/GenOnline/Vendor/DiscordRPC/discord-rpc.dll"
-                "$<TARGET_FILE_DIR:z_generals>/discord-rpc.dll"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${CMAKE_SOURCE_DIR}/Core/GameEngine/Source/GameNetwork/GenOnline/Vendor/DiscordRPC/LICENSE.txt"
-                "$<TARGET_FILE_DIR:z_generals>/discord-rpc-LICENSE.txt"
-        )
+        # The bundled discord-rpc.dll is 32-bit. A 64-bit game fails to load it and runs without Rich Presence.
+        if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+            add_custom_command(TARGET z_generals POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${CMAKE_SOURCE_DIR}/Core/GameEngine/Source/GameNetwork/GenOnline/Vendor/DiscordRPC/discord-rpc.dll"
+                    "$<TARGET_FILE_DIR:z_generals>/discord-rpc.dll"
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${CMAKE_SOURCE_DIR}/Core/GameEngine/Source/GameNetwork/GenOnline/Vendor/DiscordRPC/LICENSE.txt"
+                    "$<TARGET_FILE_DIR:z_generals>/discord-rpc-LICENSE.txt"
+            )
+        endif()
 
         if(EXISTS "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/tools/sentry-native/sentry-crash.exe")
             # sentry's native backend runs its crash daemon as a separate process next to the game.
@@ -34,6 +37,28 @@ macro(genonline_zerohour_main_targets)
             )
         endif()
     endif()
+
+    if(TARGET SDL3::SDL3-shared)
+        # The client folder runs from wherever the launcher installs it, so the game finds SDL3 next to itself.
+        if(WIN32)
+            set(sdl3_runtime_name "$<TARGET_FILE_NAME:SDL3::SDL3-shared>")
+        else()
+            set(sdl3_runtime_name "$<TARGET_SONAME_FILE_NAME:SDL3::SDL3-shared>")
+            if(APPLE)
+                set_target_properties(z_generals PROPERTIES BUILD_WITH_INSTALL_RPATH ON INSTALL_RPATH "@executable_path")
+            else()
+                set_target_properties(z_generals PROPERTIES BUILD_WITH_INSTALL_RPATH ON INSTALL_RPATH "$ORIGIN")
+            endif()
+        endif()
+        add_custom_command(TARGET z_generals POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "$<TARGET_FILE:SDL3::SDL3-shared>"
+                "$<TARGET_FILE_DIR:z_generals>/${sdl3_runtime_name}"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${sdl3_SOURCE_DIR}/LICENSE.txt"
+                "$<TARGET_FILE_DIR:z_generals>/SDL3-LICENSE.txt"
+        )
+    endif()
 endmacro()
 
 macro(genonline_zerohour_install)
@@ -44,7 +69,7 @@ macro(genonline_zerohour_install)
             install(PROGRAMS "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/tools/sentry-native/sentry-crash.exe"
                 DESTINATION "${RTS_INSTALL_PREFIX_ZEROHOUR}" RENAME CrashReportHandler.exe)
         endif()
-        if(WIN32)
+        if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4)
             # discord-rpc.dll is copied next to the build output by the post build step above.
             set(DISCORD_RPC_DIR "${CMAKE_SOURCE_DIR}/Core/GameEngine/Source/GameNetwork/GenOnline/Vendor/DiscordRPC")
             install(FILES "${DISCORD_RPC_DIR}/discord-rpc.dll" DESTINATION "${RTS_INSTALL_PREFIX_ZEROHOUR}")

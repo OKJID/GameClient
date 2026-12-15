@@ -723,7 +723,7 @@ void MirrorMatchChatLine(const std::wstring& text, GenOnlineRealtime::MatchChatS
 		}
 		return;
 	}
-	GenOnlineRealtimeBridge::CallRest(GenOnlineRealtimeBridge::RestMethod::Post, GenOnlineRealtime::RestMatchChatPath((int64_t)matchID), nlohmann::json(body).dump(), [](const GenOnlineRealtime::RestOutcome& outcome)
+	GenOnlineRealtimeBridge::CallRestBestEffort(GenOnlineRealtimeBridge::RestMethod::Post, GenOnlineRealtime::RestMatchChatPath((int64_t)matchID), nlohmann::json(body).dump(), [](const GenOnlineRealtime::RestOutcome& outcome)
 		{
 			if (!outcome.Succeeded())
 			{

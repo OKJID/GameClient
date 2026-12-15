@@ -27,6 +27,8 @@
 
 #include "GameNetwork/networkutil.h"
 
+#include <Utility/algorithm_adapter.h>
+
 #ifdef DEBUG_LOGGING
 
 void dumpBufferToLog(const void *vBuf, Int len, const char *fname, Int line)
@@ -44,7 +46,7 @@ void dumpBufferToLog(const void *vBuf, Int len, const char *fname, Int line)
 		Int offset = dumpindex*8;
 		DEBUG_LOG_RAW(("\t%5.5d\t", offset));
 		Int dumpindex2;
-		Int numBytesThisLine = min(8, len - offset);
+		Int numBytesThisLine = std::min(len - offset, 8);
 		for (dumpindex2 = 0; dumpindex2 < numBytesThisLine; ++dumpindex2)
 		{
 			Int c = (buf[offset + dumpindex2] & 0xff);
@@ -58,9 +60,10 @@ void dumpBufferToLog(const void *vBuf, Int len, const char *fname, Int line)
 		for (dumpindex2 = 0; dumpindex2 < numBytesThisLine; ++dumpindex2)
 		{
 			char c = buf[offset + dumpindex2];
-			DEBUG_LOG_RAW(("%c", (isprint(c)?c:'.')));
 #if defined(GENONLINE)
 			DEBUG_LOG_RAW(("%c", (isprint((unsigned char)c)?c:'.')));
+#else
+			DEBUG_LOG_RAW(("%c", (isprint(c)?c:'.')));
 #endif
 		}
 		DEBUG_LOG_RAW(("\n"));

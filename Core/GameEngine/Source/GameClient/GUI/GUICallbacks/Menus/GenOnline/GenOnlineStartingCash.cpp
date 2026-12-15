@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include "Common/MultiplayerSettings.h"
+#include "Common/NameKeyGenerator.h"
 #include "GameClient/GadgetComboBox.h"
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/GameText.h"
@@ -129,4 +130,36 @@ Int GenOnlineCameraFieldRead(GameWindow *entry, Int current)
 {
 	const UnicodeString typed = entry != nullptr ? GadgetTextEntryGetText(entry) : UnicodeString::TheEmptyString;
 	return typed.isEmpty() ? current : GenOnlineLobbyCameraHeightInRange(_wtoi(typed.str()));
+}
+
+// The static text under a window that shows the given text.
+static GameWindow *findLabelByText(GameWindow *window, const UnicodeString &text)
+{
+	for (GameWindow *child = window->winGetChild(); child != nullptr; child = child->winGetNext())
+	{
+		if (BitIsSet(child->winGetStyle(), GWS_STATIC_TEXT) && text.compare(GadgetStaticTextGetText(child)) == 0)
+		{
+			return child;
+		}
+		if (GameWindow *found = findLabelByText(child, text))
+		{
+			return found;
+		}
+	}
+	return nullptr;
+}
+
+void GenOnlineStyleSetupHeadings(GameWindow *parent, const char *layoutName)
+{
+	if (parent == nullptr)
+	{
+		return;
+	}
+	for (const char *heading : { "StaticTextPlayers", "StaticTextColor", "StaticTextFaction", "StaticTextTeam", "StaticTextMapPreview" })
+	{
+		AsciiString name;
+		name.format("%s:%s", layoutName, heading);
+		GenOnlineMakeKitSectionLabel(TheWindowManager->winGetWindowFromId(parent, TheNameKeyGenerator->nameToKey(name)));
+	}
+	GenOnlineMakeKitSectionLabel(findLabelByText(parent, TheGameText->fetch("GUI:StartingMoney")));
 }

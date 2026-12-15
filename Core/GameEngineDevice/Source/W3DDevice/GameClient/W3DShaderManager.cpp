@@ -83,7 +83,7 @@ static Int takeFadeStep(Real& clock)
 	clock += TheFramePacer->getBaseOverUpdateFpsRatio();
 	if (clock < 1.0f)
 		return 0;
-	clock = min(clock - 1.0f, 1.0f);
+	clock = std::min(clock - 1.0f, 1.0f);
 	return 1;
 }
 #endif
@@ -1258,17 +1258,11 @@ Int ShroudTextureShader::set(Int stage)
 			yoffset = -(float)shroud->getDrawOriginY() + height;
 		}
 
-		offset.Init(	1.0f,	0.0f,	0.0f,	xoffset,
-							0.0f,	1.0f,	0.0f,	yoffset,
-							0.0f,	0.0f,	1.0f,	0.0f,
-							0.0f,	0.0f,	0.0f,	1.0f );
+		offset.Make_Translation(xoffset, yoffset, 0.0f);
 
 		width = 1.0f/(width*shroud->getTextureWidth());
 		height = 1.0f/(height*shroud->getTextureHeight());
-		scale.Init(	width,	0.0f,		0.0f,	0.0f,
-						0.0f,		height,	0.0f,	0.0f,
-						0.0f,		0.0f,		1.0f,	0.0f,
-						0.0f,		0.0f,		0.0f,	1.0f );
+		scale.Make_Scale(width, height, 1.0f);
 		curView = scale * (offset * inv);
 		Renderer::Set_Texture_Transform(stage, curView);
 	}
@@ -1287,104 +1281,6 @@ void ShroudTextureShader::reset()
 	{
 		Renderer::Clear_Texture_Projection(m_stageOfSet);
 	}
-}
-
-///Shroud layer rendering shader
-class FlatShroudTextureShader : public W3DShaderInterface
-{
-	virtual Int set(Int pass) override;		///<setup shader for the specified rendering pass.
-	virtual Int init() override;			///<perform any one time initialization and validation
-	virtual void reset() override;		///<do any custom resetting necessary to bring W3D in sync.
-	Int m_stageOfSet;
-} flatShroudTextureShader;
-
-///List of different shroud shader implementations in order of preference
-W3DShaderInterface *FlatShroudShaderList[]=
-{
-	&flatShroudTextureShader,
-	nullptr
-};
-
-//#define SHROUD_STRETCH_FACTOR	(1.0f/MAP_XY_FACTOR)	//1 texel per heightmap cell width
-
-Int FlatShroudTextureShader::init()
-{
-	W3DShaders[W3DShaderManager::ST_FLAT_SHROUD_TEXTURE]=&flatShroudTextureShader;
-	W3DShadersPassCount[W3DShaderManager::ST_FLAT_SHROUD_TEXTURE]=1;
-
-	return TRUE;
-}
-
-//Setup a texture projection in the given stage that applies our shroud.
-Int FlatShroudTextureShader::set(Int stage)
-{
-	Renderer::Override_Terrain_Blend(false);
-
-	//force WW3D2 system to set it's states so it won't later overwrite our custom settings.
-	if (stage < 2)
-		Renderer::Set_Texture(stage, W3DShaderManager::getShaderTexture(stage));
-	else	//stages larger than 1 are not supported by W3D so set them directly
-		Renderer::Bind_Texture_Immediate(stage, W3DShaderManager::getShaderTexture(stage));
-
-	Renderer::Set_Texture_Color_Argument(stage, 1, RenderTextureArg_Texture);
-	Renderer::Set_Texture_Color_Argument(stage, 2, RenderTextureArg_Current);
-	Renderer::Set_Texture_Color_Operation(stage, RenderTextureOp_Modulate);
-	Renderer::Set_Texture_Alpha_Operation(stage, RenderTextureOp_Disable);
-	//DX8Wrapper::Apply_Render_State_Changes();
-
-	Renderer::Set_Texture_Coord_Source(stage, RenderTexcoordSource_CameraSpacePosition);
-	Renderer::Set_Texture_Transform_Count(stage, 2);
-
-	//We need to scale so shroud texel stretches over one full terrain cell.  Each texel
-	//is 1/128 the size of full texture. (assuming 128x128 vid-mem texture).
-	W3DShroud *shroud;
-	if ((shroud=TheTerrainRenderObject->getShroud()) != nullptr)
-	{
-		///@todo: All this code really only need to be done once per camera/view.  Find a way to optimize it out.
-		D3DXMATRIX curView;
-		DX8Wrapper::_Get_DX8_Transform(D3DTS_VIEW, curView);
-
-		D3DXMATRIX inv;
-		float det;
-		D3DXMatrixInverse(&inv, &det, &curView);
-
-		D3DXMATRIX scale,offset;
-
-		//We need to make all world coordinates be relative to the heightmap data origin since that
-		//is where the shroud begins.
-
-		float xoffset = 0;
-		float yoffset = 0;
-		Real width=shroud->getCellWidth();
-		Real height=shroud->getCellHeight();
-
-		if (TheTerrainRenderObject->getMap())
-		{
-			//subtract origin position from all coordinates.  Origin is shifted by 1 cell width/height to allow for unused border texels.
-			xoffset = -(float)shroud->getDrawOriginX() + width;
-			yoffset = -(float)shroud->getDrawOriginY() + height;
-		}
-
-		D3DXMatrixTranslation(&offset, xoffset, yoffset,0);
-
-		width = 1.0f/(width*shroud->getTextureWidth());
-		height = 1.0f/(height*shroud->getTextureHeight());
-		Renderer::Set_Shroud_Texture_Params(xoffset, yoffset, width, height);
-		D3DXMatrixScaling(&scale, width, height, 1);
-		curView = (inv * offset) * scale;
-		Renderer::Set_Texture_Transform(stage, To_Matrix4x4(curView));
-	}
-	m_stageOfSet=stage;
-	return TRUE;
-}
-
-void FlatShroudTextureShader::reset()
-{
-	if (m_stageOfSet < MAX_TEXTURE_STAGES)
-		Renderer::Set_Texture(m_stageOfSet,nullptr);
-	Renderer::Set_Depth_Compare(RenderCompare_LessEqual);
-	Renderer::Set_Texture_Coord_Source(m_stageOfSet, RenderTexcoordSource_MeshUV, m_stageOfSet);
-	Renderer::Set_Texture_Transform_Count(m_stageOfSet, 0);
 }
 
 ///Mask layer rendering shader
@@ -2641,7 +2537,6 @@ W3DShaderInterface **MasterShaderList[]=
 {
 	TerrainShaderList,
 	ShroudShaderList,
-	FlatShroudShaderList,
 	RoadShaderList,
 	MaskShaderList,
 	CloudShaderList,
@@ -2703,6 +2598,11 @@ void W3DShaderManager::init()
 		Renderer::Initialize_View_Capture(RenderViewCapture_Tactical);
 	}
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// GenOnline @feature bobtista 14/12/2026 The bgfx water draws need the water pixel shader modes created up front.
+	Renderer::Create_Effect_Resources(getChipset() >= DC_GENERIC_PIXEL_SHADER_1_1);
+#endif
+
 	W3DShaderInterface **shaders;
 
 	for (i=0; MasterShaderList[i] != nullptr; i++)
@@ -2738,6 +2638,10 @@ void W3DShaderManager::shutdown()
 	m_renderingToTexture = false;
 	m_currentShader = ST_INVALID;
 	m_currentFilter = FT_NULL_FILTER;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// GenOnline @feature bobtista 14/12/2026 Releases the water pixel shader modes created in init.
+	Renderer::Release_Effect_Resources();
+#endif
 	//release any assets associated with a shader (vertex/pixel shaders, textures, etc.)
 	Int i=0;
 	for (; i<W3DShaderManager::ST_MAX; i++) {
@@ -2802,6 +2706,29 @@ static RenderWorldProjection getCloudProjection()
 	projection.bias_v = terrainShader2Stage.m_yOffset;
 	return projection;
 }
+
+#if defined(GGC_RENDER_BACKEND_BGFX)
+// GenOnline @feature bobtista 14/12/2026 Gives the bgfx water draw the terrain shroud texture and its world projection.
+RenderShroud W3DShaderManager::getShroud()
+{
+	RenderShroud shroud;
+	shroud.texture = nullptr;
+	shroud.projection.offset_x = 0;
+	shroud.projection.offset_y = 0;
+	shroud.projection.scale_x = 0;
+	shroud.projection.scale_y = 0;
+	shroud.projection.bias_u = 0;
+	shroud.projection.bias_v = 0;
+
+	W3DShroud *terrainShroud = TheTerrainRenderObject ? TheTerrainRenderObject->getShroud() : nullptr;
+	if (terrainShroud)
+	{
+		shroud.texture = terrainShroud->getShroudTexture();
+		shroud.projection = getShroudProjection(terrainShroud);
+	}
+	return shroud;
+}
+#endif
 
 RenderGroundMaps W3DShaderManager::getGroundMaps(TextureClass *cloudTexture, TextureClass *lightMapTexture)
 {

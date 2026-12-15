@@ -63,6 +63,7 @@
 
 #include <chrono>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "Lib/Profile.h"
 // TheSuperHackers @perf bobtista 24/06/2026 Lib/Profile.h pulls in Tracy.hpp (C++ API) but the bgfx profiler callbacks use the Tracy C API.
@@ -124,6 +125,7 @@ extern bool DX8Wrapper_IsWindowed;
 #include "fs_bloom_blur_metal.bin.h"
 #include "fs_ssao_metal.bin.h"
 #include "fs_copy_metal.bin.h"
+#include "fs_gamma_metal.bin.h"
 #include "vs_scene_depth_metal.bin.h"
 #include "vs_scene_depth_instanced_metal.bin.h"
 #include "fs_scene_depth_metal.bin.h"
@@ -153,6 +155,7 @@ extern bool DX8Wrapper_IsWindowed;
 #include "fs_bloom_blur_spirv.bin.h"
 #include "fs_ssao_spirv.bin.h"
 #include "fs_copy_spirv.bin.h"
+#include "fs_gamma_spirv.bin.h"
 #include "vs_scene_depth_spirv.bin.h"
 #include "vs_scene_depth_instanced_spirv.bin.h"
 #include "fs_scene_depth_spirv.bin.h"
@@ -190,6 +193,7 @@ extern bool DX8Wrapper_IsWindowed;
 #include "fs_bloom_blur_dx11.bin.h"
 #include "fs_ssao_dx11.bin.h"
 #include "fs_copy_dx11.bin.h"
+#include "fs_gamma_dx11.bin.h"
 #include "vs_scene_depth_dx11.bin.h"
 #include "vs_scene_depth_instanced_dx11.bin.h"
 #include "fs_scene_depth_dx11.bin.h"
@@ -219,7 +223,6 @@ extern "C" const char * GGC_GetBgfxRenderer();
 extern "C" int  GGC_GetBgfxSrgb();
 extern "C" int  GGC_GetBgfxShadowFullPcf();
 extern "C" int  GGC_GetBgfxStencilShadowsEnabled();
-extern "C" int   GGC_GetBgfxMsaaSamples();
 extern "C" float GGC_GetBgfxRenderScale();
 extern "C" void GGC_GetBgfxDiagnosticFlags(int * logStats, int * noSceneFramebuffer, int * noPostFx);
 extern "C" void GGC_GetBgfxSoftParticleParams(float * params);
@@ -320,6 +323,7 @@ enum MaterialUniformSlot
     MU_LegacyPixelShaderMode,
     MU_ZBias,
     MU_LightMapParams,
+    MU_TextureFactor,
     MU_COUNT
 };
 BgfxDraw       g_draw;
@@ -370,12 +374,27 @@ static const float kTssBlendCurAlpha =  9.0f;
 static const float kTssAddSmooth     = 10.0f;
 static const float kTssAddSigned2x   = 11.0f;
 static const float kTssModAlphaAddColor = 12.0f;
-static const float kTssSubtractRev   = 13.0f;
+static const float kTssModulate4x    = 14.0f;
+static const float kTssBlendDiffuseAlpha = 15.0f;
+static const float kTssBlendFactorAlpha = 16.0f;
+static const float kTssBlendTexAlphaPm = 17.0f;
+static const float kTssModColorAddAlpha = 18.0f;
+static const float kTssModInvAlphaAddColor = 19.0f;
+static const float kTssModInvColorAddAlpha = 20.0f;
+static const float kTssDotProduct3   = 21.0f;
+static const float kTssMultiplyAdd   = 22.0f;
+static const float kTssLerp          = 23.0f;
 
-// TSS argument source IDs (packed into arg1/arg2 uniform channels).
-static const float kTssArgTexture =  0.0f;
-static const float kTssArgDiffuse =  1.0f;
-static const float kTssArgCurrent =  2.0f;
+// Legacy texture operations that RenderBackendTextureOperation does not name.
+constexpr unsigned kLegacyTextureOpModulate4x = 6, kLegacyTextureOpBlendDiffuseAlpha = 12, kLegacyTextureOpBlendFactorAlpha = 14;
+constexpr unsigned kLegacyTextureOpBlendTextureAlphaPm = 15, kLegacyTextureOpModulateColorAddAlpha = 19;
+constexpr unsigned kLegacyTextureOpModulateInvAlphaAddColor = 20, kLegacyTextureOpModulateInvColorAddAlpha = 21, kLegacyTextureOpLerp = 26;
+constexpr unsigned kLegacyTextureStageResultArg = 28;
+
+// Shader argument codes, packed per channel as arg1 + 32 * arg2 + 1024 * arg0 into u_tssOps1.
+// They must match the SRC_ defines in fs_uber.sc.
+constexpr unsigned kTssArgCodeTexture = 0, kTssArgCodeDiffuse = 1, kTssArgCodeCurrent = 2, kTssArgCodeFactor = 3, kTssArgCodeZero = 4;
+constexpr unsigned kTssArgCodeComplement = 8, kTssArgCodeAlphaReplicate = 16;
 static const unsigned kTextureArgumentSelectMask = 0x0000000f;
 
 constexpr unsigned kTextureAddressWrap = 1, kTextureAddressClamp = 3, kTextureAddressBorder = 4;
@@ -386,36 +405,85 @@ constexpr unsigned kTextureTransformStage0 = 16, kTransformView = 2;
 constexpr unsigned kTextureArgCurrent = static_cast<unsigned>(RB_TEXARG_CURRENT), kTextureArgTexture = static_cast<unsigned>(RB_TEXARG_TEXTURE), kTextureArgDiffuse = static_cast<unsigned>(RB_TEXARG_DIFFUSE);
 constexpr unsigned kTextureOpDisable = static_cast<unsigned>(RB_TEXOP_DISABLE), kTextureOpSelectArg1 = static_cast<unsigned>(RB_TEXOP_SELECTARG1), kTextureOpSelectArg2 = static_cast<unsigned>(RB_TEXOP_SELECTARG2);
 
-static float TextureOpToTssOp(unsigned value)
+enum TssUnsupportedKind
 {
-    switch (static_cast<RenderBackendTextureOperation>(value))
+    TSS_UNSUPPORTED_OPERATION,
+    TSS_UNSUPPORTED_ARGUMENT,
+    TSS_UNSUPPORTED_RESULT,
+    TSS_UNSUPPORTED_STAGE
+};
+
+// GenOnline @bugfix bobtista 13/12/2026 The uber shader cannot emulate every fixed-function texture stage state, so report each unsupported one once instead of drawing it wrong silently.
+static void ReportUnsupportedTextureStageState(TssUnsupportedKind kind, unsigned stage, unsigned state, unsigned value)
+{
+    static std::unordered_set<uint64_t> s_reported;
+    const uint64_t key = (static_cast<uint64_t>(kind) << 56) | (static_cast<uint64_t>(stage) << 48)
+        | (static_cast<uint64_t>(state) << 32) | value;
+    if (!s_reported.insert(key).second)
+    {
+        return;
+    }
+    static const char * const kKindNames[] = { "operation", "argument", "result argument", "stage" };
+    std::fprintf(stderr, "[bgfx] unsupported texture stage %s: stage=%u state=%u value=0x%x\n",
+                 kKindNames[kind], stage, state, value);
+    std::fflush(stderr);
+}
+
+static float TextureOpToTssOp(unsigned stage, unsigned state, unsigned value)
+{
+    switch (value)
     {
         case RB_TEXOP_DISABLE:            return kTssDisable;
         case RB_TEXOP_SELECTARG1:         return kTssSelectArg1;
         case RB_TEXOP_SELECTARG2:         return kTssSelectArg2;
         case RB_TEXOP_MODULATE:           return kTssModulate;
         case RB_TEXOP_MODULATE2X:         return kTssModulate2x;
+        case kLegacyTextureOpModulate4x:  return kTssModulate4x;
         case RB_TEXOP_ADD:                return kTssAdd;
         case RB_TEXOP_ADDSIGNED:          return kTssAddSigned;
-        case RB_TEXOP_SUBTRACT:           return kTssSubtract;
-        case RB_TEXOP_BLENDTEXTUREALPHA:  return kTssBlendTexAlpha;
-        case RB_TEXOP_BLENDCURRENTALPHA:  return kTssBlendCurAlpha;
-        case RB_TEXOP_ADDSMOOTH:          return kTssAddSmooth;
         case RB_TEXOP_ADDSIGNED2X:        return kTssAddSigned2x;
+        case RB_TEXOP_SUBTRACT:           return kTssSubtract;
+        case RB_TEXOP_ADDSMOOTH:          return kTssAddSmooth;
+        case kLegacyTextureOpBlendDiffuseAlpha: return kTssBlendDiffuseAlpha;
+        case RB_TEXOP_BLENDTEXTUREALPHA:  return kTssBlendTexAlpha;
+        case kLegacyTextureOpBlendFactorAlpha: return kTssBlendFactorAlpha;
+        case kLegacyTextureOpBlendTextureAlphaPm: return kTssBlendTexAlphaPm;
+        case RB_TEXOP_BLENDCURRENTALPHA:  return kTssBlendCurAlpha;
         case RB_TEXOP_MODULATEALPHA_ADDCOLOR: return kTssModAlphaAddColor;
-        default:                          return kTssSelectArg1;
+        case kLegacyTextureOpModulateColorAddAlpha: return kTssModColorAddAlpha;
+        case kLegacyTextureOpModulateInvAlphaAddColor: return kTssModInvAlphaAddColor;
+        case kLegacyTextureOpModulateInvColorAddAlpha: return kTssModInvColorAddAlpha;
+        case RB_TEXOP_DOTPRODUCT3:        return kTssDotProduct3;
+        case RB_TEXOP_MULTIPLYADD:        return kTssMultiplyAdd;
+        case kLegacyTextureOpLerp:        return kTssLerp;
+        default:
+            ReportUnsupportedTextureStageState(TSS_UNSUPPORTED_OPERATION, stage, state, value);
+            return kTssSelectArg1;
     }
 }
 
-static float TextureArgToTssArg(unsigned value)
+static unsigned TextureArgToTssArgCode(unsigned stage, unsigned state, unsigned value)
 {
-    switch (static_cast<RenderBackendTextureArgument>(value & kTextureArgumentSelectMask))
+    unsigned code = kTssArgCodeZero;
+    switch (value & kTextureArgumentSelectMask)
     {
-        case RB_TEXARG_TEXTURE: return kTssArgTexture;
-        case RB_TEXARG_CURRENT: return kTssArgCurrent;
-        case RB_TEXARG_DIFFUSE:
-        default:                return kTssArgDiffuse;
+        case RB_TEXARG_DIFFUSE: code = kTssArgCodeDiffuse; break;
+        case RB_TEXARG_CURRENT: code = kTssArgCodeCurrent; break;
+        case RB_TEXARG_TEXTURE: code = kTssArgCodeTexture; break;
+        case RB_TEXARG_TFACTOR: code = kTssArgCodeFactor; break;
+        default:
+            ReportUnsupportedTextureStageState(TSS_UNSUPPORTED_ARGUMENT, stage, state, value);
+            break;
     }
+    if (value & RB_TEXARG_COMPLEMENT)
+    {
+        code += kTssArgCodeComplement;
+    }
+    if (value & RB_TEXARG_ALPHAREPLICATE)
+    {
+        code += kTssArgCodeAlphaReplicate;
+    }
+    return code;
 }
 
 static DWORD AllocateLegacyShaderHandle()
@@ -1096,6 +1164,78 @@ static void LogFrameStats()
 #endif
 }
 
+// GenOnline @feature bobtista 13/12/2026 Back buffer reads for Request_Screen_Shot_Pixels. Each request gets its own screenshot path, and
+// the screenshot callback hands the matching pixels on instead of writing a file. A request that bgfx never answers is dropped.
+struct PendingPixelShot
+{
+    uint32_t id = 0;
+    uint32_t requestFrame = 0;
+    BgfxBackend::ScreenShotPixelsCallback callback = nullptr;
+    void * context = nullptr;
+    char path[32] = {};
+};
+static const char kPixelShotPrefix[] = "ggc-pixels-";
+static const size_t kMaxPendingPixelShots = 4;
+static const uint32_t kPixelShotTimeoutFrames = 120;
+static std::vector<PendingPixelShot> g_pixelShots;
+static uint32_t g_nextPixelShotId = 0;
+
+static void DropPixelShots(bool expiredOnly)
+{
+    for (size_t i = 0; i < g_pixelShots.size();)
+    {
+        const PendingPixelShot shot = g_pixelShots[i];
+        if (expiredOnly && g_stats.frameIndex - shot.requestFrame < kPixelShotTimeoutFrames)
+        {
+            ++i;
+            continue;
+        }
+        g_pixelShots.erase(g_pixelShots.begin() + i);
+        shot.callback(shot.context, 0, 0, nullptr);
+    }
+}
+
+static bool DeliverScreenShotPixels(const char * filePath, uint32_t width, uint32_t height, uint32_t pitch,
+                                    bgfx::TextureFormat::Enum format, const void * data, bool yflip)
+{
+    if (filePath == nullptr || std::strncmp(filePath, kPixelShotPrefix, sizeof(kPixelShotPrefix) - 1) != 0)
+    {
+        return false;
+    }
+    for (size_t i = 0; i < g_pixelShots.size(); ++i)
+    {
+        if (std::strcmp(g_pixelShots[i].path, filePath) != 0)
+        {
+            continue;
+        }
+        const PendingPixelShot shot = g_pixelShots[i];
+        g_pixelShots.erase(g_pixelShots.begin() + i);
+        if (data == nullptr || width == 0 || height == 0)
+        {
+            shot.callback(shot.context, 0, 0, nullptr);
+            return true;
+        }
+        const bool swapRedBlue = format == bgfx::TextureFormat::RGBA8;
+        std::vector<unsigned char> bgra(static_cast<size_t>(width) * height * 4);
+        for (uint32_t y = 0; y < height; ++y)
+        {
+            const unsigned char * src = static_cast<const unsigned char *>(data) + static_cast<size_t>(yflip ? height - 1 - y : y) * pitch;
+            unsigned char * dst = bgra.data() + static_cast<size_t>(y) * width * 4;
+            std::memcpy(dst, src, static_cast<size_t>(width) * 4);
+            if (swapRedBlue)
+            {
+                for (uint32_t x = 0; x < width; ++x)
+                {
+                    std::swap(dst[x * 4 + 0], dst[x * 4 + 2]);
+                }
+            }
+        }
+        shot.callback(shot.context, width, height, bgra.data());
+        return true;
+    }
+    return true;
+}
+
 // TheSuperHackers @refactor bobtista 15/04/2026 bgfx callback
 // so fatal errors and debug trace messages land in DebugLogFileD.txt
 // instead of silently firing bx::debugBreak. Without this, internal
@@ -1218,9 +1358,13 @@ public:
     bool cacheRead(uint64_t, void *, uint32_t) override { return false; }
     void cacheWrite(uint64_t, const void *, uint32_t) override {}
     void screenShot(const char * filePath, uint32_t width, uint32_t height, uint32_t pitch,
-                    bgfx::TextureFormat::Enum /*format*/, const void * data, uint32_t /*size*/,
+                    bgfx::TextureFormat::Enum format, const void * data, uint32_t /*size*/,
                     bool yflip) override
     {
+        if (DeliverScreenShotPixels(filePath, width, height, pitch, format, data, yflip))
+        {
+            return;
+        }
         // bgfx delivers BGRA8 pixels asynchronously. The requested path's extension chooses the
         // format: .png is encoded with bimg (already linked for the bgfx backend) for the in-game
         // F12 screenshots; every other extension keeps the legacy uncompressed 32-bpp BMP used by
@@ -1361,6 +1505,12 @@ static uint32_t BuildCurrentStencilState()
         | g_draw.stencilFailOpBits
         | g_draw.stencilZFailOpBits
         | g_draw.stencilPassOpBits;
+}
+
+static void SetDrawStencil(uint32_t frontStencil, uint32_t backStencil = BGFX_STENCIL_NONE)
+{
+    bgfx::setStencil(frontStencil, backStencil);
+    bgfx::setStencilWriteMask(static_cast<uint8_t>(g_draw.stencilWriteMask & 0xFF));
 }
 
 static void UpdateShadowStencilState()
@@ -1725,61 +1875,53 @@ CompareFunc MapShaderDepthCompareToBackendCompare(ShaderClass::DepthCompareType 
 // Maps the same logic as shader.cpp's Apply() into float IDs that the
 // uber fragment shader evaluates at runtime.
 //
-// TSS op IDs must match the #defines in fs_uber.sc:
-//   0=DISABLE 1=SELECTARG1 2=SELECTARG2 3=MODULATE 4=MODULATE2X
-//   5=ADD 6=ADDSIGNED 7=SUBTRACT 8=BLENDTEXALPHA 9=BLENDCURALPHA 10=ADDSMOOTH
-// Arg source IDs: 0=TEXTURE 1=DIFFUSE 2=CURRENT
+// TSS op IDs must match the TSS_ #defines in fs_uber.sc.
 
 // Default legacy alpha-test reference (0x60/255 = 0.376) used when a shader has ALPHATEST enabled without an explicit reference. Matches the implicit behavior preserved by ShaderClass presets.
 const float kDefaultAlphaTestRef = 0x60 / 255.0f;
 
 void BuildTssOpsForShader(const ShaderClass & shader,
-                          float * ops0, float * ops1, float * atestRef, float * atestFunc)
+                          float * ops0, unsigned (*args)[2][3], float * atestRef, float * atestFunc)
 {
-    float priColorOp  = 3.0f; // MODULATE
-    float priAlphaOp  = 3.0f; // MODULATE
-    float priCArg1Src = 0.0f; // TEXTURE
-    float priAArg1Src = 0.0f; // TEXTURE
-    float secColorOp  = 0.0f; // DISABLE
-    float secAlphaOp  = 0.0f; // DISABLE
-    float secCArg1Src = 0.0f; // TEXTURE
-    float secAArg1Src = 0.0f; // TEXTURE
+    // GenOnline @bugfix bobtista 13/12/2026 Program both arguments of stages 0 and 1 exactly as ShaderClass::Apply does, so the uber shader no longer infers ARG2.
+    float priColorOp  = kTssModulate;
+    float priAlphaOp  = kTssModulate;
+    unsigned priCArg1 = kTextureArgTexture;
+    unsigned priCArg2 = kTextureArgDiffuse;
+    unsigned priAArg1 = kTextureArgTexture;
+    unsigned priAArg2 = kTextureArgDiffuse;
+    float secColorOp  = kTssDisable;
+    float secAlphaOp  = kTssDisable;
+    unsigned secCArg1 = kTextureArgTexture;
+    unsigned secCArg2 = kTextureArgCurrent;
+    unsigned secAArg1 = kTextureArgTexture;
+    unsigned secAArg2 = kTextureArgCurrent;
 
     if (shader.Get_Texturing() == ShaderClass::TEXTURING_ENABLE)
     {
         switch (shader.Get_Primary_Gradient())
         {
             case ShaderClass::GRADIENT_DISABLE:
-                priColorOp  = kTssSelectArg1;
-                priAlphaOp  = kTssSelectArg1;
-                priCArg1Src = kTssArgTexture;
-                priAArg1Src = kTssArgTexture;
+                priColorOp = kTssSelectArg1;
+                priAlphaOp = kTssSelectArg1;
+                priCArg2   = kTextureArgCurrent;
+                priAArg2   = kTextureArgCurrent;
                 break;
             default:
             case ShaderClass::GRADIENT_MODULATE:
-                priColorOp  = kTssModulate;
-                priAlphaOp  = kTssModulate;
-                priCArg1Src = kTssArgTexture;
-                priAArg1Src = kTssArgTexture;
                 break;
             case ShaderClass::GRADIENT_ADD:
-                priColorOp  = kTssAdd;
-                priAlphaOp  = kTssModulate;
-                priCArg1Src = kTssArgTexture;
-                priAArg1Src = kTssArgTexture;
+                priColorOp = kTssAdd;
                 break;
             case ShaderClass::GRADIENT_MODULATE2X:
-                priColorOp  = kTssModulate2x;
-                priAlphaOp  = kTssModulate;
-                priCArg1Src = kTssArgTexture;
-                priAArg1Src = kTssArgTexture;
+                priColorOp = kTssModulate2x;
                 break;
             case ShaderClass::GRADIENT_BUMPENVMAP:
             case ShaderClass::GRADIENT_BUMPENVMAPLUMINANCE:
-                priColorOp  = kTssSelectArg1;
-                priAlphaOp  = kTssSelectArg1;
-                priCArg1Src = kTssArgDiffuse;
-                priAArg1Src = kTssArgDiffuse;
+                priColorOp = kTssSelectArg1;
+                priAlphaOp = kTssSelectArg1;
+                priCArg1   = kTextureArgDiffuse;
+                priAArg1   = kTextureArgDiffuse;
                 break;
         }
 
@@ -1787,63 +1929,46 @@ void BuildTssOpsForShader(const ShaderClass & shader,
         {
             default:
             case ShaderClass::DETAILCOLOR_DISABLE:
-                secColorOp = kTssDisable;
                 break;
             case ShaderClass::DETAILCOLOR_DETAIL:
-                secColorOp  = kTssSelectArg1;
-                secCArg1Src = kTssArgTexture;
+                secColorOp = kTssSelectArg1;
                 break;
             case ShaderClass::DETAILCOLOR_SCALE:
-                secColorOp  = kTssModulate;
-                secCArg1Src = kTssArgTexture;
+                secColorOp = kTssModulate;
                 break;
             case ShaderClass::DETAILCOLOR_INVSCALE:
-                secColorOp  = kTssAddSmooth;
-                secCArg1Src = kTssArgTexture;
+                secColorOp = kTssAddSmooth;
                 break;
             case ShaderClass::DETAILCOLOR_ADD:
-                secColorOp  = kTssAdd;
-                secCArg1Src = kTssArgTexture;
+                secColorOp = kTssAdd;
                 break;
             case ShaderClass::DETAILCOLOR_SUB:
-                secColorOp  = kTssSubtract;
-                secCArg1Src = kTssArgTexture; // result = tex - current (retail arg1=TEXTURE)
+                secColorOp = kTssSubtract;
                 break;
-            // TheSuperHackers @bugfix bobtista 16/07/2026 SUBR needs current - tex, but the
-            // uber shader's detail combiner hardcodes arg1=tex, arg2=current (the arg-select
-            // channels u_tssOps1.zw are not read). Encode the reversal in a dedicated op
-            // instead; the previous kTssSubtract mapping rendered SUBR inverted.
             case ShaderClass::DETAILCOLOR_SUBR:
-                secColorOp  = kTssSubtractRev;
-                secCArg1Src = kTssArgCurrent; // result = current - tex
+                secColorOp = kTssSubtract;
+                secCArg1   = kTextureArgCurrent;
+                secCArg2   = kTextureArgTexture;
                 break;
             case ShaderClass::DETAILCOLOR_BLEND:
-                secColorOp  = kTssBlendTexAlpha;
-                secCArg1Src = kTssArgTexture;
+                secColorOp = kTssBlendTexAlpha;
                 break;
             case ShaderClass::DETAILCOLOR_DETAILBLEND:
-                secColorOp  = kTssBlendCurAlpha;
-                secCArg1Src = kTssArgTexture;
+                secColorOp = kTssBlendCurAlpha;
                 break;
-            // TheSuperHackers @bugfix bobtista 16/07/2026 These four detail funcs previously
-            // fell into the default branch and silently disabled the detail stage; retail
-            // maps them at shader.cpp:799-858. SCALE2X and ADDSIGNED reuse existing shader
-            // ops; ADDSIGNED2X and MODALPHAADDCOLOR have dedicated ops in fs_uber.
             case ShaderClass::DETAILCOLOR_ADDSIGNED:
-                secColorOp  = kTssAddSigned;
-                secCArg1Src = kTssArgTexture;
+                secColorOp = kTssAddSigned;
                 break;
             case ShaderClass::DETAILCOLOR_ADDSIGNED2X:
-                secColorOp  = kTssAddSigned2x;
-                secCArg1Src = kTssArgTexture;
+                secColorOp = kTssAddSigned2x;
                 break;
             case ShaderClass::DETAILCOLOR_SCALE2X:
-                secColorOp  = kTssModulate2x;
-                secCArg1Src = kTssArgTexture;
+                secColorOp = kTssModulate2x;
                 break;
             case ShaderClass::DETAILCOLOR_MODALPHAADDCOLOR:
-                secColorOp  = kTssModAlphaAddColor;
-                secCArg1Src = kTssArgCurrent; // retail arg1=CURRENT: current.rgb + current.a * tex.rgb
+                secColorOp = kTssModAlphaAddColor;
+                secCArg1   = kTextureArgCurrent;
+                secCArg2   = kTextureArgTexture;
                 break;
         }
 
@@ -1851,20 +1976,27 @@ void BuildTssOpsForShader(const ShaderClass & shader,
         {
             default:
             case ShaderClass::DETAILALPHA_DISABLE:
-                secAlphaOp = kTssDisable;
                 break;
             case ShaderClass::DETAILALPHA_DETAIL:
-                secAlphaOp  = kTssSelectArg1;
-                secAArg1Src = kTssArgTexture;
+                secAlphaOp = kTssSelectArg1;
                 break;
             case ShaderClass::DETAILALPHA_SCALE:
-                secAlphaOp  = kTssModulate;
-                secAArg1Src = kTssArgTexture;
+                secAlphaOp = kTssModulate;
                 break;
             case ShaderClass::DETAILALPHA_INVSCALE:
-                secAlphaOp  = kTssAddSmooth;
-                secAArg1Src = kTssArgTexture;
+                secAlphaOp = kTssAddSmooth;
                 break;
+        }
+
+        if (secColorOp != kTssDisable && secAlphaOp == kTssDisable)
+        {
+            secAlphaOp = kTssSelectArg2;
+            secAArg2   = kTextureArgCurrent;
+        }
+        else if (secColorOp == kTssDisable && secAlphaOp != kTssDisable)
+        {
+            secColorOp = kTssSelectArg2;
+            secCArg2   = kTextureArgCurrent;
         }
     }
     else
@@ -1874,14 +2006,14 @@ void BuildTssOpsForShader(const ShaderClass & shader,
             case ShaderClass::GRADIENT_DISABLE:
                 priColorOp = kTssDisable;
                 priAlphaOp = kTssDisable;
+                priCArg2   = kTextureArgCurrent;
+                priAArg2   = kTextureArgCurrent;
                 break;
             default:
             case ShaderClass::GRADIENT_MODULATE:
             case ShaderClass::GRADIENT_ADD:
-                priColorOp  = kTssSelectArg2;
-                priAlphaOp  = kTssSelectArg2;
-                priCArg1Src = kTssArgTexture;
-                priAArg1Src = kTssArgTexture;
+                priColorOp = kTssSelectArg2;
+                priAlphaOp = kTssSelectArg2;
                 break;
         }
     }
@@ -1891,10 +2023,14 @@ void BuildTssOpsForShader(const ShaderClass & shader,
     ops0[2] = secColorOp;
     ops0[3] = secAlphaOp;
 
-    ops1[0] = priCArg1Src;
-    ops1[1] = priAArg1Src;
-    ops1[2] = secCArg1Src;
-    ops1[3] = secAArg1Src;
+    args[0][0][1] = priCArg1;
+    args[0][0][2] = priCArg2;
+    args[0][1][1] = priAArg1;
+    args[0][1][2] = priAArg2;
+    args[1][0][1] = secCArg1;
+    args[1][0][2] = secCArg2;
+    args[1][1][1] = secAArg1;
+    args[1][1][2] = secAArg2;
 
     if (shader.Get_Alpha_Test() != ShaderClass::ALPHATEST_DISABLE)
     {
@@ -2226,6 +2362,25 @@ const bgfx::ViewId kBgfxPointShadowVizView = 24;
 // TheSuperHackers @feature bobtista 14/07/2026 Second perspective point-shadow map so a transient
 // second caster light (particle-cannon lightning flash) shadows alongside the primary.
 const bgfx::ViewId kBgfxPointShadow2View = 25;
+// GenOnline @feature bobtista 13/12/2026 Brightness pass. While the brightness is not the default, the views that
+// draw to the swapchain draw into an offscreen frame instead, and this view maps it through the gamma ramp onto the
+// swapchain. Retail sets the ramp on the hardware, which a window or the compositor drops.
+const bgfx::ViewId kBgfxGammaView = 26;
+struct BgfxGammaPass
+{
+    bgfx::ProgramHandle program = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle rampSampler = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle params = BGFX_INVALID_HANDLE;
+    bgfx::TextureHandle rampTexture = BGFX_INVALID_HANDLE;
+    bgfx::TextureHandle frameTexture = BGFX_INVALID_HANDLE;
+    bgfx::FrameBufferHandle frameFB = BGFX_INVALID_HANDLE;
+    uint16_t frameWidth = 0;
+    uint16_t frameHeight = 0;
+    uint8_t ramp[256 * 4] = {};
+    bool active = false;
+    bool rampDirty = false;
+};
+BgfxGammaPass g_gamma;
 const uint8_t kBgfxSortedArraySamplerStage = 4;
 const uint8_t kBgfxSceneDepthSamplerStage = 6;
 const uint8_t kBgfxShadowMapSamplerStage = 7;
@@ -2674,7 +2829,7 @@ static void GetSoftParticleParams(float * params)
 static bool IsBgfxSSAOEnabled();
 
 // TheSuperHackers @feature bobtista 15/06/2026 MSAA sample count for the offscreen
-// scene framebuffer (0/2/4/8). Env GGC_BGFX_MSAA overrides the INI BgfxMSAA.
+// scene framebuffer (0/2/4/8). Env GGC_BGFX_MSAA overrides the Antialiasing option.
 static int GetSceneMsaaSamples()
 {
     int samples = 0;
@@ -2683,12 +2838,17 @@ static int GetSceneMsaaSamples()
     {
         samples = std::atoi(env);
     }
-#ifdef RTS_ZEROHOUR
+    // GenOnline @bugfix bobtista 13/12/2026 The Antialiasing option sets the MSAA mode, so the scene takes its sample count from it.
     if (samples <= 0)
     {
-        samples = GGC_GetBgfxMsaaSamples();
+        switch (m_msaaMode)
+        {
+        case RB_MSAA_2X: samples = 2; break;
+        case RB_MSAA_4X: samples = 4; break;
+        case RB_MSAA_8X: samples = 8; break;
+        default: break;
+        }
     }
-#endif
     if (samples >= 8) { return 8; }
     if (samples >= 4) { return 4; }
     if (samples >= 2) { return 2; }
@@ -3322,10 +3482,11 @@ static void UpdateDramaLighting()
 #ifdef RTS_ZEROHOUR
     dramaEnabled = dramaEnabled || (GGC_GetPCannonEnhancedEnabled() != 0);
 #endif
-    static const bool s_drama = dramaEnabled
-        && !GgcFlags::Enabled(GgcFlag_PCannonNoDim);
-    if (!s_drama)
+    static const bool s_noDim = GgcFlags::Enabled(GgcFlag_PCannonNoDim);
+    if (!dramaEnabled || s_noDim)
     {
+        g_draw.dramaAmbientDim = 1.0f;
+        g_draw.dramaDim[3] = 1.0f;
         return;
     }
     const bool active = g_draw.pointShadowLightValid && (g_draw.pointShadowParams[0] >= 0.5f);
@@ -4333,6 +4494,11 @@ void BgfxBackend::Initialize(void * hwnd, int /*width*/, int /*height*/)
     {
         initArgs.resolution.reset |= BGFX_RESET_SRGB_BACKBUFFER;
     }
+    // GenOnline @bugfix bobtista 13/12/2026 A swap interval set before init starts the device with vsync, as a reset right after init breaks the scene.
+    if (g_device.vsyncEnabled)
+    {
+        initArgs.resolution.reset |= BGFX_RESET_VSYNC;
+    }
     // TheSuperHackers @bugfix bobtista 05/06/2026 Depth-clamp OFF by default. It set
     // DX11 DepthClipEnable=FALSE, disabling near-plane clipping, which ballooned
     // near-plane-straddling sorted geometry into a fullscreen tint and forced a
@@ -4624,6 +4790,11 @@ void BgfxBackend::Initialize(void * hwnd, int /*width*/, int /*height*/)
     g_device.copyProgram = CreateShaderProgram(
         GGC_BGFX_SHADER(vs_scene_composite), sizeof(GGC_BGFX_SHADER(vs_scene_composite)), "vs_scene_composite",
         GGC_BGFX_SHADER(fs_copy), sizeof(GGC_BGFX_SHADER(fs_copy)), "fs_copy");
+    g_gamma.program = CreateShaderProgram(
+        GGC_BGFX_SHADER(vs_scene_composite), sizeof(GGC_BGFX_SHADER(vs_scene_composite)), "vs_scene_composite",
+        GGC_BGFX_SHADER(fs_gamma), sizeof(GGC_BGFX_SHADER(fs_gamma)), "fs_gamma");
+    g_gamma.rampSampler = bgfx::createUniform("s_gammaRamp", bgfx::UniformType::Sampler);
+    g_gamma.params = bgfx::createUniform("u_gammaParams", bgfx::UniformType::Vec4);
     g_device.sceneDepthProgram = CreateShaderProgram(
         GGC_BGFX_SHADER(vs_scene_depth), sizeof(GGC_BGFX_SHADER(vs_scene_depth)), "vs_scene_depth",
         GGC_BGFX_SHADER(fs_scene_depth), sizeof(GGC_BGFX_SHADER(fs_scene_depth)), "fs_scene_depth");
@@ -4868,12 +5039,140 @@ static void DestroyBgfxHandle(H & h)
     }
 }
 
+static void DestroyGammaFrame()
+{
+    DestroyBgfxHandle(g_gamma.frameFB);
+    g_gamma.frameTexture = BGFX_INVALID_HANDLE;
+    g_gamma.frameWidth = 0;
+    g_gamma.frameHeight = 0;
+}
+
+static void SetSwapchainViewsFrameBuffer(bgfx::FrameBufferHandle fb)
+{
+    bgfx::setViewFrameBuffer(kBgfxDebugView, fb);
+    bgfx::setViewFrameBuffer(kBgfxSceneCompositeView, fb);
+    bgfx::setViewFrameBuffer(kBgfxPointShadowVizView, fb);
+    bgfx::setViewFrameBuffer(kBgfxUIView, fb);
+}
+
+// GenOnline @feature bobtista 13/12/2026 Points the swapchain views at the offscreen frame while the brightness is not
+// the default, and back at the swapchain once it is. Returns whether the brightness pass runs this frame.
+static bool PrepareGammaPass()
+{
+    const bool wanted = g_gamma.active
+        && !GetBgfxDiagnosticFlags().noSceneFramebuffer
+        && bgfx::isValid(g_device.sceneFB)
+        && bgfx::isValid(g_device.sceneColor)
+        && bgfx::isValid(g_device.sceneCompositeProgram)
+        && bgfx::isValid(g_gamma.program)
+        && bgfx::isValid(g_gamma.rampSampler)
+        && bgfx::isValid(g_gamma.params)
+        && bgfx::isValid(g_uniforms.sTex0)
+        && bgfx::isValid(g_device.fullscreenClearVB);
+    if (!wanted)
+    {
+        if (bgfx::isValid(g_gamma.frameFB))
+        {
+            SetSwapchainViewsFrameBuffer(BGFX_INVALID_HANDLE);
+            DestroyGammaFrame();
+        }
+        return false;
+    }
+
+    if (!bgfx::isValid(g_gamma.rampTexture))
+    {
+        g_gamma.rampTexture = bgfx::createTexture2D(256, 1, false, 1, bgfx::TextureFormat::RGBA8,
+            BGFX_SAMPLER_POINT | BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP);
+        g_gamma.rampDirty = true;
+    }
+    if (g_gamma.rampDirty && bgfx::isValid(g_gamma.rampTexture))
+    {
+        bgfx::updateTexture2D(g_gamma.rampTexture, 0, 0, 0, 0, 256, 1, bgfx::copy(g_gamma.ramp, sizeof(g_gamma.ramp)));
+        g_gamma.rampDirty = false;
+    }
+
+    const uint16_t w = static_cast<uint16_t>(LbSwapWidth());
+    const uint16_t h = static_cast<uint16_t>(LbSwapHeight());
+    if (!bgfx::isValid(g_gamma.frameFB) || g_gamma.frameWidth != w || g_gamma.frameHeight != h)
+    {
+        DestroyGammaFrame();
+        const uint64_t flags = BGFX_TEXTURE_RT
+            | (g_device.srgbEnabled ? BGFX_TEXTURE_SRGB : 0)
+            | BGFX_SAMPLER_POINT
+            | BGFX_SAMPLER_U_CLAMP
+            | BGFX_SAMPLER_V_CLAMP;
+        g_gamma.frameTexture = bgfx::createTexture2D(w, h, false, 1, bgfx::TextureFormat::BGRA8, flags);
+        if (bgfx::isValid(g_gamma.frameTexture))
+        {
+            g_gamma.frameFB = bgfx::createFrameBuffer(1, &g_gamma.frameTexture, true);
+        }
+        if (!bgfx::isValid(g_gamma.frameFB))
+        {
+            DestroyBgfxHandle(g_gamma.frameTexture);
+            SetSwapchainViewsFrameBuffer(BGFX_INVALID_HANDLE);
+            return false;
+        }
+        g_gamma.frameWidth = w;
+        g_gamma.frameHeight = h;
+    }
+    SetSwapchainViewsFrameBuffer(g_gamma.frameFB);
+    return true;
+}
+
+static void SubmitGammaPass()
+{
+    float identity[16];
+    IdentityMatrix(identity);
+    bgfx::setViewFrameBuffer(kBgfxGammaView, BGFX_INVALID_HANDLE);
+    bgfx::setViewRect(kBgfxGammaView, 0, 0, g_gamma.frameWidth, g_gamma.frameHeight);
+    bgfx::setViewTransform(kBgfxGammaView, identity, identity);
+    bgfx::setViewMode(kBgfxGammaView, bgfx::ViewMode::Sequential);
+    bgfx::setTexture(0, g_uniforms.sTex0, g_gamma.frameTexture, BGFX_SAMPLER_POINT | BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP);
+    bgfx::setTexture(1, g_gamma.rampSampler, g_gamma.rampTexture, BGFX_SAMPLER_POINT | BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP);
+    const float params[4] = { g_device.srgbEnabled ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+    bgfx::setUniform(g_gamma.params, params);
+    SetFullscreenPassFlip(RenderTargetOriginIsBottomLeft());
+    bgfx::setVertexBuffer(0, g_device.fullscreenClearVB);
+    bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_DEPTH_TEST_ALWAYS);
+    bgfx::submit(kBgfxGammaView, g_gamma.program);
+}
+
+// GenOnline @feature bobtista 13/12/2026 The ramp of DX8Wrapper::Set_Gamma, drawn by the brightness pass. A ramp within
+// one 8 bit step of linear turns the pass off.
+void BgfxBackend::Set_Gamma(float gamma, float bright, float contrast, bool uselimit)
+{
+    gamma = WWMath::Clamp(gamma, 0.6f, 6.0f);
+    bright = WWMath::Clamp(bright, -0.5f, 0.5f);
+    contrast = WWMath::Clamp(contrast, 0.5f, 2.0f);
+    const float ooGamma = 1.0f / gamma;
+    const float limit = uselimit ? (contrast - 1.0f) / 2.0f * contrast : 0.0f;
+    bool identity = true;
+    for (int i = 0; i < 256; ++i)
+    {
+        const float x = WWMath::Clamp(i / 256.0f - limit, 0.0f, 1.0f);
+        const float out = WWMath::Clamp(contrast * powf(x, ooGamma) + bright, 0.0f, 1.0f);
+        const int value = WWMath::Clamp_Int(static_cast<int>(out * 255.0f + 0.5f), 0, 255);
+        if (value < i - 1 || value > i + 1)
+        {
+            identity = false;
+        }
+        g_gamma.ramp[i * 4 + 0] = static_cast<uint8_t>(value);
+        g_gamma.ramp[i * 4 + 1] = static_cast<uint8_t>(value);
+        g_gamma.ramp[i * 4 + 2] = static_cast<uint8_t>(value);
+        g_gamma.ramp[i * 4 + 3] = 255;
+    }
+    g_gamma.active = !identity;
+    g_gamma.rampDirty = true;
+}
+
 void BgfxBackend::Shutdown()
 {
     if (GgcFlags::Enabled(GgcFlag_BgfxPerfLog))
     {
         PerfSessionPrintSummary();
     }
+
+    DropPixelShots(false);
 
     if (g_device.initialized)
     {
@@ -4893,6 +5192,11 @@ void BgfxBackend::Shutdown()
 
         DestroyBgfxHandle(g_device.passthroughProgram);
         DestroyBgfxHandle(g_device.sceneCompositeProgram);
+        DestroyGammaFrame();
+        DestroyBgfxHandle(g_gamma.rampTexture);
+        DestroyBgfxHandle(g_gamma.rampSampler);
+        DestroyBgfxHandle(g_gamma.params);
+        DestroyBgfxHandle(g_gamma.program);
         DestroyBgfxHandle(g_device.bloomBrightProgram);
         DestroyBgfxHandle(g_device.bloomBlurProgram);
         DestroyBgfxHandle(g_device.ssaoProgram);
@@ -5461,6 +5765,8 @@ void BgfxBackend::Set_Swap_Interval(int swap)
     if (g_device.initialized)
     {
         bgfx::reset(LbSwapWidth(), LbSwapHeight(), ComputeBgfxResetFlags());
+        // GenOnline @bugfix bobtista 13/12/2026 The scene framebuffer is rebuilt after the reset, as the resize path does.
+        g_requestSceneFramebufferRebuild = true;
     }
 }
 
@@ -5634,6 +5940,24 @@ bool BgfxBackend::Capture_Back_Buffer_RGBA(unsigned int display_width,
     (void)output_width;
     (void)output_height;
     return false;
+}
+
+bool BgfxBackend::Request_Screen_Shot_Pixels(BgfxBackend::ScreenShotPixelsCallback callback, void * context)
+{
+    if (!g_device.initialized || callback == nullptr || g_pixelShots.size() >= kMaxPendingPixelShots)
+    {
+        return false;
+    }
+
+    PendingPixelShot shot;
+    shot.id = ++g_nextPixelShotId;
+    shot.requestFrame = g_stats.frameIndex;
+    shot.callback = callback;
+    shot.context = context;
+    std::snprintf(shot.path, sizeof(shot.path), "%s%u", kPixelShotPrefix, shot.id);
+    g_pixelShots.push_back(shot);
+    bgfx::requestScreenShot(BGFX_INVALID_HANDLE, g_pixelShots.back().path);
+    return true;
 }
 
 bool BgfxBackend::Request_Native_Screen_Shot(const char * path)
@@ -6226,9 +6550,11 @@ void BgfxBackend::End_Scene(bool /*flip_frame*/)
         kBgfxSsaoBlurVView,        // 19 — SSAO vertical blur
         kBgfxSceneCompositeView,   // 9 — scene color to swapchain
         kBgfxPointShadowVizView,   // 24 — GGC_POINT_SHADOW_VIZ debug blit (no-op when env unset)
-        kBgfxUIView,               // 10 — 2D UI overlay (last)
+        kBgfxUIView,               // 10 — 2D UI overlay
+        kBgfxGammaView,            // 26 — brightness pass onto the swapchain (only while the brightness is not the default)
     };
     bgfx::setViewOrder(kBgfxDebugView, BX_COUNTOF(viewOrder), viewOrder);
+    const bool gammaPass = PrepareGammaPass();
 
     float bloomPass[4];
     GetBloomParams(bloomPass);
@@ -6236,6 +6562,10 @@ void BgfxBackend::End_Scene(bool /*flip_frame*/)
     SubmitSSAO();
     SubmitSceneComposite();
     SubmitPointShadowViz();
+    if (gammaPass)
+    {
+        SubmitGammaPass();
+    }
     LogFrameStats();
     UpdateBgfxStatsLog();
 
@@ -6330,6 +6660,7 @@ void BgfxBackend::End_Scene(bool /*flip_frame*/)
         g_timing.t2_pre_frame = QueryNow();
     }
     bgfx::frame();
+    DropPixelShots(true);
     // TheSuperHackers @perf bobtista 24/06/2026 Feed per-frame bgfx stats to
     // Tracy plots so CPU time, draw count, and GPU time share one timeline.
 #if defined(RTS_PROFILE_TRACY)
@@ -6613,7 +6944,16 @@ int BgfxBackend::Get_Max_Texture_Stages()
 
 void BgfxBackend::Set_MSAA_Mode(RenderBackendMSAAMode mode)
 {
+    if (m_msaaMode == mode)
+    {
+        return;
+    }
     m_msaaMode = mode;
+    // GenOnline @bugfix bobtista 13/12/2026 A running device rebuilds the scene framebuffer at the new sample count.
+    if (g_device.initialized)
+    {
+        g_requestSceneFramebufferRebuild = true;
+    }
 }
 
 RenderBackendMSAAMode BgfxBackend::Get_MSAA_Mode()
@@ -7697,9 +8037,21 @@ void BgfxBackend::Upload_Vertex_Buffer_Sub_Range(const VertexBufferClass * vb,
         // is not freed before bgfx::frame() - the RefCount-leak / one-frame use-after-free case.
         DeferDestroyStaticVertexResource(*entry);
     }
+    // GenOnline @bugfix bobtista 13/12/2026 A newly created dynamic buffer starts undefined, so it gets the whole CPU copy and not only the locked range.
+    const auto cached = g_caches.vb.find(vb);
+    const bool reusesBuffer = cached != g_caches.vb.end()
+        && bgfx::isValid(cached->second.handle)
+        && cached->second.stride == stride
+        && cached->second.num_verts >= static_cast<uint32_t>(vb->Get_Vertex_Count());
     bgfx::DynamicVertexBufferHandle h = EnsureDynamicVertexBuffer(vb);
     if (!bgfx::isValid(h))
     {
+        return;
+    }
+    if (!reusesBuffer && vb->Has_CPU_Buffer_Data() && vb->Get_CPU_Buffer_Size() >= buffer_bytes)
+    {
+        g_caches.pendingVbRangeUploads.erase(vb);
+        bgfx::update(h, 0, bgfx::copy(vb->Peek_CPU_Buffer_Data(), buffer_bytes));
         return;
     }
     const uint32_t byte_offset = start_vertex * stride;
@@ -8297,19 +8649,17 @@ static bool ShouldLogBgfxStencilShadows()
         || GgcFlags::Enabled(GgcFlag_ShadowPathDiag);
 }
 
-static bool BgfxPreMeshStencilShadows()
+static bool BgfxStencilShadowsInEngineView()
 {
     // bgfx view order is global, not call-order based. Submitting the legacy
-    // stencil volumes into the engine view preserves the W3D call order used
-    // by the bgfx path: terrain/projected decals first, stencil darken next,
-    // opaque meshes later. That keeps volume shadows on terrain without
-    // multiplying the lighting on units/buildings/effects.
+    // stencil volumes into the engine view keeps the W3D call order, so the
+    // volumes and their darken pass follow the opaque meshes as on D3D.
     return !GgcFlags::Enabled(GgcFlag_BgfxLegacyPostMeshStencilShadows);
 }
 
 static bgfx::ViewId BgfxShadowVolumeSubmitView()
 {
-    return BgfxPreMeshStencilShadows() ? kBgfxEngineView : kBgfxShadowVolumeView;
+    return BgfxStencilShadowsInEngineView() ? kBgfxEngineView : kBgfxShadowVolumeView;
 }
 
 static uint64_t BgfxShadowVolumeDepthState()
@@ -10129,6 +10479,64 @@ static void UpdateTextureTransforms()
     }
 }
 
+static bool TssOpUsesArg(float op, unsigned argIndex)
+{
+    if (op < 0.5f)
+    {
+        return false;
+    }
+    if (op > 0.5f && op < 1.5f)
+    {
+        return argIndex == 1;
+    }
+    if (op > 1.5f && op < 2.5f)
+    {
+        return argIndex == 2;
+    }
+    if (op > kTssMultiplyAdd - 0.5f)
+    {
+        return true;
+    }
+    return argIndex != 0;
+}
+
+// Packs the stage 0 and 1 arguments that their operations read and reports the states the uber shader cannot emulate.
+static void RefreshPackedTextureStageArgs()
+{
+    g_draw.tssArgsDirty = false;
+    const bool stage1Enabled = g_draw.tssOps0[2] > 0.5f;
+    for (unsigned stage = 0; stage < 2; ++stage)
+    {
+        const bool stageEnabled = (stage == 0) ? g_draw.tssOps0[0] > 0.5f : stage1Enabled;
+        for (unsigned channel = 0; channel < 2; ++channel)
+        {
+            const float op = g_draw.tssOps0[stage * 2 + channel];
+            static const unsigned kArgStates[2][3] = {
+                { TSS::COLORARG0, TSS::COLORARG1, TSS::COLORARG2 },
+                { TSS::ALPHAARG0, TSS::ALPHAARG1, TSS::ALPHAARG2 },
+            };
+            unsigned codes[3] = { 0, 0, 0 };
+            for (unsigned index = 0; index < 3; ++index)
+            {
+                if (stageEnabled && TssOpUsesArg(op, index))
+                {
+                    codes[index] = TextureArgToTssArgCode(stage, kArgStates[channel][index], g_draw.tssArgs[stage][channel][index]);
+                }
+            }
+            g_draw.tssOps1[stage * 2 + channel] = static_cast<float>(codes[1] + 32u * codes[2] + 1024u * codes[0]);
+        }
+        if (stageEnabled && g_draw.tssResultArg[stage] != kTextureArgCurrent)
+        {
+            ReportUnsupportedTextureStageState(TSS_UNSUPPORTED_RESULT, stage, kLegacyTextureStageResultArg, g_draw.tssResultArg[stage]);
+        }
+    }
+    if (stage1Enabled && g_draw.tssStage2ColorOp != kTextureOpDisable
+        && g_draw.legacyPixelShaderMode[0] < 0.5f && g_draw.texcoordSelect[1] < 0.5f)
+    {
+        ReportUnsupportedTextureStageState(TSS_UNSUPPORTED_STAGE, 2, TSS::COLOROP, g_draw.tssStage2ColorOp);
+    }
+}
+
 static void UploadMaterialUniforms_Body(bgfx::ViewId submitView);
 static void UploadMaterialUniforms(bgfx::ViewId submitView)
 {
@@ -10160,7 +10568,12 @@ static void UploadMaterialUniforms_Body(bgfx::ViewId submitView)
         // dropped the shroud multiply W3DShaderManager::setShroudTex installs on stage 1.
         m[MU_TssOps0][2] = g_draw.tssOps0[2];
         m[MU_TssOps0][3] = g_draw.tssOps0[3];
+        if (g_draw.tssArgsDirty)
+        {
+            RefreshPackedTextureStageArgs();
+        }
         std::memcpy(m[MU_TssOps1], g_draw.tssOps1, sizeof(float) * 4);
+        std::memcpy(m[MU_TextureFactor], g_draw.textureFactor, sizeof(float) * 4);
         {
             const float effectiveAtestRef = g_overrides.atestActive ? g_overrides.atestRef : g_draw.atestRef;
             const float effectiveAtestFunc = g_overrides.atestActive ? g_overrides.atestFunc : (g_draw.atestEnabled ? g_draw.atestFunc : 0.0f);
@@ -10604,7 +11017,8 @@ void BgfxBackend::Submit_Sorted_Draw(const DynamicVBAccessClass & dyn_vb,
     {
         g_draw.zBias[0] = static_cast<float>(g_draw.zBiasUnits) * kZBiasPerUnit;
         TraceLegacyZBiasTranslation();
-        const bool applySubmittedNormalBias = ShouldApplySubmittedNormalBias(GetEffectiveDrawState());
+        // GenOnline @performance bobtista 13/12/2026 The decal and texture name checks only matter while the vertex normal bias is active.
+        const bool applySubmittedNormalBias = g_draw.activeVertexNormalBias && ShouldApplySubmittedNormalBias(GetEffectiveDrawState());
         const bool normalBiasFromGeometry =
             g_draw.normalBias[0] != 0.0f
             || (g_draw.activeVertexNormalBias && applySubmittedNormalBias)
@@ -11121,7 +11535,8 @@ void BgfxBackend::Set_Shader(const ShaderClass & shader)
     g_draw.depthWriteEnabled = shader.Get_Depth_Mask() == ShaderClass::DEPTH_WRITE_ENABLE;
     g_draw.depthFuncBits = TranslateDepthCompare(shader.Get_Depth_Compare());
     g_draw.depthFunc = static_cast<unsigned>(MapShaderDepthCompareToBackendCompare(shader.Get_Depth_Compare()));
-    BuildTssOpsForShader(shader, g_draw.tssOps0, g_draw.tssOps1, &g_draw.atestRef, &g_draw.atestFunc);
+    BuildTssOpsForShader(shader, g_draw.tssOps0, g_draw.tssArgs, &g_draw.atestRef, &g_draw.atestFunc);
+    g_draw.tssArgsDirty = true;
     // Keep pristine copies of the shader-derived alpha test, so Draw can restore them when
     // nothing set the alpha test explicitly. BuildTssOpsForShader depends only on the shader,
     // so recomputing it here would produce the values just written.
@@ -11817,43 +12232,36 @@ void BgfxBackend::Set_Texture_Stage_State(unsigned stage, unsigned state, unsign
         return;
     }
 
-    if (stage == 0)
+    if (stage < 2)
     {
-        if (state == TSS::COLOROP)
+        if (state == TSS::COLOROP || state == TSS::ALPHAOP)
         {
-            g_draw.tssOps0[0] = TextureOpToTssOp(value);
+            const unsigned channel = (state == TSS::COLOROP) ? 0u : 1u;
+            g_draw.tssOps0[stage * 2 + channel] = TextureOpToTssOp(stage, state, value);
+            g_draw.tssArgsDirty = true;
         }
-        else if (state == TSS::ALPHAOP)
+        else if (state == TSS::COLORARG0 || state == TSS::COLORARG1 || state == TSS::COLORARG2)
         {
-            g_draw.tssOps0[1] = TextureOpToTssOp(value);
+            const unsigned index = (state == TSS::COLORARG0) ? 0u : (state == TSS::COLORARG1 ? 1u : 2u);
+            g_draw.tssArgs[stage][0][index] = value;
+            g_draw.tssArgsDirty = true;
         }
-        else if (state == TSS::COLORARG1)
+        else if (state == TSS::ALPHAARG0 || state == TSS::ALPHAARG1 || state == TSS::ALPHAARG2)
         {
-            g_draw.tssOps1[0] = TextureArgToTssArg(value);
+            const unsigned index = (state == TSS::ALPHAARG0) ? 0u : (state == TSS::ALPHAARG1 ? 1u : 2u);
+            g_draw.tssArgs[stage][1][index] = value;
+            g_draw.tssArgsDirty = true;
         }
-        else if (state == TSS::ALPHAARG1)
+        else if (state == kLegacyTextureStageResultArg)
         {
-            g_draw.tssOps1[1] = TextureArgToTssArg(value);
+            g_draw.tssResultArg[stage] = value;
+            g_draw.tssArgsDirty = true;
         }
     }
-    else if (stage == 1)
+    else if (stage == 2 && state == TSS::COLOROP)
     {
-        if (state == TSS::COLOROP)
-        {
-            g_draw.tssOps0[2] = TextureOpToTssOp(value);
-        }
-        else if (state == TSS::ALPHAOP)
-        {
-            g_draw.tssOps0[3] = TextureOpToTssOp(value);
-        }
-        else if (state == TSS::COLORARG1)
-        {
-            g_draw.tssOps1[2] = TextureArgToTssArg(value);
-        }
-        else if (state == TSS::ALPHAARG1)
-        {
-            g_draw.tssOps1[3] = TextureArgToTssArg(value);
-        }
+        g_draw.tssStage2ColorOp = value;
+        g_draw.tssArgsDirty = true;
     }
 
     if (state == TSS::ADDRESSU)
@@ -12552,6 +12960,10 @@ void BgfxBackend::Set_Projected_Decal_Mode(RenderBackendProjectedDecalMode mode)
 void BgfxBackend::Set_Texture_Factor(unsigned argb)
 {
     FixedFunctionState::Set_Texture_Factor(argb);
+    g_draw.textureFactor[0] = static_cast<float>((argb >> 16) & 0xFFu) / 255.0f;
+    g_draw.textureFactor[1] = static_cast<float>((argb >> 8) & 0xFFu) / 255.0f;
+    g_draw.textureFactor[2] = static_cast<float>(argb & 0xFFu) / 255.0f;
+    g_draw.textureFactor[3] = static_cast<float>((argb >> 24) & 0xFFu) / 255.0f;
 }
 
 void BgfxBackend::Set_Shadow_Volume_Shader_Active(bool active)
@@ -12633,8 +13045,8 @@ void BgfxBackend::Submit_Shadow_Volume_Caps(unsigned strip_start_vertex,
         | BGFX_STENCIL_FUNC_RMASK(g_draw.stencilReadMask & 0xFF)
         | g_draw.stencilFailOpBits
         | g_draw.stencilZFailOpBits;
-    bgfx::setStencil(commonBits | BGFX_STENCIL_OP_PASS_Z_DECRSAT,
-                     commonBits | BGFX_STENCIL_OP_PASS_Z_INCRSAT);
+    SetDrawStencil(commonBits | BGFX_STENCIL_OP_PASS_Z_DECRSAT,
+                   commonBits | BGFX_STENCIL_OP_PASS_Z_INCRSAT);
 
     bgfx::setVertexBuffer(0, g_draw.vb);
     bgfx::setIndexBuffer(&tib);
@@ -12715,7 +13127,7 @@ void BgfxBackend::Submit_Shadow_Volume_Triangulated_Caps(
         state |= BGFX_STATE_CULL_CCW;
     }
     bgfx::setState(state);
-    bgfx::setStencil(g_draw.shadowStencilFront, g_draw.shadowStencilBack);
+    SetDrawStencil(g_draw.shadowStencilFront, g_draw.shadowStencilBack);
 
     bgfx::setVertexBuffer(0, g_draw.vb);
     bgfx::setIndexBuffer(&tib);
@@ -12856,6 +13268,7 @@ void BgfxBackend::Set_Stencil_Mask(unsigned mask)
 void BgfxBackend::Set_Stencil_Write_Mask(unsigned mask)
 {
     FixedFunctionState::Set_Stencil_Write_Mask(mask);
+    g_draw.stencilWriteMask = mask;
     UpdateShadowStencilState();
 }
 
@@ -13826,7 +14239,8 @@ void SubmitEngineDraw(unsigned short start_index,
     {
         g_draw.zBias[0] = static_cast<float>(g_draw.zBiasUnits) * kZBiasPerUnit;
         TraceLegacyZBiasTranslation();
-        const bool applySubmittedNormalBias = ShouldApplySubmittedNormalBias(routeState);
+        // GenOnline @performance bobtista 13/12/2026 The decal and texture name checks only matter while the vertex normal bias is active.
+        const bool applySubmittedNormalBias = g_draw.activeVertexNormalBias && ShouldApplySubmittedNormalBias(routeState);
         const bool normalBiasFromGeometry =
             !is2D
             && (g_draw.normalBias[0] != 0.0f
@@ -14124,18 +14538,18 @@ void SubmitEngineDraw(unsigned short start_index,
                     | g_draw.stencilZFailOpBits;
                 if (BgfxSwapTwoSidedStencilVolumeOps())
                 {
-                    bgfx::setStencil(common | BGFX_STENCIL_OP_PASS_Z_DECRSAT,
-                                     common | BGFX_STENCIL_OP_PASS_Z_INCR);
+                    SetDrawStencil(common | BGFX_STENCIL_OP_PASS_Z_DECRSAT,
+                                   common | BGFX_STENCIL_OP_PASS_Z_INCR);
                 }
                 else
                 {
-                    bgfx::setStencil(common | BGFX_STENCIL_OP_PASS_Z_INCR,
-                                     common | BGFX_STENCIL_OP_PASS_Z_DECRSAT);
+                    SetDrawStencil(common | BGFX_STENCIL_OP_PASS_Z_INCR,
+                                   common | BGFX_STENCIL_OP_PASS_Z_DECRSAT);
                 }
             }
             else
             {
-                bgfx::setStencil(BuildCurrentStencilState());
+                SetDrawStencil(BuildCurrentStencilState());
             }
             BindShadowVolumeBiasUniform();
             bgfx::submit(BgfxShadowVolumeSubmitView(), g_device.shadowVolumeProgram);
@@ -14205,7 +14619,7 @@ void SubmitEngineDraw(unsigned short start_index,
     bgfx::setState(state);
     if (applyStencil)
     {
-        bgfx::setStencil(BuildCurrentStencilState());
+        SetDrawStencil(BuildCurrentStencilState());
     }
 
     BindSoftParticleDepth(submitView == kBgfxEngineSortView

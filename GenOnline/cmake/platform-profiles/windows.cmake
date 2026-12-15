@@ -1,0 +1,2 @@
+genonline_platform_use(GenOnlinePluginPlatform Win32)
+genonline_platform_use(GenOnlineCRuntimeFailureHandlers Win32)

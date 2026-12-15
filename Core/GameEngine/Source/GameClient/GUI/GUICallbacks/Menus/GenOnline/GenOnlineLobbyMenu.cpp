@@ -1031,10 +1031,10 @@ static Int LobbyRankIconExtent()
 	Int w = GameWindowManager::winScaleLayoutSize( (preorderImg) ? preorderImg->getImageWidth() : 10 );
 	if (listboxLobbyPlayers != nullptr)
 	{
-		w = min(GadgetListBoxGetColumnWidth(listboxLobbyPlayers, 0), w);
+		w = std::min(GadgetListBoxGetColumnWidth(listboxLobbyPlayers, 0), w);
 		// The icon never makes a row taller than a line of text.
 		if (listboxLobbyPlayers->winGetFont() != nullptr)
-			w = min(listboxLobbyPlayers->winGetFont()->height, w);
+			w = std::min(listboxLobbyPlayers->winGetFont()->height, w);
 	}
 	return w;
 }
@@ -1086,8 +1086,8 @@ static void RefreshVisibleLobbyRowIcons()
 	if (top < 0) top = 0;
 	if (bottom < 0 || bottom >= rowCount) bottom = rowCount - 1;
 
-	const Int firstRow = max(0, top - VISIBLE_STATS_BUFFER);
-	const Int lastRow = min(rowCount - 1, bottom + VISIBLE_STATS_BUFFER);
+	const Int firstRow = std::max(0, top - VISIBLE_STATS_BUFFER);
+	const Int lastRow = std::min(rowCount - 1, bottom + VISIBLE_STATS_BUFFER);
 	const Int iconExtent = LobbyRankIconExtent();
 
 	for (Int row = firstRow; row <= lastRow; ++row)
@@ -1123,8 +1123,8 @@ static void RequestVisibleLobbyStats(Bool bOnlyUnrequested)
 	if (top < 0) top = 0;
 	if (bottom < 0 || bottom >= rowCount) bottom = rowCount - 1;
 
-	const Int firstRow = max(0, top - VISIBLE_STATS_BUFFER);
-	const Int lastRow = min(rowCount - 1, bottom + VISIBLE_STATS_BUFFER);
+	const Int firstRow = std::max(0, top - VISIBLE_STATS_BUFFER);
+	const Int lastRow = std::min(rowCount - 1, bottom + VISIBLE_STATS_BUFFER);
 
 	std::vector<int64_t> vecUserStatsToRequest;
 	for (Int row = firstRow; row <= lastRow; ++row)

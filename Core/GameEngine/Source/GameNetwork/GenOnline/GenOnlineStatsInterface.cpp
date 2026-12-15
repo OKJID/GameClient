@@ -2,6 +2,7 @@
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
 #include "GameNetwork/GenOnline/GenOnlineGameFolder.h"
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
+#include "GameNetwork/GenOnline/GenOnlineMatchEvents.h"
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
 #include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/RankPointValue.h"
@@ -682,6 +683,8 @@ void GenOnlineStatsInterface::CommitMyOutcome(ScoreKeeper* pScoreKeeper, bool bW
 		s_resultMatchID = currentMatchID;
 		s_resultPath = GenOnlineRealtime::RestMatchResultPath((int64_t)currentMatchID);
 		s_resultBody = nlohmann::json(request).dump();
+		// The votes that removed nobody ride along with the result.
+		GenOnlineSendMatchEvents();
 		SendMatchResult(currentMatchID, false);
 	}
 }

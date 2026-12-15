@@ -582,6 +582,8 @@ static const OptionText optionTexts[] =
 	{ "SliderTransitionSpeedLabel", L"Menu animation speed", "SliderTransitionSpeed", L"How fast menu windows slide in and out." },
 	{ "ComboBoxFpsLimitLabel", L"Frame rate limit", "ComboBoxFpsLimit", L"The most frames the game draws per second." },
 	{ "CheckAdaptiveQualityLabel", L"Adaptive quality", "CheckAdaptiveQuality", L"Lowers effects for a moment when the frame rate drops." },
+	{ "CheckSuperweaponEffectsLabel", L"Superweapon effects", "CheckSuperweaponEffects", L"Nukes and particle cannons light up nearby units and cast shadows. The particle cannon also adds lightning and camera shake. Not in the original game." },
+	{ "CheckSunShadowsLabel", L"Sun shadows", "CheckSunShadows", L"Units and buildings cast shadows from the sun in place of the 3D and 2D shadows. Not in the original game." },
 	{ "ComboBoxAntiAliasingLabel", L"Antialiasing", "ComboBoxAntiAliasing", L"Smooths the jagged edges of units, buildings and terrain. Higher levels cost more frame rate." },
 	{ "LowResSliderLabel", nullptr, "LowResSlider", L"The detail of the textures. Lower uses less video memory." },
 	{ "ParticleCapSliderLabel", nullptr, "ParticleCapSlider", L"The most smoke, fire and debris particles shown at once. Lower helps the frame rate in big fights." },
@@ -631,8 +633,13 @@ struct OptionLater
 static const OptionLater optionsLater[] =
 {
 	{ "CheckPlayerObserverLabel", false },
-	{ "CheckShowPropsLabel", false },
-	{ "CheckExtraAnimationsLabel", false },
+};
+
+// The graphics settings a match reads when it loads, so their description says when they apply.
+static const char *const optionsNextGame[] =
+{
+	"CheckShowProps",
+	"CheckExtraAnimations",
 };
 
 static void optionLaterInit()
@@ -657,6 +664,32 @@ static void optionLaterInit()
 		text.concat(L" ");
 		text.concat(note);
 		GadgetStaticTextSetText(window, text);
+	}
+	const UnicodeString nextGame = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlineAppliesNextGame", L"Takes effect in the next game.");
+	const std::wstring nextGameSuffix(nextGame.str());
+	for (const char *name : optionsNextGame)
+	{
+		GameWindow *window = optionControl(name);
+		if (window == nullptr)
+		{
+			continue;
+		}
+		UnicodeString tip = window->winGetInstanceData()->getTooltipText();
+		const std::wstring current(tip.str());
+		if (current.size() >= nextGameSuffix.size() && current.compare(current.size() - nextGameSuffix.size(), nextGameSuffix.size(), nextGameSuffix) == 0)
+		{
+			continue;
+		}
+		if (!current.empty())
+		{
+			if (current.back() != L'.')
+			{
+				tip.concat(L".");
+			}
+			tip.concat(L" ");
+		}
+		tip.concat(nextGame);
+		window->winSetTooltip(tip);
 	}
 }
 
@@ -808,6 +841,55 @@ static Bool optionChecked(const std::string &name, Bool fallback)
 {
 	GameWindow *check = optionControl(name);
 	return check != nullptr ? GadgetCheckBoxIsChecked(check) : fallback;
+}
+
+#if !(defined(GGC_RENDER_BACKEND_BGFX) && RTS_ZEROHOUR)
+// The windows under a hidden row move up into its place.
+static void optionRowCollapse(const char *row, const char *rowAbove)
+{
+	GameWindow *rowWindow = optionControl(row);
+	GameWindow *aboveWindow = optionControl(rowAbove);
+	if (rowWindow == nullptr || aboveWindow == nullptr || rowWindow->winGetParent() == nullptr)
+	{
+		return;
+	}
+	Int x = 0;
+	Int rowY = 0;
+	Int aboveY = 0;
+	rowWindow->winGetPosition(&x, &rowY);
+	aboveWindow->winGetPosition(&x, &aboveY);
+	const Int pitch = rowY - aboveY;
+	for (GameWindow *window = rowWindow->winGetParent()->winGetChild(); window != nullptr; window = window->winGetNext())
+	{
+		Int windowX = 0;
+		Int windowY = 0;
+		window->winGetPosition(&windowX, &windowY);
+		if (window != rowWindow && windowY > rowY)
+		{
+			window->winSetPosition(windowX, windowY - pitch);
+		}
+	}
+}
+#endif
+
+// Only the bgfx renderer of Zero Hour draws the superweapon effects and the sun shadows, so other builds hide their rows.
+static void optionLightingShow()
+{
+#if !(defined(GGC_RENDER_BACKEND_BGFX) && RTS_ZEROHOUR)
+	GameWindow *sunShadows = optionControl("CheckSunShadowsLabel");
+	if (sunShadows == nullptr || sunShadows->winIsHidden())
+	{
+		return;
+	}
+	for (const char *name : { "CheckSuperweaponEffectsLabel", "CheckSuperweaponEffects", "CheckSunShadowsLabel", "CheckSunShadows" })
+	{
+		if (GameWindow *window = optionControl(name))
+		{
+			window->winHide(TRUE);
+		}
+	}
+	optionRowCollapse("CheckSunShadowsLabel", "Check2DShadowsLabel");
+#endif
 }
 
 // A slider shows a value clamped to its range. The value from the file is kept unless the player moves the slider.
@@ -1182,6 +1264,9 @@ static void optionValuesInit(OptionPreferences &pref)
 	optionSliderShow("SliderTransitionSpeed", optionTransitionSpeedPosition(pref.getGameWindowTransitionSpeedMultiplier()), optionSpeedMinimum, optionSpeedMaximum);
 	optionFillValues("ComboBoxFpsLimit", optionFpsValues(), settings.Graphics_GetFPSLimit(), optionFps);
 	optionCheck("CheckAdaptiveQuality", settings.Graphics_AdaptiveQuality());
+	optionCheck("CheckSuperweaponEffects", settings.Graphics_SuperweaponEffects());
+	optionCheck("CheckSunShadows", settings.Graphics_SunShadows());
+	optionLightingShow();
 	optionCheck("CheckVSync", settings.Graphics_VSync());
 	optionDisplayTipsShow();
 	optionFillValues("ComboBoxJpegQuality", GenOnlineOptionValues::JpegQualities(), pref.getJpegQuality(), optionNumber);
@@ -1306,6 +1391,8 @@ static void optionDefaults()
 		optionDisplayModeShow(mode);
 	}
 	optionCheck("CheckAdaptiveQuality", TRUE);
+	optionCheck("CheckSuperweaponEffects", FALSE);
+	optionCheck("CheckSunShadows", FALSE);
 	optionCheck("CheckVSync", GenOnlineClientOptions::VSyncDefault);
 	optionDisplayTipsShow();
 	optionSelectValue("ComboBoxJpegQuality", DEFAULT_JPEG_QUALITY);
@@ -1449,6 +1536,8 @@ static void optionSettingsAccept()
 		optionFrameRateApply(optionComboValue("ComboBoxFpsLimit", settings.Graphics_GetFPSLimit()));
 	}
 	settings.Graphics_SetAdaptiveQuality(optionChecked("CheckAdaptiveQuality", settings.Graphics_AdaptiveQuality()));
+	settings.Graphics_SetSuperweaponEffects(optionChecked("CheckSuperweaponEffects", settings.Graphics_SuperweaponEffects()));
+	settings.Graphics_SetSunShadows(optionChecked("CheckSunShadows", settings.Graphics_SunShadows()));
 	optionVSyncApply(optionChecked("CheckVSync", settings.Graphics_VSync()));
 	optionAntiAliasingApply();
 	settings.Camera_SetFactors(
@@ -1573,7 +1662,13 @@ static void optionTipShow(const char *control, const char *key, const wchar_t *t
 static void optionDisplayTipsShow()
 {
 	GenOnlineSettings &settings = GenOnlineServicesManager::Settings;
-	if (!settings.Render_UseD3D9Ex())
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// GenOnline @bugfix bobtista 13/12/2026 The flip model hints describe D3D9Ex, which a bgfx build does not use.
+	const Bool useD3D9Ex = FALSE;
+#else
+	const Bool useD3D9Ex = settings.Render_UseD3D9Ex();
+#endif
+	if (!useD3D9Ex)
 	{
 		return;
 	}

@@ -33,6 +33,20 @@
 
 #include "DbgHelpLoader.h"
 
+// GenOnline @bugfix arcticdolphin 12/12/2026 RtlCaptureContext reads the frame of its caller through ebp on x86, so each
+// function that calls it keeps its frame pointer and is NOINLINE because an inlined copy loses this setting.
+#if defined(_MSC_VER) && defined(_M_IX86)
+#pragma optimize("y", off)
+#endif
+
+// GenOnline @bugfix arcticdolphin 12/12/2026 On x86 RtlCaptureContext returns the context one frame above the function that
+// calls it, so the walk already leaves out one frame.
+#if defined(_M_IX86) || defined(__i386__)
+static const unsigned int CAPTURED_CONTEXT_SKIPPED_FRAMES = 1;
+#else
+static const unsigned int CAPTURED_CONTEXT_SKIPPED_FRAMES = 0;
+#endif
+
 //*****************************************************************************
 //	Prototypes
 //*****************************************************************************
@@ -87,7 +101,7 @@ void StackDumpDefaultHandler(const char*line)
 
 //*****************************************************************************
 //*****************************************************************************
-void StackDump(void (*callback)(const char*))
+NOINLINE void StackDump(void (*callback)(const char*))
 {
 	if (callback == nullptr)
 	{
@@ -100,7 +114,7 @@ void StackDump(void (*callback)(const char*))
 	CONTEXT context;
 	RtlCaptureContext(&context);
 
-	MakeStackTrace(context, 2, callback);
+	MakeStackTrace(context, 2 - CAPTURED_CONTEXT_SKIPPED_FRAMES, callback);
 }
 
 
@@ -312,7 +326,7 @@ void GetFunctionDetails(void *pointer, char*name, char*filename, unsigned int* l
 //*****************************************************************************
 // Gets last x addresses from the stack
 //*****************************************************************************
-void FillStackAddresses(void**addresses, unsigned int count, unsigned int skip)
+NOINLINE void FillStackAddresses(void**addresses, unsigned int count, unsigned int skip)
 {
 	if (!InitSymbolInfo())
 		return;
@@ -328,6 +342,9 @@ void FillStackAddresses(void**addresses, unsigned int count, unsigned int skip)
 
 	const DWORD machineType = getStackWalkMachineType();
 	initStackFrame64(stack_frame, context);
+
+	if (skip >= CAPTURED_CONTEXT_SKIPPED_FRAMES)
+		skip -= CAPTURED_CONTEXT_SKIPPED_FRAMES;
 
 {
 		Bool stillgoing = TRUE;
@@ -621,6 +638,10 @@ void DumpExceptionInfo( unsigned int u, EXCEPTION_POINTERS* e_info )
 	DEBUG_LOG_RAW(("\n"));
 }
 
+
+#if defined(_MSC_VER) && defined(_M_IX86)
+#pragma optimize("", on)
+#endif
 
 #pragma pack(pop)
 

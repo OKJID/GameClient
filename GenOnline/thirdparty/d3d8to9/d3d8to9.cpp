@@ -38,16 +38,28 @@ extern "C" bool GenOnlineD3D8To9IsComposed()
 	return BackendComposed;
 }
 
+static bool BackendFlipModel = false;
+
+extern "C" bool GenOnlineD3D8To9IsFlipModel()
+{
+	return BackendFlipModel;
+}
+
+void NoteSwapChain(const D3DPRESENT_PARAMETERS &Created)
+{
+	BackendFlipModel = Created.SwapEffect == D3DSWAPEFFECT_FLIPEX;
+}
+
 void BuildPresentParameters(D3DPRESENT_PARAMETERS8 &Input, D3DPRESENT_PARAMETERS &Output, bool FlipEx, D3DDISPLAYMODEEX &FullscreenMode)
 {
 	ConvertPresentParameters(Input, Output);
 
-	// A flip model swap chain that qualifies for independent flip keeps the driver in its fullscreen refresh mode, so a minimized window presents composed.
+	// A flip model swap chain that qualifies for independent flip keeps the driver in its fullscreen refresh mode, so a window nobody plays in presents composed.
 	if (BackendComposed)
 		FlipEx = false;
 
 	// A windowed game also presents through the flip model when the device is D3D9Ex.
-	if ((!Input.Windowed && GenOnlineD3D8To9IsBorderless()) || (Input.Windowed && FlipEx))
+	if ((!Input.Windowed && GenOnlineD3D8To9IsBorderless()) || (Input.Windowed && (FlipEx || BackendComposed)))
 	{
 		Output.Windowed = TRUE;
 		Output.FullScreen_RefreshRateInHz = 0;

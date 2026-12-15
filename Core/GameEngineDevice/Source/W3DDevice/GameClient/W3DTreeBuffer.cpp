@@ -92,6 +92,7 @@ enum
 #if defined(GGC_RENDER_BACKEND_BGFX)
 #include "WW3D2/formconv.h"
 #endif
+#include <algorithm>
 #include "d3dx8math.h"
 #include "GameClient/GameClient.h"
 
@@ -442,9 +443,7 @@ void W3DTreeBuffer::sort(Int numIterations)
 		for (i=cur+1; i<m_numTrees-iter; i++) {
 			if (m_trees[i].visible) {
 				if (m_trees[cur].sortKey > m_trees[i].sortKey) {
-					TTree tmp = m_trees[cur];
-					m_trees[cur] = m_trees[i];
-					m_trees[i] = tmp;
+					std::swap(m_trees[cur], m_trees[i]);
 					swap = true;
 				}
 				cur = i;
@@ -1194,6 +1193,13 @@ void W3DTreeBuffer::unitMoved(Object *unit)
 					treeNdx = m_trees[treeNdx].nextInPartition;
 					continue;	//  Tree is deleted. [7/11/2003]
 				}
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 15/12/2026 A tree of a type without data, which a map can place, neither topples nor moves aside.
+				if (m_trees[treeNdx].treeType >= m_numTreeTypes || m_treeTypes[m_trees[treeNdx].treeType].m_data == nullptr) {
+					treeNdx = m_trees[treeNdx].nextInPartition;
+					continue;
+				}
+#endif
 				Coord3D delta;
 				delta.set(m_trees[treeNdx].location.X, m_trees[treeNdx].location.Y, m_trees[treeNdx].location.Z );
 				delta.sub(pos);
@@ -1349,7 +1355,7 @@ Int W3DTreeBuffer::addTreeType(const W3DTreeDrawModuleData *data)
 
 	m_treeTypes[m_numTreeTypes].m_mesh = nullptr;
 
-	const Int fallbackTreeType = m_numTreeTypes > 0 ? 0 : -1;
+	const Int fallbackTreeType = m_numTreeTypes > 0 ? 0 : DELETED_TREE_TYPE;
 
 	RenderObjClass *robj=WW3DAssetManager::Get_Instance()->Create_Render_Obj(data->m_modelName.str());
 

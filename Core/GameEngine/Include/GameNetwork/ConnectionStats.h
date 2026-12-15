@@ -190,7 +190,7 @@ public:
 
 	void reset();
 	void dropEpisode();		///< An outage: the open episode is not the network's trend.
-	Decision onWindow(time_t now, Int windowMs, Int need, Bool stalled, Int stallMs, Real jitterMs, Int runAhead, Int marginFrames, Real frameMs, Int floorFrames, Int capFrames, Bool safeFastDrop, Bool boundRaise);
+	Decision onWindow(time_t now, Int windowMs, Int need, Int cushionNeed, Bool stalled, Int stallMs, Real jitterMs, Int runAhead, Int marginFrames, Real frameMs, Int floorFrames, Int capFrames, Bool safeFastDrop, Bool boundRaise);
 
 private:
 	enum

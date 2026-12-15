@@ -368,6 +368,7 @@ static const Int SPIKE_EXTRA_MAX_FRAMES = 12;		// the cover buys 200 ms at most,
 static const Int SAFE_CLEAN_MS = 3000;				// window time the need stays within the target + 1 before a fast drop is safe
 static const Int SAFE_HISTORY_MS = 120000;			// a fast drop needs the current spike to be the only one in this much time before it
 static const Int SPIKE_DOWN_STEP_FRAMES = 2;		// per decision going down, at least: the engine drains the queued frames without a stall, the step keeps the delay change gradual
+static const Int SPIKE_SHIFT_STALL_FRAMES = 6;		// most of a stall a level shift adopts, 100 ms: a longer wait is a slow or hitching player and no delay shortens it
 static const Int SPIKE_MAX_RAISE_FRAMES = 24;		// most a single decision raises while a slow producer is suspected, loss stalls raise without a bound
 
 static void insertSorted(Int *array, Int &count, Int value)
@@ -474,7 +475,7 @@ void RunAheadSpikeController::recordEpisode(const Episode &episode)
 	++m_episodeCount;
 }
 
-RunAheadSpikeController::Decision RunAheadSpikeController::onWindow(time_t now, Int windowMs, Int need, Bool stalled, Int stallMs, Real jitterMs, Int runAhead, Int marginFrames, Real frameMs, Int floorFrames, Int capFrames, Bool safeFastDrop, Bool boundRaise)
+RunAheadSpikeController::Decision RunAheadSpikeController::onWindow(time_t now, Int windowMs, Int need, Int cushionNeed, Bool stalled, Int stallMs, Real jitterMs, Int runAhead, Int marginFrames, Real frameMs, Int floorFrames, Int capFrames, Bool safeFastDrop, Bool boundRaise)
 {
 	Decision d;
 	d.runAhead = runAhead;
@@ -484,6 +485,8 @@ RunAheadSpikeController::Decision RunAheadSpikeController::onWindow(time_t now, 
 	const Int window = clamp<Int>(SPIKE_WINDOW_MIN_MS, windowMs, SPIKE_WINDOW_MAX_MS);
 	const Real factor = (Real)pow((double)SPIKE_FORGET, (double)window / (double)SPIKE_FORGET_MS);
 	need = clamp<Int>(0, need, BUCKETS - 1);
+	// GenOnline @tweak arcticdolphin 13/12/2026 A level shift took over whole stalls on top of the run ahead in force, so each one raised the input delay further.
+	const Int shiftNeed = stalled ? std::min(need, std::max(clamp<Int>(0, cushionNeed, BUCKETS - 1), runAhead + marginFrames + SPIKE_SHIFT_STALL_FRAMES)) : need;
 	m_recentNeed[m_recentCount % RECENT_RING] = need;
 	m_recentMs[m_recentCount % RECENT_RING] = window;
 	++m_recentCount;
@@ -498,7 +501,7 @@ RunAheadSpikeController::Decision RunAheadSpikeController::onWindow(time_t now, 
 	}
 
 	Int base = baseline(runAhead, marginFrames);
-	const Int head = max(SPIKE_HEAD_MIN_FRAMES, (Int)ceil(SPIKE_HEAD_JITTER_FACTOR * jitterMs / frameMs));
+	const Int head = std::max(SPIKE_HEAD_MIN_FRAMES, (Int)ceil(SPIKE_HEAD_JITTER_FACTOR * jitterMs / frameMs));
 	Bool undone = FALSE;
 
 	// an adopted level the need does not stay at was a spike after all, the old baseline comes back at once
@@ -547,7 +550,7 @@ RunAheadSpikeController::Decision RunAheadSpikeController::onWindow(time_t now, 
 			m_episodeMs = 0;
 			m_calmMs = 0;
 			m_sampleTime[0] = now;
-			m_sampleNeed[0] = need;
+			m_sampleNeed[0] = shiftNeed;
 			m_sampleMs[0] = window;
 			m_sampleCount = 1;
 		}
@@ -559,18 +562,18 @@ RunAheadSpikeController::Decision RunAheadSpikeController::onWindow(time_t now, 
 	}
 	else
 	{
-		m_peakNeed = max(m_peakNeed, need);
+		m_peakNeed = std::max(m_peakNeed, need);
 		m_episodeStallMs += stallMs;
 		m_episodeMs += window;
 		m_sampleTime[m_sampleCount % SAMPLE_RING] = now;
-		m_sampleNeed[m_sampleCount % SAMPLE_RING] = need;
+		m_sampleNeed[m_sampleCount % SAMPLE_RING] = shiftNeed;
 		m_sampleMs[m_sampleCount % SAMPLE_RING] = window;
 		++m_sampleCount;
 		m_calmMs = (need <= base + SPIKE_TAIL_FRAMES && !stalled) ? (m_calmMs + window) : 0;
 		// the height a run ahead would need to cover the whole episode, its stalls split over windows add up
 		Episode episode;
 		episode.start = m_spikeStart;
-		episode.height = max<Int>(0, max(m_peakNeed, runAhead + marginFrames + (Int)ceil(m_episodeStallMs / frameMs)) - base);
+		episode.height = std::max<Int>(0, std::max(m_peakNeed, runAhead + marginFrames + (Int)ceil(m_episodeStallMs / frameMs)) - base);
 		if (m_calmMs >= SPIKE_TAIL_MS)
 		{
 			recordEpisode(episode);
@@ -584,7 +587,7 @@ RunAheadSpikeController::Decision RunAheadSpikeController::onWindow(time_t now, 
 			Int recent[SAMPLE_RING];
 			Int recentCount = 0;
 			Int recentMs = 0;
-			const Int kept = min<Int>(m_sampleCount, SAMPLE_RING);
+			const Int kept = std::min<Int>(m_sampleCount, SAMPLE_RING);
 			for (Int k = 0; k < kept; ++k)
 			{
 				const Int at = (m_sampleCount - 1 - k) % SAMPLE_RING;
@@ -594,7 +597,7 @@ RunAheadSpikeController::Decision RunAheadSpikeController::onWindow(time_t now, 
 					recentMs += m_sampleMs[at];
 				}
 			}
-			const Int level = (recentCount > 0) ? recent[recentCount / 2] : need;
+			const Int level = (recentCount > 0) ? recent[recentCount / 2] : shiftNeed;
 			for (Int save = 0; save < BUCKETS; ++save)
 			{
 				m_saved[save] = m_hist[save];
@@ -605,11 +608,11 @@ RunAheadSpikeController::Decision RunAheadSpikeController::onWindow(time_t now, 
 			m_savedBase = base;
 			m_mass = 0.0f;
 			m_pending = episode;
-			for (Int fill = 0; fill < max<Int>(recentCount, 1); ++fill)
+			for (Int fill = 0; fill < std::max<Int>(recentCount, 1); ++fill)
 			{
 				addSample(m_hist, m_mass, level);
 			}
-			m_timeMs = (Real)max<Int>(recentMs, SPIKE_WARMUP_MS);
+			m_timeMs = (Real)std::max<Int>(recentMs, SPIKE_WARMUP_MS);
 			m_undoMs = SPIKE_UNDO_MS;
 			m_undoCalmMs = 0;
 			m_inSpike = FALSE;
@@ -623,7 +626,7 @@ RunAheadSpikeController::Decision RunAheadSpikeController::onWindow(time_t now, 
 	// cover = the tallest spike height that more than horizon / lambda episodes reach
 	Int heights[EPISODE_RING];
 	Int inHorizon = 0;
-	const Int stored = min<Int>(m_episodeCount, EPISODE_RING);
+	const Int stored = std::min<Int>(m_episodeCount, EPISODE_RING);
 	for (Int e = 0; e < stored; ++e)
 	{
 		const Episode &episode = m_episodes[e];
@@ -639,7 +642,7 @@ RunAheadSpikeController::Decision RunAheadSpikeController::onWindow(time_t now, 
 			++inHorizon;
 		}
 	}
-	const Int cover = (inHorizon > SPIKE_ALLOWED) ? min(SPIKE_EXTRA_MAX_FRAMES, heights[SPIKE_ALLOWED]) : 0;
+	const Int cover = (inHorizon > SPIKE_ALLOWED) ? std::min(SPIKE_EXTRA_MAX_FRAMES, heights[SPIKE_ALLOWED]) : 0;
 	const Int target = clamp<Int>(floorFrames, base + cover, capFrames);
 
 	m_gateCleanMs = (!m_inSpike && !stalled && need <= target + 1) ? (m_gateCleanMs + window) : 0;
@@ -656,7 +659,7 @@ RunAheadSpikeController::Decision RunAheadSpikeController::onWindow(time_t now, 
 		Int recent[RECENT_RING];
 		Int recentCount = 0;
 		Int recentMs = 0;
-		const Int kept = min<Int>(m_recentCount, RECENT_RING);
+		const Int kept = std::min<Int>(m_recentCount, RECENT_RING);
 		for (Int k = 0; k < kept && recentMs < SAFE_CLEAN_MS; ++k)
 		{
 			const Int at = (m_recentCount - 1 - k) % RECENT_RING;
@@ -676,7 +679,7 @@ RunAheadSpikeController::Decision RunAheadSpikeController::onWindow(time_t now, 
 	{
 		if (target > runAhead)
 		{
-			d.runAhead = boundRaise ? min(target, runAhead + SPIKE_MAX_RAISE_FRAMES) : target;
+			d.runAhead = boundRaise ? std::min(target, runAhead + SPIKE_MAX_RAISE_FRAMES) : target;
 			if (d.reason != REASON_CONGESTION)
 			{
 				d.reason = (cover > m_lastCover) ? REASON_COVER : REASON_BASELINE;
@@ -686,7 +689,7 @@ RunAheadSpikeController::Decision RunAheadSpikeController::onWindow(time_t now, 
 		{
 			// fast recovery: a third of the excess per step, never below the goal. With the safe gate open the goal is the recent need,
 			// the baseline is reseeded from it and the next step does not wait the long dead time
-			const Int step = safeFastDrop ? max(SPIKE_DOWN_STEP_FRAMES, (runAhead - goal + 2) / 3) : SPIKE_DOWN_STEP_FRAMES;
+			const Int step = safeFastDrop ? std::max(SPIKE_DOWN_STEP_FRAMES, (runAhead - goal + 2) / 3) : SPIKE_DOWN_STEP_FRAMES;
 			if (gateOpen)
 			{
 				d.fastDrop = TRUE;
@@ -701,7 +704,7 @@ RunAheadSpikeController::Decision RunAheadSpikeController::onWindow(time_t now, 
 				addSample(m_hist, m_mass, goal);
 				m_timeMs = (Real)SPIKE_WARMUP_MS;
 			}
-			d.runAhead = undone ? target : max(goal, runAhead - step);
+			d.runAhead = undone ? target : std::max(goal, runAhead - step);
 			if (d.reason != REASON_CONGESTION && !undone)
 			{
 				d.reason = (cover < m_lastCover) ? REASON_UNCOVER : REASON_BASELINE;

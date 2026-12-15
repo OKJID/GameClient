@@ -118,6 +118,8 @@ extern NetworkInterface * TheNetwork;
 #endif
 #include <steam/isteamnetworkingsockets.h>
 #endif
+#include <Utility/algorithm_adapter.h>
+
 
 
 // ------------------------------------------------------------------------------------------------
@@ -959,7 +961,7 @@ void InGameUI::validate()
 		m_messageDelayMS = 7500;
 	}
 #endif
-	m_messageDelayMS = max(0, m_messageDelayMS);
+	m_messageDelayMS = std::max(m_messageDelayMS, 0);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2000,7 +2002,7 @@ void InGameUI::update()
 	s_fadeClock += TheFramePacer->getBaseOverUpdateFpsRatio();
 	const Bool fadeStep = s_fadeClock >= 1.0f;
 	if (fadeStep)
-		s_fadeClock = min(s_fadeClock - 1.0f, 1.0f);
+		s_fadeClock = std::min(s_fadeClock - 1.0f, 1.0f);
 #endif
 	for( i = MAX_UI_MESSAGES - 1; i >= 0; i-- )
 	{
@@ -3102,7 +3104,7 @@ void InGameUI::createCommandHint( const GameMessage *msg )
     s_guardHintClock += TheFramePacer->getBaseOverUpdateFpsRatio();
     if ( s_guardHintClock >= 1.0f )
     {
-      s_guardHintClock = min( s_guardHintClock - 1.0f, 1.0f );
+      s_guardHintClock = std::min( s_guardHintClock - 1.0f, 1.0f );
       --m_duringDoubleClickAttackMoveGuardHintTimer;
     }
     if ( m_duringDoubleClickAttackMoveGuardHintTimer > 0 )
@@ -4525,7 +4527,13 @@ void InGameUI::postDraw()
 			{
 				// found one - draw it
 				UnicodeString line;
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 15/12/2026 A named timer whose script counter is gone shows as run out.
+				const TCounter *counter = TheScriptEngine->getCounter(timerName);
+				Int framesLeft = counter != nullptr ? counter->value : 0;
+#else
 				Int framesLeft = TheScriptEngine->getCounter(timerName)->value;
+#endif
 				UnsignedInt readyFrame = TheGameLogic->getFrame();
 				if (framesLeft > 0)
 					readyFrame += framesLeft;
@@ -7456,7 +7464,7 @@ void InGameUI::refitMilitarySubtitle()
 	GameFont* captionFont = TheFontLibrary->getFont(m_militaryCaptionFont,
 		TheGlobalLanguageData->adjustFontSize(m_militaryCaptionPointSize), m_militaryCaptionBold);
 
-	const UnsignedInt currentLine = min(m_militarySubtitle->currentDisplayString, (UnsignedInt)(MAX_SUBTITLE_LINES - 1));
+	const UnsignedInt currentLine = std::min(m_militarySubtitle->currentDisplayString, (UnsignedInt)(MAX_SUBTITLE_LINES - 1));
 	Int cursorY = m_militarySubtitle->position.y;
 	for (UnsignedInt i = 0; i <= currentLine; i++)
 	{
@@ -7939,8 +7947,8 @@ void InGameUI::drawPlayerInfoList()
 
 void InGameUI::calcUnitInfoScaleFactor()
 {
-	m_unitInfoResolutionScaleFactor = max(TheDisplay->getWidthScale(), TheDisplay->getHeightScale());
-	m_healthResolutionScaleFactor = max(TheDisplay->getWidthScale(), TheDisplay->getHeightScale());
+	m_unitInfoResolutionScaleFactor = std::max(TheDisplay->getWidthScale(), TheDisplay->getHeightScale());
+	m_healthResolutionScaleFactor = std::max(TheDisplay->getWidthScale(), TheDisplay->getHeightScale());
 }
 
 Real InGameUI::getUnitInfoScaleFactor()

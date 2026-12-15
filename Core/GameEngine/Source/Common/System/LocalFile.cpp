@@ -200,9 +200,9 @@ Bool LocalFile::open( const Char *filename, Int access, size_t bufferSize )
 	m_file = NativeFileSystem::fopen(filename, mode);
 #else
 #if defined(GENONLINE) && defined(_WIN32)
-	// GenOnline @feature arcticdolphin 21/11/2026 The replay is locked while the game writes it
-	if (m_access & EXCLUSIVE)
-		m_file = _fsopen(filename, mode, _SH_DENYRW);
+	// GenOnline @bugfix arcticdolphin 12/12/2026 A program that reads the last replay, such as a backup or a virus scan, does not stop the game from opening it
+	if (m_access & DENYWRITE)
+		m_file = _fsopen(filename, mode, _SH_DENYWR);
 	else
 #endif
 	m_file = fopen(filename, mode);

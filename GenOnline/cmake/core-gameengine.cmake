@@ -14,6 +14,7 @@ list(REMOVE_ITEM GAMEENGINE_SRC
 list(APPEND GAMEENGINE_SRC
     Include/Common/AdaptiveQuality.h
     Include/Common/AdaptiveQualityModel.h
+    Include/Common/ExceptionDetails.h
     Include/Common/AdaptiveQualityPower.h
     Include/Common/GOUIColors.h
     Include/Common/StatsExporter.h
@@ -38,6 +39,8 @@ list(APPEND GAMEENGINE_SRC
     Include/GameClient/GenOnlineLobbyFilterMenu.h
     Include/GameNetwork/GenOnline/GenOnlineStatsRequests.h
     Include/GameNetwork/GenOnline/GenOnlineMapSuggestionLimit.h
+    Include/GameNetwork/GenOnline/GenOnlinePlayableArea.h
+    Source/GameNetwork/GenOnline/GenOnlinePlayableArea.cpp
     Include/GameClient/GenOnlineMenus.h
     Include/GameClient/GenOnlineMiniProfile.h
     Include/GameClient/GenOnlineMotd.h
@@ -45,6 +48,8 @@ list(APPEND GAMEENGINE_SRC
     Include/GameClient/GenOnlineRankProgress.h
     Include/GameClient/GenOnlineMyReportsDialog.h
     Include/GameClient/GenOnlineSanctionDialog.h
+    Include/GameClient/GenOnlineFeedbackDialog.h
+    Include/GameNetwork/GenOnline/GenOnlineFeedback.h
     Include/GameClient/GenOnlineScoreScreenActions.h
     Include/GameClient/GenOnlineUserSection.h
     Include/GameClient/GenOnlineWhisper.h
@@ -75,6 +80,7 @@ list(APPEND GAMEENGINE_SRC
     Include/GameNetwork/TransportFactory.h
     Include/GameNetwork/UDPTransport.h
     Source/Common/AdaptiveQuality.cpp
+    Source/Common/ExceptionDetails.cpp
     Source/Common/GOUIColors.cpp
     Source/Common/StatsExporter.cpp
     Source/Common/MatchEvents.cpp
@@ -110,6 +116,7 @@ list(APPEND GAMEENGINE_SRC
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineMiniProfile.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineMyReportsDialog.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineSanctionDialog.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineFeedbackDialog.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineScoreScreenActions.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineOptionsMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlinePlayerInfoOverlay.cpp
@@ -168,6 +175,7 @@ list(APPEND GAMEENGINE_SRC
     Include/GameNetwork/GenOnline/GenOnlineAnticheatKind.h
     Include/GameNetwork/GenOnline/GenOnlineAuth.h
     Include/GameNetwork/GenOnline/GenOnlineInit.h
+    Include/GameNetwork/GenOnline/GenOnlineCRuntimeFailureHandlers.h
     Include/GameNetwork/GenOnline/GenOnlineLobbyInterface.h
     Include/GameNetwork/GenOnline/GenOnlineMainMenuUtils.h
     Include/GameNetwork/GenOnline/GenOnlineChatFilter.h
@@ -184,6 +192,7 @@ list(APPEND GAMEENGINE_SRC
     Include/GameNetwork/GenOnline/GenOnlineClientDescription.h
     Include/GameNetwork/GenOnline/GenOnlineClientFile.h
     Include/GameNetwork/GenOnline/GenOnlineGameFolder.h
+    Include/GameNetwork/GenOnline/GenOnlineMapArchive.h
     Include/GameNetwork/GenOnline/GenOnlineCrashReport.h
     Include/GameNetwork/GenOnline/GenOnlinePluginRoles.h
     Include/GameNetwork/GenOnline/GenOnlineReleaseBuild.h
@@ -209,17 +218,22 @@ list(APPEND GAMEENGINE_SRC
     Include/GameNetwork/GenOnline/GenOnlineRealtimeBridge.h
     Include/GameNetwork/GenOnline/WifiLowLatency.h
     Include/GameNetwork/GenOnline/GenOnlineSlots.h
+    Include/GameNetwork/GenOnline/GenOnlineMatchEvents.h
     Source/GameNetwork/GenOnline/CredentialStore.cpp
     Source/GameNetwork/GenOnline/DiscordRichPresence.cpp
     Source/GameNetwork/GenOnline/GenOnlineHelpers.cpp
     Source/GameNetwork/GenOnline/GenOnlineGame.cpp
     Source/GameNetwork/GenOnline/GenOnlineSlots.cpp
+    Include/GameNetwork/GenOnline/GenOnlineMemoryLog.h
+    Source/GameNetwork/GenOnline/GenOnlineMemoryLog.cpp
+    Source/GameNetwork/GenOnline/GenOnlineMatchEvents.cpp
     Source/GameNetwork/GenOnline/ProxyLogin.cpp
     Source/GameNetwork/GenOnline/ServiceConnectionPolicy.cpp
     Source/GameNetwork/GenOnline/ServiceEndpointPolicy.cpp
     Source/GameNetwork/GenOnline/GenOnlineClientDescription.cpp
     Source/GameNetwork/GenOnline/GenOnlineClientFile.cpp
     Source/GameNetwork/GenOnline/GenOnlineGameFolder.cpp
+    Source/GameNetwork/GenOnline/GenOnlineMapArchive.cpp
     Source/GameNetwork/GenOnline/GenOnlineChatFilterList.cpp
     Source/GameNetwork/GenOnline/GenOnlineOptionValues.cpp
     Source/GameNetwork/GenOnline/GenOnlineContentTables.cpp
@@ -254,30 +268,33 @@ list(APPEND GAMEENGINE_SRC
     Source/GameNetwork/GenOnline/AntiCheat/GenOnlineAntiCheat.cpp
     Source/GameNetwork/GenOnline/GenOnlineLocalApiPipe.cpp
     Source/GameNetwork/GenOnline/Provider/GenOnlinePluginHost.cpp
-    Source/GameNetwork/GenOnline/Provider/GenOnlinePluginPlatformWin32.cpp
     Source/GameNetwork/GenOnline/Provider/GenOnlinePluginTrust.cpp
     Source/GameNetwork/GenOnline/Provider/GenOnlineProviderFactory.cpp
     Source/GameNetwork/GenOnline/WifiLowLatency.cpp
 )
 
 if(APPLE)
-    list(REMOVE_ITEM GAMEENGINE_SRC
-        Source/GameNetwork/GenOnline/Provider/GenOnlinePluginPlatformWin32.cpp
-        Source/GameNetwork/GenOnline/WifiLowLatency.cpp
-    )
+    list(REMOVE_ITEM GAMEENGINE_SRC Source/GameNetwork/GenOnline/WifiLowLatency.cpp)
     list(APPEND GAMEENGINE_SRC
         Include/GameNetwork/GenOnline/DiscordRichPresence_Apple.h
         Include/GameNetwork/GenOnline/GenOnlineLogFile_Apple.h
-        Include/GameNetwork/GenOnline/Provider/GenOnlinePluginKeys_Apple.h
         Source/GameNetwork/GenOnline/DiscordRichPresence_Apple.cpp
         Source/GameNetwork/GenOnline/GenOnlineLocalApiPipe_Apple.cpp
-        Source/GameNetwork/GenOnline/Provider/GenOnlinePluginPlatform_Apple.cpp
     )
-# The plugin platform layer of Windows has a POSIX counterpart that refuses to load plugins.
-elseif(NOT WIN32)
-    list(REMOVE_ITEM GAMEENGINE_SRC Source/GameNetwork/GenOnline/Provider/GenOnlinePluginPlatformWin32.cpp)
-    list(APPEND GAMEENGINE_SRC Source/GameNetwork/GenOnline/Provider/GenOnlinePluginPlatformPosix.cpp)
 endif()
+
+genonline_platform_sources(GenOnlinePluginPlatform GAMEENGINE_SRC
+    ADAPTER Win32 Source/GameNetwork/GenOnline/Provider/GenOnlinePluginPlatformWin32.cpp
+    ADAPTER Apple
+        Include/GameNetwork/GenOnline/Provider/GenOnlinePluginKeys_Apple.h
+        Source/GameNetwork/GenOnline/Provider/GenOnlinePluginPlatform_Apple.cpp
+    ADAPTER Null Source/GameNetwork/GenOnline/Provider/GenOnlinePluginPlatformNull.cpp
+)
+
+genonline_platform_sources(GenOnlineCRuntimeFailureHandlers GAMEENGINE_SRC
+    ADAPTER Win32 Source/GameNetwork/GenOnline/GenOnlineCRuntimeFailureHandlersWin32.cpp
+    ADAPTER Null Source/GameNetwork/GenOnline/GenOnlineCRuntimeFailureHandlersNull.cpp
+)
 
 macro(genonline_core_gameengine_targets)
     target_include_directories(corei_gameengine_public INTERFACE

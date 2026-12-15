@@ -4,6 +4,7 @@
 #include "GameNetwork/GenOnline/Realtime/RealtimeRest.h"
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 using namespace GenOnlineMatchUploads;
@@ -136,9 +137,7 @@ static PendingUploadRecord MakeRecord(uint64_t matchID, int64_t createdAt)
 	record.createdAt = createdAt;
 	record.resultBody = R"({"won":true,"duration_s":600})";
 	record.replayPath = R"(C:\Replays\Last Replay.rep)";
-	record.statsPath = R"(C:\Replays\Last Replay.stats.json.gz)";
 	record.replayStamp = "1024:133000000000000000";
-	record.statsStamp = "512:133000000000000001";
 	return record;
 }
 
@@ -153,9 +152,7 @@ TEST(GenOnlineMatchUploads, KeepsEveryFieldOfAPendingRecordThroughTheFile)
 	EXPECT_EQ(read.createdAt, record.createdAt);
 	EXPECT_EQ(read.resultBody, record.resultBody);
 	EXPECT_EQ(read.replayPath, record.replayPath);
-	EXPECT_EQ(read.statsPath, record.statsPath);
 	EXPECT_EQ(read.replayStamp, record.replayStamp);
-	EXPECT_EQ(read.statsStamp, record.statsStamp);
 }
 
 TEST(GenOnlineMatchUploads, KeepsAPendingRecordPathWithNonASCIIBytes)
@@ -163,13 +160,11 @@ TEST(GenOnlineMatchUploads, KeepsAPendingRecordPathWithNonASCIIBytes)
 	PendingUploadRecord record = MakeRecord(7, 1795850000);
 	// 0xE9 is a letter in the ANSI code pages and an invalid lone byte in UTF-8.
 	record.replayPath = "C:\\Users\\Ren\xE9\\Replays\\Last Replay.rep";
-	record.statsPath = "C:\\Users\\Ren\xE9\\Replays\\Last Replay.stats.json.gz";
 	std::string text;
 	ASSERT_NO_THROW(text = PendingRecordToText(record));
 	PendingUploadRecord read;
 	ASSERT_TRUE(PendingRecordFromText(text, read));
 	EXPECT_EQ(read.replayPath, record.replayPath);
-	EXPECT_EQ(read.statsPath, record.statsPath);
 }
 
 TEST(GenOnlineMatchUploads, RefusesAPendingRecordThatIsMalformed)
@@ -184,7 +179,15 @@ TEST(GenOnlineMatchUploads, RefusesAPendingRecordThatIsMalformed)
 
 	EXPECT_TRUE(PendingRecordFromText(R"({"match_id":7,"user_id":42,"environment":"live","created_at":1,"result":"{}"})", read));
 	EXPECT_TRUE(read.replayPath.empty());
-	EXPECT_TRUE(read.statsPath.empty());
+}
+
+TEST(GenOnlineMatchUploads, KeepsPendingStatsBesideTheirRecordUnderItsName)
+{
+	const std::filesystem::path record = std::filesystem::path("pending_uploads") / "1953161328640.json";
+	const std::filesystem::path stats = GenOnlineMatchUploads::PendingStatsPath(record);
+	EXPECT_EQ(stats, std::filesystem::path("pending_uploads") / "1953161328640.stats.json.gz");
+	// The scan for records takes the .json files only, so it never reads the stats as a record.
+	EXPECT_NE(stats.extension(), record.extension());
 }
 
 TEST(GenOnlineMatchUploads, ExpiresAPendingRecordAfterADay)
@@ -273,4 +276,60 @@ TEST(GenOnlineMatchUploads, NamesTheServiceReasonOfACaptureThatCannotUpload)
 	EXPECT_STREQ(CaptureFailureReason(UploadMaxBytes + 1), "size_limit");
 	EXPECT_EQ(CaptureFailureReason(UploadMaxBytes), nullptr);
 	EXPECT_EQ(CaptureFailureReason(1), nullptr);
+}
+
+TEST(GenOnlineMatchUploads, TriesTheSignedURLFirstUntilTheBucketCouldNotBeReached)
+{
+	EXPECT_EQ(UploadRouteOrder(3, false), (std::vector<int>{ -1, 0, 1, 2 }));
+	EXPECT_EQ(UploadRouteOrder(3, true), (std::vector<int>{ 0, 1, 2, -1 }));
+	EXPECT_EQ(UploadRouteOrder(0, true), (std::vector<int>{ -1 }));
+}
+
+TEST(GenOnlineMatchUploads, AnUploadThatNeverConnectedTriesTheNextRouteWhateverTimeItTook)
+{
+	EXPECT_TRUE(ShouldTryNextUploadRoute(0, false, 600000, 600000));
+	EXPECT_TRUE(ShouldTryNextUploadRoute(0, false, 10000, 600000));
+}
+
+TEST(GenOnlineMatchUploads, AnUploadThatConnectedTriesTheNextRouteOnlyWithinItsTimeout)
+{
+	EXPECT_TRUE(ShouldTryNextUploadRoute(0, true, 5000, 600000));
+	EXPECT_FALSE(ShouldTryNextUploadRoute(0, true, 600000, 600000));
+	EXPECT_TRUE(ShouldTryNextUploadRoute(0, true, 600000, 0));
+}
+
+TEST(GenOnlineMatchUploads, AnAnswerEndsTheRoutes)
+{
+	EXPECT_FALSE(ShouldTryNextUploadRoute(204, true, 100, 600000));
+	EXPECT_FALSE(ShouldTryNextUploadRoute(403, true, 100, 600000));
+	EXPECT_FALSE(ShouldTryNextUploadRoute(503, false, 100, 600000));
+}
+
+TEST(GenOnlineMatchUploads, ALaterRouteGetsWhatIsLeftOfTheTimeout)
+{
+	EXPECT_EQ(UploadRouteTimeoutMS(600000, 10000), 590000);
+	EXPECT_EQ(UploadRouteTimeoutMS(600000, 600000), 0);
+	EXPECT_EQ(UploadRouteTimeoutMS(600000, 700000), 0);
+	EXPECT_EQ(UploadRouteTimeoutMS(-1, 10000), -1);
+}
+
+TEST(GenOnlineMatchUploads, TellsTheErrorDocumentOfTheBucketFromTheAnswerOfAProxy)
+{
+	const std::string signature = "<?xml version='1.0' encoding='UTF-8'?>\n<Error><Code>SignatureDoesNotMatch</Code><Message>The request signature we calculated does not match</Message></Error>";
+	const std::string form = "<?xml version='1.0' encoding='UTF-8'?>\n<Error><Code>MalformedPOSTRequest</Code></Error>";
+	const std::string crowdsec = "{\"error\":\"Access blocked\"}";
+	EXPECT_TRUE(IsBucketErrorBody(signature));
+	EXPECT_FALSE(IsBucketErrorBody(crowdsec));
+	EXPECT_FALSE(IsBucketErrorBody(""));
+
+	// The refusal of the bucket is about the signed URL and is not tried elsewhere.
+	EXPECT_FALSE(IsProxyOwnAnswer(403, signature));
+	EXPECT_FALSE(IsProxyOwnAnswer(400, form));
+	EXPECT_FALSE(IsProxyOwnAnswer(204, ""));
+
+	// A block or a rate limit of the proxy, or no answer at all, sends the upload on to the next route.
+	EXPECT_TRUE(IsProxyOwnAnswer(403, crowdsec));
+	EXPECT_TRUE(IsProxyOwnAnswer(403, ""));
+	EXPECT_TRUE(IsProxyOwnAnswer(429, ""));
+	EXPECT_TRUE(IsProxyOwnAnswer(0, ""));
 }

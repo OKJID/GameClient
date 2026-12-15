@@ -614,6 +614,7 @@ public:
 
 	AsciiString m_modDir;
 	AsciiString m_modBIG;
+	std::vector<AsciiString> m_dataDirs;	///< Folders with lower priority .big files, one per -dataDir.
 
 	// Mod package manifest (Mods/<id>/config.json). Empty id means "no manifest".
 	AsciiString m_modId;

@@ -107,8 +107,8 @@ class File : public MemoryPoolObject
 			FULLBUF   = 0x00000400,				///< Access file with full buffering
 #if defined(GENONLINE)
 
-			// GenOnline @feature arcticdolphin 21/11/2026 Other processes cannot open the file while it is open, only honoured by LocalFile
-			EXCLUSIVE = 0x00000800,				///< Deny all sharing while the file is open
+			// GenOnline @feature arcticdolphin 21/11/2026 Other processes can read the file while it is open but not write it, only honoured by LocalFile
+			DENYWRITE = 0x00000800,				///< Deny other writers while the file is open
 #endif
 		};
 

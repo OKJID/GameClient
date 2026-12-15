@@ -387,7 +387,7 @@ void GenOnlineInsertBattleHonor(GameWindow *list, const Image *image, Bool enabl
 		column = 0;
 		// A spacer row above each honor row holds the extra data of its honors and keeps the rows evenly apart.
 		row = row + 1 + rowsToSkip;
-		rowsToSkip = max(rowsToSkip-1, 0);
+		rowsToSkip = std::max(rowsToSkip-1, 0);
 		GadgetListBoxAddEntryImage(list, NULL, row, 0, 10, 10, TRUE, GameMakeColor(255,255,255,255));
 		++row;
 	}
@@ -805,7 +805,7 @@ void GenOnlinePopulatePlayerInfoWindows( AsciiString parentWindowName )
 			win = findWindow(parentWindow, parentWindowName, "StaticTextStreakValue");
 			if (win)
 			{
-				Int streak = max(stats.lossesInARow, stats.winsInARow);
+				Int streak = std::max(stats.lossesInARow, stats.winsInARow);
 				uStr.format(L"%d", streak);
 				GadgetStaticTextSetText(win, uStr);
 			}
@@ -902,48 +902,29 @@ void GenOnlinePopulatePlayerInfoWindows( AsciiString parentWindowName )
 				}
 			}
 
-			//calculate favorite side and rank overlay image
-			UnicodeString rankStr; //, sideStr, sideRankStr;
-			const PlayerTemplate* pPlayerTemplate = NULL;  //NULL == newbie
+			// The rank and general images come from the persona, so a player who plays Random most has the elite images here as on the other screens.
+			UnicodeString rankStr;
 			{
-				//search all stats for side favorite side (highest numGames)
-				Int mostGames = 0;
-				Int favorite = 0;
-				for (it = stats.games.begin(); it != stats.games.end(); ++it)
-				{
-					if (it->second >= mostGames)
-					{
-						mostGames = it->second;
-						favorite = it->first;
-					}
-				}
-				if (mostGames > 0)
-					pPlayerTemplate = ThePlayerTemplateStore->getNthPlayerTemplate(favorite);
-
-				//rank (ex: Corporal)
 				AsciiString rank;
 				rank.format("GUI:GSRank%d", currentRank);
 				rankStr = TheGameText->fetch(rank);
-
 			}
+			const Image *personaRankImage = NULL;
+			const Image *personaGeneralImage = NULL;
+			UnicodeString personaRankName;
+			GenOnlineGetPersona(stats, &personaRankImage, &personaGeneralImage, &personaRankName);
 
-			//rank image;  based on rank and primary faction (USA, China, GLA)
 			win = findWindow(parentWindow, parentWindowName, "WinRank");
 			if (win && TheRankPointValues)
-			{
-				if (rankPoints == 0 || pPlayerTemplate == NULL)
-					win->winSetEnabledImage(0, TheMappedImageCollection->findImageByName("NewPlayer"));
-				else
-					win->winSetEnabledImage(0, lookupRankImage(pPlayerTemplate->getBaseSide(), currentRank));
-				//x		win->setTooltipText(rankStr);  //ex: Corporal
-			}
+				win->winSetEnabledImage(0, personaRankImage);
 
-			//sub-faction overlay icon  (ex: Tank General, Toxin General, etc.)
+			// A player without a general image, a Random player among them, shows no general.
 			win = findWindow(parentWindow, parentWindowName, "FactionImage");
-			if (win && pPlayerTemplate && TheRankPointValues && rankPoints)
+			if (win)
 			{
-				win->winSetEnabledImage(0, pPlayerTemplate->getGeneralImage());
-				//x		win->setTooltipText( sideStr );  //ex: Toxin General
+				if (personaGeneralImage != NULL)
+					win->winSetEnabledImage(0, personaGeneralImage);
+				win->winHide(personaGeneralImage == NULL);
 			}
 
 			//favorite side and rank text (Ex: Tank Corporal)
@@ -1271,7 +1252,7 @@ static void messageBoxYes()
 			{
 				if (GenOnlineServicesManager::GetInstance() != nullptr)
 				{
-					GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::USER_LOGOUT);
+					GenOnlineServicesManager::RequestFullTeardown(EGOTearDownReason::USER_LOGOUT);
 				}
 			});
 	}

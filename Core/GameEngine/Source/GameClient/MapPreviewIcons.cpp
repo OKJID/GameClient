@@ -408,9 +408,8 @@ Int getMapPreviewMarkerSize()
 
 //-------------------------------------------------------------------------------------------------
 static void addTypedMarkers( const MapMetaData *mmd, const MapTypedObjectVector &objects, Bool isTech,
-	const ICoord2D &ul, Int smallWidth, Int smallHeight )
+	const ICoord2D &ul, Int smallWidth, Int smallHeight, Int markerSize, MapPreviewMarkerList &outMarkers )
 {
-	const Int markerSize = getMapPreviewMarkerSize();
 	MapTypedObjectVector::const_iterator it = objects.begin();
 	for (; it != objects.end(); ++it)
 	{
@@ -428,7 +427,7 @@ static void addTypedMarkers( const MapMetaData *mmd, const MapTypedObjectVector 
 
 		position = (it->m_pos.y - mmd->m_extent.lo.y) / (mmd->m_extent.hi.y - mmd->m_extent.lo.y);
 		marker.m_pos.y = ((1- position) * smallHeight) - markerSize /2 + ul.y;
-		TheSupplyAndTechImageLocations.m_typedMarkers.push_back(marker);
+		outMarkers.push_back(marker);
 	}
 }
 
@@ -447,9 +446,45 @@ Bool positionTypedPreviewImages( const MapMetaData *mmd, const ICoord2D &ul, Int
 		return FALSE;
 
 	// tech markers first so supply markers draw on top, like the retail lists
-	addTypedMarkers(mmd, cached->m_typedObjects.m_objects, TRUE, ul, smallWidth, smallHeight);
-	addTypedMarkers(mmd, cached->m_typedObjects.m_objects, FALSE, ul, smallWidth, smallHeight);
+	const Int markerSize = getMapPreviewMarkerSize();
+	addTypedMarkers(mmd, cached->m_typedObjects.m_objects, TRUE, ul, smallWidth, smallHeight, markerSize, TheSupplyAndTechImageLocations.m_typedMarkers);
+	addTypedMarkers(mmd, cached->m_typedObjects.m_objects, FALSE, ul, smallWidth, smallHeight, markerSize, TheSupplyAndTechImageLocations.m_typedMarkers);
 	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+static void addRetailMarkers( const MapMetaData *mmd, const Coord3DList &positions, Bool isTech,
+	const ICoord2D &ul, Int smallWidth, Int smallHeight, Int markerSize, MapPreviewMarkerList &outMarkers )
+{
+	Coord3DList::const_iterator it = positions.begin();
+	for (; it != positions.end(); ++it)
+	{
+		MapPreviewMarker marker;
+		marker.m_isTech = isTech;
+		Real position = (it->x - mmd->m_extent.lo.x) / (mmd->m_extent.hi.x - mmd->m_extent.lo.x);
+		marker.m_pos.x = (position * smallWidth) - markerSize /2 + ul.x;
+		position = (it->y - mmd->m_extent.lo.y) / (mmd->m_extent.hi.y - mmd->m_extent.lo.y);
+		marker.m_pos.y = ((1- position) * smallHeight) - markerSize /2 + ul.y;
+		outMarkers.push_back(marker);
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+void collectMapPreviewMarkers( const MapMetaData *mmd, const ICoord2D &ul, Int smallWidth, Int smallHeight, Int markerSize, MapPreviewMarkerList &outMarkers )
+{
+	outMarkers.clear();
+	if (mmd == nullptr || mmd->m_extent.hi.x <= mmd->m_extent.lo.x || mmd->m_extent.hi.y <= mmd->m_extent.lo.y)
+		return;
+
+	const MapMetaData *cached = (TheMapCache != nullptr && ensureMapTypedObjects(mmd->m_fileName)) ? TheMapCache->findMap(mmd->m_fileName) : nullptr;
+	if (cached != nullptr)
+	{
+		addTypedMarkers(mmd, cached->m_typedObjects.m_objects, TRUE, ul, smallWidth, smallHeight, markerSize, outMarkers);
+		addTypedMarkers(mmd, cached->m_typedObjects.m_objects, FALSE, ul, smallWidth, smallHeight, markerSize, outMarkers);
+		return;
+	}
+	addRetailMarkers(mmd, mmd->m_techPositions, TRUE, ul, smallWidth, smallHeight, markerSize, outMarkers);
+	addRetailMarkers(mmd, mmd->m_supplyPositions, FALSE, ul, smallWidth, smallHeight, markerSize, outMarkers);
 }
 
 //-------------------------------------------------------------------------------------------------

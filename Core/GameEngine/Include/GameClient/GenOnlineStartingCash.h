@@ -17,6 +17,9 @@ Bool GenOnlineStartingCashLeft(GameWindow *combo, Bool &focused);
 
 // The camera height field of the skirmish and LAN setup screens, as on the online setup screen: its label and a number entry.
 void GenOnlineCameraFieldSetup(GameWindow *label, GameWindow *entry);
+// Gives the column headings and the starting cash label of a skirmish or LAN setup the look of the lobby section labels,
+// as on the online setup. The starting cash label has no name in the layout, so it is found by its text.
+void GenOnlineStyleSetupHeadings(GameWindow *parent, const char *layoutName);
 // Shows the limit unless the field already shows it, 0 shows the default limit.
 void GenOnlineCameraFieldShow(GameWindow *entry, Int height);
 // The typed limit moved into the accepted range, or current when the field is empty.

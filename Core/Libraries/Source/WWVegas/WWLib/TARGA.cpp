@@ -84,6 +84,8 @@
 #include <limits.h>
 #include <utility>
 
+#include <Utility/algorithm_adapter.h>
+
 // TheSuperHackers @fix bobtista 22/10/2026 Compute the buffer sizes from the header, or 0 when the header is invalid.
 long TGAHeader::PaletteBufferSize() const
 {
@@ -1382,7 +1384,6 @@ void Targa::InvertImage()
 	long depth;
 	long pixel_count;
 	long i;
-	char c;
 
 	/* Initialize */
 	buffer = mImage;
@@ -1400,9 +1401,7 @@ void Targa::InvertImage()
 			{
 			for (i = 0; i < (depth / 2); i++)
 				{
-				c = *(buffer + i);
-				*(buffer + i) = *(buffer + ((depth - 1) - i));
-				*(buffer + ((depth - 1) - i)) = c;
+				std::swap(*(buffer + i), *(buffer + ((depth - 1) - i)));
 				}
 
 			/* Next pixel */

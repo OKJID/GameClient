@@ -462,12 +462,18 @@ void W3DSmudgeManager::render(RenderInfoClass &rinfo)
 
 				Vector2 &thisUV=verts[i].uv;
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+				// GenOnline @bugfix bobtista 13/12/2026 Clamp the corner samples to the view so smudges at the view edge keep their distortion.
+				thisUV.X = WWMath::Clamp(thisUV.X, 0.0f, texClampX);
+				thisUV.Y = WWMath::Clamp(thisUV.Y, 0.0f, texClampY);
+#else
 				// Zero coordinates that fall outside valid texel bounds
 				if (thisUV.X < 0 || thisUV.X > texClampX)
 					offset.X = 0;
 
 				if (thisUV.Y < 0 || thisUV.Y > texClampY)
 					offset.Y = 0;
+#endif
 			}
 
 			//Finish center vertex

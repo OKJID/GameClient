@@ -2094,6 +2094,11 @@ namespace
 		const PanelRect strip = windowRect(window);
 		const MouseIO* mouse = TheMouse->getMouseStatus();
 		GameWindow* parent = panelParent();
+		// A panel that closed during a drag lost the mouse without a release, so that drag is over.
+		if (s_dragging && TheWindowManager->winGetCapture() != window)
+		{
+			s_dragging = FALSE;
+		}
 		if (msg == GWM_LEFT_DRAG && s_dragging && parent != nullptr)
 		{
 			s_moved = TRUE;

@@ -44,6 +44,15 @@ public:
 		m_maxSendBytesPerSec = bytesPerSec;
 	}
 
+	// A connect timeout shorter than the one the route policy gives, 0 keeps that one.
+	void SetConnectTimeout(int connectTimeoutMS)
+	{
+		m_connectTimeoutMS = connectTimeoutMS;
+	}
+
+	// Whether the connection to the server, TLS included, was made, so the server may have seen the request.
+	bool ReachedServer() const { return m_bReachedServer; }
+
 	void OnResponsePartialWrite(std::uint8_t* pBuffer, size_t numBytes);
 
 	bool IsComplete() const { return m_bIsComplete; }
@@ -95,6 +104,8 @@ private:
 	EIPProtocolVersion m_protover;
 
 	int m_timeoutMS = 5000;
+	int m_connectTimeoutMS = 0;
+	bool m_bReachedServer = false;
 
 	std::string m_strURI;
 	std::string m_strPostData;
