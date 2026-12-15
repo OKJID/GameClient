@@ -14,7 +14,7 @@ tokens:
   body_top: 8         # tab row to the first page
   section_gap: 8      # between sections and above the button row
   button_gap: 4       # between the buttons
-  header_h: 23        # section title band above its line, the 1 unit line completes it to 24
+  header_h: 19        # section title band above its line, the line and the 4 unit gap under it complete it to 24
   text_inset: 4       # labels and titles from the edge of their cell
   control_inset: 12   # controls from the edge of their cell, for the components that default to it
   label_w: 144
@@ -124,6 +124,7 @@ windows:
                                               - {component: section_title, name: SectionGameplay1}
                                               - {component: line, id: LineGameplay1}
                                               - grid:
+                                                  pad: [4, 0, 0, 0]   # a gap between the section line and its first row
                                                   columns: [label_wide, fill, value_w]
                                                   items:
                                                     - {component: row_label, name: CheckAlternateMouseLabel, text: "GUI:AlternateMouse"}
@@ -140,6 +141,7 @@ windows:
                                               - {component: section_title, name: SectionGameplay2}
                                               - {component: line, id: LineGameplay2}
                                               - grid:
+                                                  pad: [4, 0, 0, 0]   # a gap between the section line and its first row
                                                   columns: [label_wide, fill, value_w]
                                                   items:
                                                     - {component: row_label, name: CheckPlayerObserverLabel}
@@ -157,6 +159,7 @@ windows:
                                               - {component: section_title, name: SectionGameplay3}
                                               - {component: line, id: LineGameplay3}
                                               - grid:
+                                                  pad: [4, 0, 0, 0]   # a gap between the section line and its first row
                                                   columns: [label_wide, fill, value_w]
                                                   items:
                                                     - {component: row_label, name: CheckArchiveReplaysLabel}
@@ -175,6 +178,7 @@ windows:
                                               - {component: section_title, name: SectionGameplay4}
                                               - {component: line, id: LineGameplay4}
                                               - grid:
+                                                  pad: [4, 0, 0, 0]   # a gap between the section line and its first row
                                                   columns: [label_wide, fill, value_w]
                                                   items:
                                                     - {component: row_label, name: SliderCameraRotateLabel}
@@ -191,6 +195,7 @@ windows:
                                               - {component: section_title, name: SectionGameplay5}
                                               - {component: line, id: LineGameplay5}
                                               - grid:
+                                                  pad: [4, 0, 0, 0]   # a gap between the section line and its first row
                                                   columns: [label_wide, fill, value_w]
                                                   items:
                                                     - {component: row_label, name: CheckRightMouseScrollLabel}
@@ -208,6 +213,7 @@ windows:
                                               - {component: section_title, name: SectionDisplay3}
                                               - {component: line, id: LineDisplay3}
                                               - grid:
+                                                  pad: [4, 0, 0, 0]   # a gap between the section line and its first row
                                                   columns: [label_wide, fill, value_w]
                                                   items:
                                                     - {component: row_label, name: CheckCursorFullscreenGameLabel}
@@ -228,6 +234,7 @@ windows:
                                               - {component: section_title, name: SectionDisplay1}
                                               - {component: line, id: LineDisplay1}
                                               - grid:
+                                                  pad: [4, 0, 0, 0]   # a gap between the section line and its first row
                                                   columns: [label_wide, fill, value_w]
                                                   items:
                                                     - {component: row_label, name: ComboBoxDisplayModeLabel}
@@ -248,6 +255,7 @@ windows:
                                               - {component: section_title, name: SectionDisplay2}
                                               - {component: line, id: LineDisplay2}
                                               - grid:
+                                                  pad: [4, 0, 0, 0]   # a gap between the section line and its first row
                                                   columns: [label_wide, fill, value_w]
                                                   items:
                                                     - {component: row_label, name: ComboBoxJpegQualityLabel}
@@ -265,6 +273,7 @@ windows:
                                                     - {component: section_title, name: SectionGraphics1}
                                                     - {component: line, id: LineGraphics1}
                                                     - grid:
+                                                        pad: [4, 0, 0, 0]   # a gap between the section line and its first row
                                                         columns: [label_wide, fill, value_w]
                                                         items:
                                                           - {component: row_label, name: DetailLabel, text: "GUI:Detail"}
@@ -284,6 +293,7 @@ windows:
                                                     - {component: section_title, name: SectionGraphics2}
                                                     - {component: line, id: LineGraphics2}
                                                     - grid:
+                                                        pad: [4, 0, 0, 0]   # a gap between the section line and its first row
                                                         columns: [fill, check_size, fill, check_size]
                                                         items:
                                                           - {component: row_label, name: CheckGroundLightingLabel, text: "GUI:GroundLighting"}
@@ -307,6 +317,7 @@ windows:
                                                     - {component: section_title, name: SectionGraphics4}
                                                     - {component: line, id: LineGraphics4}
                                                     - grid:
+                                                        pad: [4, 0, 0, 0]   # a gap between the section line and its first row
                                                         columns: [fill, check_size, fill, check_size]
                                                         items:
                                                           - {component: row_label, name: CheckSmoothWaterLabel, text: "GUI:SmoothWater"}
@@ -331,6 +342,7 @@ windows:
                                               - {component: section_title, name: SectionAudio1}
                                               - {component: line, id: LineAudio1}
                                               - grid:
+                                                  pad: [4, 0, 0, 0]   # a gap between the section line and its first row
                                                   columns: [label_wide, fill, value_w]
                                                   items:
                                                     - {component: row_label, name: MusicVolumeLabel, text: "GUI:MusicVolume"}
@@ -355,6 +367,7 @@ windows:
                                               - {component: section_title, name: SectionInterface1}
                                               - {component: line, id: LineInterface1}
                                               - grid:
+                                                  pad: [4, 0, 0, 0]   # a gap between the section line and its first row
                                                   columns: [label_wide, fill, value_w]
                                                   items:
                                                     - {component: row_label, name: ComboBoxTextScaleLabel}
@@ -367,6 +380,7 @@ windows:
                                               - {component: section_title, name: SectionInterface2}
                                               - {component: line, id: LineInterface2}
                                               - grid:
+                                                  pad: [4, 0, 0, 0]   # a gap between the section line and its first row
                                                   columns: [label_wide, fill, value_w]
                                                   items:
                                                     - {component: row_label, name: StaticTextChatFilter}
@@ -378,6 +392,7 @@ windows:
                                               - {component: section_title, name: SectionInterface4}
                                               - {component: line, id: LineInterface4}
                                               - grid:
+                                                  pad: [4, 0, 0, 0]   # a gap between the section line and its first row
                                                   columns: [label_wide, fill, value_w]
                                                   items:
                                                     - {component: row_label, name: ComboBoxFontFpsLabel}
@@ -404,6 +419,7 @@ windows:
                                               - {component: section_title, name: SectionInterface3}
                                               - {component: line, id: LineInterface3}
                                               - grid:
+                                                  pad: [4, 0, 0, 0]   # a gap between the section line and its first row
                                                   columns: [fill, friend_w, friend_w]
                                                   items:
                                                     - ~
@@ -426,6 +442,7 @@ windows:
                                               - {component: section_title, name: SectionNetwork1}
                                               - {component: line, id: LineNetwork1}
                                               - grid:
+                                                  pad: [4, 0, 0, 0]   # a gap between the section line and its first row
                                                   columns: [label_wide, fill, value_w]
                                                   items:
                                                     - {component: row_label, name: StaticTextServer}
@@ -441,6 +458,7 @@ windows:
                                               - {component: section_title, name: SectionNetwork2}
                                               - {component: line, id: LineNetwork2}
                                               - grid:
+                                                  pad: [4, 0, 0, 0]   # a gap between the section line and its first row
                                                   columns: [label_wide, fill, value_w]
                                                   items:
                                                     - {component: row_label, name: StaticTextLANIpAddresses}

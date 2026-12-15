@@ -673,6 +673,10 @@ public:
 	AsciiString getName() { return m_name; }
 	void setName( AsciiString name){ m_name = name;	}
 	void addWindow( TransitionWindow *transWin );
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 16/12/2026 A window of the group by its name, so a window made in code joins the group only once.
+	TransitionWindow *findWindow( const AsciiString &winName );
+#endif
 	Bool isReversed();
 	Bool isFireOnce() { return m_fireOnce; }
 	Bool m_fireOnce;
@@ -706,6 +710,10 @@ public:
 	void reverse( AsciiString groupName );// reverse the animations for the current group.
 	void remove( AsciiString groupName, Bool skipPending = FALSE );// remove the animation from the current or pending groups.
 	TransitionGroup *getNewGroup( AsciiString name );
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 16/12/2026 A window made in code animates like the window of the group it copies.
+	void addWindowLike( AsciiString groupName, const AsciiString &winName, const AsciiString &likeWinName );
+#endif
 private:
 	TransitionGroup *findGroup( AsciiString groupName );
 	typedef std::list<TransitionGroup *> TransitionGroupList;

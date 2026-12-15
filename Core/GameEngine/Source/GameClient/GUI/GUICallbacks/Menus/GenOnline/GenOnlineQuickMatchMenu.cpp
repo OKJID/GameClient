@@ -31,6 +31,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "GameClient/GenOnlineMenus.h"
+#include "GameClient/GenOnlineFeedbackDialog.h"
 #include "GameClient/GenOnlineUserSection.h"
 
 #include "Common/GameEngine.h"
@@ -318,10 +319,54 @@ static void hideOptionsGadgets(Bool doIt)
 			comboBoxLadder->winHide(doIt);
 		if (comboBoxDisabledLadder)
 			comboBoxDisabledLadder->winHide(doIt);
+		// Max Ping and Max Disconnects reach no matchmaking request, so they stay out of the screen.
 		if (comboBoxMaxPing)
-			comboBoxMaxPing->winHide(doIt);
+			comboBoxMaxPing->winHide(TRUE);
 		if (comboBoxMaxDisconnects)
-			comboBoxMaxDisconnects->winHide(doIt);
+			comboBoxMaxDisconnects->winHide(TRUE);
+	}
+}
+
+// The row of Max Ping and Max Disconnects holds the ladder over their two columns and the queue count in the ladder's own
+// column, which leaves the place of the queue count in the bottom row to Send feedback.
+static void arrangeLadderRow()
+{
+	auto find = [](const char *name) { return TheWindowManager->winGetWindowFromId(parentWOLQuickMatch, TheNameKeyGenerator->nameToKey(name)); };
+	GameWindow *pingLabel = find("WOLQuickMatchMenu.wnd:StaticTextMaxPing");
+	GameWindow *pingCombo = find("WOLQuickMatchMenu.wnd:ComboBoxMaxPing");
+	GameWindow *disconnectsLabel = find("WOLQuickMatchMenu.wnd:StaticTextMaxDisconnects");
+	GameWindow *disconnectsCombo = find("WOLQuickMatchMenu.wnd:ComboBoxMaxDisconnects");
+	GameWindow *ladderLabel = find("WOLQuickMatchMenu.wnd:StaticTextLadder");
+	GameWindow *ladderCombo = find("WOLQuickMatchMenu.wnd:ComboBoxLadder");
+	GameWindow *queue = find("WOLQuickMatchMenu.wnd:StaticTextQueue");
+	if (!pingLabel || !pingCombo || !disconnectsLabel || !disconnectsCombo || !ladderLabel || !ladderCombo || !queue)
+		return;
+	for (GameWindow *window : { pingLabel, pingCombo, disconnectsLabel, disconnectsCombo })
+		window->winHide(TRUE);
+
+	// The queue count takes the screen rectangle the ladder label and box had.
+	Int labelX, labelY, comboX, comboY, ladderWidth, comboHeight, unused;
+	ladderLabel->winGetScreenPosition(&labelX, &labelY);
+	ladderCombo->winGetScreenPosition(&comboX, &comboY);
+	ladderCombo->winGetSize(&ladderWidth, &comboHeight);
+	Int parentX = 0, parentY = 0;
+	if (GameWindow *queueParent = queue->winGetParent())
+		queueParent->winGetScreenPosition(&parentX, &parentY);
+	queue->winSetPosition(labelX - parentX, labelY - parentY);
+	queue->winSetSize(ladderWidth, comboY + comboHeight - labelY);
+
+	// The ladder runs from the first column to the end of the second.
+	Int x, y, width, height;
+	disconnectsCombo->winGetPosition(&x, &y);
+	disconnectsCombo->winGetSize(&width, &height);
+	const Int right = x + width;
+	for (const auto &pair : { std::make_pair(ladderLabel, pingLabel), std::make_pair(ladderCombo, pingCombo) })
+	{
+		Int fromX, fromY, toHeight;
+		pair.second->winGetPosition(&fromX, &fromY);
+		pair.second->winGetSize(&unused, &toHeight);
+		pair.first->winSetPosition(fromX, fromY);
+		pair.first->winSetSize(right - fromX, toHeight);
 	}
 }
 
@@ -1424,6 +1469,7 @@ void GenOnlineQuickMatchMenuInit( WindowLayout *layout, void *userData )
 	s_nextQueuePoll = 0;
 	if (GameWindow *queueWindow = TheWindowManager->winGetWindowFromId(parentWOLQuickMatch, NAMEKEY("WOLQuickMatchMenu.wnd:StaticTextQueue")))
 		queueWindow->winSetDrawFunc(drawQueue);
+	arrangeLadderRow();
 
     // Update the communicator button anytime we get notifications
     GenOnlineSocialInterface* pSocialInterface = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
@@ -1615,6 +1661,8 @@ static const char* getMessageString(Int t)
 //-------------------------------------------------------------------------------------------------
 void GenOnlineQuickMatchMenuUpdate( WindowLayout * layout, void *userData)
 {
+	// Send feedback takes the place in the bottom row that the queue count left.
+	GenOnlineUpdateMenuFeedbackButton(buttonStart, buttonBack, 2, 3);
     // need to exit?
     if (GenOnlineServicesManager::GetInstance() != nullptr && GenOnlineServicesManager::GetInstance()->IsPendingFullTeardown())
     {
@@ -1833,6 +1881,11 @@ WindowMsgHandledType GenOnlineQuickMatchMenuSystem( GameWindow *window, Unsigned
 				GameWindow *control = (GameWindow *)mData1;
 				Int controlID = control->winGetWindowId();
 				static NameKeyType buttonOptionsID = NAMEKEY("WOLQuickMatchMenu.wnd:ButtonOptions");
+				if (GenOnlineIsMenuFeedbackButton(control))
+				{
+					GenOnlineOpenFeedbackDialog();
+					break;
+				}
 
 				if ( controlID == buttonStopID )
 				{

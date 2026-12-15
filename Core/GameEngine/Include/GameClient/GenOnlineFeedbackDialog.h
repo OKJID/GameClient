@@ -18,6 +18,12 @@ void GenOnlineShowEscMenuFeedbackButton(GameWindow *optionsButton);
 // TRUE for the Send feedback button of an Esc menu.
 Bool GenOnlineIsEscMenuFeedbackButton(GameWindow *control);
 
+// Keeps a Send feedback button in the bottom row of an online menu, in the place of slot `slot` of the row that runs from the
+// first button to the last one, `slots` places apart, with the look of the last button. Call it every update of the menu.
+void GenOnlineUpdateMenuFeedbackButton(GameWindow *first, GameWindow *last, Int slot, Int slots);
+// TRUE for the Send feedback button of an online menu.
+Bool GenOnlineIsMenuFeedbackButton(GameWindow *control);
+
 // Keeps a Send feedback button in the bottom row of the score screen of the OK button, with the look of OK and before it.
 // The shown buttons of the row share its width, so the row is laid out again whenever one of them shows or hides.
 // Call it every update of the score screen.

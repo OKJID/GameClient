@@ -329,10 +329,9 @@ void DX8Wrapper::Set_GenOnline_VSync(bool vsync)
 	Apply_GenOnline_VSync();
 }
 
-bool DX8Wrapper::Should_Present_Composed(bool minimized, bool active, unsigned inactive_ms)
+bool DX8Wrapper::Should_Present_Composed(bool minimized)
 {
-	static const unsigned FOCUS_LOSS_DELAY_MS = 1000;
-	return minimized || (!active && inactive_ms >= FOCUS_LOSS_DELAY_MS);
+	return minimized;
 }
 
 void DX8Wrapper::Set_GenOnline_Composed(bool composed)

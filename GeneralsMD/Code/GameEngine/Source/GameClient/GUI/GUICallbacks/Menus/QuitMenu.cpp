@@ -465,9 +465,10 @@ WindowMsgHandledType QuitMenuSystem( GameWindow *window, UnsignedInt msg,
 			GameWindow *control = (GameWindow *)mData1;
 			Int controlID = control->winGetWindowId();
 #if defined(GENONLINE)
-			// GenOnline @feature arcticdolphin 15/12/2026 The feedback button of the Esc menu opens the feedback screen over the menu.
+			// GenOnline @feature arcticdolphin 15/12/2026 The feedback button of the Esc menu closes the menu and opens the feedback screen.
 			if (GenOnlineIsEscMenuFeedbackButton(control))
 			{
+				ToggleQuitMenu();
 				GenOnlineOpenFeedbackDialog();
 				break;
 			}

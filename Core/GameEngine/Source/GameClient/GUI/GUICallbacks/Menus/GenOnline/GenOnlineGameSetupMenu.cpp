@@ -30,6 +30,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "GameClient/GenOnlineChatWrap.h"
+#include "GameClient/GenOnlineFeedbackDialog.h"
 #include "GameClient/GenOnlineMenus.h"
 #include "GameClient/GenOnlineMiniProfile.h"
 #include "GameClient/GenOnlineUserSection.h"
@@ -3787,6 +3788,8 @@ void GenOnlineGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 	WOLRefreshConnectionIndicators();
 	updateCameraHeightFocus();
 	updateStartingCashFocus();
+	// The bottom row has a free place left of Back.
+	GenOnlineUpdateMenuFeedbackButton(buttonStart, buttonBack, 2, 3);
 
 	// The map selector shows every row again when it closes, so the extra rows are checked each frame.
 	GenOnlineLobbyInterface* pLobbyForRows = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
@@ -4460,6 +4463,12 @@ WindowMsgHandledType GenOnlineGameSetupMenuSystem( GameWindow *window, UnsignedI
 
 				GameWindow *control = (GameWindow *)mData1;
 				Int controlID = control->winGetWindowId();
+				// Send feedback sits in a free place of the bottom row and opens the feedback screen.
+				if (GenOnlineIsMenuFeedbackButton(control))
+				{
+					GenOnlineOpenFeedbackDialog();
+					break;
+				}
 				static int buttonCommunicatorID = NAMEKEY("GameSpyGameOptionsMenu.wnd:ButtonCommunicator");
 
 				if (control == buttonEditLobby)

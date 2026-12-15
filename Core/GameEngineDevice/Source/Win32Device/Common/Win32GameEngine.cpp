@@ -208,20 +208,14 @@ void Win32GameEngine::releaseInputForModalLoop()
 
 #endif
 #if defined(GENONLINE)
-// GenOnline @bugfix arcticdolphin 12/12/2026 A game without focus presents composed, so a variable refresh rate monitor does not run the desktop at the frame rate of the game.
+// GenOnline @bugfix arcticdolphin 16/12/2026 A minimized game presents composed so a variable refresh rate monitor leaves its frame rate, while a game without focus keeps drawing because the switch resets the device and stalls the match.
 static void updatePresentMode(HWND window, Bool active)
 {
-	static Bool wasActive = TRUE;
-	static UnsignedInt inactiveSince = 0;
-
+	(void)active;
 	if (window == nullptr)
 		return;
 
-	if (wasActive && !active)
-		inactiveSince = ::GetTickCount();
-	wasActive = active;
-
-	DX8Wrapper::Set_GenOnline_Composed(DX8Wrapper::Should_Present_Composed(::IsIconic(window) != FALSE, active != FALSE, active ? 0 : ::GetTickCount() - inactiveSince));
+	DX8Wrapper::Set_GenOnline_Composed(DX8Wrapper::Should_Present_Composed(::IsIconic(window) != FALSE));
 }
 
 #endif

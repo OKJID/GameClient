@@ -31,6 +31,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "GameClient/GenOnlineMenus.h"
+#include "GameClient/GenOnlineFeedbackDialog.h"
 #include "GameClient/GenOnlineMiniProfile.h"
 #include "GameClient/GenOnlineRankProgress.h"
 #include "GameClient/GenOnlineMotd.h"
@@ -797,6 +798,9 @@ void GenOnlineWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 	if(isShuttingDown && TheShell->isAnimFinished() && TheTransitionHandler->isFinished())
 		shutdownComplete(layout);
 
+	// The bottom row has a free place between Lobby and the main menu button.
+	GenOnlineUpdateMenuFeedbackButton(buttonQuickMatch, buttonBack, 2, 3);
+
 	if (raiseMessageBoxes)
 	{
 		RaiseGSMessageBox();
@@ -913,6 +917,12 @@ WindowMsgHandledType GenOnlineWelcomeMenuSystem( GameWindow *window, UnsignedInt
 
 				GameWindow *control = (GameWindow *)mData1;
 				Int controlID = control->winGetWindowId();
+				// Send feedback sits in a free place of the bottom row and opens the feedback screen.
+				if (GenOnlineIsMenuFeedbackButton(control))
+				{
+					GenOnlineOpenFeedbackDialog();
+					break;
+				}
 
 				if ( controlID == buttonBackID )
 				{

@@ -53,7 +53,7 @@ WINDOW
   WINDOW
     WINDOWTYPE = USER;
     SCREENRECT = UPPERLEFT: 220 130,
-                   BOTTOMRIGHT: 580 467,
+                   BOTTOMRIGHT: 580 445,
                  CREATIONRESOLUTION: 800 600;
     NAME = "FeedbackDialog.wnd:FeedbackDialogParent";
     STATUS = ENABLED;
@@ -149,54 +149,6 @@ WINDOW
       SCREENRECT = UPPERLEFT: 232 162,
                    BOTTOMRIGHT: 568 178,
                    CREATIONRESOLUTION: 800 600;
-      NAME = "FeedbackDialog.wnd:StaticTextVersion";
-      STATUS = ENABLED;
-      STYLE = STATICTEXT+MOUSETRACK;
-      SYSTEMCALLBACK = "[None]";
-      INPUTCALLBACK = "[None]";
-      TOOLTIPCALLBACK = "[None]";
-      DRAWCALLBACK = "[None]";
-      FONT = NAME: "Arial", SIZE: 10, BOLD: 0;
-      HEADERTEMPLATE = "GOLabelRegular";
-      TOOLTIPDELAY = -1;
-      TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
-                  DISABLED: 133 137 197 255, DISABLEDBORDER: 31 32 47 255,
-                  HILITE:   186 255 12 255, HILITEBORDER:   0 2 0 255;
-      ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 33 32 32 0, BORDERCOLOR: 0 0 0 0,
-                        IMAGE: NoImage, COLOR: 47 55 168 255, BORDERCOLOR: 254 254 254 255,
-                        IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                        IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                        IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                        IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                        IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                        IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                        IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255;
-      DISABLEDDRAWDATA = IMAGE: NoImage, COLOR: 7 10 24 255, BORDERCOLOR: 78 80 115 255,
-                         IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                         IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                         IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                         IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                         IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                         IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                         IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                         IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255;
-      HILITEDRAWDATA = IMAGE: NoImage, COLOR: 209 253 4 255, BORDERCOLOR: 59 60 52 255,
-                       IMAGE: NoImage, COLOR: 47 55 168 255, BORDERCOLOR: 254 254 254 255,
-                       IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                       IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                       IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                       IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                       IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                       IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
-                       IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255;
-      STATICTEXTDATA = CENTERED: 0;
-    END
-    CHILD
-    WINDOW
-      WINDOWTYPE = STATICTEXT;
-      SCREENRECT = UPPERLEFT: 232 184,
-                   BOTTOMRIGHT: 568 200,
-                   CREATIONRESOLUTION: 800 600;
       NAME = "FeedbackDialog.wnd:StaticTextCategory";
       STATUS = ENABLED;
       STYLE = STATICTEXT+MOUSETRACK;
@@ -242,8 +194,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 232 204,
-                   BOTTOMRIGHT: 313 226,
+      SCREENRECT = UPPERLEFT: 232 182,
+                   BOTTOMRIGHT: 313 204,
                    CREATIONRESOLUTION: 800 600;
       NAME = "FeedbackDialog.wnd:ButtonCategory0";
       STATUS = ENABLED+IMAGE;
@@ -289,8 +241,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 317 204,
-                   BOTTOMRIGHT: 398 226,
+      SCREENRECT = UPPERLEFT: 317 182,
+                   BOTTOMRIGHT: 398 204,
                    CREATIONRESOLUTION: 800 600;
       NAME = "FeedbackDialog.wnd:ButtonCategory1";
       STATUS = ENABLED+IMAGE;
@@ -336,8 +288,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 402 204,
-                   BOTTOMRIGHT: 483 226,
+      SCREENRECT = UPPERLEFT: 402 182,
+                   BOTTOMRIGHT: 483 204,
                    CREATIONRESOLUTION: 800 600;
       NAME = "FeedbackDialog.wnd:ButtonCategory2";
       STATUS = ENABLED+IMAGE;
@@ -383,8 +335,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 487 204,
-                   BOTTOMRIGHT: 568 226,
+      SCREENRECT = UPPERLEFT: 487 182,
+                   BOTTOMRIGHT: 568 204,
                    CREATIONRESOLUTION: 800 600;
       NAME = "FeedbackDialog.wnd:ButtonCategory3";
       STATUS = ENABLED+IMAGE;
@@ -430,8 +382,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = STATICTEXT;
-      SCREENRECT = UPPERLEFT: 232 232,
-                   BOTTOMRIGHT: 568 248,
+      SCREENRECT = UPPERLEFT: 232 210,
+                   BOTTOMRIGHT: 568 226,
                    CREATIONRESOLUTION: 800 600;
       NAME = "FeedbackDialog.wnd:StaticTextFaction";
       STATUS = ENABLED;
@@ -478,8 +430,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 232 252,
-                   BOTTOMRIGHT: 313 274,
+      SCREENRECT = UPPERLEFT: 232 230,
+                   BOTTOMRIGHT: 313 252,
                    CREATIONRESOLUTION: 800 600;
       NAME = "FeedbackDialog.wnd:ButtonFaction0";
       STATUS = ENABLED+IMAGE;
@@ -525,8 +477,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 317 252,
-                   BOTTOMRIGHT: 398 274,
+      SCREENRECT = UPPERLEFT: 317 230,
+                   BOTTOMRIGHT: 398 252,
                    CREATIONRESOLUTION: 800 600;
       NAME = "FeedbackDialog.wnd:ButtonFaction1";
       STATUS = ENABLED+IMAGE;
@@ -572,8 +524,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 402 252,
-                   BOTTOMRIGHT: 483 274,
+      SCREENRECT = UPPERLEFT: 402 230,
+                   BOTTOMRIGHT: 483 252,
                    CREATIONRESOLUTION: 800 600;
       NAME = "FeedbackDialog.wnd:ButtonFaction2";
       STATUS = ENABLED+IMAGE;
@@ -619,8 +571,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 487 252,
-                   BOTTOMRIGHT: 568 274,
+      SCREENRECT = UPPERLEFT: 487 230,
+                   BOTTOMRIGHT: 568 252,
                    CREATIONRESOLUTION: 800 600;
       NAME = "FeedbackDialog.wnd:ButtonFaction3";
       STATUS = ENABLED+IMAGE;
@@ -666,8 +618,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = STATICTEXT;
-      SCREENRECT = UPPERLEFT: 232 280,
-                   BOTTOMRIGHT: 568 296,
+      SCREENRECT = UPPERLEFT: 232 258,
+                   BOTTOMRIGHT: 568 274,
                    CREATIONRESOLUTION: 800 600;
       NAME = "FeedbackDialog.wnd:StaticTextDescription";
       STATUS = ENABLED;
@@ -714,8 +666,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = ENTRYFIELD;
-      SCREENRECT = UPPERLEFT: 232 335,
-                   BOTTOMRIGHT: 568 357,
+      SCREENRECT = UPPERLEFT: 232 278,
+                   BOTTOMRIGHT: 568 370,
                    CREATIONRESOLUTION: 800 600;
       NAME = "FeedbackDialog.wnd:TextEntryDescription";
       STATUS = ENABLED+IMAGE;
@@ -766,8 +718,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = STATICTEXT;
-      SCREENRECT = UPPERLEFT: 232 398,
-                   BOTTOMRIGHT: 568 426,
+      SCREENRECT = UPPERLEFT: 232 376,
+                   BOTTOMRIGHT: 568 404,
                    CREATIONRESOLUTION: 800 600;
       NAME = "FeedbackDialog.wnd:StaticTextMessage";
       STATUS = ENABLED;
@@ -814,8 +766,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 232 434,
-                   BOTTOMRIGHT: 372 457,
+      SCREENRECT = UPPERLEFT: 232 412,
+                   BOTTOMRIGHT: 372 435,
                    CREATIONRESOLUTION: 800 600;
       NAME = "FeedbackDialog.wnd:ButtonCancel";
       STATUS = ENABLED+IMAGE;
@@ -861,8 +813,8 @@ WINDOW
     CHILD
     WINDOW
       WINDOWTYPE = PUSHBUTTON;
-      SCREENRECT = UPPERLEFT: 428 434,
-                   BOTTOMRIGHT: 568 457,
+      SCREENRECT = UPPERLEFT: 428 412,
+                   BOTTOMRIGHT: 568 435,
                    CREATIONRESOLUTION: 800 600;
       NAME = "FeedbackDialog.wnd:ButtonSend";
       STATUS = ENABLED+IMAGE;

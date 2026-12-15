@@ -565,6 +565,12 @@ void Connection::addRedundantCommands(NetPacket *packet, time_t curtime, time_t 
  * packetize them and put them on the transport's send queue for actual sending.
  */
 UnsignedInt Connection::doSend() {
+#if defined(GENONLINE)
+	return doSend(-1);
+}
+
+UnsignedInt Connection::doSend(Int maxPackets) {
+#endif
 	Int numpackets = 0;
 	time_t curtime = timeGetTime();
 	Bool couldQueue = TRUE;
@@ -606,7 +612,11 @@ UnsignedInt Connection::doSend() {
 	// iterate through all the messages and put them into a packet(s).
 	NetCommandRef *msg = m_netCommandList->getFirstMessage();
 
+#if defined(GENONLINE)
+	while ((msg != nullptr) && couldQueue && ((maxPackets < 0) || (numpackets < maxPackets))) {
+#else
 	while ((msg != nullptr) && couldQueue) {
+#endif
 		NetPacket packet;
 		packet.setAddress(m_user->GetIPAddr(), m_user->GetPort());
 

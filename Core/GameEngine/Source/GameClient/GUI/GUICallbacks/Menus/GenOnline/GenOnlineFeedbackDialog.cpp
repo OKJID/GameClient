@@ -33,6 +33,7 @@
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/GadgetTextEntry.h"
+#include "GameClient/GameWindowTransitions.h"
 #include "GameClient/GameText.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GenOnlineUIKit.h"
@@ -62,7 +63,6 @@ struct Dialog
 	WindowLayout *layout = nullptr;
 	GameWindow *root = nullptr;
 	GameWindow *title = nullptr;
-	GameWindow *version = nullptr;
 	GameWindow *categoryLabel = nullptr;
 	GameWindow *categories[GenOnlineFeedback::CATEGORY_COUNT] = {};
 	GameWindow *factionLabel = nullptr;
@@ -134,8 +134,16 @@ GenOnlineFeedback::Report readContext(Bool afterMatch)
 		report.exeCrc = TheGlobalData->m_exeCRC;
 		report.iniCrc = TheGlobalData->m_iniCRC;
 	}
+	// The faction starts as the side the player plays or just played, and outside a game as not faction specific.
+	const Bool inGame = TheGameLogic != nullptr && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame();
+	Player *local = ThePlayerList != nullptr ? ThePlayerList->getLocalPlayer() : nullptr;
+	const PlayerTemplate *played = (inGame || afterMatch) && local != nullptr ? local->getPlayerTemplate() : nullptr;
+	if (played != nullptr)
+	{
+		report.faction = GenOnlineFeedback::FactionOfSide(played->getBaseSide().str());
+	}
 	GenOnlineLobbyInterface *lobby = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
-	const Bool inMatch = TheGameLogic != nullptr && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame() && TheGameLogic->isInMultiplayerGame();
+	const Bool inMatch = inGame && TheGameLogic->isInMultiplayerGame();
 	if (lobby == nullptr || (!inMatch && !afterMatch) || lobby->GetCurrentMatchID() == 0)
 	{
 		return report;
@@ -146,10 +154,9 @@ GenOnlineFeedback::Report readContext(Bool afterMatch)
 	{
 		report.map = GenOnlineFeedback::MapName(TheGameInfo->getMap().str());
 	}
-	Player *local = ThePlayerList != nullptr ? ThePlayerList->getLocalPlayer() : nullptr;
-	if (local != nullptr && local->getPlayerTemplate() != nullptr)
+	if (played != nullptr)
 	{
-		report.army = to_utf8(local->getPlayerTemplate()->getDisplayName().str());
+		report.army = to_utf8(played->getDisplayName().str());
 	}
 	return report;
 }
@@ -424,7 +431,6 @@ void GenOnlineOpenFeedbackDialog(Bool afterMatch)
 	d.layout = layout;
 	d.root = control("FeedbackDialog.wnd:FeedbackDialogRoot");
 	d.title = control("FeedbackDialog.wnd:StaticTextTitle");
-	d.version = control("FeedbackDialog.wnd:StaticTextVersion");
 	d.categoryLabel = control("FeedbackDialog.wnd:StaticTextCategory");
 	d.factionLabel = control("FeedbackDialog.wnd:StaticTextFaction");
 	d.descriptionLabel = control("FeedbackDialog.wnd:StaticTextDescription");
@@ -432,7 +438,7 @@ void GenOnlineOpenFeedbackDialog(Bool afterMatch)
 	d.message = control("FeedbackDialog.wnd:StaticTextMessage");
 	d.send = control("FeedbackDialog.wnd:ButtonSend");
 	d.cancel = control("FeedbackDialog.wnd:ButtonCancel");
-	bool complete = d.root && d.title && d.version && d.categoryLabel && d.factionLabel && d.descriptionLabel && d.description && d.message && d.send && d.cancel;
+	bool complete = d.root && d.title && d.categoryLabel && d.factionLabel && d.descriptionLabel && d.description && d.message && d.send && d.cancel;
 	for (int i = 0; i < GenOnlineFeedback::CATEGORY_COUNT; ++i)
 	{
 		AsciiString name;
@@ -457,8 +463,6 @@ void GenOnlineOpenFeedbackDialog(Bool afterMatch)
 	s_dialog = std::move(d);
 
 	GadgetStaticTextSetText(s_dialog.title, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOFeedbackTitle", L"Send feedback"));
-	GadgetStaticTextSetText(s_dialog.version, TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GUI:GOFeedbackVersion", L"Version %hs  exe:%08X  ini:%08X",
-		s_dialog.report.clientVersion.c_str(), s_dialog.report.exeCrc, s_dialog.report.iniCrc));
 	GadgetStaticTextSetText(s_dialog.categoryLabel, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOFeedbackCategory", L"Category"));
 	GadgetStaticTextSetText(s_dialog.factionLabel, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOFeedbackFaction", L"Faction"));
 	GadgetStaticTextSetText(s_dialog.descriptionLabel, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOFeedbackDescription", L"Description"));
@@ -486,6 +490,27 @@ void GenOnlineOpenFeedbackDialog(Bool afterMatch)
 	TheWindowManager->winSetFocus(s_dialog.description);
 }
 
+namespace
+{
+// The Esc menu flashes its buttons in and out through the transition groups of its layout, the feedback button with Options.
+void animateLikeOptions(const AsciiString &name, const AsciiString &optionsName)
+{
+	if (TheTransitionHandler == nullptr)
+	{
+		return;
+	}
+	const char *group = optionsName.startsWithNoCase("QuitNoSave.wnd:") ? "QuitNoSave" : optionsName.startsWithNoCase("QuitMenu.wnd:") ? "QuitFull" : nullptr;
+	if (group == nullptr)
+	{
+		return;
+	}
+	AsciiString back(group);
+	back.concat("Back");
+	TheTransitionHandler->addWindowLike(group, name, optionsName);
+	TheTransitionHandler->addWindowLike(back, name, optionsName);
+}
+}
+
 void GenOnlineShowEscMenuFeedbackButton(GameWindow *optionsButton)
 {
 	GameWindow *parent = optionsButton != nullptr ? optionsButton->winGetParent() : nullptr;
@@ -503,6 +528,7 @@ void GenOnlineShowEscMenuFeedbackButton(GameWindow *optionsButton)
 	if (button != nullptr)
 	{
 		button->winHide(!available);
+		animateLikeOptions(name, optionsName);
 		return;
 	}
 	if (!available)
@@ -539,6 +565,7 @@ void GenOnlineShowEscMenuFeedbackButton(GameWindow *optionsButton)
 	parent->winSetSize(parentWidth, parentHeight + pitch);
 
 	cloneButton(optionsButton, name, x, y + pitch, width, height);
+	animateLikeOptions(name, optionsName);
 }
 
 Bool GenOnlineIsEscMenuFeedbackButton(GameWindow *control)
@@ -705,4 +732,38 @@ void GenOnlineForgetScoreScreenFeedbackButton()
 Bool GenOnlineIsScoreScreenFeedbackButton(GameWindow *control)
 {
 	return control != nullptr && control->winGetInstanceData()->m_decoratedNameString.compare(SCORE_SCREEN_FEEDBACK) == 0;
+}
+
+void GenOnlineUpdateMenuFeedbackButton(GameWindow *first, GameWindow *last, Int slot, Int slots)
+{
+	GameWindow *parent = last != nullptr ? last->winGetParent() : nullptr;
+	if (first == nullptr || parent == nullptr || slots <= 0 || TheWindowManager == nullptr)
+	{
+		return;
+	}
+	const AsciiString &lastName = last->winGetInstanceData()->m_decoratedNameString;
+	const char *colon = lastName.find(':');
+	AsciiString name = colon != nullptr ? AsciiString(lastName.str(), (Int)(colon - lastName.str())) : AsciiString("Menu");
+	name.concat(ESC_MENU_BUTTON_SUFFIX);
+	GameWindow *button = TheWindowManager->winGetWindowFromId(parent, TheNameKeyGenerator->nameToKey(name));
+	const Bool available = GenOnlineFeedbackAvailable();
+	if (button != nullptr)
+	{
+		button->winHide(!available);
+		return;
+	}
+	if (!available)
+	{
+		return;
+	}
+	Int firstX, firstY, lastX, lastY, width, height;
+	first->winGetPosition(&firstX, &firstY);
+	last->winGetPosition(&lastX, &lastY);
+	last->winGetSize(&width, &height);
+	cloneButton(last, name, firstX + (lastX - firstX) * slot / slots, lastY, width, height);
+}
+
+Bool GenOnlineIsMenuFeedbackButton(GameWindow *control)
+{
+	return GenOnlineIsEscMenuFeedbackButton(control);
 }

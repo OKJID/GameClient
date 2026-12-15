@@ -85,12 +85,8 @@ TEST(GenOnlineRenderBackend, ExclusiveWindowStartsAtTheMonitorCornerWithTheModeS
 	EXPECT_EQ(520, rect.bottom);
 }
 
-TEST(GenOnlineRenderBackend, PresentsComposedWhenMinimizedOrWithoutFocusForASecond)
+TEST(GenOnlineRenderBackend, PresentsComposedOnlyWhenMinimized)
 {
-	EXPECT_FALSE(DX8Wrapper::Should_Present_Composed(false, true, 0));
-	EXPECT_FALSE(DX8Wrapper::Should_Present_Composed(false, false, 0));
-	EXPECT_FALSE(DX8Wrapper::Should_Present_Composed(false, false, 999));
-	EXPECT_TRUE(DX8Wrapper::Should_Present_Composed(false, false, 1000));
-	EXPECT_TRUE(DX8Wrapper::Should_Present_Composed(true, false, 0));
-	EXPECT_TRUE(DX8Wrapper::Should_Present_Composed(true, true, 0));
+	EXPECT_FALSE(DX8Wrapper::Should_Present_Composed(false));
+	EXPECT_TRUE(DX8Wrapper::Should_Present_Composed(true));
 }

@@ -10,6 +10,7 @@
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/PolygonTrigger.h"
+#include "GameLogic/TerrainLogic.h"
 
 namespace
 {
@@ -19,6 +20,9 @@ namespace
 	// A jet flies past its target and turns back, so aircraft are stopped only this far outside the area.
 	const Real OVERSHOOT = 450.0f;
 
+	// A ground unit found outside the area is put back this far inside the outline.
+	const Real INSET = 2.0f * PATHFIND_CELL_SIZE_F;
+
 	std::vector<Coord2D> s_corners;
 	ObjectID s_lastSeen = INVALID_ID;
 	// Aircraft that were outside the area when they appeared. They arrive from the map edge and leave again.
@@ -27,6 +31,13 @@ namespace
 	Bool isPlayerAircraft( const Object *obj )
 	{
 		return obj->isKindOf( KINDOF_AIRCRAFT ) && obj->isKindOf( KINDOF_SELECTABLE );
+	}
+
+	// A unit on the ground that a player controls, not one carried by a transport, a parachute or a building.
+	Bool isPlayerGroundUnit( const Object *obj )
+	{
+		return obj->isKindOf( KINDOF_SELECTABLE ) && !obj->isKindOf( KINDOF_AIRCRAFT ) && !obj->isKindOf( KINDOF_STRUCTURE )
+			&& !obj->isKindOf( KINDOF_IMMOBILE ) && obj->getContainedBy() == nullptr && !obj->isEffectivelyDead();
 	}
 
 	// The point of the outline nearest to a position, and its distance.
@@ -54,6 +65,23 @@ namespace
 			}
 		}
 		return best >= 0.0f ? sqrtf( best ) : 0.0f;
+	}
+
+	// Moves a position outside the area to the given distance inside the nearest point of the outline, on the ground.
+	Bool bringInside( Coord3D &pos, Real inset )
+	{
+		if( !GenOnlinePlayableArea::isOutside( pos.x, pos.y ) )
+			return FALSE;
+		Coord2D nearest;
+		const Real dist = nearestOnOutline( pos.x, pos.y, nearest );
+		if( dist <= 0.0f )
+			return FALSE;
+		const Real scale = -inset / dist;
+		pos.x = nearest.x + ( pos.x - nearest.x ) * scale;
+		pos.y = nearest.y + ( pos.y - nearest.y ) * scale;
+		if( TheTerrainLogic != nullptr )
+			pos.z = TheTerrainLogic->getGroundHeight( pos.x, pos.y );
+		return TRUE;
 	}
 
 	// Moves a position outside the area to the given distance beyond the nearest point of the outline and keeps its height.
@@ -136,6 +164,14 @@ void GenOnlinePlayableArea::update()
 	ObjectID newest = s_lastSeen;
 	for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
 	{
+		// a transport that unloads past the edge or a push can leave a ground unit outside, where no path leads back
+		if( isPlayerGroundUnit( obj ) )
+		{
+			Coord3D pos = *obj->getPosition();
+			if( bringInside( pos, INSET ) )
+				obj->setPosition( &pos );
+			continue;
+		}
 		if( !isPlayerAircraft( obj ) )
 			continue;
 

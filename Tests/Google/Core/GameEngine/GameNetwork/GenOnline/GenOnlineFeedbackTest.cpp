@@ -85,3 +85,15 @@ TEST(GenOnlineFeedback, KeysMatchTheService)
 	EXPECT_STREQ(FactionKey(FACTION_NONE), "none");
 	EXPECT_STREQ(FactionKey(99), "none");
 }
+
+TEST(GenOnlineFeedback, TheSideOfAPlayerGivesItsFaction)
+{
+	EXPECT_EQ(FactionOfSide("America"), FACTION_USA);
+	EXPECT_EQ(FactionOfSide("China"), FACTION_CHINA);
+	EXPECT_EQ(FactionOfSide("GLA"), FACTION_GLA);
+	EXPECT_EQ(FactionOfSide("gla"), FACTION_GLA);
+	EXPECT_EQ(FactionOfSide("Observer"), FACTION_NONE);
+	EXPECT_EQ(FactionOfSide("Civilian"), FACTION_NONE);
+	EXPECT_EQ(FactionOfSide(""), FACTION_NONE);
+	EXPECT_EQ(FactionOfSide(nullptr), FACTION_NONE);
+}

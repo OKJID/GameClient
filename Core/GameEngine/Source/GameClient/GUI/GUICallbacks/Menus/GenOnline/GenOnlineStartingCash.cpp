@@ -96,7 +96,7 @@ void GenOnlineCameraFieldSetup(GameWindow *label, GameWindow *entry)
 	{
 		GadgetStaticTextSetText(label, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlineCameraHeight", L"Camera height"));
 		GenOnlineMakeKitSectionLabel(label);
-		// the label sits over the left edge of its field like the starting cash label
+		// the label sits over the left edge of its field like the column headings
 		if (TextData *data = (TextData *)label->winGetUserData())
 		{
 			data->centered = FALSE;
@@ -161,5 +161,14 @@ void GenOnlineStyleSetupHeadings(GameWindow *parent, const char *layoutName)
 		name.format("%s:%s", layoutName, heading);
 		GenOnlineMakeKitSectionLabel(TheWindowManager->winGetWindowFromId(parent, TheNameKeyGenerator->nameToKey(name)));
 	}
-	GenOnlineMakeKitSectionLabel(findLabelByText(parent, TheGameText->fetch("GUI:StartingMoney")));
+	GameWindow *cashLabel = findLabelByText(parent, TheGameText->fetch("GUI:StartingMoney"));
+	GenOnlineMakeKitSectionLabel(cashLabel);
+	// the retail layout centres the starting cash label, the headings and the camera height label sit on the left of their fields
+	if (cashLabel != nullptr)
+	{
+		if (TextData *data = (TextData *)cashLabel->winGetUserData())
+		{
+			data->centered = FALSE;
+		}
+	}
 }

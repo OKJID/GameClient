@@ -72,6 +72,7 @@
 #include "Common/BuildAssistant.h"
 #include "Common/ThingTemplate.h"
 #include "Common/ThingFactory.h"
+#include "GameClient/HotKey.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/GadgetPushButton.h"
@@ -85,6 +86,7 @@
 #include "GameClient/GameClient.h"
 #if defined(GENONLINE)
 #include "GameClient/GameFont.h"
+#include "GameClient/HeaderTemplate.h"
 #endif
 #include "GameClient/GameText.h"
 #include "GameClient/GameWindowManager.h"
@@ -264,6 +266,55 @@ const ThingTemplate *findOpeningUnit(Object *factory)
 	return nullptr;
 }
 
+// The build button of the starting worker in the command set of the army's Command Center, as the command bar shows it.
+const CommandButton *findOpeningUnitCommand(const PlayerTemplate *army, const ThingTemplate *unit)
+{
+	const ThingTemplate *center = TheThingFactory->findTemplate(army->getStartingBuilding(), FALSE);
+	const CommandSet *commands = center ? TheControlBar->findCommandSet(center->friend_getCommandSetString()) : nullptr;
+	if (!commands)
+		return nullptr;
+	for (Int i = 0; i < MAX_COMMANDS_PER_SET; ++i)
+	{
+		const CommandButton *command = commands->getCommandButton(i);
+		if (command && command->getCommandType() == GUI_COMMAND_UNIT_BUILD && command->getThingTemplate() == unit)
+			return command;
+	}
+	return nullptr;
+}
+
+// The button looks like a build button of the command bar: the cameo of the unit in a frame, grey once it is full.
+void drawOpeningUnitButton(GameWindow *window, WinInstanceData *)
+{
+	Int x, y, width, height;
+	window->winGetScreenPosition(&x, &y);
+	window->winGetSize(&width, &height);
+	const Bool enabled = BitIsSet(window->winGetStatus(), WIN_STATUS_ENABLED);
+	TheDisplay->drawFillRect(x, y, width, height, GameMakeColor(10, 12, 20, 230));
+	if (const Image *cameo = window->winGetEnabledImage(0))
+		TheDisplay->drawImage(cameo, x + 2, y + 2, x + width - 2, y + height - 2, enabled ? GameMakeColor(255, 255, 255, 255) : GameMakeColor(110, 110, 110, 255));
+	TheDisplay->drawOpenRect(x, y, width, height, 2.0f, enabled ? GameMakeColor(201, 162, 39, 255) : GameMakeColor(96, 96, 96, 255));
+}
+
+GameWindow *openingUnitText(GameWindow *parent, Int x, Int y, Int width, Int height, Color color, Bool centered, const UnicodeString &text)
+{
+	WinInstanceData instance;
+	instance.init();
+	instance.m_style = GWS_STATIC_TEXT;
+	TextData data;
+	data.text = nullptr;
+	data.centered = centered;
+	data.centeredVertically = TRUE;
+	data.leftMargin = 0;
+	data.topMargin = 0;
+	GameWindow *label = TheWindowManager->gogoGadgetStaticText(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_INPUT, x, y, width, height, &instance, &data, parent->winGetFont(), FALSE);
+	if (label)
+	{
+		label->winSetEnabledTextColors(color, GameMakeColor(0, 0, 0, 255));
+		GadgetStaticTextSetText(label, text);
+	}
+	return label;
+}
+
 void findOpeningFactory(Object *object, void *data)
 {
 	auto &factory = *static_cast<Object **>(data);
@@ -294,37 +345,108 @@ void LoadScreen::showOpeningUnitQueue(GameInfo *game)
 	if (!m_openingUnitCapacity)
 		return;
 
+	const CommandButton *command = findOpeningUnitCommand(army, unit);
+	const Image *cameo = command && command->getButtonImage() ? command->getButtonImage() : unit->getButtonImage();
+	if (command && TheHotKeyManager)
+	{
+		const AsciiString key = TheHotKeyManager->searchHotKey(command->getTextLabel());
+		if (!key.isEmpty())
+			m_openingUnitHotKey = (WideChar)key.getCharAt(0);
+	}
+
+	// The button sits in the free top right of the band with the general's name, above the line at 80 of the 800 by 600 layout,
+	// where neither the player rows nor the frame of the screen are, at the aspect of the cameo.
 	Int width, height;
 	m_loadScreen->winGetSize(&width, &height);
+	const Int buttonHeight = height * 30 / 600;
+	const Int buttonWidth = cameo && cameo->getImageHeight() > 0 ? buttonHeight * cameo->getImageWidth() / cameo->getImageHeight() : buttonHeight * 4 / 3;
+	const Int buttonX = width * 754 / 800 - buttonWidth;
+	const Int buttonY = height * 46 / 600;
 	WinInstanceData instance;
 	instance.init();
 	instance.m_style = GWS_PUSH_BUTTON | GWS_MOUSE_TRACK;
 	m_openingUnitButton = TheWindowManager->gogoGadgetPushButton(
-		m_loadScreen, WIN_STATUS_ENABLED | WIN_STATUS_IMAGE, width * 3 / 8, height * 91 / 100,
-		width / 4, height / 25, &instance, m_loadScreen->winGetFont(), TRUE);
+		m_loadScreen, WIN_STATUS_ENABLED, buttonX, buttonY, buttonWidth, buttonHeight, &instance, m_loadScreen->winGetFont(), FALSE);
 	if (!m_openingUnitButton)
 		return;
+	m_openingUnitButton->winSetEnabledImage(0, cameo);
+	m_openingUnitButton->winSetDrawFunc(drawOpeningUnitButton);
 
-	// the kit button art of the menus, three pieces per state
-	static const char *const enabled[] = { "Buttons-Left", "Buttons-Middle", "Buttons-Right" };
-	static const char *const hilite[] = { "Buttons-HiLite-Left", "Buttons-HiLite-Middle", "Buttons-HiLite-Right" };
-	static const char *const disabled[] = { "Buttons-Disabled-Left", "Buttons-Disabled-Middle", "Buttons-Disabled-Right" };
-	static const Int pieces[] = { 0, 5, 6 };
-	for (Int i = 0; i < 3; ++i)
+	const Color yellow = GameMakeColor(209, 253, 4, 255);
+	const Int corner = buttonHeight * 2 / 5;
+	if (m_openingUnitHotKey != 0)
 	{
-		m_openingUnitButton->winSetEnabledImage(pieces[i], TheMappedImageCollection->findImageByName(enabled[i]));
-		m_openingUnitButton->winSetHiliteImage(pieces[i], TheMappedImageCollection->findImageByName(hilite[i]));
-		m_openingUnitButton->winSetDisabledImage(pieces[i], TheMappedImageCollection->findImageByName(disabled[i]));
+		UnicodeString key;
+		key.concat(m_openingUnitHotKey >= L'a' && m_openingUnitHotKey <= L'z' ? WideChar(m_openingUnitHotKey - L'a' + L'A') : m_openingUnitHotKey);
+		// the hotkey letter sits at the bottom left as on the command bar, the count at the top right
+		openingUnitText(m_loadScreen, buttonX + 3, buttonY + buttonHeight - corner - 2, corner, corner, yellow, FALSE, key);
 	}
-	const Color black = GameMakeColor(0, 0, 0, 255);
-	m_openingUnitButton->winSetEnabledTextColors(GameMakeColor(255, 255, 255, 255), black);
-	m_openingUnitButton->winSetHiliteTextColors(GameMakeColor(209, 253, 4, 255), black);
-	m_openingUnitButton->winSetDisabledTextColors(GameMakeColor(128, 128, 128, 255), black);
+	m_openingUnitCount = openingUnitText(m_loadScreen, buttonX + buttonWidth - corner - 3, buttonY + 2, corner, corner, GameMakeColor(255, 255, 255, 255), TRUE, UnicodeString::TheEmptyString);
 
-	UnicodeString label;
-	label.format(L"Queue %s (0/%u)", unit->getDisplayName().str(), m_openingUnitCapacity);
-	GadgetButtonSetText(m_openingUnitButton, label);
+	// Two lines on the left of the button name the unit and how to queue it, over the free band after the general's name.
+	const Int captionWidth = (std::max)(width / 5, buttonX - 8 - width * 505 / 800);
+	UnicodeString name;
+	name.format(L"Queue %s (%u at most)", unit->getDisplayName().str(), m_openingUnitCapacity);
+	UnicodeString how;
+	if (m_openingUnitHotKey != 0)
+		how.format(L"Click or press %c", m_openingUnitHotKey >= L'a' && m_openingUnitHotKey <= L'z' ? WideChar(m_openingUnitHotKey - L'a' + L'A') : m_openingUnitHotKey);
+	else
+		how = L"Click to queue";
+	GameWindow *nameLine = openingUnitText(m_loadScreen, buttonX - captionWidth - 8, buttonY, captionWidth, buttonHeight / 2, GameMakeColor(154, 163, 199, 255), FALSE, name);
+	GameWindow *howLine = openingUnitText(m_loadScreen, buttonX - captionWidth - 8, buttonY + buttonHeight / 2, captionWidth, buttonHeight / 2, yellow, FALSE, how);
+	// the two lines share the height of the button, so they take the small label font of the menus
+	if (GameFont *labelFont = TheHeaderTemplateManager ? TheHeaderTemplateManager->getFontFromTemplate("GOLabelSmall") : nullptr)
+	{
+		if (nameLine)
+			nameLine->winSetFont(labelFont);
+		if (howLine)
+			howLine->winSetFont(labelFont);
+	}
 	TheMouse->setVisibility(TRUE);
+}
+
+// One more order from a click or the hotkey, while the queue has room.
+void LoadScreen::queueOpeningUnit()
+{
+	if (!m_openingUnitQueue.request(m_openingUnitCapacity))
+		return;
+	showOpeningUnitCount();
+	if (m_openingUnitQueue.pending() >= m_openingUnitCapacity)
+		m_openingUnitButton->winEnable(FALSE);
+}
+
+void LoadScreen::showOpeningUnitCount()
+{
+	if (!m_openingUnitCount)
+		return;
+	UnicodeString count;
+	if (m_openingUnitQueue.pending() > 0)
+		count.format(L"%u", m_openingUnitQueue.pending());
+	GadgetStaticTextSetText(m_openingUnitCount, count);
+}
+
+// The hotkey of the build command queues here like a click. Every other key is held for the first frame of the game,
+// as the keyboard buffer kept it before.
+void LoadScreen::readOpeningUnitKeys()
+{
+	if (!TheKeyboard || m_openingUnitHotKey == 0)
+		return;
+	TheKeyboard->UPDATE();
+	for (KeyboardIO *key = TheKeyboard->getFirstKey(); key->key != KEY_NONE; ++key)
+	{
+		if (key->status == KeyboardIO::STATUS_USED)
+			continue;
+		const WideChar printable = TheKeyboard->getPrintableKey((KeyDefType)key->key, 0);
+		const Bool modifiers = (key->state & KEY_STATE_MODIFIERS) != 0;
+		// The press and the release of the hotkey both stay here, the release queues like the command bar does.
+		if (OpeningUnitQueue::isHotKeyRelease(true, modifiers, printable, m_openingUnitHotKey))
+		{
+			if (BitIsSet(key->state, KEY_STATE_UP))
+				queueOpeningUnit();
+			key->setUsed();
+		}
+	}
+	TheKeyboard->holdUnusedKeys();
 }
 
 unsigned LoadScreen::takeOpeningUnitOrders(bool started)
@@ -392,21 +514,12 @@ void LoadScreen::update( Int percent )
 				m_openingUnitPressed = inside;
 			if (mouse->leftEvent == GWM_LEFT_UP)
 			{
-				if (m_openingUnitPressed && inside && m_openingUnitQueue.request(m_openingUnitCapacity))
-				{
-					const unsigned count = m_openingUnitQueue.pending();
-					UnicodeString label;
-					if (count < m_openingUnitCapacity)
-						label.format(L"Queue another (%u/%u)", count, m_openingUnitCapacity);
-					else
-						label.format(L"Opening units queued: %u", count);
-					GadgetButtonSetText(m_openingUnitButton, label);
-					if (count == m_openingUnitCapacity)
-						m_openingUnitButton->winEnable(FALSE);
-				}
+				if (m_openingUnitPressed && inside)
+					queueOpeningUnit();
 				m_openingUnitPressed = FALSE;
 			}
 		}
+		readOpeningUnitKeys();
 	}
 #endif
 	TheWindowManager->update();

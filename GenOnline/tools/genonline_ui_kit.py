@@ -940,99 +940,6 @@ def icon_pieces():
 # ============================== end of the GO map select section ==============================
 
 
-# =================================================================================================
-# Unit info: the rank chevrons the game draws over selected units (Drawable.cpp drawVeterancy), under the retail names at the
-# retail sizes. They are smooth shapes inside one thin dark outline, so they stay clean at any size, a light top edge over the
-# retail yellow and orange. The ammo and contain pips keep the retail art. Its own atlas.
-# =================================================================================================
-
-UNIT_INFO_TEXTURE_NAME = "GenOnline_UnitInfo.tga"
-UNIT_INFO_TEXTURE_PATH = DATA / "Art" / "Textures" / UNIT_INFO_TEXTURE_NAME
-UNIT_INFO_INI_PATH = DATA / "Data" / "INI" / "MappedImages" / "TextureSize_512" / "ZZ_GenOnline_UnitInfo.INI"
-UNIT_INFO_ATLAS_WIDTH = 64
-UNIT_INFO_SCALE = 3  # texels per retail px, about the screen px the engine draws one at, which it shrinks without mipmaps, so no texel is skipped
-UNIT_INFO_TITLE = "the unit rank chevrons"
-
-# A rank chevron is a gold band bent up to a point inside a thin outline, drawn as a smooth shape so it stays clean at any size:
-# a light top edge, the retail yellow and the retail orange underside. Each is measured in retail px.
-UNIT_CHEVRON_LIGHT = rgba("#FFFBB0")
-UNIT_CHEVRON_GOLD = rgba("#F9EC00")
-UNIT_CHEVRON_ORANGE = rgba("#EE8900")
-UNIT_CHEVRON_OUTLINE = rgba("#0A0B08", 0.95)
-UNIT_CHEVRON_APEX = 0.85     # from the top of a chevron down to its point
-UNIT_CHEVRON_SLOPE = 1.0     # down per across along each wing, a right angle at the point
-UNIT_CHEVRON_INSET = 0.65    # from the sides in to the straight cut wing ends, so the outline stays inside the image
-UNIT_CHEVRON_BAND = 1.3      # of gold under the top edge, measured straight down
-UNIT_CHEVRON_LIGHT_DEPTH = 0.3  # of the light top edge, measured straight down
-UNIT_CHEVRON_EDGE = 0.55     # of outline around the gold, mitred so the point stays sharp
-UNIT_CHEVRON_STEP = 2.5      # between stacked chevrons
-UNIT_SAMPLES = 3             # samples per texel and axis, so smooth shapes keep soft edges
-
-
-def unit_polygon_distance(x, y, points):
-    """Signed distance from a point to a polygon, negative inside."""
-    d = map_edge_distance(x, y, points)
-    inside = False
-    for (ax, ay), (bx, by) in zip(points, points[1:] + points[:1]):
-        if (ay > y) != (by > y) and x < ax + (y - ay) * (bx - ax) / (by - ay):
-            inside = not inside
-    return -d if inside else d
-
-
-def unit_smooth_piece(w, h, sample):
-    """sample(x, y) -> rgba or None in retail px, averaged over UNIT_SAMPLES squared points in each texel."""
-    step = 1.0 / (UNIT_INFO_SCALE * UNIT_SAMPLES)
-    texels = []
-    for ty in range(h * UNIT_INFO_SCALE):
-        row = []
-        for tx in range(w * UNIT_INFO_SCALE):
-            hits = [sample((tx * UNIT_SAMPLES + sx + 0.5) * step, (ty * UNIT_SAMPLES + sy + 0.5) * step)
-                    for sy in range(UNIT_SAMPLES) for sx in range(UNIT_SAMPLES)]
-            hits = [c for c in hits if c is not None]
-            if not hits:
-                row.append(TRANSPARENT)
-                continue
-            a = sum(c[3] for c in hits)
-            row.append(tuple(sum(c[i] * c[3] for c in hits) / a for i in range(3)) + (a / UNIT_SAMPLES ** 2,))
-        texels.append(row)
-    return texels
-
-
-def unit_chevrons_height(count):
-    """The image height in retail px of count stacked chevrons."""
-    return round(5 + (count - 1) * UNIT_CHEVRON_STEP)
-
-
-def unit_chevrons_piece(count, w=5):
-    """count rank chevrons stacked UNIT_CHEVRON_STEP apart, each wing cut straight down at its end. The outline is the gold
-    widened by UNIT_CHEVRON_EDGE along every edge, so it meets in sharp mitres."""
-    middle = w / 2.0
-    rise = UNIT_CHEVRON_EDGE * math.hypot(1.0, UNIT_CHEVRON_SLOPE)
-
-    def sample(x, y):
-        across = abs(x - middle)
-        reach = middle - UNIT_CHEVRON_INSET
-        for i in range(count):
-            depth = y - (i * UNIT_CHEVRON_STEP + UNIT_CHEVRON_APEX + UNIT_CHEVRON_SLOPE * across)
-            if 0.0 <= depth <= UNIT_CHEVRON_BAND and across <= reach:
-                return UNIT_CHEVRON_LIGHT if depth < UNIT_CHEVRON_LIGHT_DEPTH else UNIT_CHEVRON_GOLD if depth < 0.8 else UNIT_CHEVRON_ORANGE
-            # Past the wing end the outline keeps the depth the wing has at its end, so it closes the cut square.
-            end_depth = y - (i * UNIT_CHEVRON_STEP + UNIT_CHEVRON_APEX + UNIT_CHEVRON_SLOPE * min(across, reach))
-            if -rise <= depth and end_depth <= UNIT_CHEVRON_BAND + rise and across <= reach + UNIT_CHEVRON_EDGE:
-                return UNIT_CHEVRON_OUTLINE
-        return None
-
-    return unit_smooth_piece(w, unit_chevrons_height(count), sample)
-
-
-def unit_info_pieces():
-    """The retail image names at the retail sizes in retail px."""
-    chevrons = [(f"SCVeter{count}", 5, unit_chevrons_height(count), unit_chevrons_piece(count)) for count in (1, 2, 3)]
-    return chevrons
-
-# ============================== end of the unit info section ==============================
-
-
 def pack(items, atlas_width=ATLAS_WIDTH):
     """Shelf-pack (name, w, h, texels) into the atlas in retail pixels; returns placements and atlas height."""
     order = sorted(items, key=lambda it: (-it[2], -it[1], it[0]))
@@ -1173,10 +1080,8 @@ def main():
 
     _, ini = build()
     _, ini2 = build(pieces2(), TEXTURE2_NAME, ATLAS2_WIDTH, TITLE2)
-    unit_texture, unit_ini = build(unit_info_pieces(), UNIT_INFO_TEXTURE_NAME, UNIT_INFO_ATLAS_WIDTH, UNIT_INFO_TITLE, UNIT_INFO_SCALE)
     _, icon_ini = build(icon_pieces(), ICON_TEXTURE_NAME, ICON_ATLAS_WIDTH, ICON_TITLE)
     outputs = [(ICON_INI_PATH, icon_ini.encode("ascii")),
-               (UNIT_INFO_TEXTURE_PATH, unit_texture), (UNIT_INFO_INI_PATH, unit_ini.encode("ascii")),
                (INI_PATH, ini.encode("ascii")), (INI2_PATH, ini2.encode("ascii"))]
     result = write_outputs(outputs, args.check)
     # the colours are read when the module loads, so each theme runs in its own process

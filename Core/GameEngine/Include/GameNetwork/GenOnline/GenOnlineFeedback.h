@@ -59,6 +59,31 @@ namespace GenOnlineFeedback
 		return category >= 0 && category < CATEGORY_COUNT ? keys[category] : "";
 	}
 
+	// The faction of a player's side, which is America, China or GLA for every general of that side.
+	inline int FactionOfSide(const char *side)
+	{
+		if (side == nullptr)
+		{
+			return FACTION_NONE;
+		}
+		const char *const sides[] = { "america", "china", "gla" };
+		for (int faction = 0; faction < 3; ++faction)
+		{
+			const char *a = side;
+			const char *b = sides[faction];
+			while (*a != 0 && *b != 0 && ((*a >= 'A' && *a <= 'Z') ? char(*a - 'A' + 'a') : *a) == *b)
+			{
+				++a;
+				++b;
+			}
+			if (*a == 0 && *b == 0)
+			{
+				return faction;
+			}
+		}
+		return FACTION_NONE;
+	}
+
 	inline const char *FactionKey(int faction)
 	{
 		static const char *const keys[FACTION_COUNT] = { "usa", "china", "gla", "none" };

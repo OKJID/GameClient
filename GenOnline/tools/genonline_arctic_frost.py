@@ -32,7 +32,6 @@ SEED = 66
 # Terrain heights in height units of 0.625 world units.
 WATER = 64          # water level
 BED = 34            # sea bed
-FLOE = 66           # ice floes on the water, which no unit can reach
 ICE = 68            # frozen lake and ice bridges
 LAND = 74           # snow on the arms
 PAD = 114           # plateaus of the bases
@@ -221,9 +220,8 @@ def ground(p):
     ax, y = p.ax, p.y
     bed = BED  # level, because the dolphin animation counts on the depth of the water
     if p.land > 13:
-        # Ice floes drift on the open water.
-        drift = floe_noise.fbm(ax / 24, y / 24, 2) + 0.25 * floe_noise.fbm(ax / 6 + 40, y / 6, 2)
-        return lerp(bed, FLOE, smooth((drift - 0.36) / 0.04) * smooth((p.land - 13) / 4))
+        # The open water holds no ice, so a helicopter finds nothing out there to land on.
+        return bed
     top = ICE
     if p.snow < 0:
         top = lerp(ICE, LAND + 5 * smooth(-p.snow / 16) + 1.5 * land_noise.fbm(ax / 17 + 80, y / 17, 2), smooth(-p.snow / 6))
@@ -281,7 +279,7 @@ def cell_of(x, y):
 
 
 # The engine reads these bits as impassable cells and refuses landings, parachute targets and buildings there. Cliffs
-# are closed, and so is the ground that no unit can walk to from a start position, which is the ice floes.
+# are closed, and so is any ground that no unit can walk to from a start position.
 blocked = [s > CLIFF_STEP for s in steep]
 reached = bytearray(W * H)
 todo = deque([cell_of(-BASES[0][0][0], BASES[0][0][1])])
@@ -299,6 +297,13 @@ for k in range(W * H):
     if not reached[k] and not blocked[k] and not wet(k % W, k // W):
         blocked[k] = True
         stray += 1
+# Open water and the border outside the playable area are closed too, so that no unit is landed or dropped into the sea.
+sea = 0
+for k in range(W * H):
+    i, j = k % W, k // W
+    if not blocked[k] and (wet(i, j, max) or not (sb <= i < W - sb and sb <= j < H - sb)):
+        blocked[k] = True
+        sea += 1
 
 # Texture classes from the lowest to the highest blend layer: name, texture cells per side.
 CLASSES = [('SnowType6', 8), ('SnowLargeType1', 12), ('SnowType7c', 8), ('SnowType1', 4), ('SnowType2', 4),
@@ -673,8 +678,7 @@ class Spacing:
         self.grid.setdefault((int(x // 8), int(y // 8)), []).append((x, y))
 
 
-# All decoration is placed in the west half and mirrored: trees in the groves, rocks at the foot of the plateaus and on
-# the ice floes.
+# All decoration is placed in the west half and mirrored: trees in the groves and rocks at the foot of the plateaus.
 woods, stones = Spacing(), Spacing()
 count = 0
 for _ in range(60000):
@@ -826,7 +830,7 @@ assert all(blocked[j * W + i] == blocked[j * W + MIRROR - 1 - i] for j in range(
 trees = sum(o['t'].startswith(('Tree', 'Bush')) for o in out_objs)
 assert trees < 3600, trees  # the engine draws 4000 trees at most
 print('size', W, H, 'objects', len(out_objs), 'blend infos', len(blendinfo) - 1, 'links', len(new_links), 'polygons', len(new_polys))
-print('trees', trees, 'other', len(out_objs) - trees, 'blocked', sum(blocked), 'stray cells closed', stray, 'smoothing rounds', rounds)
+print('trees', trees, 'other', len(out_objs) - trees, 'blocked', sum(blocked), 'stray cells closed', stray, 'sea cells closed', sea, 'smoothing rounds', rounds)
 print('dolphin pods', pods)
 print('ice ramps', [[tuple(round(v, 2) for v in d) for d in r] for r in ICE_RAMPS])
 print('resources', dict(Counter(o['t'] for o in out_objs if o['t'] in resource)))
