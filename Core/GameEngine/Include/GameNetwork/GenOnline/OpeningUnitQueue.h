@@ -4,6 +4,14 @@
 class OpeningUnitQueue
 {
 public:
+	// TRUE for a key that runs the command of the given hotkey: the command bar acts on the release of the key without
+	// a modifier, and the hotkey letter matches either case.
+	static bool isHotKeyRelease(bool released, bool modifiers, wchar_t printable, wchar_t hotKey)
+	{
+		const auto lower = [](wchar_t c) { return (c >= L'A' && c <= L'Z') ? wchar_t(c - L'A' + L'a') : c; };
+		return released && !modifiers && hotKey != 0 && lower(printable) == lower(hotKey);
+	}
+
 	bool request(unsigned capacity)
 	{
 		if (m_closed || m_pending >= capacity)
