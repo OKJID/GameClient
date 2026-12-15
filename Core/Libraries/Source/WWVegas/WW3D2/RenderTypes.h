@@ -341,6 +341,34 @@ struct RenderTerrainDraw
     RenderTerrainFiltering filtering;
 };
 
+enum RenderWaterSurface
+{
+    RenderWaterSurface_Standing,
+    RenderWaterSurface_River,
+    RenderWaterSurface_Grid
+};
+
+struct RenderShroud
+{
+    TextureClass * texture;
+    RenderWorldProjection projection;
+};
+
+// The sparkle and noise textures are used only with the water pixel shaders. The edge texture is used by rivers only
+// and uses UV1. The shroud is used by standing water and the grid only.
+struct RenderWaterDraw
+{
+    RenderWaterSurface surface;
+    TextureClass * water_texture;
+    TextureClass * sparkle_texture;
+    TextureClass * noise_texture;
+    RenderWorldProjection noise_projection;
+    TextureClass * edge_texture;
+    RenderShroud shroud;
+    bool additive;
+    bool soft_edge;
+};
+
 // Opaque handle into the backend resource table. An id of 0 is invalid.
 struct RenderResource
 {
