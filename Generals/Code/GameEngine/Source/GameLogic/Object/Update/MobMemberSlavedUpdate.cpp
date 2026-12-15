@@ -182,6 +182,7 @@ UpdateSleepTime MobMemberSlavedUpdate::update()
 
 
 #if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 The catch up crisis timer counts passes of this wait, so its bail time needs no conversion of its own.
 	if ( ++m_framesToWait < ConvertBaseFramesToFrames(16))
 #else
 	if ( ++m_framesToWait < 16)
@@ -257,11 +258,7 @@ UpdateSleepTime MobMemberSlavedUpdate::update()
 		{
 			++ m_catchUpCrisisTimer; // I'm way too far from the nexus this frame
 
-#if defined(GENONLINE)
-			if ( m_catchUpCrisisTimer > (UnsignedInt)ConvertBaseFramesToFrames(data->m_catchUpCrisisBailTime))
-#else
 			if ( m_catchUpCrisisTimer > data->m_catchUpCrisisBailTime)
-#endif
 			{
 				me->kill();
 				return UPDATE_SLEEP_NONE;
@@ -277,11 +274,7 @@ UpdateSleepTime MobMemberSlavedUpdate::update()
 //				}
 //				m_catchUpCrisisTimer = 0;
 			}
-#if defined(GENONLINE)
-			else if ( m_catchUpCrisisTimer > (UnsignedInt)ConvertBaseFramesToFrames(data->m_catchUpCrisisBailTime)/3 )
-#else
 			else if ( m_catchUpCrisisTimer > data->m_catchUpCrisisBailTime/3 )
-#endif
 			{
 				myAI->aiMoveToPosition( master->getPosition(), CMD_FROM_AI ); // NASTY BEEHIVE EFFECT
 			}

@@ -339,7 +339,13 @@ Bool Thing::isSignificantlyAboveTerrain() const
 {
 	// If it's high enough that it will take more than 3 frames to return to the ground,
 	// then it's significantly airborne.  jba
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 The airborne height covers three base frames of falling, like the locomotor check.
+	const Real AIRBORNE_FRAMES = 3.0f * (Real)LOGICFRAMES_PER_BASEFRAME;
+	return (getHeightAboveTerrain() > -(AIRBORNE_FRAMES*AIRBORNE_FRAMES)*TheGlobalData->m_gravity);
+#else
 	return (getHeightAboveTerrain() > -(3*3)*TheGlobalData->m_gravity);
+#endif
 }
 
 
