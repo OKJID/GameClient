@@ -32,7 +32,9 @@
 #include "Common/GOUIColors.h"
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GadgetStaticText.h"
+#include "GameClient/GadgetListBox.h"
 #include "GameClient/GadgetTextEntry.h"
+#include "GameClient/GenOnlineTextEntryEdit.h"
 #include "GameClient/GameWindowTransitions.h"
 #include "GameClient/GameText.h"
 #include "GameClient/GameWindowManager.h"
@@ -77,7 +79,7 @@ struct Dialog
 };
 
 Dialog s_dialog;
-// The description is typed in a one line field and drawn as a box of wrapped lines.
+// The description is typed in a one line field and drawn as a box of wrapped lines in which Enter starts a new line.
 DisplayString *s_descriptionText = nullptr;
 UnicodeString s_descriptionShown;
 UnicodeString s_descriptionHint;
@@ -180,7 +182,18 @@ void drawDescription(GameWindow *window, WinInstanceData *instData)
 	window->winGetSize(&width, &height);
 	const Bool focused = TheWindowManager->winGetFocus() == window;
 	TheDisplay->drawFillRect(x, y, width, height, GOUIColor(GOUICOLOR_FIELD_FILL, GameMakeColor(6, 8, 18, 255)));
-	TheDisplay->drawOpenRect(x, y, width, height, 1.0f, GOUIColor(focused ? GOUICOLOR_HILITE : GOUICOLOR_LINE_HILITE, GameMakeColor(40, 96, 220, 255)));
+	// The frame keeps the look of the fields around it in every state, since the caret already marks the focus.
+	const Color edge = GOUIColor(GOUICOLOR_LINE_HILITE, GameMakeColor(40, 96, 220, 255));
+	const Int frame = GadgetListBoxGetKitScrollLineWidth();
+	if (frame > 0)
+	{
+		GadgetListBoxDrawKitFrame(edge, x, y, width, height);
+	}
+	else
+	{
+		TheDisplay->drawOpenRect(x, y, width, height, 1.0f, edge);
+	}
+	const Int inset = (std::max)(1, frame);
 
 	if (s_descriptionText == nullptr && TheDisplayStringManager != nullptr)
 	{
@@ -218,10 +231,10 @@ void drawDescription(GameWindow *window, WinInstanceData *instData)
 		s_descriptionText->setText(text);
 	}
 	IRegion2D clip;
-	clip.lo.x = x + 1;
-	clip.lo.y = y + 1;
-	clip.hi.x = x + width - 1;
-	clip.hi.y = y + height - 1;
+	clip.lo.x = x + inset;
+	clip.lo.y = y + inset;
+	clip.hi.x = x + width - inset;
+	clip.hi.y = y + height - inset;
 	s_descriptionText->setClipRegion(&clip);
 	Int textWidth, textHeight;
 	s_descriptionText->getSize(&textWidth, &textHeight);
@@ -344,7 +357,11 @@ WindowMsgHandledType dialogSystem(GameWindow *window, UnsignedInt msg, WindowMsg
 		return MSG_HANDLED;
 	}
 	case GEM_EDIT_DONE:
-		// Enter in the description box does not send, so a report goes out only from the Send report button.
+		// Enter in the description box starts a new line, so a report goes out only from the Send report button.
+		if ((GameWindow *)mData1 == s_dialog.description)
+		{
+			GenOnlineTextEntryInsertLineBreak(s_dialog.description);
+		}
 		return MSG_HANDLED;
 	}
 	return MSG_IGNORED;

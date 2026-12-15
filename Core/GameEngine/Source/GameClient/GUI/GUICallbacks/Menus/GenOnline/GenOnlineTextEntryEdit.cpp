@@ -199,15 +199,10 @@ void replaceRange(GameWindow *window, EntryData *e, Int from, Int to, WideChar c
 }
 }
 
-Bool GenOnlineTextEntryInsertChar(GameWindow *window, WideChar ch)
+static Bool insertAtCaret(GameWindow *window, WideChar ch)
 {
 	EntryData *e = entryData(window);
-	if (e == nullptr)
-	{
-		return FALSE;
-	}
-	// Ctrl with Backspace reaches the window as the delete control character, which is not text to insert.
-	if (ch < L' ' || ch == 0x7F || !takesInput(window))
+	if (e == nullptr || !takesInput(window))
 	{
 		return FALSE;
 	}
@@ -222,6 +217,21 @@ Bool GenOnlineTextEntryInsertChar(GameWindow *window, WideChar ch)
 	}
 	replaceRange(window, e, from, to, ch);
 	return TRUE;
+}
+
+Bool GenOnlineTextEntryInsertChar(GameWindow *window, WideChar ch)
+{
+	// Ctrl with Backspace reaches the window as the delete control character, which is not text to insert.
+	if (ch < L' ' || ch == 0x7F)
+	{
+		return FALSE;
+	}
+	return insertAtCaret(window, ch);
+}
+
+Bool GenOnlineTextEntryInsertLineBreak(GameWindow *window)
+{
+	return insertAtCaret(window, L'\n');
 }
 
 Bool GenOnlineTextEntryKey(GameWindow *window, UnsignedInt key, UnsignedInt state)
