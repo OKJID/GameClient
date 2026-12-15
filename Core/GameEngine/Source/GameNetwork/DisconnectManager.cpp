@@ -37,6 +37,7 @@
 #if defined(GENONLINE)
 #include "../GenOnlineInclude.h"
 #include "GameNetwork/GenOnline/GenOnlineMatchEvents.h"
+#include "GameNetwork/GenOnline/LeaveOrder.h"
 #endif
 
 #if defined(GENONLINE)
@@ -1138,6 +1139,10 @@ Bool DisconnectManager::isLeftPlayerConnected(ConnectionManager *conMgr) {
 	for (Int i = 0; i < MAX_SLOTS; ++i) {
 		Int transSlot = translatedSlotPosition(i, conMgr->getLocalPlayerID());
 		if ((transSlot != -1) && (m_playerLeft[transSlot] == TRUE) && (conMgr->isPlayerConnected(i) == TRUE)) {
+			// GenOnline @bugfix arcticdolphin 15/12/2026 A player whose own leave order arrived leaves on that frame like any other command, so the game runs on to it.
+			if (LeaveOrderPending(conMgr->getLeaveOrderFrame(i), TheGameLogic->getFrame())) {
+				continue;
+			}
 			return TRUE;
 		}
 	}

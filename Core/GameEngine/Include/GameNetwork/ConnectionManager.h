@@ -158,6 +158,10 @@ public:
 	Bool isPacketRouter();
 
 	Bool isPlayerConnected( Int playerID );
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 The frame a player's own leave order runs on, 0 until that order arrives.
+	UnsignedInt getLeaveOrderFrame( Int playerID ) const;
+#endif
 
 	void notifyOthersOfCurrentFrame(Int frame);
 	void sendFrameDataToPlayer(UnsignedInt playerID, UnsignedInt startingFrame);
@@ -318,6 +322,7 @@ private:
 	Bool noteSecurityDrop();
 	Bool m_loggedSenderUnavailable;
 	Int m_securityDrops;
+	UnsignedInt m_leaveOrderFrame[MAX_SLOTS];	///< The frame of each player's own leave order, 0 until it arrives.
 	void resetRecentCommandIds();
 
 	// Frames with commands and chat that a peer passes on for another player need the signature of that player.
