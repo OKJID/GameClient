@@ -109,7 +109,12 @@ void LookAtTranslator::stopScrolling()
 {
 	m_isScrolling = false;
 	TheInGameUI->setScrolling( FALSE );
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 An area selection that runs on keeps the mouse, so no window takes the release that ends it.
+	TheTacticalView->setMouseLock( TheInGameUI->isSelecting() );
+#else
 	TheTacticalView->setMouseLock( FALSE );
+#endif
 	TheMouse->setCursor(prevCursor);
 	m_scrollType = SCROLL_NONE;
 
