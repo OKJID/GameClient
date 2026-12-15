@@ -207,6 +207,24 @@ void Win32GameEngine::releaseInputForModalLoop()
 }
 
 #endif
+#if defined(GENONLINE)
+// GenOnline @bugfix arcticdolphin 12/12/2026 A game without focus presents composed, so a variable refresh rate monitor does not run the desktop at the frame rate of the game.
+static void updatePresentMode(HWND window, Bool active)
+{
+	static Bool wasActive = TRUE;
+	static UnsignedInt inactiveSince = 0;
+
+	if (window == nullptr)
+		return;
+
+	if (wasActive && !active)
+		inactiveSince = ::GetTickCount();
+	wasActive = active;
+
+	DX8Wrapper::Set_GenOnline_Composed(DX8Wrapper::Should_Present_Composed(::IsIconic(window) != FALSE, active != FALSE, active ? 0 : ::GetTickCount() - inactiveSince));
+}
+
+#endif
 //-------------------------------------------------------------------------------------------------
 /** Update the game engine by updating the GameClient and
 	* GameLogic singletons. */
@@ -227,8 +245,7 @@ void Win32GameEngine::update()
 #endif
 	extern HWND ApplicationHWnd;
 #if defined(GENONLINE)
-	// GenOnline @bugfix arcticdolphin 02/12/2026 A minimized borderless window presents composed, so the monitor leaves its fullscreen refresh mode.
-	DX8Wrapper::Set_GenOnline_Minimized(ApplicationHWnd && ::IsIconic(ApplicationHWnd));
+	updatePresentMode(ApplicationHWnd, isActive());
 #endif
 	if (ApplicationHWnd && ::IsIconic(ApplicationHWnd)) {
 		while (ApplicationHWnd && ::IsIconic(ApplicationHWnd)) {
@@ -266,7 +283,7 @@ void Win32GameEngine::update()
 		}
 
 #if defined(GENONLINE)
-		DX8Wrapper::Set_GenOnline_Minimized(ApplicationHWnd && ::IsIconic(ApplicationHWnd));
+		updatePresentMode(ApplicationHWnd, isActive());
 #endif
     // When we are alt-tabbed out... the MilesAudioManager seems to go into a coma sometimes
     // and not regain focus properly when we come back. This seems to wake it up nicely.
