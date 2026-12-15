@@ -54,6 +54,9 @@
 #include "GameClient/Keyboard.h"
 #include "GameClient/SelectionInfo.h"
 #include "GameClient/SelectionXlat.h"
+#if defined(GENONLINE)
+#include "GameClient/GenOnlineStaleSelection.h"
+#endif
 #include "GameClient/TerrainVisual.h"
 
 
@@ -350,6 +353,27 @@ GameMessageDisposition SelectionTranslator::translateGameMessage(const GameMessa
 {
 	GameMessageDisposition disp = KEEP_MESSAGE;
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 A window that takes the release of the left button leaves the area selection running with
+	// its box on screen, so the selection ends here once the mouse has the button up for a second frame.
+	if( msg->getType() == GameMessage::MSG_FRAME_TICK )
+	{
+		static Int staleFrames = 0;
+		const Bool buttonIsUp = TheMouse != nullptr && TheMouse->getMouseStatus()->leftState == MBS_Up;
+		staleFrames = GenOnlineStaleSelection::CountFrames( staleFrames, m_leftMouseButtonIsDown || m_dragSelecting, buttonIsUp );
+		if( GenOnlineStaleSelection::IsStale( staleFrames ) )
+		{
+			staleFrames = 0;
+			m_leftMouseButtonIsDown = FALSE;
+			m_dragSelecting = FALSE;
+			TheTacticalView->setMouseLock( FALSE );
+			TheInGameUI->setSelecting( FALSE );
+			TheInGameUI->endAreaSelectHint(nullptr);
+		}
+		return KEEP_MESSAGE;
+	}
+
+#endif
 	if(	!TheInGameUI->getInputEnabled() )
 	{
 		//Keep the message so the other translators (WindowXlat) can handle.

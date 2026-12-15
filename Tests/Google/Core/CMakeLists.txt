@@ -21,6 +21,7 @@ set(COREI_GOOGLETEST_SRC
     GameEngine/GameClient/GenOnlineMotdTest.cpp
     GameEngine/GameClient/GenOnlineRankProgressTest.cpp
     GameEngine/GameClient/GenOnlineScrollScaleTest.cpp
+    GameEngine/GameClient/GenOnlineStaleSelectionTest.cpp
     GameEngine/GameClient/GenOnlineTransitionMissingWindowTest.cpp
     GameEngine/GameClient/GenOnlineWhisperParseTest.cpp
     GameEngine/GameLogic/GenOnlineFireIntervalTest.cpp
