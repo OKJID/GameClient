@@ -36,6 +36,7 @@
 #include "GameNetwork/GameSpy/GSConfig.h"
 #if defined(GENONLINE)
 #include "../GenOnlineInclude.h"
+#include "GameNetwork/GenOnline/GenOnlineMatchEvents.h"
 #endif
 
 #if defined(GENONLINE)
@@ -768,6 +769,10 @@ void DisconnectManager::processDisconnectScreenOff(NetCommandMsg *msg, Connectio
 void DisconnectManager::applyDisconnectVote(Int slot, UnsignedInt frame, Int fromSlot, ConnectionManager *conMgr) {
 	m_playerVotes[slot][fromSlot].vote = TRUE;
 	m_playerVotes[slot][fromSlot].frame = frame;
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 14/12/2026 The service hears every vote this client counted.
+	GenOnlineNoteDisconnectVote(fromSlot, slot, frame);
+#endif
 	Int numVotes = countVotesForPlayer(slot);
 	DEBUG_LOG(("DisconnectManager::applyDisconnectVote - added a vote to disconnect slot %d, from slot %d, for frame %d, current votes are %d", slot, fromSlot, frame, numVotes));
 	Int transSlot = translatedSlotPosition(slot, conMgr->getLocalPlayerID());
@@ -971,6 +976,21 @@ void DisconnectManager::disconnectPlayer(Int slot, ConnectionManager *conMgr) {
 	if ((slot < 0) || (slot >= (MAX_SLOTS))) {
 		return;
 	}
+
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 14/12/2026 The service hears who was removed and why, which only the local log held.
+	{
+		const Int seenSlot = translatedSlotPosition(slot, conMgr->getLocalPlayerID());
+		const Bool seen = seenSlot != -1;
+		Bool ownLeave = FALSE;
+		Bool leaveNotice = FALSE;
+#if !RETAIL_COMPATIBLE_NETWORKING
+		ownLeave = seen && m_ownLeaveReceived[seenSlot];
+		leaveNotice = seen && m_playerLeft[seenSlot];
+#endif
+		GenOnlineNotePlayerRemoved(slot, GenOnlineRemovalReason(ownLeave, seen && isPlayerVotedOut(seenSlot, conMgr), leaveNotice, seen && hasPlayerTimedOut(seenSlot)));
+	}
+#endif
 
 	if (TheGameInfo)
 	{

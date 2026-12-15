@@ -455,6 +455,12 @@ inline std::string RestMatchResultPath(int64_t matchID)
 	return "/api/v1/matches/" + std::to_string(matchID) + "/results/me";
 }
 
+// POST adds what the caller saw decide the match. Safe to repeat, the service keeps one event per seq of a caller.
+inline std::string RestMatchEventsPath(int64_t matchID)
+{
+	return "/api/v1/matches/" + std::to_string(matchID) + "/events";
+}
+
 // POST tells the service how the upload of one file of the caller ended. Safe to repeat, the first failure reason is kept.
 inline std::string RestMatchFileReportPath(int64_t matchID)
 {
@@ -546,6 +552,42 @@ struct ConnectionReportBody : WireObject
 		v("transport", transport);
 		v("ip_version", ip_version);
 		v("attempt", attempt);
+		v("events", events);
+	}
+};
+
+struct MatchEventBody : WireObject
+{
+	// Counts from 1 per caller and match, in the order the caller saw the events.
+	int seq = 0;
+	// player_removed, vote or desync
+	std::string type;
+	int64_t frame = 0;
+	// The removed player or the player voted against.
+	std::optional<int64_t> subject_user_id;
+	// The voter.
+	std::optional<int64_t> actor_user_id;
+	// left, voted_out, connection_closed, timed_out or removed_by_router, only with player_removed
+	std::optional<std::string> reason;
+
+	template <class V> void Fields(V& v)
+	{
+		v("seq", seq);
+		v("type", type);
+		v("frame", frame);
+		v("subject_user_id", subject_user_id);
+		v("actor_user_id", actor_user_id);
+		v("reason", reason);
+	}
+};
+
+// POST /api/v1/matches/:id/events
+struct MatchEventsBody : WireObject
+{
+	std::vector<MatchEventBody> events;
+
+	template <class V> void Fields(V& v)
+	{
 		v("events", events);
 	}
 };

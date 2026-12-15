@@ -211,6 +211,7 @@ list(APPEND GAMEENGINE_SRC
     Include/GameNetwork/GenOnline/GenOnlineRealtimeBridge.h
     Include/GameNetwork/GenOnline/WifiLowLatency.h
     Include/GameNetwork/GenOnline/GenOnlineSlots.h
+    Include/GameNetwork/GenOnline/GenOnlineMatchEvents.h
     Source/GameNetwork/GenOnline/CredentialStore.cpp
     Source/GameNetwork/GenOnline/DiscordRichPresence.cpp
     Source/GameNetwork/GenOnline/GenOnlineHelpers.cpp
@@ -218,6 +219,7 @@ list(APPEND GAMEENGINE_SRC
     Source/GameNetwork/GenOnline/GenOnlineSlots.cpp
     Include/GameNetwork/GenOnline/GenOnlineMemoryLog.h
     Source/GameNetwork/GenOnline/GenOnlineMemoryLog.cpp
+    Source/GameNetwork/GenOnline/GenOnlineMatchEvents.cpp
     Source/GameNetwork/GenOnline/ProxyLogin.cpp
     Source/GameNetwork/GenOnline/ServiceConnectionPolicy.cpp
     Source/GameNetwork/GenOnline/ServiceEndpointPolicy.cpp

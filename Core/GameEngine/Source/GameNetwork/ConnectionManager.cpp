@@ -68,6 +68,7 @@
 #include "GameClient/GUI/ChatMentions.h"
 #include "GameNetwork/GenOnline/GenOnlineModeration.h"
 #include "GameNetwork/GenOnline/RunAheadCeiling.h"
+#include "GameNetwork/GenOnline/GenOnlineMatchEvents.h"
 #include "GameClient/GenOnlineChatWrap.h"
 
 #include <algorithm>
@@ -2316,6 +2317,8 @@ PlayerLeaveCode ConnectionManager::processPlayerLeave(NetPlayerLeaveCommandMsg *
 #if defined(GENONLINE)
 	// the network layer carries quit and disconnect as the same synchronized leave command
 	LocalApiLivePlayerLeftSlot(playerID, "left");
+	// GenOnline @feature arcticdolphin 14/12/2026 The service hears a leave from every client that processed it.
+	GenOnlineNotePlayerRemoved(playerID, "left");
 #endif
 	if ((playerID != m_localSlot) && (m_connections[playerID] != nullptr)) {
 		DEBUG_LOG(("ConnectionManager::processPlayerLeave() - setQuitting() on player %d on frame %d", playerID, TheGameLogic->getFrame()));
