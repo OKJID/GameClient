@@ -74,6 +74,7 @@ public:
 		}
 
 		m_frameMetrics.SeedLatencyData(highestLatency);
+		m_ctlStartRttMs = (highestLatency > m_ctlStartRttMs) ? highestLatency : m_ctlStartRttMs;
 	}
 #endif
 
@@ -405,6 +406,8 @@ private:
 	Bool m_ctlScreenshotSeen;			///< Router: a report since the last decision was flagged as holding a screenshot capture.
 	Bool m_ctlSeeded;
 	Int m_ctlSeedWait;
+	Int m_ctlStartRttMs;				///< The highest round trip the match start measured over every player pair, the router sees only its own links later.
+	Int m_ctlLastCeiling;				///< Router: the latency ceiling of the last decision in frames, logged when it changes.
 	Int m_ctlMin[MAX_SLOTS][MAX_SLOTS];	///< Router: lowest cushion of the reports since the last decision, [reporting player][sender].
 	Int m_ctlReportLate[MAX_SLOTS];		///< Router: late commands per reporting player since the last decision.
 	Int m_ctlReportStall[MAX_SLOTS];	///< Router: the same stall ms per reporting player since the last decision, the decision uses the largest of them.
@@ -434,6 +437,7 @@ public:
 	void noteRunAheadApplied(Int oldRunAhead, Int newRunAhead);	///< The run ahead command took effect on this frame.
 	Int getRunAheadFloor() const;		///< The configured minimum, or the send interval frames + 3
 	Int getRunAheadCap() const;	///< The run ahead cap in frames, input_delay.max_frames.
+	Int getRunAheadCeiling(Int floorRunAhead);	///< Router: the cap or the latency ceiling of input_delay.ceiling_percent, the lower of the two.
 	Bool acceptsRunAhead(Int runAhead) const;	///< An online match takes a run ahead between its floor and cap (0 only while alone).
 	Int computeStartRunAhead(Real roundTripMs, Bool oneWay) const;	///< The run ahead in frames estimateRunAheadMs asks for, between the floor and the cap.
 	Bool isDirectSendActive(Bool atStart = FALSE);		///< send.direct is on and every peer connection is up, atStart looks at the links right now and counts every peer in, before the match runs nobody is out

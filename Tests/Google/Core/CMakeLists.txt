@@ -57,6 +57,8 @@ set(COREI_GOOGLETEST_SRC
     GameEngine/GameNetwork/GenOnline/GenOnlineChannelChatAuthorTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineOlderHistoryTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineLinkHealthTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineRunAheadCeilingTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineRunAheadSpikeControllerTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineObserverChatTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineMatchPrivateMessageTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineGlobalStatsTest.cpp

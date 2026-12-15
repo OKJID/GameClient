@@ -67,6 +67,7 @@
 #include "../GenOnlineInterfaces.h"
 #include "GameClient/GUI/ChatMentions.h"
 #include "GameNetwork/GenOnline/GenOnlineModeration.h"
+#include "GameNetwork/GenOnline/RunAheadCeiling.h"
 #include "GameClient/GenOnlineChatWrap.h"
 
 #include <algorithm>
@@ -421,6 +422,8 @@ void ConnectionManager::init()
 	m_ctlScreenshotSeen = FALSE;
 	m_ctlSeeded = FALSE;
 	m_ctlSeedWait = 0;
+	m_ctlStartRttMs = 0;
+	m_ctlLastCeiling = 0;
 	m_ctlIgnoreUntil = 0;
 	m_ctlChangeTime = 0;
 	m_ctlLastPairTime = 0;
@@ -727,6 +730,24 @@ Real ConnectionManager::estimateRunAheadMs(Real roundTripMs, const NetworkSettin
 
 Int ConnectionManager::getRunAheadCap() const {
 	return runAheadCap(m_networkSettings);
+}
+
+// GenOnline @tweak arcticdolphin 13/12/2026 Stalls raised the input delay to the cap in matches whose latency needed half of it.
+Int ConnectionManager::getRunAheadCeiling(Int floorRunAhead) {
+	const NetworkSettings::InputDelay &config = m_networkSettings.input_delay;
+	const Int cap = runAheadCap(m_networkSettings);
+	// The probes cover the links of the router only, so the round trip of the start exchange stays the lower bound.
+	const Real liveLatency = getLiveProbeLatency();
+	const Real liveRttMs = ((liveLatency > 0.0f) ? liveLatency : getMaximumLatency()) * 1000.0f;
+	const Real rttMs = std::max(liveRttMs, (Real)m_ctlStartRttMs);
+	const Real frameMs = 1000.0f / (Real)LOGICFRAMES_PER_SECOND;
+	const Real estimateMs = estimateRunAheadMs(rttMs, m_networkSettings.send, config, usesOneWayRunAhead());
+	const Int ceiling = RunAheadLatencyCeiling(config.ceiling_percent, (rttMs > 0.0f) ? estimateMs : 0.0f, frameMs, floorRunAhead, cap);
+	if (ceiling != m_ctlLastCeiling) {
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[CONTROLLER] ceiling %d->%d frames (rtt %dms, %d%% of %dms)", m_ctlLastCeiling, ceiling, (Int)rttMs, config.ceiling_percent, (Int)estimateMs);
+		m_ctlLastCeiling = ceiling;
+	}
+	return ceiling;
 }
 
 Bool ConnectionManager::acceptsRunAhead(Int runAhead) const {
@@ -3088,7 +3109,7 @@ void ConnectionManager::updateControllerOutage(time_t now) {
 /** Router: run ahead from the lowest cushion sum of the pairs (plus margin) and the stalls, via RunAheadSpikeController. */
 Int ConnectionManager::decideControllerRunAhead(Int oldRunAhead, Int formulaRunAhead, Int floorRunAhead, time_t now, Int decreaseAfter) {
 	const NetworkSettings::InputDelay &config = m_networkSettings.input_delay;
-	const Int cap = runAheadCap(m_networkSettings);
+	const Int cap = getRunAheadCeiling(floorRunAhead);
 	m_fastDropStep = FALSE;
 	const Int margin = config.margin_frames;
 	const Int noCushion = NetRunAheadMetricsCommandMsg::NO_CUSHION;
@@ -3236,6 +3257,7 @@ Int ConnectionManager::decideControllerRunAhead(Int oldRunAhead, Int formulaRunA
 	// 2 R minus the sum of frames are missing over the pair, half of it per direction, plus the margin each direction keeps
 	const Int twiceShort = 2 * oldRunAhead - minSum;
 	Int need = havePair ? (((twiceShort >= 0) ? ((twiceShort + 1) / 2) : -((-twiceShort) / 2)) + margin) : 0;
+	const Int cushionNeed = need;
 	if (stalled) {
 		need = std::max(need, oldRunAhead + (Int)ceil(stallMs / frameMs) + margin);
 	}
@@ -3267,7 +3289,7 @@ Int ConnectionManager::decideControllerRunAhead(Int oldRunAhead, Int formulaRunA
 				jitterMs = std::max(jitterMs, kvPair.second.m_probeStats.getJitter());
 			}
 		}
-		const RunAheadSpikeController::Decision d = m_spikeController.onWindow(now, windowMs, need, stalled, stalled ? stallMs : 0, jitterMs, oldRunAhead, margin, frameMs, floorRunAhead, cap, config.fast_recovery, slowSlot >= 0);
+		const RunAheadSpikeController::Decision d = m_spikeController.onWindow(now, windowMs, need, cushionNeed, stalled, stalled ? stallMs : 0, jitterMs, oldRunAhead, margin, frameMs, floorRunAhead, cap, config.fast_recovery, slowSlot >= 0);
 		static const char *const s_reasonNames[] = { "hold", "baseline", "cover", "uncover", "congestion" };
 		static const Int s_reasonCodes[] = { NetworkOverlayInfo::CTL_HOLD, NetworkOverlayInfo::CTL_BASELINE, NetworkOverlayInfo::CTL_COVER, NetworkOverlayInfo::CTL_UNCOVER, NetworkOverlayInfo::CTL_CONGESTION };
 		newRunAhead = d.runAhead;
@@ -3280,7 +3302,8 @@ Int ConnectionManager::decideControllerRunAhead(Int oldRunAhead, Int formulaRunA
 		m_ctlLastSpikeSizeMs = d.spikeSizeMs;
 		m_ctlLastInSpike = d.inSpike;
 	}
-	newRunAhead = clamp<Int>(floorRunAhead, newRunAhead, cap);
+	newRunAhead = clamp<Int>(floorRunAhead, newRunAhead, runAheadCap(m_networkSettings));
+	newRunAhead = std::max<Int>(floorRunAhead, RunAheadStepToCeiling(oldRunAhead, newRunAhead, cap));
 	m_ctlLastReason = reasonCode;
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[CONTROLLER] R %d->%d reason=%s need=%d minS=%d pair=%d-%d late=%d stallms=%d",
 		oldRunAhead, newRunAhead, reason, need, havePair ? minSum : (Int)NetworkOverlayInfo::NO_PAIR_SUM, pairA, pairB, late, stallMs);
