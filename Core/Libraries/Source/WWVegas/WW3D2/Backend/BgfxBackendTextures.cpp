@@ -1747,6 +1747,49 @@ static bool UploadBgfxTextureMips(TextureClass *tex2d,
     return true;
 }
 
+static bool GetTailMipLevelLayout(bgfx::TextureFormat::Enum bgfxFmt, unsigned width, unsigned height,
+    TextureLevelCopyLayout *outLayout)
+{
+    TextureLevelCopyLayout layout;
+    layout.isCompressed = IsCompressedBgfxFormat(bgfxFmt);
+    if (layout.isCompressed)
+    {
+        layout.expectedPitch = DXT_SurfacePitch(width, (bgfxFmt == bgfx::TextureFormat::BC1) ? 8 : 16);
+        layout.numRows = DXT_SurfaceRows(height);
+    }
+    else
+    {
+        layout.expectedPitch = width * GetBytesPerPixel(bgfxFmt);
+        layout.numRows = height;
+    }
+    layout.totalBytes = layout.expectedPitch * layout.numRows;
+    *outLayout = layout;
+    return layout.totalBytes > 0;
+}
+
+// Fills a mip level below the last authored one by nearest sampling of the last authored
+// level, in whole blocks for compressed formats.
+static void FillTailMipLevel(bgfx::TextureFormat::Enum bgfxFmt,
+    const uint8_t *src, const TextureLevelCopyLayout &srcLayout,
+    uint8_t *dst, const TextureLevelCopyLayout &dstLayout)
+{
+    const unsigned unitBytes = srcLayout.isCompressed
+        ? ((bgfxFmt == bgfx::TextureFormat::BC1) ? 8u : 16u)
+        : GetBytesPerPixel(bgfxFmt);
+    const unsigned srcCols = srcLayout.expectedPitch / unitBytes;
+    const unsigned dstCols = dstLayout.expectedPitch / unitBytes;
+    for (unsigned row = 0; row < dstLayout.numRows; ++row)
+    {
+        const unsigned srcRow = row * srcLayout.numRows / dstLayout.numRows;
+        for (unsigned col = 0; col < dstCols; ++col)
+        {
+            const unsigned srcCol = col * srcCols / dstCols;
+            std::memcpy(dst + row * dstLayout.expectedPitch + col * unitBytes,
+                src + srcRow * srcLayout.expectedPitch + srcCol * unitBytes, unitBytes);
+        }
+    }
+}
+
 // TheSuperHackers @bugfix bobtista 02/07/2026 Mid-game textures reusing freed GPU memory
 // (e.g. "_n" night textures) rendered stale on Metal via create-empty + updateTexture2D;
 // create immutably with data up front. Atlas-rebuild variants keep the mutable path.
@@ -1773,10 +1816,17 @@ static bool TryCreateImmutableBaseMip(TextureClass *tex2d,
         return false;
     }
     // createTexture2D with mem and _hasMips=true expects the complete mip chain.
-    // Only claim mips when we actually hold every level; otherwise upload the base
-    // level alone (still immutable, so the Metal upload lands).
-    const bool completeChain = (levels == GetFullMipCount(baseW, baseH)) && levels > 1;
-    const unsigned useLevels = completeChain ? levels : 1;
+    // GenOnline @bugfix bobtista 15/12/2026 DXT chains stop at 4x4, so the levels below the last authored one are filled from it instead of dropping every mip, which D3D9 keeps.
+    const unsigned fullLevels = GetFullMipCount(baseW, baseH);
+    bool completeChain = levels > 1 && levels <= fullLevels;
+    for (unsigned mip = 1; completeChain && mip < levels; ++mip)
+    {
+        const unsigned expectedW = (baseW >> mip) > 0 ? (baseW >> mip) : 1;
+        const unsigned expectedH = (baseH >> mip) > 0 ? (baseH >> mip) : 1;
+        completeChain = mips[mip].Width == expectedW && mips[mip].Height == expectedH;
+    }
+    const unsigned authoredLevels = completeChain ? levels : 1;
+    const unsigned useLevels = completeChain ? fullLevels : 1;
     if (useLevels > 16)
     {
         return false;
@@ -1786,9 +1836,21 @@ static bool TryCreateImmutableBaseMip(TextureClass *tex2d,
     uint64_t totalBytes64 = 0;
     for (unsigned mip = 0; mip < useLevels; ++mip)
     {
-        if (!GetTextureLevelCopyLayout(plan.uploadFormat, mips[mip], &layouts[mip]))
+        if (mip < authoredLevels)
         {
-            return false;
+            if (!GetTextureLevelCopyLayout(plan.uploadFormat, mips[mip], &layouts[mip]))
+            {
+                return false;
+            }
+        }
+        else
+        {
+            const unsigned tailW = (baseW >> mip) > 0 ? (baseW >> mip) : 1;
+            const unsigned tailH = (baseH >> mip) > 0 ? (baseH >> mip) : 1;
+            if (!GetTailMipLevelLayout(plan.uploadFormat, tailW, tailH, &layouts[mip]))
+            {
+                return false;
+            }
         }
         totalBytes64 += layouts[mip].totalBytes;
         if (totalBytes64 > std::numeric_limits<uint32_t>::max())
@@ -1806,9 +1868,19 @@ static bool TryCreateImmutableBaseMip(TextureClass *tex2d,
         return false;
     }
     uint32_t offset = 0;
+    uint32_t lastAuthoredOffset = 0;
     for (unsigned mip = 0; mip < useLevels; ++mip)
     {
-        CopyTextureLevelData(tex2d, plan.uploadFormat, mips[mip], layouts[mip], packed->data + offset);
+        if (mip < authoredLevels)
+        {
+            CopyTextureLevelData(tex2d, plan.uploadFormat, mips[mip], layouts[mip], packed->data + offset);
+            lastAuthoredOffset = offset;
+        }
+        else
+        {
+            FillTailMipLevel(plan.uploadFormat, packed->data + lastAuthoredOffset, layouts[authoredLevels - 1],
+                packed->data + offset, layouts[mip]);
+        }
         offset += layouts[mip].totalBytes;
         g_stats.textureCopies++;
     }
