@@ -25,6 +25,7 @@ set(COREI_GOOGLETEST_SRC
     GameEngine/GameClient/GenOnlineWhisperParseTest.cpp
     GameEngine/GameLogic/GenOnlineFireIntervalTest.cpp
     GameEngine/GameLogic/GenOnlineLogicRateTest.cpp
+    GameEngine/GameLogic/GenOnlineQuickPathRuleTest.cpp
     GameEngine/GameLogic/PathfindHierarchyTest.cpp
     GameEngine/GameLogic/PathfindTieBreakingTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineSlotValidationTest.cpp

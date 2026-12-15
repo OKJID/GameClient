@@ -54,6 +54,9 @@
 
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
+#if defined(GENONLINE)
+#include "GameLogic/Pathfinder/GenOnlineQuickPathRule.h"
+#endif
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
@@ -1709,6 +1712,14 @@ Bool AIUpdateInterface::computePath( PathfindServicesInterface *pathServices, Co
 	{
 		return computeQuickPath(destination);
 	}
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 13/12/2026 A fire wall segment inside a structure stalled the game with a search of the whole map.
+	const PathfindCell *startCell = TheAI->pathfinder()->getCell(getObject()->getLayer(), getObject()->getPosition());
+	if (startCell != nullptr && GenOnlineUsesQuickPathFromCell(getObject()->isKindOf(KINDOF_NO_COLLIDE), startCell->getType()))
+	{
+		return computeQuickPath(destination);
+	}
+#endif
 	m_retryPath = false;
 	Region3D extent;
 	TheTerrainLogic->getMaximumPathfindExtent(&extent);
