@@ -687,7 +687,15 @@ void Player::update()
 			{
 				continue;
 			}
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 16/12/2026 The generic team scripts run once per base frame, as the map scripts.
+			if( TheGameLogic->IsBaseFrame() )
+			{
+				team->updateGenericScripts();
+			}
+#else
 			team->updateGenericScripts();
+#endif
 		}
 	}
 

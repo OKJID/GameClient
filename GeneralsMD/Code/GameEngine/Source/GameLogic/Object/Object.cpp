@@ -2620,7 +2620,12 @@ Bool Object::didEnterOrExit() const
 	// enter/exits detected in ObjectUpdate on frame N
 	// won't be noticed by the ScriptEngine till frame N+1.
 	UnsignedInt now = TheGameLogic->getFrame();
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The scripts run once per base frame, so they notice what happened since their last run one base frame ago.
+	return m_enteredOrExitedFrame <= now && m_enteredOrExitedFrame + LOGICFRAMES_PER_BASEFRAME >= now;
+#else
 	return m_enteredOrExitedFrame == now || m_enteredOrExitedFrame == now - 1;
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2733,8 +2738,14 @@ void Object::setTriggerAreaFlagsForChangeInPosition()
 	}
 
 	UnsignedInt now = TheGameLogic->getFrame();
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The enter and exit flags stay until the scripts have run after them, which is on the next base frame.
+	if (m_enteredOrExitedFrame != 0 && m_enteredOrExitedFrame < now - (now % LOGICFRAMES_PER_BASEFRAME))
+		updateTriggerAreaFlags();
+#else
 	if (m_enteredOrExitedFrame != 0 && m_enteredOrExitedFrame != now)
 		updateTriggerAreaFlags();
+#endif
 
 	// Check for exited.
 	Int i;
