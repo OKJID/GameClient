@@ -161,7 +161,7 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::TestCooperativeLevel()
 
 	// An Ex device keeps its resources, so only a display mode change asks the engine for a reset.
 	const HRESULT hr = ProxyInterfaceEx->CheckDeviceState(nullptr);
-	if (hr == S_PRESENT_MODE_CHANGED)
+	if (hr == S_PRESENT_MODE_CHANGED || ResetPending)
 		return D3DERR_DEVICENOTRESET;
 	if (FAILED(hr))
 		return hr;
@@ -287,6 +287,8 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::Reset(D3DPRESENT_PARAMETERS8 *pPresen
 		hr = ProxyInterface->Reset(&PresentParams);
 	}
 
+	ResetPending = FAILED(hr);
+
 	if (FAILED(hr))
 	{
 		GenOnlineD3D8To9LogFailure(ResetFailures, "[RENDER] d3d9ex: %s failed hr=0x%08lX windowed=%d %ux%u format=%d",
@@ -319,7 +321,10 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::Present(const RECT *pSourceRect, cons
 
 	// The engine only checks the cooperative level after a lost device, which then reports the mode change as a pending reset.
 	if (ProxyInterfaceEx != nullptr && hr == S_PRESENT_MODE_CHANGED)
+	{
+		ResetPending = true;
 		return D3DERR_DEVICELOST;
+	}
 
 	return hr;
 }
