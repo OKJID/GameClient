@@ -271,14 +271,14 @@ windows:
                                                           - {component: row_combo, name: ComboBoxDetail, span: 2}
                                                           - {component: row_label, name: ComboBoxAntiAliasingLabel}
                                                           - {component: row_combo, name: ComboBoxAntiAliasing, span: 2}
+                                                          - {component: row_label, name: ComboBoxTextureFilterLabel}
+                                                          - {component: row_combo, name: ComboBoxTextureFilter, span: 2}
                                                           - {component: row_label, name: LowResSliderLabel, text: "GUI:LowResSlider"}
                                                           - {component: row_slider, name: LowResSlider, tooltip: "TOOLTIP:LowResSlider", params: {min: 0, max: 2}}
                                                           - {component: row_value, name: LowResSliderValue}
                                                           - {component: row_label, name: ParticleCapSliderLabel, text: "GUI:ParticleCap"}
                                                           - {component: row_slider, name: ParticleCapSlider, tooltip: "TOOLTIP:ParticleCapSlider", params: {min: 100, max: 5000}}
                                                           - {component: row_value, name: ParticleCapSliderValue}
-                                                          - {component: row_label, name: CheckAdaptiveQualityLabel}
-                                                          - {component: row_check, name: CheckAdaptiveQuality, span: 2}
                                               - column:
                                                   items:
                                                     - {component: section_title, name: SectionGraphics2}
@@ -319,6 +319,12 @@ windows:
                                                           - {component: row_check, name: CheckExtraAnimations, tooltip: "TOOLTIP:ExtraAnimations"}
                                                           - {component: row_label, name: CheckNoDynamicLODLabel, text: "GUI:NoDynamicLOD"}
                                                           - {component: row_check, name: CheckNoDynamicLOD, tooltip: "TOOLTIP:NoDynamicLOD"}
+                                                          - {component: row_label, name: CheckAdaptiveQualityLabel}
+                                                          - {component: row_check, name: CheckAdaptiveQuality}
+                                                          - {component: row_label, name: CheckFxaaLabel}
+                                                          - {component: row_check, name: CheckFxaa}
+                                                          - {component: row_label, name: CheckSharpenLabel}
+                                                          - {component: row_check, name: CheckSharpen}
                                                           - ~
                                                           - ~
                                   - component: group

@@ -21,19 +21,6 @@
 
 #ifdef RTS_ZEROHOUR
 
-extern "C" void GGC_GetBgfxPostProcessParams(float * params)
-{
-	if (!params)
-	{
-		return;
-	}
-
-	params[0] = 0.08f;
-	params[1] = 1.015f;
-	params[2] = 1.01f;
-	params[3] = 0.35f;
-}
-
 extern "C" void GGC_GetBgfxWipeParams(float * params)
 {
 	if (!params)
