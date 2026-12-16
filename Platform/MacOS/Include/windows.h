@@ -251,6 +251,7 @@ int MessageBoxA(HWND hwnd, const char* text, const char* caption, UINT type);
 #define MB_ICONEXCLAMATION MB_ICONWARNING
 #define MB_ICONINFORMATION 0x00000040
 #define MB_APPLMODAL    0x00000000
+#define MB_SYSTEMMODAL  0x00001000
 
 #define IDOK     1
 #define IDCANCEL 2
