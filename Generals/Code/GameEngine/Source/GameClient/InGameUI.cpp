@@ -74,6 +74,8 @@
 #include "GameClient/Mouse.h"
 #if defined(GENONLINE)
 #include "GameNetwork/GenOnline/GenOnlineModeration.h"
+#include "GameClient/GenOnlineChatWrap.h"
+#include "GameClient/GameFont.h"
 #endif
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/View.h"
@@ -1120,6 +1122,7 @@ InGameUI::InGameUI()
 		m_uiMessages[ i ].color = 0;
 #if defined(GENONLINE)
 		m_uiMessages[ i ].isChat = false;
+		m_uiMessages[ i ].isTranslated = false;
 #endif
 
 	}
@@ -2614,6 +2617,7 @@ void InGameUI::addMessageText( const UnicodeString& formattedMessage, const RGBC
 	m_uiMessages[ 0 ].fullText = formattedMessage;
 #if defined(GENONLINE)
 	m_uiMessages[ 0 ].isChat = bIsChatMsg;
+	m_uiMessages[ 0 ].isTranslated = false;
 #endif
 	m_uiMessages[ 0 ].timestamp = TheGameLogic->getFrame();
 	m_uiMessages[ 0 ].displayString = TheDisplayStringManager->newDisplayString();
@@ -4046,9 +4050,27 @@ void InGameUI::postDraw()
 				GameGetColorComponents( m_uiMessages[ i ].color, &r, &g, &b, &a );
 				dropColor = GameMakeColor( 0, 0, 0, a );
 
+#if defined(GENONLINE)
+				// GenOnline @feature arcticdolphin 16/12/2026 With chat.replace_with_translation a chat line reads in English once its translation arrives.
+				if( m_uiMessages[ i ].isChat && !m_uiMessages[ i ].isTranslated )
+				{
+					UnicodeString translatedLine;
+					if( MatchChatTranslatedLine( m_uiMessages[ i ].fullText, translatedLine ) )
+					{
+						m_uiMessages[ i ].displayString->setText( translatedLine );
+						m_uiMessages[ i ].isTranslated = true;
+					}
+				}
+#endif
 				// draw the text
 				m_uiMessages[ i ].displayString->draw( x, y, m_uiMessages[ i ].color, dropColor );
 #if defined(GENONLINE)
+				// the translated icon fills the indent at the start of a translated line
+				if( m_uiMessages[ i ].isTranslated )
+				{
+					if( GameFont *iconFont = m_uiMessages[ i ].displayString->getFont() )
+						GenOnlineDrawChatTranslatedIcon( x, y + 1, iconFont->height - 2, m_uiMessages[ i ].color );
+				}
 				if( m_uiMessages[ i ].isChat && hoveredTranslation.isEmpty() )
 				{
 					Int width = 0;
@@ -4056,7 +4078,8 @@ void InGameUI::postDraw()
 					m_uiMessages[ i ].displayString->getSize( &width, &height );
 					if( mouse->pos.x >= x && mouse->pos.x < x + width && mouse->pos.y >= y && mouse->pos.y < y + height )
 					{
-						hoveredTranslation = MatchChatTranslationOfLine( m_uiMessages[ i ].fullText );
+						// a translated line shows the line as written in its tooltip
+						hoveredTranslation = m_uiMessages[ i ].isTranslated ? MatchChatOriginalTooltip( m_uiMessages[ i ].fullText ) : MatchChatTranslationOfLine( m_uiMessages[ i ].fullText );
 					}
 				}
 #endif

@@ -793,6 +793,7 @@ protected:
 		Color color;														///< color to render this in
 #if defined(GENONLINE)
 		bool isChat;
+		bool isTranslated;											///< the display string shows the English text of the chat line
 #endif
 	};
 	enum { MAX_UI_MESSAGES = 6 };

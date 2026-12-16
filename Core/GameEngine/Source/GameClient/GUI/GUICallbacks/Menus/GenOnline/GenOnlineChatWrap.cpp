@@ -9,6 +9,10 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
+#include "GameClient/Display.h"
+#include "GameClient/GameFont.h"
+#include "GameClient/Image.h"
+#include "Common/GOUIColors.h"
 #include "GameNetwork/GenOnline/GenOnlineInit.h"
 #include "WW3D2/render2dsentence.h"
 #include "ICU/bidi.h"
@@ -499,6 +503,71 @@ UnicodeString GenOnlineChatLine(const GenOnlineChatLineParts &parts)
 UnicodeString GenOnlineDeletedMessageText()
 {
 	return TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOMessageDeleted", L"Message deleted");
+}
+
+// Five no-break spaces are a little wider than the line height in the chat fonts, and never break or trim away.
+static const WideChar TRANSLATED_INDENT[] = { 0x00A0, 0x00A0, 0x00A0, 0x00A0, 0x00A0, 0 };
+
+UnicodeString GenOnlineTranslatedLineIndent()
+{
+	return UnicodeString(TRANSLATED_INDENT);
+}
+
+Bool GenOnlineHasTranslatedLineIndent(const UnicodeString &text)
+{
+	const WideChar *chars = text.str();
+	for (Int i = 0; TRANSLATED_INDENT[i] != 0; ++i)
+	{
+		if (chars[i] != TRANSLATED_INDENT[i])
+		{
+			return FALSE;
+		}
+	}
+	return TRUE;
+}
+
+void GenOnlineDrawChatTranslatedIcon(Int x, Int y, Int size, Color color)
+{
+	static const Image *s_icon = nullptr;
+	if (s_icon == nullptr && TheMappedImageCollection != nullptr)
+	{
+		s_icon = TheMappedImageCollection->findImageByName("GOChatTranslated");
+	}
+	if (s_icon != nullptr && TheDisplay != nullptr && size > 0)
+	{
+		TheDisplay->drawImage(s_icon, x, y, x + size, y + size, color);
+	}
+}
+
+void GenOnlineDrawChatListTranslatedIcons(GameWindow *list)
+{
+	ListboxData *data = list != nullptr ? (ListboxData *)list->winGetUserData() : nullptr;
+	GameFont *font = list != nullptr ? list->winGetFont() : nullptr;
+	if (data == nullptr || font == nullptr || data->listData == nullptr)
+	{
+		return;
+	}
+	Int x, y, width, height;
+	list->winGetScreenPosition(&x, &y);
+	list->winGetSize(&width, &height);
+	const Int top = y + 4;
+	const Int bottom = y + height - 1;
+	const Int textX = x + GameWindowManager::winScaleLayoutSize(TEXT_X_OFFSET);
+	// The icon sits on the first text line of its row, a little smaller than the line so it keeps clear of the next row.
+	const Int size = font->height - 2;
+	Int rowY = top - data->displayPos;
+	for (Int row = 0; row < data->endPos; ++row)
+	{
+		const Int rowHeight = data->listData[row].height + 1;
+		const Int rowTop = rowY;
+		rowY += rowHeight;
+		if (rowTop < top || rowTop + font->height > bottom || !GenOnlineHasTranslatedLineIndent(GadgetListBoxGetText(list, row, 0)))
+		{
+			continue;
+		}
+		// the kit glyph is white and takes the muted colour of the chat, as the time of the line
+		GenOnlineDrawChatTranslatedIcon(textX, rowTop + 1, size, GOUIColor(GOUICOLOR_MUTED, GameMakeColor(192, 192, 192, 255)));
+	}
 }
 
 Bool GenOnlineReplaceChatRow(GameWindow *list, uint32_t key, const UnicodeString &text, Color color)

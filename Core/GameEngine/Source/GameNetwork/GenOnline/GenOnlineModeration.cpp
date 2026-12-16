@@ -15,6 +15,7 @@
 #include "GameClient/InGameUI.h"
 #include "GameClient/MessageBox.h"
 #include "GameClient/LanguageFilter.h"
+#include "GameClient/GenOnlineChatWrap.h"
 #include "GameNetwork/GenOnline/GenOnlineChatFilter.h"
 #include "GameNetwork/GenOnline/GenOnlineChatFilterList.h"
 #include "GameNetwork/GenOnline/GenOnlineClientFile.h"
@@ -410,6 +411,85 @@ void AddChatTranslation(const GenOnlineRealtime::MessageTranslationEvent& event)
 UnicodeString ChatTranslationOfMessage(const std::string& messageID)
 {
 	return Unicode(s_chatTranslations.ForMessage(messageID));
+}
+
+// "Original (FR): text", or "Original: text" when the service named no language.
+static UnicodeString OriginalTooltip(const std::string& language, const UnicodeString& original)
+{
+	UnicodeString tooltip = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOChatOriginal", L"Original");
+	if (!language.empty())
+	{
+		tooltip.concat(L" (");
+		tooltip.concat(UnicodeString(from_utf8(language).c_str()));
+		tooltip.concat(L")");
+	}
+	tooltip.concat(L": ");
+	tooltip.concat(original);
+	return tooltip;
+}
+
+UnicodeString ChatTranslationTooltipOfMessage(const std::string& messageID)
+{
+	const std::string* translation = s_chatTranslations.ForMessage(messageID);
+	if (GenOnlineServicesManager::Settings.Chat_ReplaceWithTranslation() && translation != nullptr)
+	{
+		const std::string language = GenOnlineRealtime::ChatTranslationStore::LanguageTag(*translation, s_chatTranslations.LanguageOfMessage(messageID));
+		return OriginalTooltip(language, Unicode(s_chatTranslations.OriginalOfMessage(messageID)));
+	}
+	return ChatTranslationOfMessage(messageID);
+}
+
+// The shown in-game line that matches, nullptr when none does or when different originals look the same.
+static const ShownMatchChatLine* FindShownMatchLine(const UnicodeString& shownLine)
+{
+	const ShownMatchChatLine* found = nullptr;
+	for (auto it = s_shownMatchChatLines.rbegin(); it != s_shownMatchChatLines.rend(); ++it)
+	{
+		if (it->shown.compare(shownLine) != 0)
+		{
+			continue;
+		}
+		if (found != nullptr && (found->authorID != it->authorID || found->text != it->text))
+		{
+			return nullptr;
+		}
+		found = &*it;
+	}
+	return found;
+}
+
+UnicodeString MatchChatOriginalTooltip(const UnicodeString& shownLine)
+{
+	const ShownMatchChatLine* found = FindShownMatchLine(shownLine);
+	const std::string* translation = found != nullptr ? s_chatTranslations.ForMatchLine(found->authorID, found->text) : nullptr;
+	const std::string language = translation != nullptr
+		? GenOnlineRealtime::ChatTranslationStore::LanguageTag(*translation, s_chatTranslations.LanguageOfMatchLine(found->authorID, found->text)) : std::string();
+	return OriginalTooltip(language, shownLine);
+}
+
+bool MatchChatTranslatedLine(const UnicodeString& shownLine, UnicodeString& translatedLine)
+{
+	if (!GenOnlineServicesManager::Settings.Chat_ReplaceWithTranslation())
+	{
+		return false;
+	}
+	const ShownMatchChatLine* found = FindShownMatchLine(shownLine);
+	const std::string* translation = found != nullptr ? s_chatTranslations.ForMatchLine(found->authorID, found->text) : nullptr;
+	if (translation == nullptr)
+	{
+		return false;
+	}
+	// The shown line ends with the text its author wrote, and everything before it stays.
+	const std::wstring shown = shownLine.str();
+	const std::wstring written = from_utf8(found->text);
+	if (written.empty() || shown.size() < written.size() || shown.compare(shown.size() - written.size(), written.size(), written) != 0)
+	{
+		return false;
+	}
+	const std::wstring line = shown.substr(0, shown.size() - written.size()) + from_utf8(GenOnlineRealtime::ChatTranslationStore::Plain(*translation));
+	translatedLine = GenOnlineTranslatedLineIndent();
+	translatedLine.concat(UnicodeString(line.c_str()));
+	return true;
 }
 
 void NoteMatchChatLine(const UnicodeString& shownLine, int slot, const UnicodeString& text)

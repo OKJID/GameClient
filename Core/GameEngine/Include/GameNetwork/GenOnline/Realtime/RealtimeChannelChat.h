@@ -40,6 +40,8 @@ struct ChannelChatLine
 	bool live = false;
 	// The row of a line of an older page, counted from the top of the lines the chat shows. -1 for a line that appends.
 	int olderRow = -1;
+	// The line replaces the shown line of its key with the translated text.
+	bool translated = false;
 	ChatMessage message;
 };
 
@@ -242,6 +244,28 @@ public:
 			}
 		}
 		return Forget(messageID);
+	}
+
+	// The shown line of a message with its content replaced by text, empty for an unknown or deleted id or another channel.
+	std::optional<ChannelChatLine> Translated(const std::string& channelID, const std::string& messageID, const std::string& text) const
+	{
+		if (m_channelID.empty() || channelID != m_channelID)
+		{
+			return std::nullopt;
+		}
+		for (const ShownID& shown : m_shown)
+		{
+			if (shown.id == messageID && shown.key != 0)
+			{
+				ChannelChatLine line;
+				line.key = shown.key;
+				line.translated = true;
+				line.message = shown.message;
+				line.message.content = text;
+				return line;
+			}
+		}
+		return std::nullopt;
 	}
 
 	// The message id and author of a shown line, for its context menu. False for a removed line,

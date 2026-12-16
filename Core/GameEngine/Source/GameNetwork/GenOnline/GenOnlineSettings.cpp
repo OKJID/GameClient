@@ -52,6 +52,7 @@
 #define SETTINGS_KEY_CHAT_LIFE_SECONDS "duration_seconds_until_fade_out"
 #define SETTINGS_KEY_CHAT_FILTER_LEVEL GENONLINE_CHAT_FILTER_LEVEL_KEY
 #define SETTINGS_KEY_CHAT_SHOW_STAFF_BADGES "show_staff_badges"
+#define SETTINGS_KEY_CHAT_REPLACE_WITH_TRANSLATION "replace_with_translation"
 #define SETTINGS_KEY_CHAT_SHOW_CLAN_TAGS "show_clan_tags"
 
 #define SETTINGS_KEY_SOCIAL "social"
@@ -585,6 +586,10 @@ void GenOnlineSettings::Load(void)
 				{
 					m_Chat_ShowStaffBadges = chatSettings[SETTINGS_KEY_CHAT_SHOW_STAFF_BADGES];
 				}
+				if (chatSettings.contains(SETTINGS_KEY_CHAT_REPLACE_WITH_TRANSLATION))
+				{
+					m_Chat_ReplaceWithTranslation = chatSettings[SETTINGS_KEY_CHAT_REPLACE_WITH_TRANSLATION];
+				}
 				if (chatSettings.contains(SETTINGS_KEY_CHAT_SHOW_CLAN_TAGS))
 				{
 					m_Chat_ShowClanTags = chatSettings[SETTINGS_KEY_CHAT_SHOW_CLAN_TAGS];
@@ -996,7 +1001,8 @@ bool GenOnlineSettings::Save()
 					{SETTINGS_KEY_CHAT_LIFE_SECONDS, m_Chat_LifeSeconds},
 					{SETTINGS_KEY_CHAT_FILTER_LEVEL, GenOnlineChatFilterList::LevelName(m_Chat_FilterLevel)},
 					{SETTINGS_KEY_CHAT_SHOW_STAFF_BADGES, m_Chat_ShowStaffBadges},
-					{SETTINGS_KEY_CHAT_SHOW_CLAN_TAGS, m_Chat_ShowClanTags}
+					{SETTINGS_KEY_CHAT_SHOW_CLAN_TAGS, m_Chat_ShowClanTags},
+					{SETTINGS_KEY_CHAT_REPLACE_WITH_TRANSLATION, m_Chat_ReplaceWithTranslation}
 				}
 		},
 

@@ -170,6 +170,8 @@ public:
 			Save();
 		}
 	}
+	// Whether staff read a translated chat line in English with the original in its tooltip, off by default.
+	bool Chat_ReplaceWithTranslation() const { return m_Chat_ReplaceWithTranslation; }
 	void Chat_SetShowClanTags(bool show)
 	{
 		if (show != m_Chat_ShowClanTags)
@@ -247,6 +249,7 @@ private:
 	int m_Chat_LifeSeconds = 30;
 	GenOnlineChatFilterList::Level m_Chat_FilterLevel = GenOnlineChatFilterList::Level::Standard;
 	bool m_Chat_ShowStaffBadges = true;
+	bool m_Chat_ReplaceWithTranslation = false;
 	bool m_Chat_ShowClanTags = true;
 
 	bool m_Social_Notification_FriendComesOnline_Menus = true;

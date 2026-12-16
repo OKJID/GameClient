@@ -957,6 +957,22 @@ void RegisterHandlers(HubSession& session)
 	session.On<MessageTranslationEvent>([](const MessageTranslationEvent& event)
 		{
 			AddChatTranslation(event);
+			if (event.channel_id.compare(0, 8, "channel:") == 0)
+			{
+				GenOnlineRoomsInterface* pRooms = GenOnlineServicesManager::GetInterface<GenOnlineRoomsInterface>();
+				if (pRooms != nullptr)
+				{
+					pRooms->OnRealtimeMessageTranslation(event);
+				}
+			}
+			else if (event.channel_id.compare(0, 6, "lobby:") == 0)
+			{
+				GenOnlineLobbyInterface* pLobby = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+				if (pLobby != nullptr)
+				{
+					pLobby->OnRealtimeLobbyMessageTranslation(event);
+				}
+			}
 		});
 	session.On<ConversationsEvent>([](const ConversationsEvent& part)
 		{

@@ -1427,10 +1427,20 @@ static void chatTooltip(GameWindow *window, WinInstanceData *, UnsignedInt mouse
 	int64_t authorID = 0;
 	if (row >= 0 && pRoomsInterface != nullptr && pRoomsInterface->FindChatMessage((uint32_t)reinterpret_cast<uintptr_t>(GadgetListBoxGetItemData(window, row, 0)), messageID, authorID))
 	{
-		const UnicodeString translation = ChatTranslationOfMessage(messageID);
+		const UnicodeString translation = ChatTranslationTooltipOfMessage(messageID);
 		if (!translation.isEmpty())
 			TheMouse->setCursorTooltip(translation, -1, nullptr);
 	}
+}
+
+// A chat line that shows its English translation has the translated icon drawn in its indent.
+static GameWinDrawFunc s_chatBaseDraw = nullptr;
+
+static void drawRoomChat(GameWindow *window, WinInstanceData *instData)
+{
+	if (s_chatBaseDraw != nullptr)
+		s_chatBaseDraw(window, instData);
+	GenOnlineDrawChatListTranslatedIcons(window);
 }
 
 // A click on a chat line opens the card of its author at once.
@@ -1801,6 +1811,8 @@ void GenOnlineLobbyMenuInit( WindowLayout *layout, void *userData )
 	s_chatBaseInput = listboxLobbyChat->winGetInputFunc();
 	listboxLobbyChat->winSetInputFunc(roomChatInput);
 	listboxLobbyChat->winSetTooltipFunc(chatTooltip);
+	s_chatBaseDraw = listboxLobbyChat->winGetDrawFunc();
+	listboxLobbyChat->winSetDrawFunc(drawRoomChat);
 
 	comboLobbyGroupRoomsID = TheNameKeyGenerator->nameToKey("WOLCustomLobby.wnd:ComboBoxGroupRooms");
 	comboLobbyGroupRooms = TheWindowManager->winGetWindowFromId(parent, comboLobbyGroupRoomsID);
@@ -2040,6 +2052,7 @@ void GenOnlineLobbyMenuShutdown( WindowLayout *layout, void *userData )
 	listboxLobbyPlayers = nullptr;
 	s_rosterBaseDraw = nullptr;
 	s_chatBaseInput = nullptr;
+	s_chatBaseDraw = nullptr;
 
 	isShuttingDown = true;
 

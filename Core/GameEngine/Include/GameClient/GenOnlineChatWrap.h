@@ -27,6 +27,14 @@ Bool GenOnlineIsRtlParagraph(const UnicodeString &text);
 // GenOnlineBreakLongWords followed by GenOnlineLayoutRtlText at the width of the list column, for a chat list entry.
 UnicodeString GenOnlineChatListText(GameWindow *list, const UnicodeString &text);
 
+// The indent a chat line that shows its English translation starts with, room for the translated icon before its text.
+UnicodeString GenOnlineTranslatedLineIndent();
+// True when text starts with that indent, which no player text can put at the start of a line.
+Bool GenOnlineHasTranslatedLineIndent(const UnicodeString &text);
+// Draws the translated icon of the UI kit size pixels square with its top left at x and y, tinted with color.
+void GenOnlineDrawChatTranslatedIcon(Int x, Int y, Int size, Color color);
+// Draws the translated icon on the shown rows of a chat list that start with the indent, after the list drew itself.
+void GenOnlineDrawChatListTranslatedIcons(GameWindow *list);
 // The text a deleted chat message shows in place of its content.
 UnicodeString GenOnlineDeletedMessageText();
 

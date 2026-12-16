@@ -851,6 +851,12 @@ def flag_glyph(w, h):
                                 ((10.0, 5.75), (12.5, 8.5), (4.5, 8.5))])
 
 
+def translated_glyph(w, h):
+    """The translation sign of line icon sets: a CJK sign at the top left and a Latin A at the bottom right."""
+    return stroke_glyph(w, h, [[(1.5, 3.25), (9.5, 3.25)], [(3.25, 5.25), (7.5, 9.5)], [(2.75, 9.5), (6.75, 5.25), (8.0, 3.5)],
+                               [(8.0, 14.75), (11.25, 7.75), (14.5, 14.75)], [(9.4, 12.0), (13.1, 12.0)]])
+
+
 # the communicator and dock icons, drawn without a cell in the glyph colours
 DOCK_ICON_SIZE = 16
 DOCK_ICONS = {
@@ -888,6 +894,10 @@ def pieces2():
     warning = warning_glyph(DOCK_ICON_SIZE, DOCK_ICON_SIZE)
     out.append(("GOConnectionWarning", DOCK_ICON_SIZE, DOCK_ICON_SIZE,
                 paint(DOCK_ICON_SIZE, DOCK_ICON_SIZE, lambda x, y: GLYPH_ACTIVE if warning(x, y) else TRANSPARENT)))
+    # white, so a chat line that shows its English translation tints it with the colour of its text
+    translated = translated_glyph(DOCK_ICON_SIZE, DOCK_ICON_SIZE)
+    out.append(("GOChatTranslated", DOCK_ICON_SIZE, DOCK_ICON_SIZE,
+                paint(DOCK_ICON_SIZE, DOCK_ICON_SIZE, lambda x, y: GLYPH_ACTIVE if translated(x, y) else TRANSPARENT)))
     # white discs and rings of the presence status, tinted with the status colour at draw time
     out.append(("GODotDisc", DOCK_ICON_SIZE, DOCK_ICON_SIZE,
                 paint(DOCK_ICON_SIZE, DOCK_ICON_SIZE, lambda x, y: GLYPH_ACTIVE if math.hypot(x - 8.0, y - 8.0) <= 7.75 else TRANSPARENT)))
