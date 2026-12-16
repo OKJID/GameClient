@@ -2220,7 +2220,12 @@ Real Locomotor::calcLiftToUseAtPt(Object* obj, PhysicsBehavior *physics, Real cu
 		else if (WWMath::Fabs(curVelZ) > m_template->m_speedLimitZ)
 		{
 			// or, if we're going too fast, limit it here.
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 16/12/2026 The correction to the vertical speed limit spreads over one base frame, as the lift plan below.
+			desiredAccel = (m_template->m_speedLimitZ - curVelZ) / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 			desiredAccel = m_template->m_speedLimitZ - curVelZ;
+#endif
 		}
 		else
 		{
