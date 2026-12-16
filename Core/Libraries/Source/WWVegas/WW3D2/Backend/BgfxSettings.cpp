@@ -176,11 +176,6 @@ extern "C" const char * GGC_GetBgfxScreenshotPath()
 	return "";
 }
 
-extern "C" int GGC_GetCurrentLogicFrame()
-{
-	return 0;
-}
-
 extern "C" void GGC_ClearBgfxScreenshotRequest()
 {
 }

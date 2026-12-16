@@ -14,6 +14,7 @@
 #include "GameNetwork/GenOnline/AntiCheat/GenOnlineAntiCheat.h"
 #include "GameNetwork/GenOnline/GenOnlineAuth.h"
 #include "Common/GlobalData.h"
+#include "GameLogic/GameLogic.h"
 
 #define SETTINGS_KEY_CAMERA "camera"
 #define SETTINGS_KEY_CAMERA_MIN_HEIGHT "min_height"
@@ -1260,4 +1261,10 @@ extern "C" void GGC_GetBgfxPostProcessParams(float * params)
 	params[1] = sharpen ? 1.015f : 1.0f;
 	params[2] = sharpen ? 1.01f : 1.0f;
 	params[3] = fxaa ? 0.35f : 0.0f;
+}
+
+// The bgfx logic frame screenshot reads the simulation frame, which only the engine knows.
+extern "C" int GGC_GetCurrentLogicFrame()
+{
+	return TheGameLogic != nullptr ? static_cast<int>(TheGameLogic->getFrame()) : 0;
 }
