@@ -53,7 +53,7 @@ in 800x600 units.
   right edge and the sort arrow, keeping its size, HEADER_ARROW_INSET inside the right end of the first sorting cell
   (the first push button that takes input, else the first cell), centred vertically.
 - Combo heights: after the rules, a menu combo box taller than COMBO_HEIGHT and an entry field of any other height, with
-  a font of at most 10 pt, take COMBO_HEIGHT about their centre (an odd difference rounds the top down), and so does
+  a font of at most 10 pt, take COMBO_HEIGHT about their centre (an odd difference rounds the top down, an entry field of MULTILINE_FIELDS keeps its height), and so does
   every combo box, entry field and push button
   of that font with the same parent, top and bottom, so a row keeps one height; a check box keeps the kit control height,
   so every check box of a menu has one size; a square push button (an
@@ -160,7 +160,7 @@ ZERO_HOUR_DATA = DATA / "zerohour"
 # rects, images and callbacks in Zero Hour and Generals. Every other layout is a Zero Hour retail layout or a GenOnline copy of
 # a retail layout that differs between the games, so it belongs to the Zero Hour folder and has a Generals version.
 CORE_LAYOUTS = {
-    "GenOnlineRCMessageMenu.wnd", "GenOnlineRCRemoveMenu.wnd", "GenOnlineRCReportMenu.wnd", "GenOnlineSanctionDialog.wnd", "GenOnlineMyReportsDialog.wnd", "MainMenuVersion.wnd", "ProxyLogin.wnd",
+    "GenOnlineRCMessageMenu.wnd", "GenOnlineRCRemoveMenu.wnd", "GenOnlineRCReportMenu.wnd", "GenOnlineSanctionDialog.wnd", "GenOnlineMyReportsDialog.wnd", "GenOnlineFeedbackDialog.wnd", "MainMenuVersion.wnd", "ProxyLogin.wnd",
     "GenOnlineMapSelectMenu.wnd",
     "GenOnlineCustomLobby.wnd",
     "GenOnlineLoginProfile.wnd",
@@ -249,6 +249,7 @@ MIN_HEIGHT = 18            # a stack gap never shrinks a control below this heig
 # closed menu combo box and entry field height, the edit box draws its text 5 units below its top (W3DTextEntry), so 22
 # keeps the descenders of the 10 pt GO font off the bottom line at every resolution
 COMBO_HEIGHT = 22
+MULTILINE_FIELDS = {"FeedbackDialog.wnd:TextEntryDescription"}  # entry fields drawn as boxes of wrapped lines keep their height
 COMBO_FONT = 10            # combos with a larger font keep their height
 COLUMN_REACH = 8           # neighbouring columns of one row are at most this far apart
 # list header cells: the engine sizes list columns from the width less the kit scroll bar column
@@ -2092,9 +2093,10 @@ def compact_combos(text, name):
         small = [w for w in parent.children if w.rect is not None and w.font_size <= COMBO_FONT]
         rows = {w.rect[1::2] for w in small if w.kind == "COMBOBOX" and w.rect[3] - w.rect[1] > COMBO_HEIGHT}
         # an entry field takes the combo height too, so fields and drop-downs of a menu have one height
-        rows |= {w.rect[1::2] for w in small if w.kind == "ENTRYFIELD" and w.rect[3] - w.rect[1] != COMBO_HEIGHT}
+        rows |= {w.rect[1::2] for w in small
+                 if w.kind == "ENTRYFIELD" and w.rect[3] - w.rect[1] != COMBO_HEIGHT and w.name not in MULTILINE_FIELDS}
         for win in small:
-            if win.kind in ("COMBOBOX", "ENTRYFIELD", "PUSHBUTTON") and win.rect[1::2] in rows:
+            if win.kind in ("COMBOBOX", "ENTRYFIELD", "PUSHBUTTON") and win.rect[1::2] in rows and win.name not in MULTILINE_FIELDS:
                 y0, y1 = win.rect[1::2]
                 top = y0 + (y1 - y0 - COMBO_HEIGHT) // 2
                 edits += [(win.spans[1], top), (win.spans[3], top + COMBO_HEIGHT)]
@@ -3400,7 +3402,7 @@ def _popup_replay_rects():
     save, back = popup_buttons(frame, 2)
     entry = (left, save[1] - 28, right, save[1] - 6)
     return {"ListboxGames": (left, 108, right, entry[1] - 6), "TextEntryReplayName": entry, "ButtonSave": save,
-            "ButtonBack": back, "MenuButtonFrame": None}
+            "ButtonBack": back, "MenuButtonFrame": (left, save[1], right, save[3])}
 
 
 def _popup_save_load_rects():
@@ -3409,7 +3411,8 @@ def _popup_save_load_rects():
     left, right = frame[0] + POPUP_INSET, frame[2] - POPUP_INSET
     save, load, delete, back = popup_buttons(frame, 4)
     rects = {"GUI:SelectAGame": (left, 54, right, 94), "ListboxGames": (left, 104, right, save[1] - 6), "ButtonSave": save,
-             "ButtonLoad": load, "ButtonDelete": delete, "ButtonBack": back, "MenuButtonFrame": None}
+             "ButtonLoad": load, "ButtonDelete": delete, "ButtonBack": back,
+             "MenuButtonFrame": (left, save[1], right, save[3])}
     box = (221, 233, 609, 405)
     ok, cancel = popup_buttons(box, 2)
     for kind, text in (("Load", "GUI:LoadGameConfirmation"), ("Overwrite", "GUI:OverwriteSaveConfirmation"),
@@ -3587,6 +3590,10 @@ def generals_moved_windows(text, retail_name, table=None):
         if key not in rects and win.rect in rects:
             key = win.rect
         if key in rects and rects[key] is None:
+            # the engine draws no child of a hidden window, so a window that holds a placed one cannot be hidden
+            placed = [c.name for c in win.walk() if c.name.split(":")[-1] in rects and rects[c.name.split(":")[-1]] is not None]
+            if placed:
+                raise ValueError(f"{retail_name}: {win.name} is hidden but holds {placed[0]}, which has a rect")
             status = STATUS_LINE_RE.search(text, win.block[0], win.block[1])
             if status and "HIDDEN" not in status["flags"]:
                 text = text[:status.start("flags")] + "HIDDEN+" + text[status.start("flags"):]

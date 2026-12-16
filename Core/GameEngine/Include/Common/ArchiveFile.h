@@ -62,6 +62,7 @@ public:
 	Int										getPriority() const { return m_priority; }
 	void									setShadowedFiles(Int count) { m_shadowedFiles = count; }
 	Int										getShadowedFiles() const { return m_shadowedFiles; }
+	Bool									getFileLocation(const AsciiString& filename, UnsignedInt* offset, UnsignedInt* size) const;	///< where a file lies inside the archive file on disk
 #endif
 
 	void									getFileListInDirectory(const AsciiString& currentDirectory, const AsciiString& originalDirectory, const AsciiString& searchName, FilenameList &filenameList, Bool searchSubdirectories) const;

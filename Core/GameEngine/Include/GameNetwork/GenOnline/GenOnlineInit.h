@@ -180,7 +180,6 @@ public:
 	void SendData_RemoveLobbyPassword();
 
 
-	void SendData_HostStartIntent();
 
 	void Tick();
 
@@ -372,11 +371,17 @@ struct ServiceConfig
 		bool host_migration = false;
 	} lobby;
 
+	struct Feedback
+	{
+		bool enabled = false; // off until the service takes POST /api/v1/feedback
+	} feedback;
+
 	struct Telemetry
 	{
 		bool screenshot_probes = true;
 		bool replay_upload = true;
 		bool stats_upload = true;
+		bool match_events = false; // off until the service takes POST /api/v1/matches/:id/events
 		int screenshot_width = 960;
 		int screenshot_height = 600;
 		int screenshot_upload_bytes_per_sec = 131072; // 128 KB/s
@@ -459,6 +464,7 @@ inline void ReadServiceConfig(const nlohmann::json& j, ServiceConfig& c)
 		ReadServiceConfigValue(s, "margin_frames", c.input_delay.margin_frames);
 		ReadServiceConfigValue(s, "min_frames", c.input_delay.min_frames);
 		ReadServiceConfigValue(s, "max_frames", c.input_delay.max_frames);
+		ReadServiceConfigValue(s, "ceiling_percent", c.input_delay.ceiling_percent);
 		ReadServiceConfigValue(s, "fast_recovery", c.input_delay.fast_recovery);
 		ReadServiceConfigValue(s, "decision_interval_ms", c.input_delay.decision_interval_ms);
 		ReadServiceConfigValue(s, "fps_history_samples", c.input_delay.fps_history_samples);
@@ -481,12 +487,17 @@ inline void ReadServiceConfig(const nlohmann::json& j, ServiceConfig& c)
 	{
 		ReadServiceConfigValue(j["lobby"], "host_migration", c.lobby.host_migration);
 	}
+	if (j.contains("feedback"))
+	{
+		ReadServiceConfigValue(j["feedback"], "enabled", c.feedback.enabled);
+	}
 	if (j.contains("telemetry"))
 	{
 		const nlohmann::json& s = j["telemetry"];
 		ReadServiceConfigValue(s, "screenshot_probes", c.telemetry.screenshot_probes);
 		ReadServiceConfigValue(s, "replay_upload", c.telemetry.replay_upload);
 		ReadServiceConfigValue(s, "stats_upload", c.telemetry.stats_upload);
+		ReadServiceConfigValue(s, "match_events", c.telemetry.match_events);
 		ReadServiceConfigValue(s, "screenshot_width", c.telemetry.screenshot_width);
 		ReadServiceConfigValue(s, "screenshot_height", c.telemetry.screenshot_height);
 		ReadServiceConfigValue(s, "screenshot_upload_bytes_per_sec", c.telemetry.screenshot_upload_bytes_per_sec);
@@ -506,6 +517,7 @@ inline void ClampServiceConfig(ServiceConfig& c)
 	c.input_delay.formula.decrease_after_decisions = std::clamp(c.input_delay.formula.decrease_after_decisions, 0, 20);
 	c.input_delay.min_frames = std::clamp(c.input_delay.min_frames, 0, 30); // the start run ahead is at least 30, a higher floor would make configs disagree
 	c.input_delay.max_frames = std::clamp(c.input_delay.max_frames, (std::max)(30, c.input_delay.min_frames), 128);
+	c.input_delay.ceiling_percent = std::clamp(c.input_delay.ceiling_percent, 0, 1000);
 	c.input_delay.slack_percent = std::clamp(c.input_delay.slack_percent, 0, 200);
 	c.input_delay.decision_interval_ms = std::clamp(c.input_delay.decision_interval_ms, 100, 60000);
 	c.input_delay.fps_history_samples = std::clamp(c.input_delay.fps_history_samples, 1, 128);
@@ -701,6 +713,15 @@ public:
 		m_bPendingFullTeardown = true;
 		m_teardownReason = reason;
 	}
+	// Asks the running manager for a teardown, a request after the manager is gone does nothing, as a second click on log out.
+	static void RequestFullTeardown(EGOTearDownReason reason)
+	{
+		std::scoped_lock<std::recursive_mutex> lock(m_singletonMutex);
+		if (m_pOnlineServicesManager != nullptr)
+		{
+			m_pOnlineServicesManager->SetPendingFullTeardown(reason);
+		}
+	}
 	bool IsPendingFullTeardown() const { return m_bPendingFullTeardown; }
 	EGOTearDownReason GetTeardownReason() const { return m_teardownReason; }
 	void ConsumePendingFullTeardown() { m_bPendingFullTeardown = false; }
@@ -797,7 +818,7 @@ public:
 	void NoteNoStatsURL(uint64_t matchID);
 	/// The result answer of the match has no replay URL, so its replay is not waited for.
 	void NoteNoReplayURL(uint64_t matchID);
-	/// TRUE when a stats file of the match is uploaded, so the result asks the service for its URL.
+	/// TRUE when stats of the match are uploaded, so the result asks the service for their URL.
 	bool HasStatsFile(uint64_t matchID);
 	/// The match tells the service once that its map is loaded, at the first tick after the load.
 	void NoteMatchStarted(uint64_t matchID) { m_matchLoadedPendingID = matchID; }
@@ -847,7 +868,7 @@ private:
 	bool m_resultAnswerPending = false;
 
 	// The match whose pending upload record is on disk, and which of its files still have to upload.
-	void WritePendingUploadRecord(uint64_t matchID, const std::string& replayPath, const std::string& statsPath);
+	void WritePendingUploadRecord(uint64_t matchID, const std::string& replayPath, const std::vector<uint8_t>& stats);
 	void NotePendingUploadDone(uint64_t matchID, bool bReplay);
 	uint64_t m_pendingRecordMatchID = 0;
 	bool m_pendingRecordReplay = false;

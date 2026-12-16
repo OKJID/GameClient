@@ -368,6 +368,7 @@ static const Int SPIKE_EXTRA_MAX_FRAMES = 12;		// the cover buys 200 ms at most,
 static const Int SAFE_CLEAN_MS = 3000;				// window time the need stays within the target + 1 before a fast drop is safe
 static const Int SAFE_HISTORY_MS = 120000;			// a fast drop needs the current spike to be the only one in this much time before it
 static const Int SPIKE_DOWN_STEP_FRAMES = 2;		// per decision going down, at least: the engine drains the queued frames without a stall, the step keeps the delay change gradual
+static const Int SPIKE_SHIFT_STALL_FRAMES = 6;		// most of a stall a level shift adopts, 100 ms: a longer wait is a slow or hitching player and no delay shortens it
 static const Int SPIKE_MAX_RAISE_FRAMES = 24;		// most a single decision raises while a slow producer is suspected, loss stalls raise without a bound
 
 static void insertSorted(Int *array, Int &count, Int value)
@@ -474,7 +475,7 @@ void RunAheadSpikeController::recordEpisode(const Episode &episode)
 	++m_episodeCount;
 }
 
-RunAheadSpikeController::Decision RunAheadSpikeController::onWindow(time_t now, Int windowMs, Int need, Bool stalled, Int stallMs, Real jitterMs, Int runAhead, Int marginFrames, Real frameMs, Int floorFrames, Int capFrames, Bool safeFastDrop, Bool boundRaise)
+RunAheadSpikeController::Decision RunAheadSpikeController::onWindow(time_t now, Int windowMs, Int need, Int cushionNeed, Bool stalled, Int stallMs, Real jitterMs, Int runAhead, Int marginFrames, Real frameMs, Int floorFrames, Int capFrames, Bool safeFastDrop, Bool boundRaise)
 {
 	Decision d;
 	d.runAhead = runAhead;
@@ -484,6 +485,8 @@ RunAheadSpikeController::Decision RunAheadSpikeController::onWindow(time_t now, 
 	const Int window = clamp<Int>(SPIKE_WINDOW_MIN_MS, windowMs, SPIKE_WINDOW_MAX_MS);
 	const Real factor = (Real)pow((double)SPIKE_FORGET, (double)window / (double)SPIKE_FORGET_MS);
 	need = clamp<Int>(0, need, BUCKETS - 1);
+	// GenOnline @tweak arcticdolphin 13/12/2026 A level shift took over whole stalls on top of the run ahead in force, so each one raised the input delay further.
+	const Int shiftNeed = stalled ? std::min(need, std::max(clamp<Int>(0, cushionNeed, BUCKETS - 1), runAhead + marginFrames + SPIKE_SHIFT_STALL_FRAMES)) : need;
 	m_recentNeed[m_recentCount % RECENT_RING] = need;
 	m_recentMs[m_recentCount % RECENT_RING] = window;
 	++m_recentCount;
@@ -547,7 +550,7 @@ RunAheadSpikeController::Decision RunAheadSpikeController::onWindow(time_t now, 
 			m_episodeMs = 0;
 			m_calmMs = 0;
 			m_sampleTime[0] = now;
-			m_sampleNeed[0] = need;
+			m_sampleNeed[0] = shiftNeed;
 			m_sampleMs[0] = window;
 			m_sampleCount = 1;
 		}
@@ -563,7 +566,7 @@ RunAheadSpikeController::Decision RunAheadSpikeController::onWindow(time_t now, 
 		m_episodeStallMs += stallMs;
 		m_episodeMs += window;
 		m_sampleTime[m_sampleCount % SAMPLE_RING] = now;
-		m_sampleNeed[m_sampleCount % SAMPLE_RING] = need;
+		m_sampleNeed[m_sampleCount % SAMPLE_RING] = shiftNeed;
 		m_sampleMs[m_sampleCount % SAMPLE_RING] = window;
 		++m_sampleCount;
 		m_calmMs = (need <= base + SPIKE_TAIL_FRAMES && !stalled) ? (m_calmMs + window) : 0;
@@ -594,7 +597,7 @@ RunAheadSpikeController::Decision RunAheadSpikeController::onWindow(time_t now, 
 					recentMs += m_sampleMs[at];
 				}
 			}
-			const Int level = (recentCount > 0) ? recent[recentCount / 2] : need;
+			const Int level = (recentCount > 0) ? recent[recentCount / 2] : shiftNeed;
 			for (Int save = 0; save < BUCKETS; ++save)
 			{
 				m_saved[save] = m_hist[save];

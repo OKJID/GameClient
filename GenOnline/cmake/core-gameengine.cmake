@@ -14,6 +14,7 @@ list(REMOVE_ITEM GAMEENGINE_SRC
 list(APPEND GAMEENGINE_SRC
     Include/Common/AdaptiveQuality.h
     Include/Common/AdaptiveQualityModel.h
+    Include/Common/ExceptionDetails.h
     Include/Common/AdaptiveQualityPower.h
     Include/Common/GOUIColors.h
     Include/Common/StatsExporter.h
@@ -38,6 +39,8 @@ list(APPEND GAMEENGINE_SRC
     Include/GameClient/GenOnlineLobbyFilterMenu.h
     Include/GameNetwork/GenOnline/GenOnlineStatsRequests.h
     Include/GameNetwork/GenOnline/GenOnlineMapSuggestionLimit.h
+    Include/GameNetwork/GenOnline/GenOnlinePlayableArea.h
+    Source/GameNetwork/GenOnline/GenOnlinePlayableArea.cpp
     Include/GameClient/GenOnlineMenus.h
     Include/GameClient/GenOnlineMiniProfile.h
     Include/GameClient/GenOnlineMotd.h
@@ -45,6 +48,8 @@ list(APPEND GAMEENGINE_SRC
     Include/GameClient/GenOnlineRankProgress.h
     Include/GameClient/GenOnlineMyReportsDialog.h
     Include/GameClient/GenOnlineSanctionDialog.h
+    Include/GameClient/GenOnlineFeedbackDialog.h
+    Include/GameNetwork/GenOnline/GenOnlineFeedback.h
     Include/GameClient/GenOnlineScoreScreenActions.h
     Include/GameClient/GenOnlineUserSection.h
     Include/GameClient/GenOnlineWhisper.h
@@ -75,6 +80,7 @@ list(APPEND GAMEENGINE_SRC
     Include/GameNetwork/TransportFactory.h
     Include/GameNetwork/UDPTransport.h
     Source/Common/AdaptiveQuality.cpp
+    Source/Common/ExceptionDetails.cpp
     Source/Common/GOUIColors.cpp
     Source/Common/StatsExporter.cpp
     Source/Common/MatchEvents.cpp
@@ -110,6 +116,7 @@ list(APPEND GAMEENGINE_SRC
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineMiniProfile.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineMyReportsDialog.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineSanctionDialog.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineFeedbackDialog.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineScoreScreenActions.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineOptionsMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlinePlayerInfoOverlay.cpp
@@ -185,6 +192,7 @@ list(APPEND GAMEENGINE_SRC
     Include/GameNetwork/GenOnline/GenOnlineClientDescription.h
     Include/GameNetwork/GenOnline/GenOnlineClientFile.h
     Include/GameNetwork/GenOnline/GenOnlineGameFolder.h
+    Include/GameNetwork/GenOnline/GenOnlineMapArchive.h
     Include/GameNetwork/GenOnline/GenOnlineCrashReport.h
     Include/GameNetwork/GenOnline/GenOnlinePluginRoles.h
     Include/GameNetwork/GenOnline/GenOnlineSettings.h
@@ -209,17 +217,22 @@ list(APPEND GAMEENGINE_SRC
     Include/GameNetwork/GenOnline/GenOnlineRealtimeBridge.h
     Include/GameNetwork/GenOnline/WifiLowLatency.h
     Include/GameNetwork/GenOnline/GenOnlineSlots.h
+    Include/GameNetwork/GenOnline/GenOnlineMatchEvents.h
     Source/GameNetwork/GenOnline/CredentialStore.cpp
     Source/GameNetwork/GenOnline/DiscordRichPresence.cpp
     Source/GameNetwork/GenOnline/GenOnlineHelpers.cpp
     Source/GameNetwork/GenOnline/GenOnlineGame.cpp
     Source/GameNetwork/GenOnline/GenOnlineSlots.cpp
+    Include/GameNetwork/GenOnline/GenOnlineMemoryLog.h
+    Source/GameNetwork/GenOnline/GenOnlineMemoryLog.cpp
+    Source/GameNetwork/GenOnline/GenOnlineMatchEvents.cpp
     Source/GameNetwork/GenOnline/ProxyLogin.cpp
     Source/GameNetwork/GenOnline/ServiceConnectionPolicy.cpp
     Source/GameNetwork/GenOnline/ServiceEndpointPolicy.cpp
     Source/GameNetwork/GenOnline/GenOnlineClientDescription.cpp
     Source/GameNetwork/GenOnline/GenOnlineClientFile.cpp
     Source/GameNetwork/GenOnline/GenOnlineGameFolder.cpp
+    Source/GameNetwork/GenOnline/GenOnlineMapArchive.cpp
     Source/GameNetwork/GenOnline/GenOnlineChatFilterList.cpp
     Source/GameNetwork/GenOnline/GenOnlineOptionValues.cpp
     Source/GameNetwork/GenOnline/GenOnlineContentTables.cpp

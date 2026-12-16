@@ -96,6 +96,10 @@ public:
 	// Each step runs only when its flag is set.
 	void RecoverRealtimeSession(bool bRefreshToken, bool bRegisterSession, std::function<void(bool bRecovered)> fnDone);
 
+	// Refreshes the tokens after the service refused the given access token. Calls that arrive together share one refresh.
+	// Fails without a request when the sign-in ended or a failed refresh already waits for its retry.
+	void RenewRejectedToken(const std::string& strRejectedToken, std::function<void(bool bRenewed)> fnDone);
+
 	// The origin of the realtime hub and the v1 REST endpoints, or empty without a trusted route.
 	static std::string ServiceOrigin();
 

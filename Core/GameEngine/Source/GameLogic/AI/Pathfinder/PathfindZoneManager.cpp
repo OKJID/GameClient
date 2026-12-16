@@ -138,7 +138,12 @@ void PathfindZoneManager::markZonesDirty()  ///< Called when the zones need to b
 		m_nextFrameToCalculateZones = 2;
 		return;
 	}
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 The zone update delay is authored in base frames.
+	m_nextFrameToCalculateZones = MIN( m_nextFrameToCalculateZones, TheGameLogic->getFrame() + ConvertBaseFramesToFrames(ZONE_UPDATE_FREQUENCY) );
+#else
 	m_nextFrameToCalculateZones = MIN( m_nextFrameToCalculateZones, TheGameLogic->getFrame() + ZONE_UPDATE_FREQUENCY );
+#endif
 #endif
 }
 

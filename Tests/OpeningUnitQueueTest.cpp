@@ -12,6 +12,12 @@ void check(bool condition)
 
 int main()
 {
+	check(OpeningUnitQueue::isHotKeyRelease(true, false, L'q', L'Q'));
+	check(OpeningUnitQueue::isHotKeyRelease(true, false, L'Q', L'q'));
+	check(!OpeningUnitQueue::isHotKeyRelease(false, false, L'q', L'q'));
+	check(!OpeningUnitQueue::isHotKeyRelease(true, true, L'q', L'q'));
+	check(!OpeningUnitQueue::isHotKeyRelease(true, false, L'w', L'q'));
+	check(!OpeningUnitQueue::isHotKeyRelease(true, false, 0, 0));
 	OpeningUnitQueue fast;
 	OpeningUnitQueue slow;
 	constexpr unsigned fastCapacity = 3;

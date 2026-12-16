@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -141,6 +142,65 @@ namespace GenOnlineMatchUploads
 		}
 	};
 
+	// A network that drops the packets to the bucket would hold a connect for the whole upload timeout, so the routes of an
+	// upload the match data proxies carry give up on a connect after this long and the next route is tried.
+	constexpr int UploadRouteConnectTimeoutMS = 10000;
+
+	// The routes of one upload in the order they are tried: -1 is the signed URL itself, 0 and up are the match data proxies.
+	inline std::vector<int> UploadRouteOrder(size_t proxyCount, bool preferProxy)
+	{
+		std::vector<int> routes;
+		if (!preferProxy)
+		{
+			routes.push_back(-1);
+		}
+		for (size_t i = 0; i < proxyCount; ++i)
+		{
+			routes.push_back(static_cast<int>(i));
+		}
+		if (preferProxy)
+		{
+			routes.push_back(-1);
+		}
+		return routes;
+	}
+
+	// An upload that never connected to the bucket goes on to the next route whatever time it took, since the bucket saw nothing
+	// of it. One that connected and then got no answer only goes on within its timeout, so a quit that waits for the uploads
+	// does not wait several timeouts.
+	inline bool ShouldTryNextUploadRoute(int statusCode, bool reachedServer, int64_t elapsedMS, int timeoutMS)
+	{
+		if (statusCode > 0)
+		{
+			return false;
+		}
+		return !reachedServer || timeoutMS <= 0 || elapsedMS < timeoutMS;
+	}
+
+	// The time a later route may take: what is left of the timeout of the upload, which ends before its signed URL does.
+	inline int UploadRouteTimeoutMS(int timeoutMS, int64_t elapsedMS)
+	{
+		if (timeoutMS <= 0)
+		{
+			return timeoutMS;
+		}
+		const int64_t left = static_cast<int64_t>(timeoutMS) - elapsedMS;
+		return left > 0 ? static_cast<int>(left) : 0;
+	}
+
+	// The bucket answers an error with an S3 error document, a proxy that refuses a request itself does not.
+	inline bool IsBucketErrorBody(const std::string& body)
+	{
+		return body.find("<Error>") != std::string::npos && body.find("<Code>") != std::string::npos;
+	}
+
+	// A proxy that answers for itself, a CrowdSec block without the error document of the bucket or a rate limit, says nothing
+	// about the signed URL, so the next route is tried instead of asking the service for fresh URLs.
+	inline bool IsProxyOwnAnswer(int statusCode, const std::string& body)
+	{
+		return statusCode <= 0 || statusCode == 429 || (statusCode == 403 && !IsBucketErrorBody(body));
+	}
+
 	// The presigned upload URL has no size limit of its own, so the client enforces this one on every upload.
 	constexpr size_t UploadMaxBytes = 8 * 1024 * 1024;
 
@@ -193,9 +253,7 @@ namespace GenOnlineMatchUploads
 		int64_t createdAt = 0;	// Unix seconds
 		std::string resultBody;
 		std::string replayPath;	// empty when the replay is not uploaded
-		std::string statsPath;	// empty when the stats file is not uploaded
 		std::string replayStamp;	// the size and write time of the replay, a later match that overwrote it has another one
-		std::string statsStamp;
 	};
 
 #if defined(_WIN32)
@@ -244,11 +302,9 @@ namespace GenOnlineMatchUploads
 		json["environment"] = record.environment;
 		json["created_at"] = record.createdAt;
 		json["result"] = record.resultBody;
-		// The paths are ANSI in memory and UTF-8 in the file because the JSON writer throws on bytes that are not UTF-8.
+		// The path is ANSI in memory and UTF-8 in the file because the JSON writer throws on bytes that are not UTF-8.
 		json["replay_path"] = ConvertCodePage(record.replayPath, CP_ACP, CP_UTF8);
-		json["stats_path"] = ConvertCodePage(record.statsPath, CP_ACP, CP_UTF8);
 		json["replay_stamp"] = record.replayStamp;
-		json["stats_stamp"] = record.statsStamp;
 		return json.dump();
 	}
 
@@ -271,19 +327,19 @@ namespace GenOnlineMatchUploads
 		{
 			record.replayPath = ConvertCodePage(json["replay_path"].get<std::string>(), CP_UTF8, CP_ACP);
 		}
-		if (json.contains("stats_path") && json["stats_path"].is_string())
-		{
-			record.statsPath = ConvertCodePage(json["stats_path"].get<std::string>(), CP_UTF8, CP_ACP);
-		}
 		if (json.contains("replay_stamp") && json["replay_stamp"].is_string())
 		{
 			record.replayStamp = json["replay_stamp"].get<std::string>();
 		}
-		if (json.contains("stats_stamp") && json["stats_stamp"].is_string())
-		{
-			record.statsStamp = json["stats_stamp"].get<std::string>();
-		}
 		return record.matchID != 0 && !record.resultBody.empty();
+	}
+
+	// The stats of a pending match wait beside its record under the same name, so they need no copy among the replays of the player.
+	inline std::filesystem::path PendingStatsPath(const std::filesystem::path& recordPath)
+	{
+		std::filesystem::path path = recordPath;
+		path.replace_extension(".stats.json.gz");
+		return path;
 	}
 
 	// A record from the future comes from a clock that was set back, so it is not trusted either.

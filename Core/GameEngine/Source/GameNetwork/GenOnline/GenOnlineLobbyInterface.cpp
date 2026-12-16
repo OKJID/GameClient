@@ -12,6 +12,7 @@
 #include "GameNetwork/GenOnline/Realtime/RealtimeMatchmaking.h"
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeBadges.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeLobbyMember.h"
 #include "Common/LocalApiLive.h"
 #include "GameClient/GenOnlineChatWrap.h"
 
@@ -2040,6 +2041,19 @@ void GenOnlineLobbyInterface::OnRealtimeLobbyState(const GenOnlineRealtime::Lobb
 	if (GenOnlineRealtime::LobbyStateStart(lobby, start))
 	{
 		StartMatchFromService(start, "LobbyState", true);
+	}
+}
+
+// A rename sends no new LobbyState, so the kept state takes the new name and shows again.
+void GenOnlineLobbyInterface::OnRealtimeMemberUpdate(const GenOnlineRealtime::Member& member)
+{
+	if (!m_hubLobbyState.has_value() || m_hubLobbyState->id != m_CurrentLobby.lobbyID || TheGenOnlineGame == nullptr)
+	{
+		return;
+	}
+	if (GenOnlineRealtime::UpdateLobbySlotMember(*m_hubLobbyState, member))
+	{
+		ApplyRealtimeLobbyState(*m_hubLobbyState);
 	}
 }
 

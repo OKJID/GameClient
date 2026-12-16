@@ -83,6 +83,11 @@ private:
 	unsigned m_openingUnitCapacity = 0;
 	GameWindow *m_openingUnitButton = nullptr;
 	Bool m_openingUnitPressed = FALSE;
+	WideChar m_openingUnitHotKey = 0;	///< the hotkey letter of the build command, 0 without one
+	GameWindow *m_openingUnitCount = nullptr;	///< the queued count in the corner of the button
+	void queueOpeningUnit();
+	void showOpeningUnitCount();
+	void readOpeningUnitKeys();
 #endif
 };
 

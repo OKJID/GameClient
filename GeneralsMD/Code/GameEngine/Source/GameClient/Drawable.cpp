@@ -282,6 +282,12 @@ const Int MAX_ENABLED_MODULES								= 16;
 		if (pip != nullptr)
 			const_cast<Image*>(pip)->setStatus(IMAGE_STATUS_SAMPLE_EDGES);
 	}
+	// GenOnline @tweak arcticdolphin 15/12/2026 The rank chevrons are the retail art again, drawn a little larger, so their outline keeps its look the same way.
+	for (Int level = LEVEL_REGULAR + 1; level < LEVEL_COUNT; ++level)
+	{
+		if (s_veterancyImage[level] != nullptr)
+			const_cast<Image*>(s_veterancyImage[level])->setStatus(IMAGE_STATUS_SAMPLE_EDGES);
+	}
 #endif
 
 	s_animationTemplates = NEW Anim2DTemplate* [ MAX_ICONS ];
@@ -2788,29 +2794,20 @@ static void placeStatusIcon(const IRegion2D* bar, const Anim2D* icon, Real size,
 	screen.y = belowBar ? REAL_TO_INT(bar->hi.y + frameHeight * 0.25f) : bar->lo.y - frameHeight - 2;
 }
 
-// The colour is GENONLINE_HEALTH_BAR_THICKNESS thirds of the height in solid rows and its fraction one more row drawn as that
-// share of its colour, so the bar thins smoothly.
+// The colour is GENONLINE_HEALTH_BAR_THICKNESS thirds of the height, rounded to whole rows because a faint part row
+// shows as a gap inside the border.
 struct HealthBarLayout
 {
 	Int fillRows;
-	Real partialAlpha;
 
 	explicit HealthBarLayout(Real height)
 	{
 		const Real fill = std::max(1.0f, height * GENONLINE_HEALTH_BAR_THICKNESS / defaultHealthBoxHeight);
-		fillRows = (Int)floorf(fill);
-		partialAlpha = fill - INT_TO_REAL(fillRows);
+		fillRows = (Int)floorf(fill + 0.5f);
 	}
 
-	Int rows() const { return fillRows + (partialAlpha > 0.02f ? 1 : 0); }
+	Int rows() const { return fillRows; }
 };
-
-static Color withAlpha(Color color, Real alpha)
-{
-	UnsignedByte r, g, b, a;
-	GameGetColorComponents(color, &r, &g, &b, &a);
-	return GameMakeColor(r, g, b, REAL_TO_INT(a * alpha));
-}
 
 // The fill is shaded like the pips in crisp rows: a light top row, the body stepping darker downwards and a dark bottom row.
 // A fill of fewer than three rows keeps the plain colour, as the retail bar has.
@@ -4153,11 +4150,10 @@ void Drawable::drawHealthBar(const IRegion2D* healthBarRegion)
 			for (Int row = 0; row < rows; ++row)
 			{
 				const Int y = healthBarRegion->lo.y + row;
-				const Real rowAlpha = row < layout.fillRows ? 1.0f : layout.partialAlpha;
 				if (fillEnd > left)
-					TheDisplay->drawFillRect( left, y, fillEnd - left, 1, withAlpha(shadeHealthBarRow(color, std::min(row, layout.fillRows - 1), layout.fillRows), rowAlpha) );
+					TheDisplay->drawFillRect( left, y, fillEnd - left, 1, shadeHealthBarRow(color, row, layout.fillRows) );
 				if (right > fillEnd)
-					TheDisplay->drawFillRect( fillEnd, y, right - fillEnd, 1, withAlpha(track, rowAlpha) );
+					TheDisplay->drawFillRect( fillEnd, y, right - fillEnd, 1, track );
 			}
 			TheDisplay->drawOpenRect( left - 1, healthBarRegion->lo.y - 1, right - left + 2, rows + 2, 1.0f, outlineColor );
 		}

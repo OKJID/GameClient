@@ -2793,7 +2793,7 @@ WINDOW
         WINDOW
           WINDOWTYPE = STATICTEXT;
           SCREENRECT = UPPERLEFT: 183 205,
-                       BOTTOMRIGHT: 410 224,
+                       BOTTOMRIGHT: 336 224,
                        CREATIONRESOLUTION: 800 600;
           NAME = "WOLQuickMatchMenu.wnd:StaticTextStreak";
           STATUS = ENABLED;
@@ -2841,7 +2841,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 410 205,
+          SCREENRECT = UPPERLEFT: 336 205,
                        BOTTOMRIGHT: 490 224,
                        CREATIONRESOLUTION: 800 600;
           NAME = "WOLQuickMatchMenu.wnd:StaticTextStreakValue";
@@ -2891,7 +2891,7 @@ WINDOW
         WINDOW
           WINDOWTYPE = STATICTEXT;
           SCREENRECT = UPPERLEFT: 183 148,
-                       BOTTOMRIGHT: 410 167,
+                       BOTTOMRIGHT: 336 167,
                        CREATIONRESOLUTION: 800 600;
           NAME = "WOLQuickMatchMenu.wnd:StaticTextLosses";
           STATUS = ENABLED;
@@ -2940,7 +2940,7 @@ WINDOW
         WINDOW
           WINDOWTYPE = STATICTEXT;
           SCREENRECT = UPPERLEFT: 183 167,
-                       BOTTOMRIGHT: 410 186,
+                       BOTTOMRIGHT: 336 186,
                        CREATIONRESOLUTION: 800 600;
           NAME = "WOLQuickMatchMenu.wnd:StaticTextDisconnects";
           STATUS = ENABLED;
@@ -2989,7 +2989,7 @@ WINDOW
         WINDOW
           WINDOWTYPE = STATICTEXT;
           SCREENRECT = UPPERLEFT: 183 186,
-                       BOTTOMRIGHT: 410 205,
+                       BOTTOMRIGHT: 336 205,
                        CREATIONRESOLUTION: 800 600;
           NAME = "WOLQuickMatchMenu.wnd:StaticTextBestStreak";
           STATUS = ENABLED;
@@ -3037,7 +3037,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 410 186,
+          SCREENRECT = UPPERLEFT: 336 186,
                        BOTTOMRIGHT: 490 205,
                        CREATIONRESOLUTION: 800 600;
           NAME = "WOLQuickMatchMenu.wnd:StaticTextBestStreakValue";
@@ -3086,7 +3086,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 410 110,
+          SCREENRECT = UPPERLEFT: 336 110,
                        BOTTOMRIGHT: 490 129,
                        CREATIONRESOLUTION: 800 600;
           NAME = "WOLQuickMatchMenu.wnd:StaticTextGamesPlayedValue";
@@ -3136,7 +3136,7 @@ WINDOW
         WINDOW
           WINDOWTYPE = STATICTEXT;
           SCREENRECT = UPPERLEFT: 183 110,
-                       BOTTOMRIGHT: 410 129,
+                       BOTTOMRIGHT: 336 129,
                        CREATIONRESOLUTION: 800 600;
           NAME = "WOLQuickMatchMenu.wnd:StaticTextGamesPlayed";
           STATUS = ENABLED;
@@ -3184,7 +3184,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 410 129,
+          SCREENRECT = UPPERLEFT: 336 129,
                        BOTTOMRIGHT: 490 148,
                        CREATIONRESOLUTION: 800 600;
           NAME = "WOLQuickMatchMenu.wnd:StaticTextWinsValue";
@@ -3233,7 +3233,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 410 167,
+          SCREENRECT = UPPERLEFT: 336 167,
                        BOTTOMRIGHT: 490 186,
                        CREATIONRESOLUTION: 800 600;
           NAME = "WOLQuickMatchMenu.wnd:StaticTextDisconnectsValue";
@@ -3282,7 +3282,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 410 148,
+          SCREENRECT = UPPERLEFT: 336 148,
                        BOTTOMRIGHT: 490 167,
                        CREATIONRESOLUTION: 800 600;
           NAME = "WOLQuickMatchMenu.wnd:StaticTextLossesValue";
@@ -3332,7 +3332,7 @@ WINDOW
         WINDOW
           WINDOWTYPE = STATICTEXT;
           SCREENRECT = UPPERLEFT: 183 129,
-                       BOTTOMRIGHT: 410 148,
+                       BOTTOMRIGHT: 336 148,
                        CREATIONRESOLUTION: 800 600;
           NAME = "WOLQuickMatchMenu.wnd:StaticTextWins";
           STATUS = ENABLED;
@@ -3381,7 +3381,7 @@ WINDOW
         WINDOW
           WINDOWTYPE = STATICTEXT;
           SCREENRECT = UPPERLEFT: 183 224,
-                       BOTTOMRIGHT: 410 243,
+                       BOTTOMRIGHT: 336 243,
                        CREATIONRESOLUTION: 800 600;
           NAME = "WOLQuickMatchMenu.wnd:StaticTextWinPercent";
           STATUS = ENABLED;
@@ -3429,7 +3429,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 410 224,
+          SCREENRECT = UPPERLEFT: 336 224,
                        BOTTOMRIGHT: 490 243,
                        CREATIONRESOLUTION: 800 600;
           NAME = "WOLQuickMatchMenu.wnd:StaticTextWinPercentValue";

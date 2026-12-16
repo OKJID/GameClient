@@ -666,6 +666,7 @@ public:
 	void OnRealtimeLobbyListUpsert(const GenOnlineRealtime::LobbySummary& lobby);
 	void OnRealtimeLobbyListRemove(int64_t lobbyID);
 	void OnRealtimeLobbyState(const GenOnlineRealtime::LobbyState& lobby);
+	void OnRealtimeMemberUpdate(const GenOnlineRealtime::Member& member);
 	void OnRealtimeLobbyLeft(const GenOnlineRealtime::LobbyLeftEvent& event);
 	void OnRealtimeCountdownStarted(const GenOnlineRealtime::CountdownStartedEvent& event);
 	void OnRealtimeCountdownCancelled(const GenOnlineRealtime::CountdownCancelledEvent& event);

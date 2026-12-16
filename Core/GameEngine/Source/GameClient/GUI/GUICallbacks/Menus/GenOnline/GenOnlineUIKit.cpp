@@ -265,6 +265,31 @@ void GenOnlinePlayKitClick()
 	}
 }
 
+void GenOnlineFitWindowToImage(GameWindow *window)
+{
+	const Image *image = window != nullptr ? window->winGetEnabledImage(0) : nullptr;
+	if (image == nullptr || image->getImageWidth() <= 0 || image->getImageHeight() <= 0)
+	{
+		return;
+	}
+	Int x, y, width, height;
+	window->winGetPosition(&x, &y);
+	window->winGetSize(&width, &height);
+	const Int fitWidth = height * image->getImageWidth() / image->getImageHeight();
+	if (fitWidth < width)
+	{
+		window->winSetPosition(x + (width - fitWidth) / 2, y);
+		window->winSetSize(fitWidth, height);
+		return;
+	}
+	const Int fitHeight = width * image->getImageHeight() / image->getImageWidth();
+	if (fitHeight < height)
+	{
+		window->winSetPosition(x, y + (height - fitHeight) / 2);
+		window->winSetSize(width, fitHeight);
+	}
+}
+
 void GenOnlineMakeKitSectionLabel(GameWindow *label)
 {
 	if (label == nullptr)

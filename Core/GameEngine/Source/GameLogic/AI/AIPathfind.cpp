@@ -73,6 +73,10 @@
 //------------------------------------------------------------------------------ Performance Timers
 #include "Common/PerfMetrics.h"
 
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlinePlayableArea.h"
+#endif
+
 //-------------------------------------------------------------------------------------------------
 
 
@@ -719,6 +723,12 @@ void Pathfinder::internal_classifyObjectFootprint( Object *obj, Bool insert )
 		{
 			for( i=cellBounds.lo.x; i<=cellBounds.hi.x; i++ )
 			{
+#if defined(GENONLINE)
+				// GenOnline @feature arcticdolphin 13/12/2026 Cells outside the playable area of a map stay impassable.
+				if (GenOnlinePlayableArea::isCellOutside(i, j)) {
+					continue;
+				}
+#endif
 				if (m_map[i][j].getType()==PathfindCell::CELL_IMPASSABLE) {
 					m_map[i][j].setType(PathfindCell::CELL_CLEAR);
 				}
@@ -835,6 +845,12 @@ void Pathfinder::classifyMapCell( Int i, Int j , PathfindCell *cell)
 	if (TheTerrainLogic->isUnderwater( bottomRightCorner.x, bottomRightCorner.y ) ) type = PathfindCell::CELL_WATER;
 	if (TheTerrainLogic->isUnderwater( bottomRightCorner.x, topLeftCorner.y ) ) type = PathfindCell::CELL_WATER;
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 13/12/2026 Ground outside the playable area of a map is closed to every unit, cliff climbers included.
+	if (GenOnlinePlayableArea::isCellOutside(i, j)) {
+		type = PathfindCell::CELL_IMPASSABLE;
+	}
+#endif
 	if (hasObstacle) {
 		type =  PathfindCell::CELL_OBSTACLE;
 	}
@@ -847,6 +863,10 @@ void Pathfinder::classifyMapCell( Int i, Int j , PathfindCell *cell)
  */
 void Pathfinder::newMap()
 {
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 13/12/2026 The playable area is read before the cells are classified.
+	GenOnlinePlayableArea::load();
+#endif
 	m_wallHeight = TheAI->getAiData()->m_wallHeight; // may be updated by map.ini.
 	Region3D terrainExtent;
 	TheTerrainLogic->getMaximumPathfindExtent( &terrainExtent );
@@ -1488,6 +1508,12 @@ Bool Pathfinder::checkForAdjust(Object *obj, const LocomotorSet& locomotorSet, B
 	if (cellP && cellP->getType() == PathfindCell::CELL_CLIFF) {
 		return false;  // no final destinations on cliffs.
 	}
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 13/12/2026 No final destinations outside the playable area of a map.
+	if (GenOnlinePlayableArea::isCellOutside(cellX, cellY)) {
+		return false;
+	}
+#endif
 	if (isHuman) {
 		// check if new cell is in logical map.	(computer can move off logical map)
 		if (cellX < m_logicalExtent.lo.x ||
@@ -2123,6 +2149,12 @@ Path *Pathfinder::getAircraftPath( const Object *obj, const Coord3D *to )
 
 	Real radius = 100;
 	Coord3D adjDest = *to;
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 13/12/2026 An aircraft a player controls flies no further than the playable area of a map.
+	GenOnlinePlayableArea::clampDestination(obj, adjDest);
+	const Coord3D insideDest = adjDest;
+	to = &insideDest;
+#endif
 	if (checkClips) {
 		circleClipsTallBuilding(obj->getPosition(), to, radius, avoidObject, &adjDest);
 	}

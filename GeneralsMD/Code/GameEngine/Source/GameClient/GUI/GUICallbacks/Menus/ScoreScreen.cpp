@@ -108,6 +108,8 @@
 #include "../GenOnlineStatsInterface.h"
 #include "GameClient/GenOnlineUserSection.h"
 #include "GameClient/GenOnlineScoreScreenActions.h"
+#include "GameClient/GenOnlineFeedbackDialog.h"
+#include "GameClient/GenOnlineUIKit.h"
 #include "Common/LocalApiLive.h"
 
 #endif
@@ -355,6 +357,15 @@ void ScoreScreenInit( WindowLayout *layout, void *userData )
 	}
 #endif
 	buttonOk = TheWindowManager->winGetWindowFromId( parent, buttonOkID );
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 The pictures above the stat columns keep their own aspect on a wide screen.
+	for (const char *picture : { "CameoUnitsCreated", "CameoUnitsLost", "CameoUnitsDestroyed", "CameoBuildingCreated", "CameoBuildingLost", "CameoBuildingDestroyed", "CameoSuppliesCollected" })
+	{
+		AsciiString name;
+		name.format("ScoreScreen.wnd:%s", picture);
+		GenOnlineFitWindowToImage(TheWindowManager->winGetWindowFromId( parent, TheNameKeyGenerator->nameToKey( name ) ));
+	}
+#endif
 	textEntryChat = TheWindowManager->winGetWindowFromId( parent, textEntryChatID );
 	buttonChat = TheWindowManager->winGetWindowFromId( parent,buttonChatID  );
 	listboxChatWindowScoreScreen = TheWindowManager->winGetWindowFromId( parent, listboxChatWindowScoreScreenID );
@@ -506,6 +517,9 @@ void ScoreScreenShutdown( WindowLayout *layout, void *userData )
 {
 	DontShowMainMenu = FALSE; //KRIS
 #if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 15/12/2026 The feedback screen and the feedback button go with the score screen.
+	GenOnlineCloseFeedbackDialog();
+	GenOnlineForgetScoreScreenFeedbackButton();
 	// GenOnline @bugfix arcticdolphin 28/11/2026 The back buffer still holds the last drawn score screen, so a capture that is still pending is taken before the windows go.
 	if (GenOnlineServicesManager::UpdateScoreScreenCapture(g_bNeedToTakeDoneEOGScreenshot, s_scoreScreenDrawn, s_scoreScreenSettled, true))
 	{
@@ -549,6 +563,8 @@ void ScoreScreenUpdate( WindowLayout * layout, void *userData)
 #if defined(GENONLINE)
 // GenOnline @feature arcticdolphin 28/11/2026 The Block labels and the Report buttons follow the block list and the reports sent from the screen.
 	GenOnlineScoreActionsUpdate();
+	// GenOnline @feature arcticdolphin 15/12/2026 The score screen offers the feedback screen for the match that ended while the service takes feedback.
+	GenOnlineUpdateScoreScreenFeedbackButton(buttonOk);
 #endif
 	WindowLayout *popupReplayLayout = TheShell->getPopupReplayLayout();
 	if (popupReplayLayout != nullptr) {
@@ -751,6 +767,14 @@ WindowMsgHandledType ScoreScreenSystem( GameWindow *window, UnsignedInt msg,
 
 			GameWindow *control = (GameWindow *)mData1;
 			Int controlID = control->winGetWindowId();
+#if defined(GENONLINE)
+			// GenOnline @feature arcticdolphin 15/12/2026 The feedback button of the score screen opens the feedback screen for the match that ended.
+			if (GenOnlineIsScoreScreenFeedbackButton(control))
+			{
+				GenOnlineOpenFeedbackDialog(TRUE);
+				break;
+			}
+#endif
 			if( controlID == buttonOkID )
 			{
 #if defined(GENONLINE)

@@ -112,6 +112,9 @@
 #include "GameNetwork/GameSpy/ThreadUtils.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/NetworkInterface.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineMapArchive.h"
+#endif
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
 #if defined(GENONLINE)
 #include "GameNetwork/Online/IOnlineGameHooks.h"
@@ -3021,6 +3024,13 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 		DEBUG_LOG(("Failed to find initial camera position waypoint %s", startingCamName.str()));
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 A skirmish or LAN match takes the camera height its setup chose, as an online match takes the height of its lobby.
+	if (m_gameMode == GAME_SKIRMISH || m_gameMode == GAME_LAN)
+	{
+		TheTacticalView->setDefaultView(DEG_TO_RADF(TheGlobalData->m_cameraPitch), DEG_TO_RADF(TheGlobalData->m_cameraYaw), 1.0f, false);
+	}
+#endif
 	// Set up the camera height based on the map height & globalData.
 	TheTacticalView->initHeightForMap();
 	TheTacticalView->setAngleToDefault();
@@ -3495,6 +3505,11 @@ void GameLogic::loadMapINI( AsciiString mapName )
 	}
 
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 15/12/2026 The archive of the map is mounted before its map.ini names files of it.
+	GenOnlineMapArchive::Mount(filename);
+
+#endif
 	char fullFledgeFilename[_MAX_PATH];
 	snprintf(fullFledgeFilename, ARRAY_SIZE(fullFledgeFilename), "%s\\map.ini", filename);
 	if (TheFileSystem->doesFileExist(fullFledgeFilename)) {
@@ -4938,7 +4953,8 @@ void GameLogic::update()
 	Bool isMPGameOrReplay = (TheRecorder && TheRecorder->isMultiplayer() && getGameMode() != GAME_SHELL && getGameMode() != GAME_NONE);
 	Bool isSoloGameOrReplay = (TheRecorder && !TheRecorder->isMultiplayer() && getGameMode() != GAME_SHELL && getGameMode() != GAME_NONE);
 #if defined(GENONLINE)
-	Bool generateForMP = (isMPGameOrReplay && TheGameInfo->getCRCInterval() > 0 && (m_frame % TheGameInfo->getCRCInterval()) == 0);
+	// GenOnline @bugfix arcticdolphin 15/12/2026 The game info can be gone on the last frames of a multiplayer game, which then make no CRC.
+	Bool generateForMP = (isMPGameOrReplay && TheGameInfo != nullptr && TheGameInfo->getCRCInterval() > 0 && (m_frame % TheGameInfo->getCRCInterval()) == 0);
 #else
 	Bool generateForMP = (isMPGameOrReplay && (m_frame % TheGameInfo->getCRCInterval()) == 0);
 #endif

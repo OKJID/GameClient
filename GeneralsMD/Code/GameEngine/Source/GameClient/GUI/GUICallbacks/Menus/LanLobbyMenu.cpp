@@ -63,6 +63,9 @@
 #include "GameNetwork/IPEnumeration.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/LANGameInfo.h"
+#if defined(GENONLINE)
+#include "GameClient/GenOnlineUIKit.h"
+#endif
 
 Bool LANisShuttingDown = false;
 Bool LANbuttonPushed = false;
@@ -347,6 +350,11 @@ static void playerTooltip(GameWindow *window,
 	}
 
 	UnsignedInt playerIP = (UnsignedInt)(uintptr_t)GadgetListBoxGetItemData( window, row, col );
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 14/12/2026 The tooltip of the player list can fire after the LAN lobby shut down.
+	if (TheLAN == nullptr)
+		return;
+#endif
 	LANPlayer *player = TheLAN->LookupPlayer(playerIP);
 	if (!player)
 	{
@@ -411,6 +419,10 @@ void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 	buttonJoin = TheWindowManager->winGetWindowFromId( nullptr, buttonJoinID );
 	buttonDirectConnect = TheWindowManager->winGetWindowFromId( nullptr, buttonDirectConnectID );
 	buttonChat = TheWindowManager->winGetWindowFromId( nullptr,buttonChatID  );
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The player name label wrapped in its narrow cell and lost both lines to the title band, the small section label fits on one line.
+	GenOnlineMakeKitSectionLabel( TheWindowManager->winGetWindowFromId( parentLanLobby, TheNameKeyGenerator->nameToKey( "LanLobbyMenu.wnd:StaticTextPlayerName" ) ) );
+#endif
 	staticToolTip = TheWindowManager->winGetWindowFromId( nullptr, staticToolTipID );
 	textEntryPlayerName = TheWindowManager->winGetWindowFromId( nullptr, textEntryPlayerNameID );
 	textEntryChat = TheWindowManager->winGetWindowFromId( nullptr, textEntryChatID );

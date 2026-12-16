@@ -209,6 +209,8 @@ public:
 	const PathExcludeList& getExcludedPaths() const { return m_excludedPaths; }
 	/// TRUE when the file this name opens comes from the GO menu layouts of the genonline_ archives, not from a loose file or another archive
 	Bool isGenOnlineMenuFile(const Char *filename) const;
+	/// Forgets which files exist. Mounting or unmounting an archive after init makes the remembered answers wrong.
+	void clearFileExistCache();
 
 #endif
 	static AsciiString normalizePath(const AsciiString& path);	///< normalizes a file path. The path can refer to a directory. File path must be absolute, but does not need to exist. Returns an empty string on failure.

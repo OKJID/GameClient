@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include "Common/MultiplayerSettings.h"
+#include "Common/NameKeyGenerator.h"
 #include "GameClient/GadgetComboBox.h"
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/GameText.h"
@@ -95,7 +96,7 @@ void GenOnlineCameraFieldSetup(GameWindow *label, GameWindow *entry)
 	{
 		GadgetStaticTextSetText(label, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlineCameraHeight", L"Camera height"));
 		GenOnlineMakeKitSectionLabel(label);
-		// the label sits over the left edge of its field like the starting cash label
+		// the label sits over the left edge of its field like the column headings
 		if (TextData *data = (TextData *)label->winGetUserData())
 		{
 			data->centered = FALSE;
@@ -129,4 +130,45 @@ Int GenOnlineCameraFieldRead(GameWindow *entry, Int current)
 {
 	const UnicodeString typed = entry != nullptr ? GadgetTextEntryGetText(entry) : UnicodeString::TheEmptyString;
 	return typed.isEmpty() ? current : GenOnlineLobbyCameraHeightInRange(_wtoi(typed.str()));
+}
+
+// The static text under a window that shows the given text.
+static GameWindow *findLabelByText(GameWindow *window, const UnicodeString &text)
+{
+	for (GameWindow *child = window->winGetChild(); child != nullptr; child = child->winGetNext())
+	{
+		if (BitIsSet(child->winGetStyle(), GWS_STATIC_TEXT) && text.compare(GadgetStaticTextGetText(child)) == 0)
+		{
+			return child;
+		}
+		if (GameWindow *found = findLabelByText(child, text))
+		{
+			return found;
+		}
+	}
+	return nullptr;
+}
+
+void GenOnlineStyleSetupHeadings(GameWindow *parent, const char *layoutName)
+{
+	if (parent == nullptr)
+	{
+		return;
+	}
+	for (const char *heading : { "StaticTextPlayers", "StaticTextColor", "StaticTextFaction", "StaticTextTeam", "StaticTextMapPreview" })
+	{
+		AsciiString name;
+		name.format("%s:%s", layoutName, heading);
+		GenOnlineMakeKitSectionLabel(TheWindowManager->winGetWindowFromId(parent, TheNameKeyGenerator->nameToKey(name)));
+	}
+	GameWindow *cashLabel = findLabelByText(parent, TheGameText->fetch("GUI:StartingMoney"));
+	GenOnlineMakeKitSectionLabel(cashLabel);
+	// the retail layout centres the starting cash label, the headings and the camera height label sit on the left of their fields
+	if (cashLabel != nullptr)
+	{
+		if (TextData *data = (TextData *)cashLabel->winGetUserData())
+		{
+			data->centered = FALSE;
+		}
+	}
 }

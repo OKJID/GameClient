@@ -67,6 +67,9 @@
 #include "../GenOnlineInterfaces.h"
 #include "GameClient/GUI/ChatMentions.h"
 #include "GameNetwork/GenOnline/GenOnlineModeration.h"
+#include "GameNetwork/GenOnline/RunAheadCeiling.h"
+#include "GameNetwork/GenOnline/GenOnlineMapArchive.h"
+#include "GameNetwork/GenOnline/GenOnlineMatchEvents.h"
 #include "GameClient/GenOnlineChatWrap.h"
 
 #include <algorithm>
@@ -97,6 +100,9 @@ static Bool hasValidTransferFileExtension(const AsciiString& filePath)
 		"str",
 		"wak",
 		"tga",
+#if defined(GENONLINE)
+		"big",
+#endif
 		"txt"
 	};
 
@@ -113,6 +119,13 @@ static Bool hasValidTransferFileExtension(const AsciiString& filePath)
 	{
 		if (stricmp(fileExt, validExtensions[i]) == 0)
 		{
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 15/12/2026 The game folder scan mounts any other archive as game data at the next start, so only the archive of the map may come in.
+			if (stricmp(fileExt, "big") == 0)
+			{
+				return GenOnlineMapArchive::IsTransferableArchive(filePath.str());
+			}
+#endif
 			return true;
 		}
 	}
@@ -129,6 +142,9 @@ enum TransferFileType
 	TransferFileType_Txt,
 	TransferFileType_Tga,
 	TransferFileType_Wak,
+#if defined(GENONLINE)
+	TransferFileType_Big,
+#endif
 	TransferFileType_Count
 };
 
@@ -146,6 +162,10 @@ static const TransferFileRule transferFileRules[] =
 	{ ".txt", 1 * 1024 * 1024 },
 	{ ".tga", 2 * 1024 * 1024 },
 	{ ".wak", 128 * 1024 },
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 15/12/2026 A map sends its own archive of models, textures and sounds.
+	{ ".big", 8 * 1024 * 1024 },
+#endif
 };
 static_assert(ARRAY_SIZE(transferFileRules) == TransferFileType_Count, "Incorrect array size");
 
@@ -224,6 +244,18 @@ static Bool hasValidTransferFileContent(const AsciiString& filePath, const Unsig
 		break;
 	}
 
+#if defined(GENONLINE)
+	case TransferFileType_Big:
+	{
+		if (dataSize < 16 || memcmp(data, "BIGF", 4) != 0)
+		{
+			DEBUG_LOG(("BIG file '%s' is missing the BIGF signature.", filePath.str()));
+			return false;
+		}
+		break;
+	}
+
+#endif
 	default:
 	{
 		break;
@@ -421,6 +453,8 @@ void ConnectionManager::init()
 	m_ctlScreenshotSeen = FALSE;
 	m_ctlSeeded = FALSE;
 	m_ctlSeedWait = 0;
+	m_ctlStartRttMs = 0;
+	m_ctlLastCeiling = 0;
 	m_ctlIgnoreUntil = 0;
 	m_ctlChangeTime = 0;
 	m_ctlLastPairTime = 0;
@@ -439,6 +473,7 @@ void ConnectionManager::init()
 		m_ctlReportStall[ctl] = 0;
 		m_ctlReportTime[ctl] = 0;
 		m_lastHeardMs[ctl] = 0;
+		m_leaveOrderFrame[ctl] = 0;
 		m_paceLastFreshMs[ctl] = 0;
 		m_paceGapAvgMs[ctl] = 0.0f;
 		m_paceGapDevMs[ctl] = 0.0f;
@@ -727,6 +762,24 @@ Real ConnectionManager::estimateRunAheadMs(Real roundTripMs, const NetworkSettin
 
 Int ConnectionManager::getRunAheadCap() const {
 	return runAheadCap(m_networkSettings);
+}
+
+// GenOnline @tweak arcticdolphin 13/12/2026 Stalls raised the input delay to the cap in matches whose latency needed half of it.
+Int ConnectionManager::getRunAheadCeiling(Int floorRunAhead) {
+	const NetworkSettings::InputDelay &config = m_networkSettings.input_delay;
+	const Int cap = runAheadCap(m_networkSettings);
+	// The probes cover the links of the router only, so the round trip of the start exchange stays the lower bound.
+	const Real liveLatency = getLiveProbeLatency();
+	const Real liveRttMs = ((liveLatency > 0.0f) ? liveLatency : getMaximumLatency()) * 1000.0f;
+	const Real rttMs = std::max(liveRttMs, (Real)m_ctlStartRttMs);
+	const Real frameMs = 1000.0f / (Real)LOGICFRAMES_PER_SECOND;
+	const Real estimateMs = estimateRunAheadMs(rttMs, m_networkSettings.send, config, usesOneWayRunAhead());
+	const Int ceiling = RunAheadLatencyCeiling(config.ceiling_percent, (rttMs > 0.0f) ? estimateMs : 0.0f, frameMs, floorRunAhead, cap);
+	if (ceiling != m_ctlLastCeiling) {
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[CONTROLLER] ceiling %d->%d frames (rtt %dms, %d%% of %dms)", m_ctlLastCeiling, ceiling, (Int)rttMs, config.ceiling_percent, (Int)estimateMs);
+		m_ctlLastCeiling = ceiling;
+	}
+	return ceiling;
 }
 
 Bool ConnectionManager::acceptsRunAhead(Int runAhead) const {
@@ -2295,6 +2348,8 @@ PlayerLeaveCode ConnectionManager::processPlayerLeave(NetPlayerLeaveCommandMsg *
 #if defined(GENONLINE)
 	// the network layer carries quit and disconnect as the same synchronized leave command
 	LocalApiLivePlayerLeftSlot(playerID, "left");
+	// GenOnline @feature arcticdolphin 14/12/2026 The service hears a leave from every client that processed it.
+	GenOnlineNotePlayerRemoved(playerID, "left");
 #endif
 	if ((playerID != m_localSlot) && (m_connections[playerID] != nullptr)) {
 		DEBUG_LOG(("ConnectionManager::processPlayerLeave() - setQuitting() on player %d on frame %d", playerID, TheGameLogic->getFrame()));
@@ -2515,6 +2570,11 @@ void ConnectionManager::sendRemoteCommand(NetCommandRef *msg) {
 			if (isNew && m_currentSenderSlot >= 0 && (Int)playerID != m_currentSenderSlot) {
 				noteFramePassedOn((Int)playerID, msg->getCommand()->getExecutionFrame(), m_currentSenderSlot, TRUE);
 			}
+			// GenOnline @bugfix arcticdolphin 15/12/2026 A player's own leave order says on which frame it leaves, which the disconnect handling waits for.
+			if (msg->getCommand()->getNetCommandType() == NETCOMMANDTYPE_PLAYERLEAVE
+				&& ((NetPlayerLeaveCommandMsg *)msg->getCommand())->getLeavingPlayerID() == playerID) {
+				m_leaveOrderFrame[playerID] = msg->getCommand()->getExecutionFrame();
+			}
 #endif
 		}
 	}
@@ -2593,6 +2653,17 @@ void ConnectionManager::update(Bool isInGame) {
 	// send any necessary keep-alive packets.
 	doKeepAlive();
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 The first connection filled the whole transport buffer each frame, so map transfers reached the players one after another.
+	Int sendingConnections = 0;
+	for (Int i = 0; i < MAX_SLOTS; ++i) {
+		if ((m_connections[i] != nullptr) && (m_connections[i]->isQueueEmpty() == FALSE)) {
+			++sendingConnections;
+		}
+	}
+	const Int packetShare = (std::max)(1, MAX_MESSAGES / (std::max)(1, sendingConnections));
+#endif
+
 	for (Int i = 0; i < MAX_SLOTS; ++i) {
 		if (m_connections[i] != nullptr) {
 			/*
@@ -2601,7 +2672,11 @@ void ConnectionManager::update(Bool isInGame) {
 			}
 			*/
 
+#if defined(GENONLINE)
+			m_connections[i]->doSend(packetShare);
+#else
 			m_connections[i]->doSend();
+#endif
 
 			if (m_connections[i]->isQuitting() && m_connections[i]->isQueueEmpty())
 			{
@@ -3088,7 +3163,7 @@ void ConnectionManager::updateControllerOutage(time_t now) {
 /** Router: run ahead from the lowest cushion sum of the pairs (plus margin) and the stalls, via RunAheadSpikeController. */
 Int ConnectionManager::decideControllerRunAhead(Int oldRunAhead, Int formulaRunAhead, Int floorRunAhead, time_t now, Int decreaseAfter) {
 	const NetworkSettings::InputDelay &config = m_networkSettings.input_delay;
-	const Int cap = runAheadCap(m_networkSettings);
+	const Int cap = getRunAheadCeiling(floorRunAhead);
 	m_fastDropStep = FALSE;
 	const Int margin = config.margin_frames;
 	const Int noCushion = NetRunAheadMetricsCommandMsg::NO_CUSHION;
@@ -3236,6 +3311,7 @@ Int ConnectionManager::decideControllerRunAhead(Int oldRunAhead, Int formulaRunA
 	// 2 R minus the sum of frames are missing over the pair, half of it per direction, plus the margin each direction keeps
 	const Int twiceShort = 2 * oldRunAhead - minSum;
 	Int need = havePair ? (((twiceShort >= 0) ? ((twiceShort + 1) / 2) : -((-twiceShort) / 2)) + margin) : 0;
+	const Int cushionNeed = need;
 	if (stalled) {
 		need = std::max(need, oldRunAhead + (Int)ceil(stallMs / frameMs) + margin);
 	}
@@ -3267,7 +3343,7 @@ Int ConnectionManager::decideControllerRunAhead(Int oldRunAhead, Int formulaRunA
 				jitterMs = std::max(jitterMs, kvPair.second.m_probeStats.getJitter());
 			}
 		}
-		const RunAheadSpikeController::Decision d = m_spikeController.onWindow(now, windowMs, need, stalled, stalled ? stallMs : 0, jitterMs, oldRunAhead, margin, frameMs, floorRunAhead, cap, config.fast_recovery, slowSlot >= 0);
+		const RunAheadSpikeController::Decision d = m_spikeController.onWindow(now, windowMs, need, cushionNeed, stalled, stalled ? stallMs : 0, jitterMs, oldRunAhead, margin, frameMs, floorRunAhead, cap, config.fast_recovery, slowSlot >= 0);
 		static const char *const s_reasonNames[] = { "hold", "baseline", "cover", "uncover", "congestion" };
 		static const Int s_reasonCodes[] = { NetworkOverlayInfo::CTL_HOLD, NetworkOverlayInfo::CTL_BASELINE, NetworkOverlayInfo::CTL_COVER, NetworkOverlayInfo::CTL_UNCOVER, NetworkOverlayInfo::CTL_CONGESTION };
 		newRunAhead = d.runAhead;
@@ -3280,7 +3356,8 @@ Int ConnectionManager::decideControllerRunAhead(Int oldRunAhead, Int formulaRunA
 		m_ctlLastSpikeSizeMs = d.spikeSizeMs;
 		m_ctlLastInSpike = d.inSpike;
 	}
-	newRunAhead = clamp<Int>(floorRunAhead, newRunAhead, cap);
+	newRunAhead = clamp<Int>(floorRunAhead, newRunAhead, runAheadCap(m_networkSettings));
+	newRunAhead = std::max<Int>(floorRunAhead, RunAheadStepToCeiling(oldRunAhead, newRunAhead, cap));
 	m_ctlLastReason = reasonCode;
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[CONTROLLER] R %d->%d reason=%s need=%d minS=%d pair=%d-%d late=%d stallms=%d",
 		oldRunAhead, newRunAhead, reason, need, havePair ? minSum : (Int)NetworkOverlayInfo::NO_PAIR_SUM, pairA, pairB, late, stallMs);
@@ -3828,6 +3905,11 @@ PlayerLeaveCode ConnectionManager::disconnectPlayer(Int slot) {
 
 #endif
 #if defined(GENONLINE)
+UnsignedInt ConnectionManager::getLeaveOrderFrame(Int playerID) const
+{
+	return (playerID >= 0 && playerID < MAX_SLOTS) ? m_leaveOrderFrame[playerID] : 0;
+}
+
 void ConnectionManager::playerClosedGracefully(Int64 userID)
 {
 	Int slot = slotForUserID(userID);

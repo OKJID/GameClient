@@ -857,6 +857,11 @@ void RegisterHandlers(HubSession& session)
 			{
 				pRooms->OnRealtimeMemberUpdate(event.member);
 			}
+			GenOnlineLobbyInterface* pLobby = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+			if (pLobby != nullptr)
+			{
+				pLobby->OnRealtimeMemberUpdate(event.member);
+			}
 			GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
 			if (pSocial != nullptr)
 			{
@@ -1164,11 +1169,15 @@ struct PendingRestRetry
 	RestOutcome lastOutcome;
 	RestCallback callback;
 	bool bRetry = true;
+	bool bTokenResent = false;
 	StandbyRetry standby;
 };
 
 // Touched on the main thread only, where the HTTP callbacks and the services tick run.
 std::vector<PendingRestRetry> s_restRetries;
+
+// Touched on the main thread only, like s_restRetries.
+RejectedTokenPolicy s_rejectedToken;
 
 struct PendingStandbyRetry
 {
@@ -1212,7 +1221,13 @@ int64_t SignedInUserID()
 	return pAuth != nullptr && pAuth->IsLoggedIn() ? pAuth->GetUserID() : -1;
 }
 
-void SendRest(RestMethod method, const std::string& path, const std::string& body, bool bRetry, int sendsBefore, const StandbyRetry& standby, RestCallback callback)
+std::string SessionToken()
+{
+	GenOnlineAuthInterface* pAuth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
+	return pAuth != nullptr && pAuth->IsLoggedIn() ? pAuth->GetAuthToken() : std::string();
+}
+
+void SendRest(RestMethod method, const std::string& path, const std::string& body, bool bRetry, int sendsBefore, const StandbyRetry& standby, bool bTokenResent, RestCallback callback)
 {
 	GenOnlineServicesManager* pManager = GenOnlineServicesManager::GetInstance();
 	const std::string origin = GenOnlineAuthInterface::ServiceOrigin();
@@ -1227,7 +1242,8 @@ void SendRest(RestMethod method, const std::string& path, const std::string& bod
 	}
 
 	const int64_t userID = SignedInUserID();
-	auto onDone = [method, path, body, bRetry, sendsBefore, standby, callback, userID](bool bSuccess, int statusCode, std::string strBody, HTTPRequest*)
+	const std::string token = SessionToken();
+	auto onDone = [method, path, body, bRetry, sendsBefore, standby, bTokenResent, callback, userID, token](bool bSuccess, int statusCode, std::string strBody, HTTPRequest*)
 		{
 			const RestOutcome outcome = MakeRestOutcome(bSuccess, statusCode, strBody);
 			// A standby answer sends the same call again without a failure and without counting the send.
@@ -1246,6 +1262,7 @@ void SendRest(RestMethod method, const std::string& path, const std::string& bod
 				retry.lastOutcome = outcome;
 				retry.callback = callback;
 				retry.bRetry = bRetry;
+				retry.bTokenResent = bTokenResent;
 				retry.standby = nextStandby;
 				s_restRetries.push_back(retry);
 				return;
@@ -1254,6 +1271,27 @@ void SendRest(RestMethod method, const std::string& path, const std::string& bod
 			if (!outcome.Succeeded())
 			{
 				NetworkLog(ELogVerbosity::LOG_RELEASE, "[REST] %s %s failed: status %d code %s", RestMethodName(method), RestPathForLog(path).c_str(), statusCode, outcome.error.code.c_str());
+			}
+			const RejectedTokenPolicy::Step step = SignedInUserID() == userID
+				? s_rejectedToken.OnAnswer(outcome, token, SessionToken(), bTokenResent) : RejectedTokenPolicy::Step::Finish;
+			if (step != RejectedTokenPolicy::Step::Finish)
+			{
+				GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>()->RenewRejectedToken(token,
+					[method, path, body, bRetry, sends, nextStandby, callback, userID, token, outcome](bool bRenewed)
+					{
+						if (bRenewed && SignedInUserID() == userID)
+						{
+							NetworkLog(ELogVerbosity::LOG_RELEASE, "[REST] %s %s sends again with a renewed token", RestMethodName(method), RestPathForLog(path).c_str());
+							SendRest(method, path, body, bRetry, sends, nextStandby, true, callback);
+							return;
+						}
+						s_rejectedToken.OnRenewFailed(token);
+						if (callback)
+						{
+							callback(outcome);
+						}
+					});
+				return;
 			}
 			const int64_t delayMs = bRetry ? RestRetryDelayMs(outcome, sends) : -1;
 			if (delayMs >= 0)
@@ -1268,6 +1306,7 @@ void SendRest(RestMethod method, const std::string& path, const std::string& bod
 				retry.userID = userID;
 				retry.lastOutcome = outcome;
 				retry.callback = callback;
+				retry.bTokenResent = bTokenResent;
 				retry.standby = nextStandby;
 				s_restRetries.push_back(retry);
 				return;
@@ -1359,12 +1398,25 @@ void TickStandbyRetries()
 
 void CallRest(RestMethod method, const std::string& path, const std::string& body, RestCallback callback)
 {
-	SendRest(method, path, body, false, 0, StandbyRetry(), callback);
+	SendRest(method, path, body, false, 0, StandbyRetry(), false, callback);
+}
+
+void CallRestBestEffort(RestMethod method, const std::string& path, const std::string& body, RestCallback callback)
+{
+	if (s_rejectedToken.IsRejected(SessionToken()))
+	{
+		if (callback)
+		{
+			callback(MakeRestOutcome(false, 0, std::string()));
+		}
+		return;
+	}
+	CallRest(method, path, body, callback);
 }
 
 void CallRestWithRetry(RestMethod method, const std::string& path, const std::string& body, RestCallback callback)
 {
-	SendRest(method, path, body, true, 0, StandbyRetry(), callback);
+	SendRest(method, path, body, true, 0, StandbyRetry(), false, callback);
 }
 
 void SendWithStandbyRetry(const std::string& label, HTTPSendFunction fnSend, HTTPDoneCallback fnDone, std::function<bool()> fnWanted)
@@ -1381,6 +1433,7 @@ void ShutdownRest()
 {
 	s_restRetries.clear();
 	s_standbyRetries.clear();
+	s_rejectedToken.Reset();
 	ResetChatFilterFetch();
 }
 
@@ -1422,7 +1475,7 @@ void TickRest()
 	}
 	for (const PendingRestRetry& retry : due)
 	{
-		SendRest(retry.method, retry.path, retry.body, retry.bRetry, retry.sends, retry.standby, retry.callback);
+		SendRest(retry.method, retry.path, retry.body, retry.bRetry, retry.sends, retry.standby, retry.bTokenResent, retry.callback);
 	}
 }
 

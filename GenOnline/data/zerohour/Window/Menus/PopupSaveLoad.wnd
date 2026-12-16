@@ -52,11 +52,11 @@ WINDOW
   CHILD
   WINDOW
     WINDOWTYPE = USER;
-    SCREENRECT = UPPERLEFT: 148 461,
-                 BOTTOMRIGHT: 676 514,
+    SCREENRECT = UPPERLEFT: 140 469,
+                 BOTTOMRIGHT: 680 501,
                  CREATIONRESOLUTION: 800 600;
     NAME = "PopupSaveLoad.wnd:MenuButtonFrame";
-    STATUS = HIDDEN+ENABLED;
+    STATUS = ENABLED;
     STYLE = USER;
     SYSTEMCALLBACK = "PassSelectedButtonsToParentSystem";
     INPUTCALLBACK = "[None]";

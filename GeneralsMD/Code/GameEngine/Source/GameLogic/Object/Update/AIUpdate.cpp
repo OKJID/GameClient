@@ -54,6 +54,9 @@
 
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
+#if defined(GENONLINE)
+#include "GameLogic/Pathfinder/GenOnlineQuickPathRule.h"
+#endif
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
@@ -64,6 +67,9 @@
 #include "GameLogic/Module/HackInternetAIUpdate.h"
 #include "GameLogic/Module/HordeUpdate.h"
 #include "GameLogic/Object.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlinePlayableArea.h"
+#endif
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/PolygonTrigger.h"
 #include "GameLogic/ScriptEngine.h"
@@ -1709,6 +1715,14 @@ Bool AIUpdateInterface::computePath( PathfindServicesInterface *pathServices, Co
 	{
 		return computeQuickPath(destination);
 	}
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 13/12/2026 A fire wall segment inside a structure stalled the game with a search of the whole map.
+	const PathfindCell *startCell = TheAI->pathfinder()->getCell(getObject()->getLayer(), getObject()->getPosition());
+	if (startCell != nullptr && GenOnlineUsesQuickPathFromCell(getObject()->isKindOf(KINDOF_NO_COLLIDE), startCell->getType()))
+	{
+		return computeQuickPath(destination);
+	}
+#endif
 	m_retryPath = false;
 	Region3D extent;
 	TheTerrainLogic->getMaximumPathfindExtent(&extent);
@@ -3577,6 +3591,10 @@ void AIUpdateInterface::privateAttackPosition( const Coord3D *pos, Int maxShotsT
 
 	Coord3D localPos = *pos;
 	pos = nullptr;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 An aircraft ordered to fire at ground outside the playable area fires at its edge instead.
+	GenOnlinePlayableArea::clampDestination( getObject(), localPos );
+#endif
 
 	// ick... rather grody hack for disarming stuff. if we attack a position,
 	// but have a "continue range" for the weapon, try to find a suitable object

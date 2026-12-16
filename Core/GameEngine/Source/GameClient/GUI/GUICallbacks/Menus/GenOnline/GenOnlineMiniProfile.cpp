@@ -33,6 +33,8 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/HeaderTemplate.h"
 #include "GameClient/Image.h"
+#include "GameClient/MapPreviewIcons.h"
+#include "GameClient/MapUtil.h"
 #include "GameClient/Mouse.h"
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
 #include "GameNetwork/GenOnline/GenOnlineInclude.h"
@@ -54,6 +56,9 @@ constexpr Int CARD_WIDTH = 164;
 // A card with connection lines is wider so a link label, its value and its bars fit on one line.
 constexpr Int CONNECTION_CARD_WIDTH = 252;
 constexpr Int GAME_CARD_WIDTH = 220;
+constexpr Int MAP_CARD_WIDTH = 140;
+// The start position ring on the map card, as large as the ring of the setup screens.
+constexpr Int MAP_CARD_START_RING = 15;
 constexpr Int SECTION_GAP = 6;
 constexpr Int CARD_GAP = 8;
 // Keeps the card clear of the cursor arrow.
@@ -71,6 +76,9 @@ GenOnlinePlayerCardInfo s_info;
 Bool s_game = FALSE;
 int64_t s_gameID = 0;
 const Image *s_gameMap = nullptr;
+// A map card shows the map of s_mapName.
+Bool s_map = FALSE;
+AsciiString s_mapName;
 UnicodeString s_gameDetail;
 IRegion2D s_hot = {};
 std::chrono::steady_clock::time_point s_since;
@@ -280,6 +288,10 @@ Bool showsUserID()
 
 Int cardWidth()
 {
+	if (s_map)
+	{
+		return scaleX(MAP_CARD_WIDTH);
+	}
 	if (s_game)
 	{
 		return scaleX(GAME_CARD_WIDTH);
@@ -470,6 +482,124 @@ Int drawGameCardAt(Int left, Int top, Bool paint)
 	return height;
 }
 
+Int drawMapCardAt(Int left, Int top, Bool paint)
+{
+	const MapMetaData *map = TheMapCache != nullptr && !s_mapName.isEmpty() ? TheMapCache->findMap(s_mapName) : nullptr;
+	const Int width = cardWidth();
+	const Int pad = scaleX(PAD);
+	const Int right = left + width;
+	const Int row = scaleY(LINE + 3);
+	const Int titleTop = top + pad;
+	const Int mapTop = titleTop + 2 * row + scaleY(4);
+	const Int mapSide = width - 2 * pad;
+	MapPreviewLegend legend;
+	getMapPreviewLegend(s_mapName, legend);
+	const Int legendTop = mapTop + mapSide + scaleY(5);
+	const Int height = (legend.empty() ? mapTop + mapSide : legendTop + row) + pad - top;
+	if (!paint || map == nullptr)
+	{
+		return height;
+	}
+	TheWindowManager->winFillRect(GOUIColor(GOUICOLOR_POPUP_FILL, GameMakeColor(0, 0, 0, 240)), 1.0f, left, top, right, top + height);
+	const Color line = GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 55, 168, 255));
+	GadgetListBoxDrawKitFrame(line, left, top, width, height);
+
+	UnicodeString name = map->m_displayName;
+	if (name.isEmpty())
+	{
+		name.translate(s_mapName);
+	}
+	drawText(s_textName, name, left + pad, titleTop, titleTop + row, right - pad, WHITE);
+	drawText(s_textSmall, TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GUI:GOMapCardPlayers", L"%d players", map->m_numPlayers), left + pad, titleTop + row, titleTop + 2 * row, right - pad, muted());
+
+	// The map keeps its shape inside a square, the rest of the square stays dark like the setup screens.
+	const Int mapLeft = left + pad;
+	TheWindowManager->winFillRect(GameMakeColor(0, 0, 0, 255), 1.0f, mapLeft, mapTop, mapLeft + mapSide, mapTop + mapSide);
+	ICoord2D ul, lr;
+	findDrawPositions(mapLeft, mapTop, mapSide, mapSide, map->m_extent, &ul, &lr);
+	const Image *preview = getMapPreviewImage(s_mapName);
+	if (preview != nullptr)
+	{
+		TheWindowManager->winDrawImage(preview, ul.x, ul.y, lr.x, lr.y);
+	}
+	else
+	{
+		TheWindowManager->winFillRect(line, 1.0f, ul.x, ul.y, lr.x, lr.y);
+	}
+
+	const Int markerSize = getMapPreviewMarkerSize();
+	MapPreviewMarkerList markers;
+	collectMapPreviewMarkers(map, ul, lr.x - ul.x, lr.y - ul.y, markerSize, markers);
+	for (MapPreviewMarkerList::const_iterator it = markers.begin(); it != markers.end(); ++it)
+	{
+		const Image *icon = getMapPreviewCategoryImage(it->m_category, it->m_isTech);
+		if (icon != nullptr)
+		{
+			TheDisplay->drawImage(icon, it->m_pos.x, it->m_pos.y, it->m_pos.x + markerSize, it->m_pos.y + markerSize);
+		}
+	}
+
+	const Image *ring = TheMappedImageCollection->findImageByName("PlayerStart");
+	const Int ringSize = GameWindowManager::winScaleLayoutSize(MAP_CARD_START_RING);
+	const Real extentWidth = map->m_extent.hi.x - map->m_extent.lo.x;
+	const Real extentHeight = map->m_extent.hi.y - map->m_extent.lo.y;
+	for (Int i = 0; i < map->m_numPlayers && extentWidth > 0.0f && extentHeight > 0.0f; ++i)
+	{
+		AsciiString waypoint;
+		waypoint.format("Player_%d_Start", i + 1);
+		WaypointMap::const_iterator found = map->m_waypoints.find(waypoint);
+		if (found == map->m_waypoints.end())
+		{
+			continue;
+		}
+		const Int x = ul.x + REAL_TO_INT((found->second.x - map->m_extent.lo.x) / extentWidth * (lr.x - ul.x)) - ringSize / 2;
+		const Int y = ul.y + REAL_TO_INT((1.0f - (found->second.y - map->m_extent.lo.y) / extentHeight) * (lr.y - ul.y)) - ringSize / 2;
+		if (ring != nullptr)
+		{
+			TheDisplay->drawImage(ring, x, y, x + ringSize, y + ringSize);
+		}
+		UnicodeString slot;
+		slot.format(L"%d", i + 1);
+		const Int slotWidth = textWidth(s_textTiny, slot);
+		drawText(s_textTiny, slot, x + (ringSize - slotWidth) / 2, y, y + ringSize, x + ringSize + slotWidth, WHITE);
+	}
+
+	// The icon counts sit in one centred row under the map, as under the setup screen previews.
+	if (!legend.empty())
+	{
+		const Int iconSize = row - scaleY(2);
+		const Int textGap = scaleX(2);
+		const Int itemGap = scaleX(7);
+		Int rowWidth = 0;
+		for (size_t i = 0; i < legend.size(); ++i)
+		{
+			rowWidth += iconSize + textGap + textWidth(s_textSmall, number(legend[i].m_count)) + (i > 0 ? itemGap : 0);
+		}
+		Int x = rowWidth < mapSide ? mapLeft + (mapSide - rowWidth) / 2 : mapLeft;
+		for (size_t i = 0; i < legend.size(); ++i)
+		{
+			if (i > 0)
+			{
+				x += itemGap;
+			}
+			const UnicodeString count = number(legend[i].m_count);
+			const Int countWidth = textWidth(s_textSmall, count);
+			if (x + iconSize + textGap + countWidth > right - pad)
+			{
+				break;
+			}
+			if (legend[i].m_image != nullptr)
+			{
+				TheDisplay->drawImage(legend[i].m_image, x, legendTop + (row - iconSize) / 2, x + iconSize, legendTop + (row + iconSize) / 2);
+			}
+			x += iconSize + textGap;
+			drawText(s_textSmall, count, x, legendTop, legendTop + row, right - pad, WHITE);
+			x += countWidth;
+		}
+	}
+	return height;
+}
+
 void drawCard(GameWindow *window, WinInstanceData *)
 {
 	if (s_textName == nullptr || GenOnlineRealtime::ShouldHideHoverCard(GenOnlineAnyPlayerMenuOpen() != FALSE, TRUE))
@@ -495,7 +625,7 @@ void drawCard(GameWindow *window, WinInstanceData *)
 
 	// The card follows the cursor like a tooltip, below and right of it, and flips to the other side where the screen ends.
 	const Int width = cardWidth();
-	const Int height = s_game ? drawGameCardAt(0, 0, FALSE) : drawCardAt(0, 0, FALSE);
+	const Int height = s_map ? drawMapCardAt(0, 0, FALSE) : (s_game ? drawGameCardAt(0, 0, FALSE) : drawCardAt(0, 0, FALSE));
 	const Int gap = scaleX(CARD_GAP);
 	const Int cursor = scaleX(CURSOR_CLEARANCE);
 	Int left = mouse->pos.x + cursor;
@@ -510,7 +640,11 @@ void drawCard(GameWindow *window, WinInstanceData *)
 	}
 	window->winSetPosition(left, top);
 	window->winSetSize(width, height);
-	if (s_game)
+	if (s_map)
+	{
+		drawMapCardAt(left, top, TRUE);
+	}
+	else if (s_game)
 	{
 		drawGameCardAt(left, top, TRUE);
 	}
@@ -698,8 +832,9 @@ void GenOnlineShowPlayerCard(const GenOnlinePlayerCardInfo &shown, Int left, Int
 		return;
 	}
 	GameWindow *card = findCard();
-	const Bool samePlayer = card != nullptr && !card->winIsHidden() && !s_game && s_info.user == info.user;
+	const Bool samePlayer = card != nullptr && !card->winIsHidden() && !s_game && !s_map && s_info.user == info.user;
 	s_game = FALSE;
+	s_map = FALSE;
 	s_info = info;
 	s_hot.lo.x = left;
 	s_hot.lo.y = top;
@@ -731,6 +866,7 @@ void GenOnlineShowGameCard(int64_t gameID, const UnicodeString &title, const Uni
 	}
 	GameWindow *card = findCard();
 	const Bool sameGame = card != nullptr && !card->winIsHidden() && s_game && s_gameID == gameID;
+	s_map = FALSE;
 	s_game = TRUE;
 	s_gameID = gameID;
 	s_gameMap = map;
@@ -748,6 +884,46 @@ void GenOnlineShowGameCard(int64_t gameID, const UnicodeString &title, const Uni
 		return;
 	}
 	s_since = std::chrono::steady_clock::now();
+	openCard();
+}
+
+void GenOnlineShowMapCard(const AsciiString &mapName, Int left, Int top, Int right, Int bottom)
+{
+	GameWindow *card = findCard();
+	const Bool shown = card != nullptr && !card->winIsHidden() && s_map;
+	if (mapName.isEmpty())
+	{
+		// The card hides itself on its next draw, as destroying it here could unlink it while the window list is drawn.
+		if (shown)
+		{
+			s_hot = IRegion2D();
+		}
+		return;
+	}
+	if (GenOnlineAnyPlayerMenuOpen())
+	{
+		GenOnlineHidePlayerCard();
+		return;
+	}
+	s_hot.lo.x = left;
+	s_hot.lo.y = top;
+	s_hot.hi.x = right;
+	s_hot.hi.y = bottom;
+	const Bool sameMap = shown && s_mapName.compareNoCase(mapName) == 0;
+	s_mapName = mapName;
+	if (sameMap)
+	{
+		return;
+	}
+	// Moving from one map to the next keeps the card up, only a new hover waits the show delay.
+	const Bool keepTiming = shown;
+	s_game = FALSE;
+	s_map = TRUE;
+	s_info = GenOnlinePlayerCardInfo();
+	if (!keepTiming)
+	{
+		s_since = std::chrono::steady_clock::now();
+	}
 	openCard();
 }
 
@@ -776,4 +952,6 @@ void GenOnlineHidePlayerCard()
 	s_info = GenOnlinePlayerCardInfo();
 	s_game = FALSE;
 	s_gameMap = nullptr;
+	s_map = FALSE;
+	s_mapName.clear();
 }

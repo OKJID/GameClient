@@ -1,4 +1,5 @@
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
+#include "GameNetwork/GenOnline/GenOnlineLogFile.h"
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
 #include "GameNetwork/GenOnline/GenOnlineRegionPing.h"
 #include "GameNetwork/GenOnline/NetworkMesh.h"
@@ -330,19 +331,133 @@ static void ReportUploadEnd(uint64_t matchID, const std::string& key, int status
 }
 
 // A PUT of the bytes to the URL, or a multipart POST form to it when the service sent form fields.
-static void SendUploadBytes(HTTPManager* pHTTP, const std::string& uri, const UploadFormFields& fields, const char* contentType, std::vector<uint8_t> bytes, std::function<void(bool bSuccess, int statusCode, std::string strBody, HTTPRequest* pReq)> completion, int timeoutMS, int maxSendBytesPerSec)
+static void SendUploadBytesTo(HTTPManager* pHTTP, const std::string& uri, const UploadFormFields& fields, const char* contentType, std::vector<uint8_t> bytes, std::function<void(bool bSuccess, int statusCode, std::string strBody, HTTPRequest* pReq)> completion, int timeoutMS, int maxSendBytesPerSec, int connectTimeoutMS = 0)
 {
 	std::map<std::string, std::string> mapHeaders;
 	if (fields.empty())
 	{
 		mapHeaders["Content-Type"] = contentType;
-		pHTTP->SendS3PUTRequest(uri.c_str(), EIPProtocolVersion::DONT_CARE, mapHeaders, std::move(bytes), completion, nullptr, timeoutMS, maxSendBytesPerSec);
+		pHTTP->SendS3PUTRequest(uri.c_str(), EIPProtocolVersion::DONT_CARE, mapHeaders, std::move(bytes), completion, nullptr, timeoutMS, maxSendBytesPerSec, connectTimeoutMS);
 		return;
 	}
 	const std::string boundary = NewFormBoundary();
 	const auto type = fields.find("Content-Type");
 	mapHeaders["Content-Type"] = "multipart/form-data; boundary=" + boundary;
-	pHTTP->SendS3POSTRequest(uri.c_str(), EIPProtocolVersion::DONT_CARE, mapHeaders, BuildUploadForm(fields, boundary, type != fields.end() ? type->second : contentType, bytes), completion, nullptr, timeoutMS, maxSendBytesPerSec);
+	pHTTP->SendS3POSTRequest(uri.c_str(), EIPProtocolVersion::DONT_CARE, mapHeaders, BuildUploadForm(fields, boundary, type != fields.end() ? type->second : contentType, bytes), completion, nullptr, timeoutMS, maxSendBytesPerSec, connectTimeoutMS);
+}
+
+typedef std::function<void(bool bSuccess, int statusCode, std::string strBody, HTTPRequest* pReq)> UploadCompletion;
+
+// Set once the bucket could not be reached directly and a proxy carried an upload, so the later uploads of the session go to a
+// proxy first instead of waiting for the direct connect to fail each time.
+static std::atomic<bool> s_matchDataPreferProxy{ false };
+
+// One upload on its way through its routes (GenOnlineMatchUploads::UploadRouteOrder).
+struct RoutedUpload
+{
+	HTTPManager* pHTTP = nullptr;
+	std::string uri;
+	UploadFormFields fields;
+	std::string contentType;
+	std::vector<uint8_t> bytes;
+	UploadCompletion completion;
+	int timeoutMS = 0;
+	int maxSendBytesPerSec = 0;
+	std::vector<int> routes;
+	size_t next = 0;
+	std::chrono::steady_clock::time_point startedAt;
+	bool directFailed = false;
+	int directStatus = 0;
+	std::string directBody;
+};
+
+// Without a route or time left the caller hears of the failure of the direct upload, so its own retries go on as before and the
+// refusal of a proxy never costs a fresh URL.
+static void SendUploadOnNextRoute(std::shared_ptr<RoutedUpload> upload)
+{
+	const std::vector<std::string> hosts = ServiceConnection::MatchDataProxyHosts();
+	const auto elapsedMS = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - upload->startedAt).count();
+	const int timeoutMS = GenOnlineMatchUploads::UploadRouteTimeoutMS(upload->timeoutMS, elapsedMS);
+	if (upload->next >= upload->routes.size() || timeoutMS == 0)
+	{
+		upload->completion(false, upload->directStatus, upload->directBody, nullptr);
+		return;
+	}
+	const int route = upload->routes[upload->next++];
+	const bool direct = route < 0 || static_cast<size_t>(route) >= hosts.size();
+	const std::string target = direct ? upload->uri : ServiceConnection::ThroughMatchDataProxy(upload->uri, hosts[route]);
+	if (!direct)
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] Sending the upload through %s", hosts[route].c_str());
+	}
+	const int connectTimeoutMS = upload->next < upload->routes.size() ? GenOnlineMatchUploads::UploadRouteConnectTimeoutMS : 0;
+	const auto routeStartedAt = std::chrono::steady_clock::now();
+	SendUploadBytesTo(upload->pHTTP, target, upload->fields, upload->contentType.c_str(), std::vector<uint8_t>(upload->bytes),
+		[upload, direct, route, routeStartedAt, timeoutMS](bool bSuccess, int statusCode, std::string strBody, HTTPRequest* pReq)
+		{
+			const bool reachedServer = pReq != nullptr && pReq->ReachedServer();
+			const auto routeElapsedMS = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - routeStartedAt).count();
+			if (direct)
+			{
+				if (!GenOnlineMatchUploads::ShouldTryNextUploadRoute(statusCode, reachedServer, routeElapsedMS, timeoutMS))
+				{
+					if (statusCode > 0)
+					{
+						s_matchDataPreferProxy = false;
+					}
+					upload->completion(bSuccess, statusCode, std::move(strBody), pReq);
+					return;
+				}
+				NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The bucket could not be reached (%s)", reachedServer ? "no answer" : "no connection");
+				upload->directFailed = true;
+				upload->directStatus = statusCode;
+				upload->directBody = std::move(strBody);
+				SendUploadOnNextRoute(upload);
+				return;
+			}
+			const std::string host = ServiceConnection::MatchDataProxyHosts()[route];
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The upload through %s ended with %d", host.c_str(), statusCode);
+			if (GenOnlineMatchUploads::IsProxyOwnAnswer(statusCode, strBody))
+			{
+				// a proxy that took the upload and then went silent may have passed it on, so it is not sent again
+				if (statusCode > 0 || GenOnlineMatchUploads::ShouldTryNextUploadRoute(statusCode, reachedServer, routeElapsedMS, timeoutMS))
+				{
+					SendUploadOnNextRoute(upload);
+					return;
+				}
+				upload->completion(false, upload->directStatus, upload->directBody, nullptr);
+				return;
+			}
+			if (upload->directFailed)
+			{
+				s_matchDataPreferProxy = true;
+			}
+			upload->completion(bSuccess, statusCode, std::move(strBody), pReq);
+		}, timeoutMS, upload->maxSendBytesPerSec, connectTimeoutMS);
+}
+
+// An upload the match data proxies carry tries the signed URL and then the proxies, which pass the signed request on unchanged,
+// or the proxies first once the bucket could not be reached in this session, and any other upload goes to its URL alone.
+static void SendUploadBytes(HTTPManager* pHTTP, const std::string& uri, const UploadFormFields& fields, const char* contentType, std::vector<uint8_t> bytes, UploadCompletion completion, int timeoutMS, int maxSendBytesPerSec)
+{
+	const std::vector<std::string> hosts = ServiceConnection::MatchDataProxyHosts();
+	if (hosts.empty() || ServiceConnection::ThroughMatchDataProxy(uri, hosts.front()).empty())
+	{
+		SendUploadBytesTo(pHTTP, uri, fields, contentType, std::move(bytes), std::move(completion), timeoutMS, maxSendBytesPerSec);
+		return;
+	}
+	auto upload = std::make_shared<RoutedUpload>();
+	upload->pHTTP = pHTTP;
+	upload->uri = uri;
+	upload->fields = fields;
+	upload->contentType = contentType != nullptr ? contentType : "";
+	upload->bytes = std::move(bytes);
+	upload->completion = std::move(completion);
+	upload->timeoutMS = timeoutMS;
+	upload->maxSendBytesPerSec = maxSendBytesPerSec;
+	upload->routes = GenOnlineMatchUploads::UploadRouteOrder(hosts.size(), s_matchDataPreferProxy);
+	upload->startedAt = std::chrono::steady_clock::now();
+	SendUploadOnNextRoute(upload);
 }
 
 // Staggers the screenshot upload by match slot so players do not upload at once.
@@ -777,7 +892,7 @@ void GenOnlineServicesManager::CommitReplay(AsciiString absoluteReplayPath)
 				return;
 			}
 			std::string replayPath;
-			std::string uploadedStatsPath;
+			std::vector<uint8_t> uploadedStats;
 			if (serviceConf.telemetry.replay_upload)
 			{
 				FILE* pFile = fopen(absoluteReplayPath.str(), "rb");
@@ -804,42 +919,24 @@ void GenOnlineServicesManager::CommitReplay(AsciiString absoluteReplayPath)
 				GenOnlineServicesManager::GetInstance()->CacheReplayBytes(matchID, std::move(replayData));
 			}
 
-			// The stats file written next to the replay is uploaded the same way, under its own flag
+			// The stats come from memory under their own flag, so the upload never depends on the player keeping stats files.
 			if (serviceConf.telemetry.stats_upload)
 			{
-				AsciiString statsPath;
-				StatsExporterGetStatsPathForReplay(statsPath, absoluteReplayPath);
-
-				std::vector<unsigned char> statsData;
-				FILE* pStatsFile = fopen(statsPath.str(), "rb");
-				if (pStatsFile)
+				uploadedStats = StatsExporterTakeLiveMatchBytes();
+				NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The stats of match %llu are %zu bytes", matchID, uploadedStats.size());
+				if (!IsWithinUploadLimit(uploadedStats.size(), "stats"))
 				{
-					fseek(pStatsFile, 0, SEEK_END);
-					long statsSize = ftell(pStatsFile);
-					fseek(pStatsFile, 0, SEEK_SET);
-					if (statsSize > 0 && !IsWithinUploadLimit(static_cast<size_t>(statsSize), "stats file"))
-					{
-						statsSize = 0;
-					}
-					if (statsSize > 0)
-					{
-						statsData.resize(statsSize);
-						if (fread(statsData.data(), 1, statsSize, pStatsFile) != static_cast<size_t>(statsSize))
-							statsData.clear();
-					}
-					fclose(pStatsFile);
+					uploadedStats.clear();
 				}
-				NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The stats file of match %llu is %zu bytes", matchID, statsData.size());
-				if (!statsData.empty())
+				if (!uploadedStats.empty())
 				{
-					uploadedStatsPath = statsPath.str();
-					GenOnlineServicesManager::GetInstance()->CacheStatsBytes(matchID, std::move(statsData));
+					GenOnlineServicesManager::GetInstance()->CacheStatsBytes(matchID, uploadedStats);
 				}
 			}
 
-			if (!replayPath.empty() || !uploadedStatsPath.empty())
+			if (!replayPath.empty() || !uploadedStats.empty())
 			{
-				WritePendingUploadRecord(matchID, replayPath, uploadedStatsPath);
+				WritePendingUploadRecord(matchID, replayPath, uploadedStats);
 			}
 		}
 	}
@@ -904,21 +1001,31 @@ static std::vector<uint8_t> ReadStampedFile(const std::string& path, const std::
 	return IsWithinUploadLimit(bytes.size(), "pending file") ? bytes : std::vector<uint8_t>();
 }
 
+static std::vector<uint8_t> ReadPendingStats(const std::filesystem::path& recordPath)
+{
+	std::ifstream file(GenOnlineMatchUploads::PendingStatsPath(recordPath), std::ios::binary);
+	std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	return IsWithinUploadLimit(bytes.size(), "pending stats") ? bytes : std::vector<uint8_t>();
+}
+
+static void RemovePendingFiles(const std::filesystem::path& recordPath)
+{
+	std::error_code error;
+	std::filesystem::remove(GenOnlineMatchUploads::PendingStatsPath(recordPath), error);
+	std::filesystem::remove(recordPath, error);
+}
+
 // The delete runs on a thread because the upload that ends the record can finish during the next match.
 static void DeletePendingUploadRecord(uint64_t matchID)
 {
 	const std::wstring path = PendingUploadPath(matchID);
 	if (!path.empty())
 	{
-#if !defined(_WIN32)
-		std::thread([path]() { std::error_code error; std::filesystem::remove(path, error); }).detach();
-#else
-		std::thread([path]() { DeleteFileW(path.c_str()); }).detach();
-#endif
+		std::thread([path]() { RemovePendingFiles(path); }).detach();
 	}
 }
 
-void GenOnlineServicesManager::WritePendingUploadRecord(uint64_t matchID, const std::string& replayPath, const std::string& statsPath)
+void GenOnlineServicesManager::WritePendingUploadRecord(uint64_t matchID, const std::string& replayPath, const std::vector<uint8_t>& stats)
 {
 	GenOnlineAuthInterface* pAuthInterface = GetInterface<GenOnlineAuthInterface>();
 	GenOnlineStatsInterface* pStatsInterface = GetInterface<GenOnlineStatsInterface>();
@@ -945,11 +1052,6 @@ void GenOnlineServicesManager::WritePendingUploadRecord(uint64_t matchID, const 
 		record.replayPath = replayPath;
 		record.replayStamp = replayPath.empty() ? std::string() : FileStamp(replayPath);
 	}
-	if (m_noStatsURLMatchID != matchID)
-	{
-		record.statsPath = statsPath;
-		record.statsStamp = statsPath.empty() ? std::string() : FileStamp(statsPath);
-	}
 
 	std::string text;
 	try
@@ -969,16 +1071,27 @@ void GenOnlineServicesManager::WritePendingUploadRecord(uint64_t matchID, const 
 	CreateDirectoryW(GenOnlineClientFile::RootFolder().c_str(), nullptr);
 	CreateDirectoryW(folder.c_str(), nullptr);
 #endif
-	std::ofstream file(std::filesystem::path(PendingUploadPath(matchID)), std::ios::binary | std::ios::trunc);
+	const std::filesystem::path recordPath(PendingUploadPath(matchID));
+	bool bStatsKept = false;
+	if (!stats.empty() && m_noStatsURLMatchID != matchID)
+	{
+		std::ofstream statsFile(GenOnlineMatchUploads::PendingStatsPath(recordPath), std::ios::binary | std::ios::trunc);
+		statsFile.write(reinterpret_cast<const char*>(stats.data()), static_cast<std::streamsize>(stats.size()));
+		statsFile.close();
+		bStatsKept = !statsFile.fail();
+	}
+	std::ofstream file(recordPath, std::ios::binary | std::ios::trunc);
 	file << text;
-	if (!file.good())
+	file.close();
+	if (file.fail())
 	{
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The pending upload record of match %llu could not be written", matchID);
+		RemovePendingFiles(recordPath);
 		return;
 	}
 	m_pendingRecordMatchID = matchID;
 	m_pendingRecordReplay = !record.replayPath.empty();
-	m_pendingRecordStats = !record.statsPath.empty();
+	m_pendingRecordStats = bStatsKept;
 }
 
 void GenOnlineServicesManager::NotePendingUploadDone(uint64_t matchID, bool bReplay)
@@ -1008,7 +1121,7 @@ bool GenOnlineServicesManager::HasStatsFile(uint64_t matchID)
 	{
 		return false;
 	}
-	// The stats file is written when the replay closes, which comes before or after the result.
+	// The stats are finished when the replay closes, which comes before or after the result.
 	if (StatsExporterIsActive())
 	{
 		return true;
@@ -1064,7 +1177,7 @@ void GenOnlineServicesManager::ResumePendingUploads()
 		if (!bRead || GenOnlineMatchUploads::IsPendingRecordExpired(record, now))
 		{
 			file.close();
-			std::filesystem::remove(entry.path(), error);
+			RemovePendingFiles(entry.path());
 			continue;
 		}
 		records.push_back(std::move(record));
@@ -1079,11 +1192,11 @@ void GenOnlineServicesManager::ResumePendingUploads()
 	}
 	const GenOnlineMatchUploads::PendingUploadRecord& record = records[index];
 	std::vector<uint8_t> replay = ReadStampedFile(record.replayPath, record.replayStamp);
-	std::vector<uint8_t> stats = ReadStampedFile(record.statsPath, record.statsStamp);
+	std::vector<uint8_t> stats = ReadPendingStats(paths[index]);
 	if (replay.empty() && stats.empty())
 	{
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "[MediaUpload] The files of pending match %llu are gone or changed, so its record is deleted", record.matchID);
-		std::filesystem::remove(paths[index], error);
+		RemovePendingFiles(paths[index]);
 		return;
 	}
 
@@ -2144,6 +2257,10 @@ void GenOnlineServicesManager::InitSentry()
 #else
 		sentry_set_tag("game", "generals");
 #endif
+		const MemoryProtections protections = GetMemoryProtections();
+		sentry_set_tag("dep", protections.dep);
+		sentry_set_tag("bottom_up_aslr", protections.bottomUpAslr);
+		sentry_set_tag("cfg", protections.controlFlowGuard);
 	}
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Sentry] Crash handling: %s", s_sentryCrashFilter != nullptr ? "game dumps, then Sentry" : "game dumps only");
 
@@ -2529,21 +2646,6 @@ void WebSocket::SendData_Signalling(int64_t targetUserID, std::vector<uint8_t> v
 
 void WebSocket::SendData_StartGame()
 {
-	GenOnlineRealtime::StartGameRequest request;
-	InvokeHub(request, [](const GenOnlineRealtime::InvokeOutcome& outcome)
-		{
-			GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
-			if (pLobbyInterface != nullptr)
-			{
-				pLobbyInterface->OnRealtimeStartGameOutcome(outcome);
-			}
-		});
-}
-
-
-void WebSocket::SendData_HostStartIntent()
-{
-	// StartGame runs the ready check on the hub and refuses the start while a player is not ready.
 	GenOnlineRealtime::StartGameRequest request;
 	InvokeHub(request, [](const GenOnlineRealtime::InvokeOutcome& outcome)
 		{

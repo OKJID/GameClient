@@ -88,3 +88,9 @@ TEST(GenOnlineRenderBackend, ExclusiveWindowStartsAtTheMonitorCornerWithTheModeS
 	EXPECT_EQ(3200, rect.right);
 	EXPECT_EQ(520, rect.bottom);
 }
+
+TEST(GenOnlineRenderBackend, PresentsComposedOnlyWhenMinimized)
+{
+	EXPECT_FALSE(DX8Wrapper::Should_Present_Composed(false));
+	EXPECT_TRUE(DX8Wrapper::Should_Present_Composed(true));
+}

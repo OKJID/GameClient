@@ -1171,6 +1171,13 @@ void W3DTreeBuffer::unitMoved(Object *unit)
 					treeNdx = m_trees[treeNdx].nextInPartition;
 					continue;	//  Tree is deleted. [7/11/2003]
 				}
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 15/12/2026 A tree of a type without data, which a map can place, neither topples nor moves aside.
+				if (m_trees[treeNdx].treeType >= m_numTreeTypes || m_treeTypes[m_trees[treeNdx].treeType].m_data == nullptr) {
+					treeNdx = m_trees[treeNdx].nextInPartition;
+					continue;
+				}
+#endif
 				Coord3D delta;
 				delta.set(m_trees[treeNdx].location.X, m_trees[treeNdx].location.Y, m_trees[treeNdx].location.Z );
 				delta.sub(pos);

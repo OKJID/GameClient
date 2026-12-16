@@ -24,6 +24,7 @@ struct NetworkSettings
 		int margin_frames = 1;          // cushion frames each direction of a pair keeps spare
 		int min_frames = 0;             // lowest run ahead, 0 = send interval frames + 3
 		int max_frames = 64;            // run ahead cap in frames (128 = retail)
+		int ceiling_percent = 0;        // run ahead ceiling in percent of the delay the latency needs, never under the floor + 12 frames, 0 = off
 		bool fast_recovery = true;      // the run ahead falls a third of the excess per step, after an isolated spike to the recent need
 		int decision_interval_ms = 1000;
 		int fps_history_samples = 30;   // median of this many per-second FPS samples

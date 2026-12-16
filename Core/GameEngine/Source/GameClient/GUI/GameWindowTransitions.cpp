@@ -408,6 +408,18 @@ void TransitionGroup::addWindow( TransitionWindow *transWin )
 	m_transitionWindowList.push_back(transWin);
 }
 
+#if defined(GENONLINE)
+TransitionWindow *TransitionGroup::findWindow( const AsciiString &winName )
+{
+	for (TransitionWindowList::iterator it = m_transitionWindowList.begin(); it != m_transitionWindowList.end(); ++it)
+	{
+		if ((*it)->m_winName.compareNoCase(winName) == 0)
+			return *it;
+	}
+	return nullptr;
+}
+#endif
+
 //-----------------------------------------------------------------------------
 
 GameWindowTransitionsHandler::GameWindowTransitionsHandler()
@@ -613,6 +625,26 @@ Bool GameWindowTransitionsHandler::isFinished()
 //-----------------------------------------------------------------------------
 // PRIVATE FUNCTIONS //////////////////////////////////////////////////////////
 //-----------------------------------------------------------------------------
+#if defined(GENONLINE)
+void GameWindowTransitionsHandler::addWindowLike( AsciiString groupName, const AsciiString &winName, const AsciiString &likeWinName )
+{
+	TransitionGroup *g = findGroup(groupName);
+	if (!g || g->findWindow(winName))
+		return;
+	const TransitionWindow *like = g->findWindow(likeWinName);
+	if (!like)
+		return;
+	TransitionWindow *tWin = NEW TransitionWindow;
+	tWin->m_winName = winName;
+	tWin->m_style = like->m_style;
+	tWin->m_frameDelay = like->m_frameDelay;
+	g->addWindow(tWin);
+	// a group that already started finds its windows again only at its next start
+	if (g == m_currentGroup || g == m_pendingGroup)
+		tWin->init();
+}
+#endif
+
 TransitionGroup *GameWindowTransitionsHandler::findGroup( AsciiString groupName )
 {
 	if(groupName.isEmpty())

@@ -32,6 +32,8 @@ by `fullscreen_mode`.
 
 - The window covers the monitor it is on and the display mode does not change, so alt tab does not lose the device.
 - The swap chain uses the flip model (`D3DSWAPEFFECT_FLIPEX`) with two back buffers and one queued frame.
+- A window that is minimized, or without focus for a second, presents through a composed swap chain instead, so a
+  variable refresh rate monitor does not run the desktop at the frame rate of the game. Focus brings the flip model back.
 - A game resolution below the monitor resolution is stretched to the monitor, and mouse input maps back to game pixels.
 - The flip model has no multisampling, so anti aliasing reads back as off in borderless fullscreen.
 

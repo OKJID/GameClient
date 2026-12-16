@@ -265,6 +265,7 @@ HRESULT STDMETHODCALLTYPE Direct3D8::CreateDevice(UINT Adapter, D3DDEVTYPE Devic
 		}
 	}
 
+	NoteSwapChain(PresentParams);
 	GenOnlineD3D8To9Log("[RENDER] d3d9ex: device created ex=%d swap=%s windowed=%d %ux%u format=%d backbuffers=%u interval=0x%lX samples=%d",
 		static_cast<int>(ProxyInterfaceEx != nullptr), SwapEffectName(PresentParams.SwapEffect), static_cast<int>(PresentParams.Windowed), PresentParams.BackBufferWidth, PresentParams.BackBufferHeight,
 		static_cast<int>(PresentParams.BackBufferFormat), PresentParams.BackBufferCount, static_cast<unsigned long>(PresentParams.PresentationInterval), static_cast<int>(pPresentationParameters->MultiSampleType));

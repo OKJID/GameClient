@@ -30,6 +30,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "GameClient/GenOnlineChatWrap.h"
+#include "GameClient/GenOnlineFeedbackDialog.h"
 #include "GameClient/GenOnlineMenus.h"
 #include "GameClient/GenOnlineMiniProfile.h"
 #include "GameClient/GenOnlineUserSection.h"
@@ -1605,13 +1606,16 @@ static void StartPressed()
 	}
 	else if (allHaveMap)
 	{
-		// local msg
-		GadgetListBoxAddEntryText(GenOnlineListboxGameSetupChat, TheGameText->fetch("GUI:NotifiedStartIntent"), GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
-
+		static const int64_t START_NOTICE_INTERVAL_MS = 5000;
+		static int64_t lastNotice = 0;
+		const int64_t now = NowMs();
 		std::shared_ptr<WebSocket> pWS = GenOnlineServicesManager::GetWebSocket();
-		if (pWS != nullptr)
+		if (pWS != nullptr && now - lastNotice >= START_NOTICE_INTERVAL_MS)
 		{
-			pWS->SendData_HostStartIntent();
+			lastNotice = now;
+			// The announcement reaches the host as well, so its line in the chat shows that it was delivered.
+			UnicodeString notice = TheGameText->fetch("GUI:HostWantsToStart");
+			pWS->SendData_LobbyChatMessage(notice, false, true, false);
 		}
 	}
 }
@@ -2290,6 +2294,7 @@ static void refreshPlayerCombos(GenOnlineGame *game, Bool isHost)
 
 static void updateRowButtons(GenOnlineGame *game, Bool isHost)
 {
+	const Bool extraRows = GenOnlineIsWideSlotCount(GenOnlineOfferedSlotCount(game));
 	for (Int i = 0; i < GenOnlineSetupSlots(); ++i)
 	{
 		GenOnlineGameSlot *slot = game->getGameSpySlot(i);
@@ -2297,14 +2302,16 @@ static void updateRowButtons(GenOnlineGame *game, Bool isHost)
 		const Bool hostRow = i == 0;
 		// Every other row keeps its buttons so the column never leaves a gap, and only a row the host may act on enables them.
 		const Bool usable = isHost && !hostRow && i != game->getLocalSlotNum() && slot != nullptr && slot->isHuman();
+		// A button shown in a hidden extra row stays on screen until the next update hides it again.
+		const Bool hidden = hostRow || (i >= GENONLINE_RETAIL_SLOTS && !extraRows);
 		if (kickButton[i] != nullptr)
 		{
-			kickButton[i]->winHide(hostRow);
+			kickButton[i]->winHide(hidden);
 			kickButton[i]->winEnable(usable);
 		}
 		if (banButton[i] != nullptr)
 		{
-			banButton[i]->winHide(hostRow);
+			banButton[i]->winHide(hidden);
 			banButton[i]->winEnable(usable);
 		}
 	}
@@ -3694,7 +3701,7 @@ static void UpdateStartControls()
 	}
 	else if (isHost)
 	{
-		// The host waits for every other human, the host slot itself never blocks.
+		// The tooltip names the players the start waits for, and a press before all of them accept tells them that the host wants to start.
 		std::vector<std::wstring> waiting;
 		for (Int i = 0; i < MAX_SLOTS; ++i)
 		{
@@ -3703,7 +3710,7 @@ static void UpdateStartControls()
 				waiting.push_back(slot->getName().str());
 		}
 		s_startWaitingText.set(GenOnlineLinkHealth::WaitingForText(waiting).c_str());
-		buttonStart->winEnable(waiting.empty());
+		buttonStart->winEnable(TRUE);
 	}
 	else
 	{
@@ -3771,6 +3778,8 @@ void GenOnlineGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 	WOLRefreshConnectionIndicators();
 	updateCameraHeightFocus();
 	updateStartingCashFocus();
+	// The bottom row has a free place left of Back.
+	GenOnlineUpdateMenuFeedbackButton(buttonStart, buttonBack, 2, 3);
 
 	// The map selector shows every row again when it closes, so the extra rows are checked each frame.
 	GenOnlineLobbyInterface* pLobbyForRows = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
@@ -4444,6 +4453,12 @@ WindowMsgHandledType GenOnlineGameSetupMenuSystem( GameWindow *window, UnsignedI
 
 				GameWindow *control = (GameWindow *)mData1;
 				Int controlID = control->winGetWindowId();
+				// Send feedback sits in a free place of the bottom row and opens the feedback screen.
+				if (GenOnlineIsMenuFeedbackButton(control))
+				{
+					GenOnlineOpenFeedbackDialog();
+					break;
+				}
 				static int buttonCommunicatorID = NAMEKEY("GameSpyGameOptionsMenu.wnd:ButtonCommunicator");
 
 				if (control == buttonEditLobby)

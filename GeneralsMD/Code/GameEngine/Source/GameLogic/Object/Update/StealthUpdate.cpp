@@ -322,7 +322,12 @@ Bool StealthUpdate::allowedToStealth( Object *stealthOwner ) const
 	}
 
 	const UnsignedInt *lastDamageTimestamp = self->getBodyModule()->getLastDamageTimestamp();
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 The damage window is one base frame, so stealth returns at the retail time after a hit.
+	if( flags & STEALTH_NOT_WHILE_TAKING_DAMAGE && lastDamageTimestamp && *lastDamageTimestamp >= now - ConvertBaseFramesToFrames(1) )
+#else
 	if( flags & STEALTH_NOT_WHILE_TAKING_DAMAGE && lastDamageTimestamp && *lastDamageTimestamp >= now - 1 )
+#endif
 	{
 #if RETAIL_COMPATIBLE_CRC || PRESERVE_STRUCTURE_STEALTH_DURING_REPAIR
 		//Only if it's not healing damage.
