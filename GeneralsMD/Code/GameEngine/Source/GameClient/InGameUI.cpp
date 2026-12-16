@@ -37,6 +37,9 @@
 #include "Common/AdaptiveQuality.h"
 #endif
 #include "Common/GameAudio.h"
+#if defined(GENONLINE)
+#include "Common/MiscAudio.h"
+#endif
 #include "Common/GameType.h"
 #include "Common/GameUtility.h"
 #include "Common/MessageStream.h"
@@ -66,6 +69,10 @@
 #include "GameClient/GameWindowID.h"
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/InGameUI.h"
+#if defined(GENONLINE)
+#include "Common/GameEngine.h"
+#include "GameClient/Image.h"
+#endif
 #include "GameClient/Keyboard.h"
 #include "GameClient/VideoPlayer.h"
 #include "GameClient/Mouse.h"
@@ -1286,6 +1293,17 @@ InGameUI::InGameUI()
 	m_floatingTextMoveUpSpeed = 1.0f;
 	m_floatingTextMoveVanishRate = 0.1f;
 
+#if defined(GENONLINE)
+	m_pingWheelOpen = FALSE;
+	m_pingWheelCancelled = FALSE;
+	m_pingWheelOpenFrame = 0;
+	m_pingWheelHighlighted = -1;
+	m_pingWheelCenter.x = m_pingWheelCenter.y = 0;
+	m_pingWheelWorldPos.zero();
+	for (Int pingPlayer = 0; pingPlayer < MAX_PLAYER_COUNT; ++pingPlayer)
+		m_pingRateLimit[pingPlayer].reset();
+#endif
+
 	m_drawableCaptionFont = "Arial";
 	m_drawableCaptionPointSize = 10;
 	m_drawableCaptionBold = FALSE;
@@ -1342,6 +1360,11 @@ InGameUI::~InGameUI()
 
 	// clear floating text
 	clearFloatingText();
+
+#if defined(GENONLINE)
+	// clear map pings
+	clearPings();
+#endif
 
 	// clear world animations
 	clearWorldAnimations();
@@ -1891,6 +1914,11 @@ void InGameUI::preDraw()
 	// draw the floating text first;
 	drawFloatingText();
 
+#if defined(GENONLINE)
+	// draw map pings
+	drawPings();
+#endif
+
 	// draw world animations
 	updateAndDrawWorldAnimations();
 
@@ -2245,6 +2273,11 @@ void InGameUI::update()
 	// Update the floating Text;
 	updateFloatingText();
 
+#if defined(GENONLINE)
+	// retire expired map pings
+	updatePings();
+#endif
+
 	// update the control bar
 	TheControlBar->update();
 
@@ -2397,6 +2430,9 @@ void InGameUI::reset()
 	setSuperweaponDisplayEnabledByScript(true);
 
 	clearFloatingText();
+#if defined(GENONLINE)
+	clearPings();
+#endif
 	clearWorldAnimations();
 	resetIdleWorker();
 	// clear hint lists
@@ -4200,6 +4236,10 @@ void InGameUI::postWindowDraw()
 
 	if (m_observerNotificationPointSize > 0)
 		drawObserverNotifications(hudOffsetX, hudOffsetY);
+#endif
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 16/12/2026 Map pings. The radial ping selector draws on top of everything else.
+	drawPingWheel();
 #endif
 }
 
@@ -6209,6 +6249,427 @@ void InGameUI::clearFloatingText()
 
 }
 
+#if defined(GENONLINE)
+///////////////////////////////////////////////////////////////////////////////////////////////////
+// MAP PINGS //////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
+
+static const Real PING_SECONDS_TO_LIVE = 5.0f;
+static const Int  PING_MAX_ACTIVE = 32;					///< older pings are retired once this many are on screen
+static const Real PING_RING_MAX_RADIUS = 36.0f;	///< in screen pixels
+static const Real PING_RING_PULSE_FRAMES = (Real)LOGICFRAMES_PER_SECOND * 0.8f;
+static const Int  PING_RING_SEGMENTS = 18;
+static const Real PING_LINE_WIDTH = 2.0f;
+static const Int  PING_MARKER_SIZE = 44;					///< the glyph above the spot, in screen pixels
+static const Int  PING_STEM_HEIGHT = 28;					///< the stem from the spot up to the glyph, in screen pixels
+static const Real PING_MARKER_POP_SECONDS = 0.2f;
+static const Real PING_RING_FLATTEN = 0.5f;				///< the rings lie on the ground, so they are drawn as flat ellipses
+
+// Each ping has the colour of its icon, in the order of UiPingType, as ICON_COLOURS in genonline_ping_atlas.py.
+static const Int PingColours[UI_PING_COUNT][3] =
+{
+	{ 255, 228, 92 },
+	{ 255, 112, 92 },
+	{ 128, 236, 140 },
+	{ 132, 200, 255 },
+};
+
+//-------------------------------------------------------------------------------------------------
+/** Stroke a flat ellipse centered on the given screen pixel, as a ring lying on the ground */
+//-------------------------------------------------------------------------------------------------
+static void drawPingRing(Int centerX, Int centerY, Real radius, Color color)
+{
+	Real prevX = (Real)centerX + radius;
+	Real prevY = (Real)centerY;
+
+	for (Int i = 1; i <= PING_RING_SEGMENTS; ++i)
+	{
+		const Real angle = 2.0f * PI * (Real)i / (Real)PING_RING_SEGMENTS;
+		const Real x = (Real)centerX + radius * Cos(angle);
+		const Real y = (Real)centerY + radius * PING_RING_FLATTEN * Sin(angle);
+
+		TheDisplay->drawLine(REAL_TO_INT(prevX), REAL_TO_INT(prevY), REAL_TO_INT(x), REAL_TO_INT(y), PING_LINE_WIDTH, color);
+
+		prevX = x;
+		prevY = y;
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The ping art follows the faction of the local player's army, and an observer sees the USA art. */
+//-------------------------------------------------------------------------------------------------
+static AsciiString pingImageName(const char *baseName)
+{
+	const Player *player = ThePlayerList != nullptr ? ThePlayerList->getLocalPlayer() : nullptr;
+	const AsciiString side = player != nullptr ? player->getSide() : AsciiString::TheEmptyString;
+	AsciiString name(baseName);
+	name.concat(side.startsWith("China") ? "China" : side.startsWith("GLA") ? "GLA" : "USA");
+	return name;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Return the mapped image for a semantic ping type, or nullptr when the asset is unavailable. */
+//-------------------------------------------------------------------------------------------------
+static const Image *getPingImage(UiPingType type)
+{
+	if (TheMappedImageCollection == nullptr)
+		return nullptr;
+
+	switch (type)
+	{
+		case UI_PING_DANGER:		return TheMappedImageCollection->findImageByName(pingImageName("UIPingDanger"));
+		case UI_PING_ASSIST:		return TheMappedImageCollection->findImageByName(pingImageName("UIPingAssist"));
+		case UI_PING_ON_MY_WAY:	return TheMappedImageCollection->findImageByName(pingImageName("UIPingOnMyWay"));
+		default:						return TheMappedImageCollection->findImageByName(pingImageName("UIPingEnemyMissing"));
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Localized text shown next to a ping marker */
+//-------------------------------------------------------------------------------------------------
+UnicodeString InGameUI::getPingText(UiPingType type) const
+{
+	switch (type)
+	{
+		case UI_PING_DANGER:		return TheGameText->FETCH_OR_SUBSTITUTE("GUI:PingDanger", L"Danger");
+		case UI_PING_ASSIST:		return TheGameText->FETCH_OR_SUBSTITUTE("GUI:PingAssistMe", L"Assist Me");
+		case UI_PING_ON_MY_WAY:	return TheGameText->FETCH_OR_SUBSTITUTE("GUI:PingOnMyWay", L"On My Way");
+		default:								return TheGameText->FETCH_OR_SUBSTITUTE("GUI:PingEnemyMissing", L"Enemy Missing");
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Add a map ping at the given world position. This is purely client side eye candy;
+	* the caller is responsible for deciding whether the local player may see it. */
+//-------------------------------------------------------------------------------------------------
+Bool InGameUI::addPing(const Coord3D* pos, UiPingType type, Int pingingPlayerIndex)
+{
+	if (pos == nullptr || pingingPlayerIndex < 0 || pingingPlayerIndex >= MAX_PLAYER_COUNT)
+		return FALSE;
+
+	Player* pingingPlayer = ThePlayerList->getNthPlayer(pingingPlayerIndex);
+	if (pingingPlayer == nullptr)
+		return FALSE;
+
+	const UnsignedInt now = TheGameLogic->getFrame();
+	if (!m_pingRateLimit[pingingPlayerIndex].tryTake(now, PING_RATE_WINDOW_SECONDS * LOGICFRAMES_PER_SECOND))
+		return FALSE;
+
+	// keep the list bounded so a spamming client cannot flood the screen
+	while (m_pingList.size() >= (size_t)PING_MAX_ACTIVE)
+	{
+		UiPingData* oldest = m_pingList.back();
+		m_pingList.pop_back();
+		delete oldest;
+	}
+
+	UiPingData* ping = new UiPingData;
+	ping->m_worldPos = *pos;
+	ping->m_type = type;
+	ping->m_color = pingingPlayer->getPlayerColor();
+	ping->m_startFrame = now;
+	ping->m_expireFrame = ping->m_startFrame + REAL_TO_UNSIGNEDINT((Real)LOGICFRAMES_PER_SECOND * PING_SECONDS_TO_LIVE);
+
+	// the chat line names the ping, so the marker only names the player
+	ping->m_label->setText(pingingPlayer->getPlayerDisplayName());
+	ping->m_label->setFont(TheWindowManager->winFindFont("Arial", 10, TRUE));
+
+	m_pingList.push_front(ping);
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Retire map pings that have outlived their lifetime */
+//-------------------------------------------------------------------------------------------------
+void InGameUI::updatePings()
+{
+	const UnsignedInt now = TheGameLogic->getFrame();
+
+	for (UiPingListIt it = m_pingList.begin(); it != m_pingList.end();)
+	{
+		UiPingData* ping = *it;
+		if (now >= ping->m_expireFrame)
+		{
+			it = m_pingList.erase(it);
+			delete ping;
+		}
+		else
+		{
+			++it;
+		}
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Draw the marker for each active map ping. Pings are intentionally drawn through the shroud,
+	* since their whole point is to call attention to a spot the viewer cannot see yet. */
+//-------------------------------------------------------------------------------------------------
+void InGameUI::drawPings()
+{
+	if (m_pingList.empty())
+		return;
+
+	const UnsignedInt now = TheGameLogic->getFrame();
+
+	for (UiPingListIt it = m_pingList.begin(); it != m_pingList.end(); ++it)
+	{
+		UiPingData* ping = *it;
+
+		ICoord2D screen;
+		if (!TheTacticalView->worldToScreen(&ping->m_worldPos, &screen))
+			continue;
+
+		const Real elapsedFrames = (Real)(now - ping->m_startFrame);
+		const Real lifeFraction = elapsedFrames / (Real)(ping->m_expireFrame - ping->m_startFrame);
+
+		// fade out over the last quarter of the lifetime
+		UnsignedByte a = 255;
+		if (lifeFraction > 0.75f)
+			a = (UnsignedByte)(255.0f * (1.0f - lifeFraction) * 4.0f);
+
+		const Int* rgb = PingColours[ping->m_type];
+		const Color pingColor = GameMakeColor(rgb[0], rgb[1], rgb[2], a);
+		const Color dropColor = GameMakeColor(0, 0, 0, a);
+		const Color imageColor = GameMakeColor(255, 255, 255, a);
+
+		// a ring repeatedly spreads out over the ground from the pinged spot, around a small fixed one
+		const UnsignedInt pulseFrames = REAL_TO_UNSIGNEDINT(PING_RING_PULSE_FRAMES);
+		const Real pulse = (Real)((now - ping->m_startFrame) % pulseFrames) / (Real)pulseFrames;
+		drawPingRing(screen.x, screen.y, PING_RING_MAX_RADIUS * pulse, GameMakeColor(rgb[0], rgb[1], rgb[2], (UnsignedByte)(a * (1.0f - pulse))));
+		drawPingRing(screen.x, screen.y, PING_RING_MAX_RADIUS * 0.3f, pingColor);
+
+		// a thin stem in the ping colour rises from the spot, and the glyph floats on top of it
+		const Int stemTop = screen.y - PING_STEM_HEIGHT;
+		TheDisplay->drawLine(screen.x, screen.y, screen.x, stemTop, 3.0f, dropColor);
+		TheDisplay->drawLine(screen.x, screen.y, screen.x, stemTop, 1.0f, pingColor);
+
+		// the glyph pops in from a larger size when the ping arrives
+		const Real popFraction = elapsedFrames / ((Real)LOGICFRAMES_PER_SECOND * PING_MARKER_POP_SECONDS);
+		const Real scale = popFraction < 1.0f ? 1.0f + 0.5f * (1.0f - popFraction) : 1.0f;
+		const Int half = REAL_TO_INT(PING_MARKER_SIZE * 0.5f * scale);
+		const Image *image = getPingImage(ping->m_type);
+		if (image)
+			TheDisplay->drawImage(image, screen.x - half, stemTop - 2 * half, screen.x + half, stemTop, imageColor);
+
+		// the name of the player who pinged sits above the marker in their colour, with a dark outline
+		if (ping->m_label)
+		{
+			UnsignedByte r, g, b, unusedAlpha;
+			GameGetColorComponents(ping->m_color, &r, &g, &b, &unusedAlpha);
+			Int width, height;
+			ping->m_label->getSize(&width, &height);
+			const Int x = screen.x - (width / 2);
+			const Int y = stemTop - 2 * half - height + 4;
+			const Int outline[4][2] = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };
+			for (Int i = 0; i < 4; ++i)
+				ping->m_label->draw(x + outline[i][0], y + outline[i][1], dropColor, 0, 0, 0);
+			ping->m_label->draw(x, y, GameMakeColor(r, g, b, a), 0, 0, 0);
+		}
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Throw away all map pings */
+//-------------------------------------------------------------------------------------------------
+void InGameUI::clearPings()
+{
+	for (UiPingListIt it = m_pingList.begin(); it != m_pingList.end(); ++it)
+		delete *it;
+
+	m_pingList.clear();
+	m_pingWheelOpen = FALSE;
+	for (Int pingPlayer = 0; pingPlayer < MAX_PLAYER_COUNT; ++pingPlayer)
+		m_pingRateLimit[pingPlayer].reset();
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////
+// RADIAL PING SELECTOR ///////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
+
+static const Real PING_WHEEL_RADIUS = 96.0f;
+// The hole in the middle of the wheel is the dead zone, 0.34 of the radius as DEAD_RATIO in genonline_ping_atlas.py.
+static const Real PING_WHEEL_DEAD_ZONE = 33.0f;
+
+
+// The selector has a key of its own, so it shows at once and gives up once the player clicks.
+static const UnsignedInt PING_WHEEL_SHOW_DELAY_MS = 0;
+
+// Segment order is up, right, down, left, matching getPingWheelSelection().
+static const UiPingType PingWheelSegments[UI_PING_COUNT] =
+{
+	UI_PING_ON_MY_WAY,
+	UI_PING_ASSIST,
+	UI_PING_ENEMY_MISSING,
+	UI_PING_DANGER,
+};
+
+//-------------------------------------------------------------------------------------------------
+/** Start holding the radial ping selector open, anchored at the given screen pixel */
+//-------------------------------------------------------------------------------------------------
+void InGameUI::openPingWheel(const Coord3D* worldPos, const ICoord2D* screenAnchor)
+{
+	if (worldPos == nullptr || screenAnchor == nullptr)
+		return;
+
+	m_pingWheelWorldPos = *worldPos;
+	m_pingWheelCenter = *screenAnchor;
+
+	const Int margin = REAL_TO_INT(PING_WHEEL_RADIUS) + 48;
+	const Int screenWidth = (Int)TheDisplay->getWidth();
+	const Int screenHeight = (Int)TheDisplay->getHeight();
+	if (screenWidth <= margin * 2)
+		m_pingWheelCenter.x = screenWidth / 2;
+	else if (m_pingWheelCenter.x < margin)
+		m_pingWheelCenter.x = margin;
+	else if (m_pingWheelCenter.x > screenWidth - margin)
+		m_pingWheelCenter.x = screenWidth - margin;
+	if (screenHeight <= margin * 2)
+		m_pingWheelCenter.y = screenHeight / 2;
+	else if (m_pingWheelCenter.y < margin)
+		m_pingWheelCenter.y = margin;
+	else if (m_pingWheelCenter.y > screenHeight - margin)
+		m_pingWheelCenter.y = screenHeight - margin;
+	m_pingWheelOpenFrame = timeGetTime();
+	m_pingWheelCancelled = FALSE;
+	m_pingWheelHighlighted = -1;
+	m_pingWheelOpen = TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Stop holding the radial ping selector open and report the highlighted segment, if any */
+//-------------------------------------------------------------------------------------------------
+Bool InGameUI::closePingWheel(UiPingType* selectedType, Coord3D* worldPos)
+{
+	if (!m_pingWheelOpen)
+		return FALSE;
+
+	const Int segment = getPingWheelSelection();
+	const Bool shown = isPingWheelVisible();
+	m_pingWheelOpen = FALSE;
+	if (m_pingWheelHighlighted >= 0)
+		TheMouse->setCursorTooltip(UnicodeString::TheEmptyString);
+	m_pingWheelHighlighted = -1;
+
+	// A click while the wheel is up is an order, not a ping.
+	if (!shown)
+		return FALSE;
+
+	if (segment < 0)
+		return FALSE;
+
+	if (selectedType)
+		*selectedType = PingWheelSegments[segment];
+	if (worldPos)
+		*worldPos = m_pingWheelWorldPos;
+
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Has the selector been held long enough, and without a click, to count as a ping gesture? */
+//-------------------------------------------------------------------------------------------------
+Bool InGameUI::isPingWheelVisible() const
+{
+	return m_pingWheelOpen
+		&& !m_pingWheelCancelled
+		&& (timeGetTime() - m_pingWheelOpenFrame) >= PING_WHEEL_SHOW_DELAY_MS;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Which of the four segments the cursor is pointing at, or -1 when it is still in the dead zone */
+//-------------------------------------------------------------------------------------------------
+Int InGameUI::getPingWheelSelection() const
+{
+	if (!isPingWheelVisible())
+		return -1;
+
+	const ICoord2D& mousePos = TheMouse->getMouseStatus()->pos;
+	const Real dx = (Real)(mousePos.x - m_pingWheelCenter.x);
+	const Real dy = (Real)(mousePos.y - m_pingWheelCenter.y);
+
+	if ((dx * dx) + (dy * dy) < (PING_WHEEL_DEAD_ZONE * PING_WHEEL_DEAD_ZONE))
+		return -1;
+
+	if ((dy * dy) > (dx * dx))
+		return (dy < 0.0f) ? 0 : 2;		// up : down
+
+	return (dx > 0.0f) ? 1 : 3;				// right : left
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Draw the radial ping selector on top of everything else */
+//-------------------------------------------------------------------------------------------------
+void InGameUI::drawPingWheel()
+{
+	if (!m_pingWheelOpen)
+		return;
+
+	// a click means the player is giving an order, not pinging, and Alt+Tab takes the focus away with the key still down
+	const MouseIO* mouse = TheMouse->getMouseStatus();
+	if (mouse->leftState == MBS_Down || mouse->rightState == MBS_Down || mouse->middleState == MBS_Down
+		|| (TheGameEngine != nullptr && !TheGameEngine->isActive()))
+	{
+		if (!m_pingWheelCancelled && m_pingWheelHighlighted >= 0)
+			TheMouse->setCursorTooltip(UnicodeString::TheEmptyString);
+		m_pingWheelCancelled = TRUE;
+	}
+
+	if (!isPingWheelVisible())
+		return;
+
+	const Color white = GameMakeColor(255, 255, 255, 255);
+
+	const Int cx = m_pingWheelCenter.x;
+	const Int cy = m_pingWheelCenter.y;
+	const Int selected = getPingWheelSelection();
+	// a click for each quarter the cursor moves onto, as the menu buttons click
+	if (selected != m_pingWheelHighlighted)
+	{
+		m_pingWheelHighlighted = selected;
+		if (selected >= 0 && TheAudio != nullptr && TheAudio->getMiscAudio() != nullptr)
+		{
+			AudioEventRTS click = TheAudio->getMiscAudio()->m_guiClickSound;
+			TheAudio->addAudioEvent(&click);
+		}
+	}
+	const Int radius = REAL_TO_INT(PING_WHEEL_RADIUS);
+
+	const Image *wheelImage = TheMappedImageCollection->findImageByName(pingImageName("UIPingWheel"));
+	if (wheelImage)
+		TheDisplay->drawImage(wheelImage, cx - radius, cy - radius, cx + radius, cy + radius, white);
+
+	// gold wedge over the selected segment; extents are fractions of the radius, matching make_ping_atlas.py
+	if (selected >= 0 && selected < UI_PING_COUNT)
+	{
+		static const char *const wedgeNames[UI_PING_COUNT] = { "UIPingWheelUp", "UIPingWheelRight", "UIPingWheelDown", "UIPingWheelLeft" };
+		static const Real WEDGE_HALF_WIDTH = 0.596f;
+		static const Real WEDGE_OUTER = 0.883f;
+		static const Real WEDGE_INNER = 0.279f;
+		const Image *wedgeImage = TheMappedImageCollection->findImageByName(pingImageName(wedgeNames[selected]));
+		if (wedgeImage)
+		{
+			const Int halfWidth = REAL_TO_INT(WEDGE_HALF_WIDTH * PING_WHEEL_RADIUS);
+			const Int outer = REAL_TO_INT(WEDGE_OUTER * PING_WHEEL_RADIUS);
+			const Int inner = REAL_TO_INT(WEDGE_INNER * PING_WHEEL_RADIUS);
+			switch (selected)
+			{
+				case 0: TheDisplay->drawImage(wedgeImage, cx - halfWidth, cy - outer, cx + halfWidth, cy - inner, white); break;
+				case 1: TheDisplay->drawImage(wedgeImage, cx + inner, cy - halfWidth, cx + outer, cy + halfWidth, white); break;
+				case 2: TheDisplay->drawImage(wedgeImage, cx - halfWidth, cy + inner, cx + halfWidth, cy + outer, white); break;
+				default: TheDisplay->drawImage(wedgeImage, cx - outer, cy - halfWidth, cx - inner, cy + halfWidth, white); break;
+			}
+		}
+	}
+
+	// the highlighted ping is named by the standard cursor tooltip, which shows at once while the wheel is up
+	if (selected >= 0 && selected < UI_PING_COUNT)
+		TheMouse->setCursorTooltip(getPingText(PingWheelSegments[selected]), 0);
+	else
+		TheMouse->setCursorTooltip(UnicodeString::TheEmptyString);
+}
+
+#endif
+
 //-------------------------------------------------------------------------------------------------
 /** If we want to use the default text color, then we call this function */
 //-------------------------------------------------------------------------------------------------
@@ -6306,6 +6767,31 @@ FloatingTextData::~FloatingTextData()
 		TheDisplayStringManager->freeDisplayString( m_dString );
 	m_dString = nullptr;
 }
+
+#if defined(GENONLINE)
+//-------------------------------------------------------------------------------------------------
+/** Map Ping Constructor */
+//-------------------------------------------------------------------------------------------------
+UiPingData::UiPingData()
+{
+	m_worldPos.zero();
+	m_type = UI_PING_ENEMY_MISSING;
+	m_color = 0;
+	m_startFrame = 0;
+	m_expireFrame = 0;
+	m_label = TheDisplayStringManager->newDisplayString();
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Map Ping Destructor */
+//-------------------------------------------------------------------------------------------------
+UiPingData::~UiPingData()
+{
+	if (m_label)
+		TheDisplayStringManager->freeDisplayString(m_label);
+	m_label = nullptr;
+}
+#endif
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////

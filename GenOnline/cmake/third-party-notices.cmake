@@ -147,6 +147,8 @@ function(_rts_notices_manifest out_var)
     endif()
     _rts_notices_add(manifest ID improved_menus NAME "Improved Menus, the main menu ruler art" LICENSE "MIT"
         URL "https://github.com/ElTioRata/ImprovedMenus" FILE "${RTS_NOTICES_LICENSES}/ImprovedMenus-LICENSE.txt")
+    _rts_notices_add(manifest ID control_bar_pro NAME "Control Bar Pro, the frame, glass and button art of the map ping wheel" LICENSE "MIT"
+        URL "https://github.com/TheSuperHackers/GeneralsControlBar" FILE "${RTS_NOTICES_LICENSES}/ControlBarPro-LICENSE.txt")
 
     file(CONFIGURE OUTPUT "${manifest_file}" CONTENT "${manifest}" @ONLY)
     set_property(GLOBAL PROPERTY RTS_NOTICES_MANIFEST_WRITTEN TRUE)

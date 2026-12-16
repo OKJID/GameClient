@@ -361,6 +361,9 @@ private:
 	bool onPlaceBeacon(GameMessage *msg);
 	bool onRemoveBeacon(GameMessage *msg);
 	bool onSetBeaconText(GameMessage *msg, AIGroupPtr &currentlySelectedGroup);
+#if defined(GENONLINE)
+	bool onPingLocation(GameMessage *msg);
+#endif
 	bool onSelfDestruct(GameMessage *msg);
 	bool onSetReplayCamera(GameMessage *msg);
 	bool onCreateTeam(GameMessage *msg);

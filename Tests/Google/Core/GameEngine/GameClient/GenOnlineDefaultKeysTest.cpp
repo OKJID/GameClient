@@ -51,7 +51,8 @@ TEST(GenOnlineDefaultKeys, GiveEachKeyOneCommand)
 	{
 		for (size_t b = a + 1; b < count; ++b)
 		{
-			EXPECT_FALSE(GenOnlineDefaultKeys[a].key == GenOnlineDefaultKeys[b].key && GenOnlineDefaultKeys[a].modState == GenOnlineDefaultKeys[b].modState);
+			EXPECT_FALSE(GenOnlineDefaultKeys[a].key == GenOnlineDefaultKeys[b].key && GenOnlineDefaultKeys[a].modState == GenOnlineDefaultKeys[b].modState
+				&& GenOnlineDefaultKeys[a].transition == GenOnlineDefaultKeys[b].transition);
 			EXPECT_NE(GenOnlineDefaultKeys[a].meta, GenOnlineDefaultKeys[b].meta);
 		}
 	}
@@ -80,6 +81,23 @@ TEST(GenOnlineDefaultKeys, OpenThePanelTabsOnTheChosenKeys)
 	EXPECT_EQ(keyOf(GameMessage::MSG_META_TOGGLE_ALL_INTERFACE).key, MK_F9);
 	EXPECT_EQ(keyOf(GameMessage::MSG_META_TOGGLE_ALL_INTERFACE).modState, SHIFT);
 	EXPECT_EQ(keyOf(GameMessage::MSG_META_TOGGLE_NETWORK_DETAILS).modState, SHIFT);
+}
+
+TEST(GenOnlineDefaultKeys, HoldThePingWheelOnCapsLock)
+{
+	Int found = 0;
+	for (const GenOnlineDefaultKey& own : GenOnlineDefaultKeys)
+	{
+		if (own.meta == GameMessage::MSG_META_BEGIN_PING_WHEEL || own.meta == GameMessage::MSG_META_END_PING_WHEEL)
+		{
+			EXPECT_EQ(own.key, MK_CAPS);
+			EXPECT_EQ(own.modState, NONE);
+			EXPECT_EQ(own.usableIn, COMMANDUSABLE_GAME);
+			EXPECT_EQ(own.transition, own.meta == GameMessage::MSG_META_BEGIN_PING_WHEEL ? DOWN : UP);
+			++found;
+		}
+	}
+	EXPECT_EQ(found, 2);
 }
 
 TEST(GenOnlineDefaultKeys, StepTheCameraWithControlAndTheHeldCameraKeys)

@@ -65,6 +65,9 @@
 #include "GameClient/GameText.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/GUICallbacks.h"
+#if defined(GENONLINE)
+#include "GameClient/Mouse.h"
+#endif
 #include "GameClient/Shell.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/SelectionInfo.h"
@@ -1064,6 +1067,128 @@ static void viewCommandCenter()
 		// @todo. Find their starting position and look at that instead?
 	}
 }
+
+#if defined(GENONLINE)
+//----------------- Map pings ----------------------------------------------
+
+// GenOnline @feature arcticdolphin 16/12/2026 Map pings. Resolves the world position under the given screen pixel,
+// accepting both the tactical view and the radar so allies can be pointed at off screen spots.
+static Bool pingPixelToWorld( const ICoord2D& pixel, Coord3D *world )
+{
+	if (rts::localPlayerHasRadar() && TheRadar->screenPixelToWorld( &pixel, world ))
+		return TRUE;
+
+	return TheTacticalView->screenToTerrain( &pixel, world );
+}
+
+static Bool canPing()
+{
+	Player *localPlayer = ThePlayerList->getLocalPlayer();
+	return TheGameLogic->isInGame()
+		&& !TheGameLogic->isInShellGame()
+		&& !TheGameLogic->isInReplayGame()
+		&& localPlayer != nullptr
+		&& localPlayer->isPlayerActive();
+}
+
+static Bool isTextInputActive()
+{
+	if (IsInGameChatActive())
+		return TRUE;
+
+	GameWindow *focus = TheWindowManager ? TheWindowManager->winGetFocus() : nullptr;
+	return focus != nullptr && BitIsSet(focus->winGetStyle(), GWS_ENTRY_FIELD);
+}
+
+static void sendPing( UiPingType type, const Coord3D& world )
+{
+	// the same limit as room chat, which every receiver applies too
+	static PingRateLimit s_sent;
+	if (!s_sent.tryTake(TheGameLogic->getFrame(), PING_RATE_WINDOW_SECONDS * LOGICFRAMES_PER_SECOND))
+	{
+		TheInGameUI->messageNoFormat(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOPingRateLimited", L"Please wait before pinging again."));
+		return;
+	}
+
+	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_PING_LOCATION );
+	msg->appendLocationArgument( world );
+	msg->appendIntegerArgument( type );
+
+}
+
+#if defined(_WIN32)
+// The ping wheel is held on Caps Lock, and Windows toggles Caps Lock on every press. Its state is noted while the key is up and
+// put back with one more press once the wheel closes, and that press is not taken for a new ping wheel.
+static Bool s_capsLockWasOn = FALSE;
+// only a press that opened the wheel is undone, so Caps Lock still works for typing in the chat
+static Bool s_pingWheelOpenedByPress = FALSE;
+static DWORD s_capsLockRestoredAt = 0;
+static const DWORD CAPS_LOCK_RESTORE_MS = 250;
+
+static Bool isRestoringCapsLock()
+{
+	return s_capsLockRestoredAt != 0 && GetTickCount() - s_capsLockRestoredAt < CAPS_LOCK_RESTORE_MS;
+}
+
+static void noteCapsLock()
+{
+	if ((GetAsyncKeyState(VK_CAPITAL) & 0x8000) == 0 && !isRestoringCapsLock())
+		s_capsLockWasOn = (GetKeyState(VK_CAPITAL) & 0x0001) != 0;
+}
+
+static void restoreCapsLock()
+{
+	if (isRestoringCapsLock() || ((GetKeyState(VK_CAPITAL) & 0x0001) != 0) == s_capsLockWasOn)
+		return;
+
+	INPUT press[2] = {};
+	press[0].type = INPUT_KEYBOARD;
+	press[0].ki.wVk = VK_CAPITAL;
+	press[1] = press[0];
+	press[1].ki.dwFlags = KEYEVENTF_KEYUP;
+	s_capsLockRestoredAt = GetTickCount();
+	SendInput(2, press, sizeof(INPUT));
+}
+#endif
+
+static void beginPingWheel()
+{
+#if defined(_WIN32)
+	if (isRestoringCapsLock())
+		return;
+#endif
+	// a held key repeats, and the wheel that is open already keeps its spot and its time
+	if (TheInGameUI->isPingWheelOpen())
+		return;
+
+	if (!canPing() || isTextInputActive())
+		return;
+
+	const ICoord2D& mousePos = TheMouse->getMouseStatus()->pos;
+
+	Coord3D world;
+	if (!pingPixelToWorld( mousePos, &world ))
+		return;
+
+	TheInGameUI->openPingWheel( &world, &mousePos );
+#if defined(_WIN32)
+	s_pingWheelOpenedByPress = TRUE;
+#endif
+}
+
+static void endPingWheel()
+{
+	UiPingType type = UI_PING_ENEMY_MISSING;
+	Coord3D world;
+	if (TheInGameUI->closePingWheel( &type, &world ) && canPing())
+		sendPing( type, world );
+#if defined(_WIN32)
+	if (s_pingWheelOpenedByPress)
+		restoreCapsLock();
+	s_pingWheelOpenedByPress = FALSE;
+#endif
+}
+#endif
 
 
 
@@ -2661,6 +2786,11 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 	GameMessageDisposition disp = KEEP_MESSAGE;
 
 	// We want to always be able to get to the options menu even during no input times and a clear game data message should always go through
+#if defined(GENONLINE) && defined(_WIN32)
+	if (t == GameMessage::MSG_FRAME_TICK)
+		noteCapsLock();
+#endif
+
 	switch (t)
 	{
 	case GameMessage::MSG_FRAME_TICK:
@@ -4049,6 +4179,18 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		case GameMessage::MSG_META_END_PREFER_SELECTION:
 			TheInGameUI->setPreferSelectionMode( false );
 			break;
+
+#if defined(GENONLINE)
+		//-----------------------------------------------------------------------------------------
+		case GameMessage::MSG_META_BEGIN_PING_WHEEL:
+			beginPingWheel();
+			break;
+
+		//-----------------------------------------------------------------------------------------
+		case GameMessage::MSG_META_END_PING_WHEEL:
+			endPingWheel();
+			break;
+#endif
 
 		//-----------------------------------------------------------------------------------------
 		case GameMessage::MSG_META_END_WAYPOINTS:
