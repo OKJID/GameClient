@@ -63,25 +63,25 @@ namespace
 
 	// 800x600 layout units, scaled to the display where they are used.
 	const Int PanelTop = 148;
-	const Int PanelWidth = 190;
-	const Int Pad = 2;
-	const Int TabHeight = 18;
-	const Int TitleHeight = 12;
-	const Int RowHeight = 12;
-	const Int PlayerRowHeight = 24;
-	const Int SectionHeight = 11;
+	const Int PanelWidth = 208;
+	const Int Pad = 3;
+	const Int TabHeight = 20;
+	const Int TitleHeight = 14;
+	const Int RowHeight = 14;
+	const Int PlayerRowHeight = 27;
+	const Int SectionHeight = 18;
 	const Int LineHeight = 12;
-	const Int ButtonRowHeight = 14;
-	const Int EntryHeight = 14;
+	const Int ButtonRowHeight = 20;
+	const Int EntryHeight = 16;
 	const Int BottomMargin = 4;
 	const Int MinimumPageHeight = 24;
-	// The Communicator page keeps one height, so a long conversation scrolls instead of growing the panel.
+	// An open conversation keeps one height, so a long one scrolls instead of growing the panel. The list is as tall as its rows.
 	const Int CommunicatorPageHeight = 200;
-	const Int Inset = 3;
-	const Int IconSize = 10;
+	const Int Inset = 5;
+	const Int IconSize = 11;
 	const Int TabIconSize = 12;
-	const Int StepWidth = 9;
-	const Int ValueWidth = 26;
+	const Int StepWidth = 14;
+	const Int ValueWidth = 30;
 	const Int RefreshMs = 250;
 	const Int StringPoolSize = 160;
 
@@ -234,6 +234,12 @@ namespace
 	Int s_panelX = 0;
 	Int s_panelY = 0;
 	Bool s_dragging = FALSE;
+	// The step the mouse holds down, which repeats after a moment so a value needs no row of clicks.
+	Action s_holdAction = ACTION_NONE;
+	Int s_holdRow = -1;
+	UnsignedInt s_holdStart = 0;
+	UnsignedInt s_holdLast = 0;
+	Bool s_holdRepeated = FALSE;
 	Int s_dragOffsetX = 0;
 	Int s_dragOffsetY = 0;
 	Int s_firstRow = 0;
@@ -711,7 +717,9 @@ namespace
 		{
 			return TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlinePanelNoTeam", L"No team");
 		}
-		return row.team;
+		UnicodeString label;
+		label.format(L"%ls %ls", TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlinePanelTeam", L"Team").str(), row.team.str());
+		return label;
 	}
 
 	// The view stretches the camera heights by the width of the screen against 4:3 (W3DView::setDefaultView), the panel shows
@@ -1034,7 +1042,7 @@ namespace
 		}
 		// The panel only moves up for a tall tab for as long as that tab is open, the dragged position stays as it is.
 		const Int footer = entryShown() ? scaleY(EntryHeight) + padY : 0;
-		const Bool fixedPage = s_tab == GENONLINE_PANEL_COMMUNICATOR;
+		const Bool fixedPage = s_tab == GENONLINE_PANEL_COMMUNICATOR && s_openConversation >= 0;
 		const Int content = fixedPage ? scaleY(CommunicatorPageHeight) : total;
 		const GenOnlineInGamePanelPlacement placement = GenOnlineInGamePanelPlace(wantedTop, stripHeight + padY, content + footer, scaleY(MinimumPageHeight),
 			bottomLimit(), (Int)TheDisplay->getHeight() - scaleY(BottomMargin));
@@ -1126,9 +1134,18 @@ namespace
 				TheWindowManager->winOpenRect(focusColor(), 1.0f, rect.left, rect.top, rect.right, rect.top + tabHeight);
 			}
 
+			// A tab shows its icon and its name, centred together, and the icon alone where the name does not fit.
 			const Int icon = scaleY(TabIconSize);
-			GenOnlineDrawDockIcon(tabIcon(tabs[i]), lit, rect.left + (rect.right - rect.left - icon) / 2,
-				rect.top + (tabHeight - icon) / 2, icon);
+			const UnicodeString label = tabLabel(tabs[i]);
+			const Int gap = scaleX(3);
+			const Int labelWidth = textWidth(FALSE, label);
+			const Bool showLabel = icon + gap + labelWidth <= rect.right - rect.left - scaleX(4);
+			const Int iconLeft = rect.left + (rect.right - rect.left - (showLabel ? icon + gap + labelWidth : icon)) / 2;
+			GenOnlineDrawDockIcon(tabIcon(tabs[i]), lit || open, iconLeft, rect.top + (tabHeight - icon) / 2, icon);
+			if (showLabel)
+			{
+				drawText(FALSE, label, iconLeft + icon + gap, rect.top, rect.top + tabHeight, rect.right, GenOnlineKitTextColor(lit || open));
+			}
 			if (tabs[i] == GENONLINE_PANEL_COMMUNICATOR)
 			{
 				GenOnlineSocialInterface* social = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
@@ -1169,7 +1186,7 @@ namespace
 		{
 			heading = tabLabel(s_tab);
 		}
-		drawText(TRUE, heading, left, title.top, title.bottom, limit, GenOnlineKitTextColor(FALSE));
+		drawText(FALSE, heading, left, title.top, title.bottom, limit, GenOnlineKitTextColor(FALSE));
 	}
 
 	PanelRect iconRect(Int right, Int top, Int bottom)
@@ -1360,7 +1377,7 @@ namespace
 		const Int inset = scaleX(Inset);
 		const PanelRect first = { row.left, row.top, row.right, row.top + scaleY(RowHeight) };
 		const PanelRect second = { row.left, first.bottom - scaleY(1), row.right, row.bottom };
-		const Int square = scaleY(7);
+		const Int square = scaleY(8);
 		const Int squareTop = first.top + (first.bottom - first.top - square) / 2;
 		TheWindowManager->winFillRect(player.color, 1.0f, row.left + inset, squareTop, row.left + inset + square, squareTop + square);
 		TheWindowManager->winOpenRect(GameMakeColor(0, 0, 0, 255), 1.0f, row.left + inset, squareTop, row.left + inset + square, squareTop + square);
@@ -1403,7 +1420,8 @@ namespace
 		}
 		drawText(FALSE, player.name, nameLeft, first.top, first.bottom, right, player.color);
 
-		Int x = row.left + inset + square + scaleX(3);
+		// The second line starts under the name, so the colour square and the side icon stand clear of the text.
+		Int x = nameLeft;
 		const Int limit = row.right - inset;
 		// The team is the header above the row and a player still in the game needs no state, so the line shows only what stands out.
 		x = drawPart(player.side, x, second, limit, GameMakeColor(255, 255, 255, 255));
@@ -1452,9 +1470,13 @@ namespace
 		Int labelLimit;
 		if (setting == SETTING_RETALIATION)
 		{
+			// The switch is a kit button as wide as a value with its two steps, so the controls of all rows share their edges.
 			addHit(row, index, ACTION_TOGGLE);
-			const Color color = TheGlobalData->m_clientRetaliationModeEnabled ? okColor() : dimColor();
-			labelLimit = right - drawText(FALSE, value, row.left, row.top, row.bottom, right, color, TRUE) - inset;
+			const PanelRect box = { right - 2 * scaleX(StepWidth) - scaleX(ValueWidth), row.top + scaleY(1), right, row.bottom - scaleY(1) };
+			GenOnlineDrawKitButton(box.left, box.top, box.right - box.left, box.bottom - box.top, lit);
+			// On a lit row the state takes the text colour of a lit kit button, which reads on the highlight.
+			drawCentredText(FALSE, value, box, lit ? GenOnlineKitTextColor(TRUE) : (TheGlobalData->m_clientRetaliationModeEnabled ? okColor() : dimColor()));
+			labelLimit = box.left - inset;
 		}
 		else
 		{
@@ -1465,10 +1487,14 @@ namespace
 			addHit(down, index, ACTION_DOWN);
 			addHit(up, index, ACTION_UP);
 			// The steps light like kit buttons under the mouse, the keyboard focus shows on the row art.
-			drawCentredText(FALSE, UnicodeString(L"-"), down, GenOnlineKitTextColor(down.contains(mouse->pos.x, mouse->pos.y)));
-			drawCentredText(FALSE, UnicodeString(L"+"), up, GenOnlineKitTextColor(up.contains(mouse->pos.x, mouse->pos.y)));
+			const Bool downLit = down.contains(mouse->pos.x, mouse->pos.y);
+			const Bool upLit = up.contains(mouse->pos.x, mouse->pos.y);
+			GenOnlineDrawKitButton(down.left, down.top + scaleY(1), down.right - down.left, down.bottom - down.top - scaleY(2), downLit);
+			GenOnlineDrawKitButton(up.left, up.top + scaleY(1), up.right - up.left, up.bottom - up.top - scaleY(2), upLit);
+			drawCentredText(FALSE, UnicodeString(L"-"), down, GenOnlineKitTextColor(downLit));
+			drawCentredText(FALSE, UnicodeString(L"+"), up, GenOnlineKitTextColor(upLit));
 			drawCentredText(FALSE, value, valueRect, focused ? GenOnlineKitTextColor(FALSE) : okColor());
-			labelLimit = down.left - scaleX(1);
+			labelLimit = down.left - inset;
 		}
 		drawText(FALSE, settingLabel(setting), row.left + inset, row.top, row.bottom, labelLimit, GenOnlineKitTextColor(FALSE));
 	}
@@ -1478,9 +1504,9 @@ namespace
 		Action actions[3];
 		const Int count = rowActions(s_rows[index], actions);
 		const Int inset = scaleX(Inset);
-		const Int gap = scaleX(2);
-		const Int top = row.top + scaleY(1);
-		const Int bottom = row.bottom - scaleY(1);
+		const Int gap = scaleX(4);
+		const Int top = row.top + scaleY(4);
+		const Int bottom = row.bottom - scaleY(2);
 		const Int width = (row.right - row.left - 2 * inset - (count - 1) * gap) / (std::max)(1, count);
 		Int left = row.left + inset;
 		for (Int i = 0; i < count; ++i)
@@ -1494,6 +1520,8 @@ namespace
 			left = rect.right + gap;
 		}
 	}
+
+	void perform(Int index, Action action);
 
 	void drawPage(GameWindow* window, WinInstanceData*)
 	{
@@ -1522,11 +1550,11 @@ namespace
 			switch (row.kind)
 			{
 			case ROW_SECTION:
-				drawText(TRUE, row.text, rect.left + scaleX(Inset), rect.top, rect.bottom - 1, rect.right, dimColor());
+				drawText(FALSE, row.text, rect.left + scaleX(Inset), rect.top + scaleY(6), rect.bottom - 1, rect.right, dimColor());
 				TheWindowManager->winFillRect(lineColor(), 1.0f, rect.left + scaleX(Inset), rect.bottom - 1, rect.right - scaleX(Inset), rect.bottom);
 				break;
 			case ROW_NOTE:
-				drawText(TRUE, row.text, rect.left + scaleX(Inset), rect.top, rect.bottom, rect.right - scaleX(Inset), dimColor());
+				drawText(FALSE, row.text, rect.left + scaleX(Inset), rect.top, rect.bottom, rect.right - scaleX(Inset), dimColor());
 				break;
 			case ROW_DELAY:
 				drawDelay(rect);
@@ -1555,6 +1583,23 @@ namespace
 			}
 		}
 
+		// A held step repeats after 400 ms, every 70 ms, until the button comes up or the mouse leaves the step.
+		if (s_holdAction != ACTION_NONE)
+		{
+			const Hit* held = hitAt(mouse->pos.x, mouse->pos.y);
+			const UnsignedInt now = timeGetTime();
+			if (held == nullptr || held->row != s_holdRow || held->action != s_holdAction)
+			{
+				s_holdAction = ACTION_NONE;
+			}
+			else if (now - s_holdStart >= 400 && now - s_holdLast >= 70)
+			{
+				s_holdLast = now;
+				s_holdRepeated = TRUE;
+				perform(s_holdRow, s_holdAction);
+			}
+		}
+
 		// The indicators draw in one batch after the text, a text draw must not sit inside a batch.
 		if (!indicators.empty())
 		{
@@ -1579,7 +1624,10 @@ namespace
 		{
 			const Int barTop = page.top + pageHeight * before / total;
 			const Int barBottom = barTop + (std::max)(scaleY(4), pageHeight * pageHeight / total);
-			TheWindowManager->winFillRect(dimColor(), 1.0f, page.right - scaleX(1), barTop, page.right, (std::min)(barBottom, page.bottom));
+			// The scroll bar is a thumb on a darker track, wide enough to see.
+			const Int barWidth = (std::max)(3, scaleX(2));
+			TheWindowManager->winFillRect(GameMakeColor(0, 0, 0, 120), 1.0f, page.right - barWidth, page.top, page.right, page.bottom);
+			TheWindowManager->winFillRect(dimColor(), 1.0f, page.right - barWidth, barTop, page.right, (std::min)(barBottom, page.bottom));
 		}
 	}
 
@@ -2171,12 +2219,25 @@ namespace
 			{
 				GenOnlinePlayKitClick();
 			}
+			s_holdAction = ACTION_NONE;
+			s_holdRepeated = FALSE;
+			if (hit != nullptr && (hit->action == ACTION_UP || hit->action == ACTION_DOWN))
+			{
+				s_holdAction = hit->action;
+				s_holdRow = hit->row;
+				s_holdStart = timeGetTime();
+				s_holdLast = s_holdStart;
+			}
 			return MSG_HANDLED;
 		}
 		case GWM_LEFT_UP:
 		{
 			const Hit* hit = hitAt(mouse->pos.x, mouse->pos.y);
-			if (hit == nullptr || hit->action == ACTION_DETAILS || hit->action == ACTION_SIDE)
+			// A step that already repeated while it was held does not step once more on release.
+			const Bool repeated = s_holdRepeated;
+			s_holdAction = ACTION_NONE;
+			s_holdRepeated = FALSE;
+			if (hit == nullptr || hit->action == ACTION_DETAILS || hit->action == ACTION_SIDE || repeated)
 			{
 				return GameWinBlockInput(window, msg, mData1, mData2);
 			}
