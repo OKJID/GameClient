@@ -161,6 +161,10 @@ enum MappableKeyType CPP_11(: Int)
 	MK_PGDN					= KEY_PGDN,
 	MK_INS					= KEY_INS,
 	MK_DEL					= KEY_DEL,
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 16/12/2026 Caps Lock can hold a command, the ping wheel by default.
+	MK_CAPS					= KEY_CAPS,
+#endif
 	MK_NONE					= KEY_NONE
 
 };
@@ -259,6 +263,9 @@ static const LookupListRec KeyNames[] =
 	{ "KEY_PGDN", MK_PGDN },
 	{ "KEY_INS", MK_INS },
 	{ "KEY_DEL", MK_DEL },
+#if defined(GENONLINE)
+	{ "KEY_CAPS", MK_CAPS },
+#endif
 	{ "KEY_NONE", MK_NONE },
 	{ nullptr, 0	}
 };

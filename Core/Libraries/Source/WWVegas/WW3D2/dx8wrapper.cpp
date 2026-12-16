@@ -337,6 +337,8 @@ bool DX8Wrapper::Should_Present_Composed(bool minimized)
 void DX8Wrapper::Set_GenOnline_Composed(bool composed)
 {
 	static const unsigned RETRY_DELAY_MS = 1000;
+	static const unsigned MAX_RETRY_DELAY_MS = 30000;
+	static unsigned retryDelay = RETRY_DELAY_MS;
 	static bool retry = false;
 	static unsigned lastAttempt = 0;
 
@@ -346,9 +348,14 @@ void DX8Wrapper::Set_GenOnline_Composed(bool composed)
 	// Only a flip model swap chain holds the refresh mode, and only a composed one has to go back.
 	const bool change = composed ? GenOnlineD3D8To9IsFlipModel() : GenOnlineD3D8To9IsComposed();
 	const unsigned now = ::GetTickCount();
-	if (!change && !retry)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 A failed switch is only tried again while the switch is still wanted, and each failure doubles the wait, so a reset that keeps failing does not stall every second.
+	if (!change)
+	{
+		retry = false;
+		retryDelay = RETRY_DELAY_MS;
 		return;
-	if (retry && now - lastAttempt < RETRY_DELAY_MS)
+	}
+	if (retry && now - lastAttempt < retryDelay)
 		return;
 
 	lastAttempt = now;
@@ -357,8 +364,11 @@ void DX8Wrapper::Set_GenOnline_Composed(bool composed)
 	if (retry)
 	{
 		GenOnlineD3D8To9SetComposed(previous);
+		GenOnline_Log("[RENDER] d3d9ex: the switch to %s presents failed, next try in %u ms", composed ? "composed" : "flip model", retryDelay);
+		retryDelay = retryDelay < MAX_RETRY_DELAY_MS / 2 ? retryDelay * 2 : MAX_RETRY_DELAY_MS;
 		return;
 	}
+	retryDelay = RETRY_DELAY_MS;
 	GenOnline_Log("[RENDER] d3d9ex: presents %s", composed ? "composed" : "through the flip model");
 
 	// A minimized window draws nothing, so one empty frame tells the driver about the new swap chain.
@@ -2296,6 +2306,34 @@ void DX8Wrapper::End_Scene(bool flip_frames)
 			}
 			else
 #endif
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 16/12/2026 A pending reset is tried at most once a second and only a device that is really lost sleeps, so a present that reports a loss the device state does not confirm can no longer hold the game at a few frames a second.
+			if (hr==D3DERR_DEVICENOTRESET) {
+				static unsigned lastReset = 0;
+				static unsigned resets = 0;
+				const unsigned now = ::GetTickCount();
+				if (lastReset == 0 || now - lastReset >= 1000) {
+					lastReset = now != 0 ? now : 1;
+					const bool reset = Reset_Device();
+					if (GenOnlineD3D8To9ShouldLogFailure(++resets)) {
+						GenOnline_Log("[RENDER] the device asked for a reset after a present, reset %s (%u so far)", reset ? "succeeded" : "failed", resets);
+					}
+				}
+			}
+			else if (hr==D3DERR_DEVICELOST) {
+				static unsigned losses = 0;
+				if (GenOnlineD3D8To9ShouldLogFailure(++losses)) {
+					GenOnline_Log("[RENDER] the device is lost after a present, waiting 200 ms (%u so far)", losses);
+				}
+				ThreadClass::Sleep_Ms(200);
+			}
+			else {
+				static unsigned unconfirmed = 0;
+				if (GenOnlineD3D8To9ShouldLogFailure(++unconfirmed)) {
+					GenOnline_Log("[RENDER] a present reported a lost device that the device state does not confirm hr=0x%08lX (%u so far)", static_cast<unsigned long>(hr), unconfirmed);
+				}
+			}
+#else
 			if (hr==D3DERR_DEVICENOTRESET) {
 				WWDEBUG_SAY(("DX8Wrapper::End_Scene is resetting the device."));
 				Reset_Device();
@@ -2304,6 +2342,7 @@ void DX8Wrapper::End_Scene(bool flip_frames)
 				// Sleep it not active
 				ThreadClass::Sleep_Ms(200);
 			}
+#endif
 		}
 #if defined(GENONLINE)
 		// GenOnline @bugfix arcticdolphin 02/12/2026 A removed or hung device takes no reset, so rendering stops and W3DDisplay ends the game.

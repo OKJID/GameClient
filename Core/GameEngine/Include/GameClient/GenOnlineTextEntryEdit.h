@@ -12,6 +12,9 @@ class GameWindow;
 // Inserts a character at the caret. Returns FALSE when the character is not text or the field is full.
 Bool GenOnlineTextEntryInsertChar( GameWindow *window, WideChar ch );
 
+// Inserts a line break at the caret for a field its owner draws over several lines, and returns FALSE when the field is full.
+Bool GenOnlineTextEntryInsertLineBreak( GameWindow *window );
+
 // Runs the caret keys. Returns TRUE when the key was consumed.
 Bool GenOnlineTextEntryKey( GameWindow *window, UnsignedInt key, UnsignedInt state );
 

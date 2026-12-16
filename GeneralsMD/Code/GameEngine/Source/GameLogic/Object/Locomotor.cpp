@@ -264,7 +264,13 @@ static void calcDirectionToApplyThrust(
 	Vector3 curVel(physics->getVelocity()->x, physics->getVelocity()->y, physics->getVelocity()->z);
 
 	// add gravity to our vel so that we account for it in our calcs
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The solver weighs speed against one base frame of gravity and thrust, so the thrust direction matches the base rate.
+	curVel.Z += TheGlobalData->m_gravity * (Real)LOGICFRAMES_PER_BASEFRAME;
+	maxAccel *= (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 	curVel.Z += TheGlobalData->m_gravity;
+#endif
 
 	Bool foundSolution = false;
 	Real distToGoalSqr = vecToGoal.Length2();
@@ -1675,8 +1681,15 @@ Bool Locomotor::fixInvalidPosition(Object* obj, PhysicsBehavior *physics)
 	if (dx || dy) {
 
 		Coord3D correction;
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 16/12/2026 The push out of an invalid position is an acceleration per base frame squared.
+		const Real perBaseFrameSquared = 1.0f / (Real)(LOGICFRAMES_PER_BASEFRAME * LOGICFRAMES_PER_BASEFRAME);
+		correction.x = dx*physics->getMass()/5 * perBaseFrameSquared;
+		correction.y = dy*physics->getMass()/5 * perBaseFrameSquared;
+#else
 		correction.x = dx*physics->getMass()/5;
 		correction.y = dy*physics->getMass()/5;
+#endif
 		correction.z = 0;
 
 		Coord3D correctionNormalized = correction;
@@ -1686,7 +1699,12 @@ Bool Locomotor::fixInvalidPosition(Object* obj, PhysicsBehavior *physics)
 		// Kill current velocity	in the direction of the correction.
 		velocity = *physics->getVelocity();
 		Real dot = (velocity.x*correctionNormalized.x) + (velocity.y*correctionNormalized.y);
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 16/12/2026 The leaving speed is a speed per base frame.
+		if (dot>.25f / (Real)LOGICFRAMES_PER_BASEFRAME) {
+#else
 		if (dot>.25f) {
+#endif
 			// It was already leaving.
 			return false;
 		}
@@ -1696,7 +1714,12 @@ Bool Locomotor::fixInvalidPosition(Object* obj, PhysicsBehavior *physics)
 		//physics->clearAcceleration();
 
 		if (dot<0) {
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 16/12/2026 The counter force is the root of the speed per base frame as an acceleration per base frame squared.
+			dot = WWMath::Sqrt(-dot * (Real)LOGICFRAMES_PER_BASEFRAME) / (Real)(LOGICFRAMES_PER_BASEFRAME * LOGICFRAMES_PER_BASEFRAME);
+#else
 			dot = WWMath::Sqrt(-dot);
+#endif
 			correctionNormalized.x *= dot*physics->getMass();
 			correctionNormalized.y *= dot*physics->getMass();
 			physics->applyMotiveForce(&correctionNormalized);
@@ -2139,6 +2162,11 @@ void Locomotor::moveTowardsPositionThrust(Object* obj, PhysicsBehavior *physics,
 		Vector3 curVel(physics->getVelocity()->x, physics->getVelocity()->y, physics->getVelocity()->z);
 
 		Vector3 accelVec = thrustDir * thrustAccel - curVel * damping;
+		// GenOnline @bugfix arcticdolphin 16/12/2026 Braking has no damping, so the brake acceleration applies as it is.
+		if (maxAccel <= 0.0f)
+		{
+			accelVec = thrustDir * maxAccel;
+		}
 #else
 		Real damping = clamp(0.0f, maxAccel / maxForwardSpeed, 1.0f);
 		Vector3 curVel(physics->getVelocity()->x, physics->getVelocity()->y, physics->getVelocity()->z);
@@ -2222,7 +2250,12 @@ Real Locomotor::calcLiftToUseAtPt(Object* obj, PhysicsBehavior *physics, Real cu
 		else if (WWMath::Fabs(curVelZ) > m_template->m_speedLimitZ)
 		{
 			// or, if we're going too fast, limit it here.
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 16/12/2026 The correction to the vertical speed limit spreads over one base frame, as the lift plan below.
+			desiredAccel = (m_template->m_speedLimitZ - curVelZ) / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 			desiredAccel = m_template->m_speedLimitZ - curVelZ;
+#endif
 		}
 		else
 		{

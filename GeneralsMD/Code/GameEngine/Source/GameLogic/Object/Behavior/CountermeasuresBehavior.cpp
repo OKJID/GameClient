@@ -337,10 +337,18 @@ void CountermeasuresBehavior::launchVolley()
 		vel.z = 0.0f;
 
 		Real velocity = physics->getVelocityMagnitude();
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 16/12/2026 The slow threshold and the fallback are speeds per base frame.
+		if( velocity < 1.0f / (Real)LOGICFRAMES_PER_BASEFRAME )
+		{
+			velocity = -10.0f / (Real)LOGICFRAMES_PER_BASEFRAME;
+		}
+#else
 		if( velocity < 1.0f )
 		{
 			velocity = -10.0f;
 		}
+#endif
 		vel.scale( velocity * data->m_volleyVelocityFactor );
 
 		const ThingTemplate *thing = TheThingFactory->findTemplate( data->m_flareTemplateName );

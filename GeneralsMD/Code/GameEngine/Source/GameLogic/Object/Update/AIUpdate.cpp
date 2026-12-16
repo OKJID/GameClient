@@ -251,6 +251,10 @@ AIUpdateInterface::AIUpdateInterface( Thing *thing, const ModuleData* moduleData
 	m_bumpSpeedLimit = FAST_AS_POSSIBLE;
 	m_ignoreCollisionsUntil = 0;
 	m_queueForPathFrame = 0;
+#if defined(GENONLINE)
+	m_playerCommandFrame = 0;
+	m_playerCommandWaitsForPath = FALSE;
+#endif
 	m_finalPosition.zero();
 	m_repulsor1 = INVALID_ID;
 	m_repulsor2 = INVALID_ID;
@@ -485,6 +489,22 @@ void AIUpdateInterface::doPathfind( PathfindServicesInterface *pathfinder )
 #endif
 }
 
+#if defined(GENONLINE)
+// GenOnline @bugfix arcticdolphin 16/12/2026 Without the repath delay some units repath every frame, so a unit that asks again within
+// the retail window of 2 base frames still waits unless the request comes from a new order of a player.
+Bool AIUpdateInterface::genOnlineRepathTooSoon()
+{
+	const UnsignedInt now = TheGameLogic->getFrame();
+	const Bool playerOrder = m_playerCommandWaitsForPath && now - m_playerCommandFrame <= (UnsignedInt)LOGICFRAMES_PER_BASEFRAME;
+	m_playerCommandWaitsForPath = FALSE;
+	if (playerOrder)
+	{
+		return FALSE;
+	}
+	return m_pathTimestamp > now - (ConvertBaseFramesToFrames(2) + 1);
+}
+#endif
+
 /* Requests a path to be found.  Note that if it is possible to do it without having to use the
 pathfinder (air units just move point to point) it generates the path immediately.  Otherwise the path
 will be processed when we get to the front of the pathfind queue. jba */
@@ -509,9 +529,10 @@ void AIUpdateInterface::requestPath( Coord3D *destination, Bool isFinalGoal )
 		return;
 	}
 	m_waitingForPath = TRUE;
+#if RETAIL_COMPATIBLE_CRC || defined(GENONLINE)
 #if defined(GENONLINE)
-	// GenOnline @bugfix arcticdolphin 09/12/2026 The repath throttle is authored in base frames.
-	if (m_pathTimestamp > TheGameLogic->getFrame()-ConvertBaseFramesToFrames(3)) {
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The repath delay stays for a unit's own requests, spares a new order from a player and uses the retail window.
+	if (genOnlineRepathTooSoon()) {
 #else
 	if (m_pathTimestamp > TheGameLogic->getFrame()-3) {
 #endif
@@ -530,6 +551,7 @@ void AIUpdateInterface::requestPath( Coord3D *destination, Bool isFinalGoal )
 		}
 		return;
 	}
+#endif
 	TheAI->pathfinder()->queueForPath(getObject()->getID());
 
 }
@@ -547,8 +569,10 @@ void AIUpdateInterface::requestAttackPath( ObjectID victimID, const Coord3D* vic
 	m_isApproachPath = FALSE;
 	m_isSafePath = FALSE;
 	m_waitingForPath = TRUE;
+#if RETAIL_COMPATIBLE_CRC || defined(GENONLINE)
 #if defined(GENONLINE)
-	if (m_pathTimestamp > TheGameLogic->getFrame()-ConvertBaseFramesToFrames(3)) {
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The repath delay stays for a unit's own requests, spares a new order from a player and uses the retail window.
+	if (genOnlineRepathTooSoon()) {
 #else
 	if (m_pathTimestamp > TheGameLogic->getFrame()-3) {
 #endif
@@ -558,6 +582,7 @@ void AIUpdateInterface::requestAttackPath( ObjectID victimID, const Coord3D* vic
 		setLocomotorGoalNone();
 		return;
 	}
+#endif
 	TheAI->pathfinder()->queueForPath(getObject()->getID());
 }
 
@@ -575,8 +600,10 @@ void AIUpdateInterface::requestApproachPath( Coord3D *destination )
 	m_isApproachPath = TRUE;
 	m_isSafePath = FALSE;
 	m_waitingForPath = TRUE;
+#if RETAIL_COMPATIBLE_CRC || defined(GENONLINE)
 #if defined(GENONLINE)
-	if (m_pathTimestamp > TheGameLogic->getFrame()-ConvertBaseFramesToFrames(3)) {
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The repath delay stays for a unit's own requests, spares a new order from a player and uses the retail window.
+	if (genOnlineRepathTooSoon()) {
 #else
 	if (m_pathTimestamp > TheGameLogic->getFrame()-3) {
 #endif
@@ -585,6 +612,7 @@ void AIUpdateInterface::requestApproachPath( Coord3D *destination )
 		setQueueForPathTime(2*LOGICFRAMES_PER_SECOND);
 		return;
 	}
+#endif
 	TheAI->pathfinder()->queueForPath(getObject()->getID());
 }
 
@@ -603,8 +631,10 @@ void AIUpdateInterface::requestSafePath( ObjectID repulsor )
 	m_isApproachPath = FALSE;
 	m_isSafePath = TRUE;
 	m_waitingForPath = TRUE;
+#if RETAIL_COMPATIBLE_CRC || defined(GENONLINE)
 #if defined(GENONLINE)
-	if (m_pathTimestamp > TheGameLogic->getFrame()-ConvertBaseFramesToFrames(3)) {
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The repath delay stays for a unit's own requests, spares a new order from a player and uses the retail window.
+	if (genOnlineRepathTooSoon()) {
 #else
 	if (m_pathTimestamp > TheGameLogic->getFrame()-3) {
 #endif
@@ -613,6 +643,7 @@ void AIUpdateInterface::requestSafePath( ObjectID repulsor )
 		setQueueForPathTime(2*LOGICFRAMES_PER_SECOND);
 		return;
 	}
+#endif
 	TheAI->pathfinder()->queueForPath(getObject()->getID());
 }
 
@@ -2716,6 +2747,15 @@ void AIUpdateInterface::aiDoCommand(const AICommandParms* parms)
 				DEBUG_LOG(("ignoring ai cmd due to surrender condition"));
 				return;
 		}
+	}
+#endif
+
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The path of a new order from a player is not held back by the repath delay.
+	if (parms->m_cmdSource == CMD_FROM_PLAYER)
+	{
+		m_playerCommandFrame = TheGameLogic->getFrame();
+		m_playerCommandWaitsForPath = TRUE;
 	}
 #endif
 

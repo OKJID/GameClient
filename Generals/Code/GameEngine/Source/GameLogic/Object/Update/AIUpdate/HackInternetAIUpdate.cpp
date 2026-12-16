@@ -477,7 +477,12 @@ StateReturnType HackInternetState::onEnter()
 	owner->clearAndSetModelConditionFlags( MAKE_MODELCONDITION_MASK( MODELCONDITION_UNPACKING ),
 																				 MAKE_MODELCONDITION_MASK( MODELCONDITION_FIRING_A ) );
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The countdown takes one update more than its value, which is one base frame.
+	m_framesRemaining = ai->getCashUpdateDelay() + (LOGICFRAMES_PER_BASEFRAME - 1);
+#else
 	m_framesRemaining = ai->getCashUpdateDelay();
+#endif
 
 	return STATE_CONTINUE;
 }
@@ -566,7 +571,12 @@ StateReturnType HackInternetState::update()
 
 
 		//Reset timer and start a new cycle.
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 16/12/2026 The countdown takes one update more than its value, which is one base frame.
+		m_framesRemaining = ai->getCashUpdateDelay() + (LOGICFRAMES_PER_BASEFRAME - 1);
+#else
 		m_framesRemaining = ai->getCashUpdateDelay();
+#endif
 
 	}
 

@@ -1549,7 +1549,12 @@ StateReturnType AIDeadState::update()
 		{
 			// we want 'em to stop, but looks wonky if they stop dead in their tracks in onEnter.
 			// this slows 'em down quickly
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 16/12/2026 The slowdown factor applies once per base frame.
+			const Real FACTOR = ConvertBaseFrameFactorToFrameFactor(0.8f);
+#else
 			const Real FACTOR = 0.8f;	// 0.8 ^ 30 == 0.012, so they slow to 4% of speed over 1 sec
+#endif
 			Real vel = phys->getVelocityMagnitude();
 			phys->scrubVelocity2D(vel * FACTOR);
 		}
@@ -2132,7 +2137,12 @@ StateReturnType AIMoveToState::update()
 			delta.z = m_goalPosition.z - ourPos.z;
 			Real mySpeed = obj->getPhysics()->getVelocityMagnitude();
 			Real goalSpeed = goalObj->getPhysics()->getVelocityMagnitude();
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 16/12/2026 The speed floor of the lead is a speed per base frame.
+			if (mySpeed<5.0f / (Real)LOGICFRAMES_PER_BASEFRAME) mySpeed = 5.0f / (Real)LOGICFRAMES_PER_BASEFRAME; // avoid divide by 0.
+#else
 			if (mySpeed<5.0f) mySpeed = 5.0f; // avoid divide by 0.
+#endif
 			Real leadDistance = (0.5*delta.length()) * goalSpeed / mySpeed;
 			Coord3D dir;
 			goalObj->getUnitDirectionVector3D(dir);
@@ -5255,7 +5265,6 @@ StateReturnType AIAttackFireWeaponState::onEnter()
 	}
 
 	obj->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_IS_FIRING_WEAPON ) );
-	obj->preFireCurrentWeapon( getMachineGoalObject() );
 #if defined(GENONLINE)
 
 	// Each step of the aim and fire states takes one base frame, so the weapon is checked every two base frames at every logic frame rate.
@@ -5264,7 +5273,15 @@ StateReturnType AIAttackFireWeaponState::onEnter()
 		m_actFrame = TheGameLogic->getFrame() + LOGICFRAMES_PER_BASEFRAME;
 		if (m_actFrame < m_exitFrame + 2 * LOGICFRAMES_PER_BASEFRAME)
 			m_actFrame = m_exitFrame + 2 * LOGICFRAMES_PER_BASEFRAME;
+		// GenOnline @bugfix arcticdolphin 16/12/2026 The pre-attack delay starts when the weapon is ready on the frame this state acts, not on the next logic frame.
+		obj->preFireCurrentWeaponForFrame( getMachineGoalObject(), m_actFrame );
 	}
+	else
+	{
+		obj->preFireCurrentWeapon( getMachineGoalObject() );
+	}
+#else
+	obj->preFireCurrentWeapon( getMachineGoalObject() );
 #endif
 	return STATE_CONTINUE;
 }

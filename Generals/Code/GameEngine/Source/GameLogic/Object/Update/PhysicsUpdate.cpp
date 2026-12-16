@@ -497,8 +497,8 @@ Bool PhysicsBehavior::handleBounce(Real oldZ, Real newZ, Real groundZ, Coord3D* 
 
 		const Real DAMPING = 0.7f;
 #if defined(GENONLINE)
-		// GenOnline @bugfix arcticdolphin 09/12/2026 The ground damping applies once per base frame.
-		applyYPRDamping(ConvertBaseFrameFactorToFrameFactor(DAMPING));
+		// GenOnline @bugfix arcticdolphin 16/12/2026 An impact damps the spin once per bounce at every frame rate, and resting on the ground damps it once per base frame.
+		applyYPRDamping(desiredAccelZ > 0.0f ? DAMPING : ConvertBaseFrameFactorToFrameFactor(DAMPING));
 #else
 		applyYPRDamping(DAMPING);
 #endif

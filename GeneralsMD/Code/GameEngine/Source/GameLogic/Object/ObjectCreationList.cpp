@@ -1111,10 +1111,18 @@ protected:
 				objUp->setExtraFriction(m_extraFriction);
 
 				Coord3D force;
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 16/12/2026 The outward force is an impulse per base frame, as the flying and upward ones.
+				Real horizForce = 4.0f * m_dispositionIntensity / (Real)LOGICFRAMES_PER_BASEFRAME;
+				force.x = GameLogicRandomValueReal( -horizForce, horizForce );
+				force.y = GameLogicRandomValueReal( -horizForce, horizForce );
+				force.z = 0;
+#else
 				Real horizForce = 4.0f * m_dispositionIntensity;		// 2
 				force.x = GameLogicRandomValueReal( -horizForce, horizForce );
 				force.y = GameLogicRandomValueReal( -horizForce, horizForce );
 				force.z = 0;
+#endif
 
 				objUp->applyForce(&force);
 				if (m_orientInForceDirection)
@@ -1235,9 +1243,17 @@ protected:
 			PhysicsBehavior* objUp = obj->getPhysics();
 			if (objUp)
 			{
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 16/12/2026 The whirl rates are angles per base frame.
+				const Real whirl = m_dispositionIntensity / (Real)LOGICFRAMES_PER_BASEFRAME;
+				Real yaw = GameLogicRandomValueReal( -whirl, whirl );
+				Real roll = GameLogicRandomValueReal( -whirl, whirl );
+				Real pitch = GameLogicRandomValueReal( -whirl, whirl );
+#else
 				Real yaw = GameLogicRandomValueReal( -m_dispositionIntensity, m_dispositionIntensity );
 				Real roll = GameLogicRandomValueReal( -m_dispositionIntensity, m_dispositionIntensity );
 				Real pitch = GameLogicRandomValueReal( -m_dispositionIntensity, m_dispositionIntensity );
+#endif
 
 				objUp->setYawRate(yaw);
 				objUp->setRollRate(roll);

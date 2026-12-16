@@ -5503,6 +5503,11 @@ void ScriptEngine::update()
 		}
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 Map scripts are written for one evaluation per base frame, so a script that repeats every frame keeps its rate, and the enter, exit and interface events wait for the next evaluation.
+	if (isBaseFrame)
+	{
+#endif
 	// Evaluate the scripts.
 	for (i=0; i<TheSidesList->getNumSides(); i++) {
 		m_currentPlayer = ThePlayerList->getNthPlayer(i);
@@ -5528,6 +5533,9 @@ void ScriptEngine::update()
 
 	// Clear the UI Interaction flags.
 	m_uiInteractions.clear();
+#if defined(GENONLINE)
+	}
+#endif
 
 	// update all sequential stuff.
 	evaluateAndProgressAllSequentialScripts();

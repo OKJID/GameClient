@@ -19,20 +19,9 @@
 // TheSuperHackers @refactor bobtista 04/12/2026 Settings read by the bgfx backend. These return the defaults
 // that apply when no Bgfx.ini overrides them.
 
+#include "WWLib/GgcRuntimeFlags.h"
+
 #ifdef RTS_ZEROHOUR
-
-extern "C" void GGC_GetBgfxPostProcessParams(float * params)
-{
-	if (!params)
-	{
-		return;
-	}
-
-	params[0] = 0.08f;
-	params[1] = 1.015f;
-	params[2] = 1.01f;
-	params[3] = 0.35f;
-}
 
 extern "C" void GGC_GetBgfxWipeParams(float * params)
 {
@@ -172,7 +161,8 @@ extern "C" void GGC_GetBgfxDiagnosticFlags(int * logStats, int * noSceneFramebuf
 	}
 	if (noPostFx)
 	{
-		*noPostFx = 0;
+		// GenOnline @feature bobtista 15/12/2026 The rendering tests turn the post effects off to compare exact colors.
+		*noPostFx = GgcFlags::Enabled(GgcFlag_BgfxNoPostFx) ? 1 : 0;
 	}
 }
 
@@ -184,11 +174,6 @@ extern "C" int GGC_GetBgfxScreenshotFrame()
 extern "C" const char * GGC_GetBgfxScreenshotPath()
 {
 	return "";
-}
-
-extern "C" int GGC_GetCurrentLogicFrame()
-{
-	return 0;
 }
 
 extern "C" void GGC_ClearBgfxScreenshotRequest()

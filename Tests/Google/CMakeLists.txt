@@ -6,9 +6,12 @@ if(RTS_BUILD_ZEROHOUR)
     target_link_libraries(z_googletest PRIVATE
         corei_googletest
         z_gameenginedevice
-        z_wwaudio
         zi_always
     )
+    # GenOnline @bugfix bobtista 15/12/2026 WWAudio is built only with legacy media.
+    if(RTS_NEEDS_LEGACY_MEDIA)
+        target_link_libraries(z_googletest PRIVATE z_wwaudio)
+    endif()
     add_test(NAME z_googletest COMMAND z_googletest)
 endif()
 

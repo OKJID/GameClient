@@ -457,6 +457,12 @@ void GenOnlineAuthInterface::BeginLoginOnSelectedRoute()
 
 	if (!GetCredentials() || m_strRefreshToken.empty())
 	{
+		// The reasons a player is sent to the browser are logged, so reports of frequent sign-ins can be told apart.
+		const std::string strPath = GetCredentialsFilePath();
+		std::error_code ec;
+		const bool bFile = !strPath.empty() && std::filesystem::exists(strPath, ec);
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "LOGIN: No saved login for this game, signing in with the browser (credentials file %s)",
+			strPath.empty() ? "has no folder" : (bFile ? "present" : "missing"));
 		StartBrowserSignIn(loginAttempt, true);
 		return;
 	}
@@ -475,12 +481,13 @@ void GenOnlineAuthInterface::BeginLoginOnSelectedRoute()
 			}
 			if (result.outcome == GenOnlineSignIn::Outcome::InvalidGrant)
 			{
-				NetworkLog(ELogVerbosity::LOG_RELEASE, "LOGIN: The saved login is no longer valid, signing in again");
+				NetworkLog(ELogVerbosity::LOG_RELEASE, "LOGIN: The saved login is no longer valid, signing in again (%s)", result.error.c_str());
 				DeleteSavedCredentials();
 				m_strRefreshToken = std::string();
 				StartBrowserSignIn(loginAttempt, false);
 				return;
 			}
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "LOGIN: The saved login could not be checked, keeping it (%s)", result.error.c_str());
 			FailLogin(L"The sign-in service could not be reached. Try again later.");
 		});
 }
@@ -592,6 +599,7 @@ void GenOnlineAuthInterface::CompleteSignIn(const GenOnlineRealtime::TokenRespon
 			}
 			if (statusCode == 401)
 			{
+				NetworkLog(ELogVerbosity::LOG_RELEASE, "LOGIN: Dropping the saved login, session registration answered 401 after a successful sign-in");
 				DeleteSavedCredentials();
 				ClearSession();
 				FailLogin(GenOnlineRealtimeBridge::FailureText("unauthorized", nlohmann::json::object()).c_str());
@@ -613,7 +621,11 @@ void GenOnlineAuthInterface::ApplyTokens(const GenOnlineRealtime::TokenResponse&
 	}
 	else
 	{
-		ServiceConnection::SaveRefreshToken(CredentialServerKey(), m_strRefreshToken);
+		// The service has already spent the previous refresh token, so a login that is not saved here makes the next start sign in again.
+		if (!ServiceConnection::SaveRefreshToken(CredentialServerKey(), m_strRefreshToken))
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "LOGIN: The renewed login could not be saved, the next start will need the browser");
+		}
 	}
 	// The refresh runs 2 minutes before the expiry, or halfway through a token that lasts 4 minutes or less.
 	const int64_t lifetimeMs = std::max<int64_t>(tokens.expires_in, 60) * 1000;
@@ -712,7 +724,7 @@ void GenOnlineAuthInterface::RefreshTokens(std::function<void(bool bRefreshed)> 
 			}
 			else if (result.outcome == GenOnlineSignIn::Outcome::InvalidGrant)
 			{
-				NetworkLog(ELogVerbosity::LOG_RELEASE, "[AUTH]: The sign-in was revoked, tearing down");
+				NetworkLog(ELogVerbosity::LOG_RELEASE, "[AUTH]: The sign-in was revoked, dropping the saved login and tearing down (%s)", result.error.c_str());
 				DeleteSavedCredentials();
 				m_strRefreshToken = std::string();
 				StopRefreshing();

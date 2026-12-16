@@ -89,7 +89,12 @@ UpdateSleepTime ObjectDefectionHelper::update()
 	{
 		Bool lastPhase = ( ((Int)m_defectionDetectionFlashPhase) & 1 );// were we in a flashy phase last frame?
 		UnsignedInt timeLeft = m_defectionDetectionEnd - now;
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 16/12/2026 The flash phase advances per base frame.
+		m_defectionDetectionFlashPhase += 0.5f * ( 1.0f - ((Real)timeLeft / DEFECTION_DETECTION_TIME_MAX ) ) / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 		m_defectionDetectionFlashPhase += 0.5f * ( 1.0f - ((Real)timeLeft / DEFECTION_DETECTION_TIME_MAX ) );
+#endif
 		Bool thisPhase = ( ((Int)m_defectionDetectionFlashPhase) & 1 );// are we in a flashy phase this frame?
 
 		if ( lastPhase && ( ! thisPhase ) )

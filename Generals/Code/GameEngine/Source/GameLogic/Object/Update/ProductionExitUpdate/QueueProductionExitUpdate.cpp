@@ -119,7 +119,12 @@ void QueueProductionExitUpdate::exitObjectViaDoor( Object *newObj, ExitDoorType 
 			newObjectPhysics->applyMotiveForce( &startingForce );
 
 			const Real STARTING_PITCH_COEFF = 0.04f;
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 16/12/2026 The starting pitch rate is an angle per base frame.
+			Real pitchRate = newObjectPhysics->getCenterOfMassOffset() * STARTING_PITCH_COEFF / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 			Real pitchRate = newObjectPhysics->getCenterOfMassOffset() * STARTING_PITCH_COEFF;
+#endif
 			newObjectPhysics->setPitchRate( pitchRate );
 		}
 

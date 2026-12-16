@@ -75,6 +75,13 @@ void MirrorMatchChatLine(const std::wstring& text, GenOnlineRealtime::MatchChatS
 void AddChatTranslation(const GenOnlineRealtime::MessageTranslationEvent& event);
 // The English text of a lobby or room message, empty when there is none.
 UnicodeString ChatTranslationOfMessage(const std::string& messageID);
+// What a hover over a lobby or room message shows: its English text, or with chat.replace_with_translation the text as written.
+UnicodeString ChatTranslationTooltipOfMessage(const std::string& messageID);
+// With chat.replace_with_translation, the shown in-game line with its text in English after the translated icon indent.
+// False when the line has no translation.
+bool MatchChatTranslatedLine(const UnicodeString& shownLine, UnicodeString& translatedLine);
+// What a hover over an in-game line that shows its translation shows: the language and the line as written.
+UnicodeString MatchChatOriginalTooltip(const UnicodeString& shownLine);
 // Remembers which player wrote an in-game line and what they wrote, so a hover over the shown line finds its English text.
 void NoteMatchChatLine(const UnicodeString& shownLine, int slot, const UnicodeString& text);
 // The English text of the shown in-game line, empty when there is none.

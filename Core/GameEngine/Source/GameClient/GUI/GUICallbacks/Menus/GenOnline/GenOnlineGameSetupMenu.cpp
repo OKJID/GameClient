@@ -410,6 +410,16 @@ void positionStartSpots( GameInfo *myGame, GameWindow *buttonMapStartPositions[]
 void positionStartSpots(AsciiString mapName, GameWindow *buttonMapStartPositions[], GameWindow *mapWindow);
 // The map select dialog fills the shared marker lists for its own preview, so the setup preview behind it draws only the map image.
 static GameWinDrawFunc s_setupMapWindowDraw = nullptr;
+
+// A chat line that shows its English translation has the translated icon drawn in its indent.
+static GameWinDrawFunc s_setupChatDraw = nullptr;
+
+static void drawSetupChat(GameWindow *window, WinInstanceData *instData)
+{
+	if (s_setupChatDraw != nullptr)
+		s_setupChatDraw(window, instData);
+	GenOnlineDrawChatListTranslatedIcons(window);
+}
 static void drawSetupMapWindow(GameWindow *window, WinInstanceData *instData)
 {
 	if (s_setupMapWindowDraw == nullptr)
@@ -778,7 +788,7 @@ static void chatTranslationTooltip(GameWindow *window, WinInstanceData *, Unsign
 	int64_t authorID = 0;
 	if (key == 0 || pLobbyInterface == nullptr || !pLobbyInterface->FindChatMessage(key, messageID, authorID))
 		return;
-	const UnicodeString translation = ChatTranslationOfMessage(messageID);
+	const UnicodeString translation = ChatTranslationTooltipOfMessage(messageID);
 	if (!translation.isEmpty())
 		TheMouse->setCursorTooltip(translation, -1, nullptr);
 }
@@ -2732,7 +2742,14 @@ void GenOnlineInitGameGadgets()
 	windowMap = TheWindowManager->winGetWindowFromId( parentWOLGameSetup,windowMapID  );
 	SetListBoxRowAnimMode(GenOnlineListboxGameSetupChat, LIST_ROW_ANIM_SLOT);
 	if (GenOnlineListboxGameSetupChat != nullptr)
+	{
 		GenOnlineListboxGameSetupChat->winSetTooltipFunc(chatTranslationTooltip);
+		if (GenOnlineListboxGameSetupChat->winGetDrawFunc() != drawSetupChat)
+		{
+			s_setupChatDraw = GenOnlineListboxGameSetupChat->winGetDrawFunc();
+			GenOnlineListboxGameSetupChat->winSetDrawFunc(drawSetupChat);
+		}
+	}
   DEBUG_ASSERTCRASH(windowMap, ("Could not find the parentWOLGameSetup.wnd:MapWindow" ));
 
   checkBoxLimitSuperweapons = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, checkBoxLimitSuperweaponsID );

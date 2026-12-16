@@ -596,7 +596,12 @@ void MissileAIUpdate::doKillState()
 			Real closeEnough = 1.0f;
 			if (curLoco)
 			{
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 16/12/2026 Close enough is one base frame of travel.
+				closeEnough = curLoco->getMaxSpeedForCondition(BODY_PRISTINE) * (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 				closeEnough = curLoco->getMaxSpeedForCondition(BODY_PRISTINE);
+#endif
 			}
 			Real distanceToTargetSq = ThePartitionManager->getDistanceSquared( getObject(), getGoalObject(), FROM_CENTER_3D);
 			//DEBUG_LOG(("Distance to target %f, closeEnough %f", sqrt(distanceToTargetSq), closeEnough));

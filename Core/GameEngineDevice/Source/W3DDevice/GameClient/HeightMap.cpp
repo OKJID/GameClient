@@ -2434,23 +2434,33 @@ void HeightMapRenderObjClass::renderExtraBlendTiles()
 			Int devicePasses=W3DShaderManager::getShaderPasses(st);
 			if (Renderer::Has_Shader_Pipeline())
 			{
-				devicePasses = 1;
+				// GenOnline @bugfix bobtista 15/12/2026 The extra blend tiles take the cloud and light maps of the terrain under them, as the road shader applies them on D3D.
+				RenderRoadDraw road;
+				if (ShaderClass::Is_Backface_Culling_Inverted())
+				{
+					road.maps = W3DShaderManager::getGroundMaps(nullptr, nullptr);
+				}
+				else
+				{
+					road.maps = W3DShaderManager::getGroundMaps(doCloud ? m_stageTwoTexture : nullptr,
+						TheGlobalData->m_useLightMap ? m_stageThreeTexture : nullptr);
+				}
+				road.trilinear_filtering = TheGlobalData->m_trilinearTerrainTex;
+				Renderer::Set_Texture(0, m_stageOneTexture);
+				if (Is_Hidden() == 0)
+				{
+					Renderer::Draw_Road(road, 0, indexCount/3, 0, vertexCount);
+					m_numVisibleExtraBlendTiles += indexCount/6;
+				}
+				devicePasses = 0;
 			}
 
 			for (Int pass=0; pass < devicePasses; pass++)
 			{
 				W3DShaderManager::setShader(st, pass);
-				if (Renderer::Has_Shader_Pipeline())
-				{
-					Renderer::Set_Projected_Decal_Mode(RenderProjectedDecal_Alpha);
-				}
 				if (Is_Hidden() == 0) {
 					Renderer::Draw_Triangles(	0,indexCount/3, 0,	vertexCount);	//draw a quad, 2 triangles, 4 verts
 					m_numVisibleExtraBlendTiles += indexCount/6;
-				}
-				if (Renderer::Has_Shader_Pipeline())
-				{
-					Renderer::Set_Projected_Decal_Mode(RenderProjectedDecal_None);
 				}
 			}
 			W3DShaderManager::resetShader(st);

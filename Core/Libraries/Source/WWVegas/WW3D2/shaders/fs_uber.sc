@@ -877,37 +877,7 @@ void main()
 	}
 	vec4 tex3 = texture2D(s_tex3, stage3UV);
 
-	if (u_texcoordSelect2.z > 3.5)
-	{
-		// Zero Hour command-center driveway emblems are player-recolored
-		// sorted decals. The generic material path can inherit zero opacity
-		// from nearby water/shroud work, while the remapped texture carries
-		// its matte as black RGB rather than a reliable alpha channel.
-		float mask = max(max(tex0.r, tex0.g), tex0.b);
-		float alpha = clamp(mask * 4.0 * diffuse.a, 0.0, 1.0);
-		if (alpha <= ALPHA_MASK_EPSILON)
-		{
-			discard;
-		}
-		gl_FragColor = vec4(tex0.rgb, alpha);
-		return;
-	}
-
-	if (u_texcoordSelect2.z > 2.5)
-	{
-		// Sneak Attack ground dirt is authored as a sorted translucent W3D
-		// quad. Use the texture alpha directly; inherited material opacity can
-		// be zero on this replay path and erase the broad dirt stain.
-		float alpha = clamp(tex0.a * diffuse.a, 0.0, 1.0);
-		if (alpha <= ALPHA_MASK_EPSILON)
-		{
-			discard;
-		}
-		gl_FragColor = vec4(tex0.rgb * diffuse.rgb, alpha);
-		return;
-	}
-
-	if (u_texcoordSelect2.z > 1.5)
+	if (u_texcoordSelect2.z > 1.5 && u_texcoordSelect2.z < 2.5)
 	{
 		// Chinook rotor blur is authored as a sorted translucent mask. Keep
 		// it out of the generic material path so stale vehicle material alpha
@@ -1148,6 +1118,20 @@ void main()
 		}
 		float litAlpha = (u_vertexColorFlags.y > 0.5) ? diffuse.a : u_matDiffuse.a;
 		diffuse = vec4(min(vec3_splat(1.0), litColor), litAlpha);
+	}
+
+	if (u_texcoordSelect2.z > 2.5)
+	{
+		// Sneak Attack ground dirt is authored as a sorted translucent W3D
+		// quad. Use the texture alpha directly; inherited material opacity can
+		// be zero on this replay path and erase the broad dirt stain.
+		float alpha = clamp(tex0.a * v_color0.a, 0.0, 1.0);
+		if (alpha <= ALPHA_MASK_EPSILON)
+		{
+			discard;
+		}
+		gl_FragColor = vec4(tex0.rgb * diffuse.rgb, alpha);
+		return;
 	}
 
 	// --- TSS stage evaluation ---

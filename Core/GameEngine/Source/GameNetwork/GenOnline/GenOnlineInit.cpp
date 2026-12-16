@@ -1857,6 +1857,9 @@ void GenOnlineServicesManager::OnLogin(ELoginResult loginResult, const char* szW
                 if (GenOnlineServicesManager::GetInstance() != nullptr)
                 {
                     GenOnlineServicesManager::GetInstance()->ResumePendingUploads();
+                    // The service settings load at sign-in, so their switches, feedback among them, hold before the first lobby
+                    // refreshes them.
+                    GenOnlineServicesManager::GetInstance()->GetAndParseServiceConfig([]() {});
                 }
 
                 // and invoke callback

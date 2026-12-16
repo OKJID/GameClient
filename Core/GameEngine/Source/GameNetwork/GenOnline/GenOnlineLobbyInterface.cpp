@@ -13,6 +13,7 @@
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeBadges.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeLobbyMember.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeChatTranslations.h"
 #include "Common/LocalApiLive.h"
 #include "GameClient/GenOnlineChatWrap.h"
 
@@ -2398,6 +2399,18 @@ void GenOnlineLobbyInterface::OnRealtimeLobbyMessageDelete(const GenOnlineRealti
 	}
 }
 
+void GenOnlineLobbyInterface::OnRealtimeLobbyMessageTranslation(const GenOnlineRealtime::MessageTranslationEvent& event)
+{
+	if (!GenOnlineServicesManager::Settings.Chat_ReplaceWithTranslation())
+	{
+		return;
+	}
+	if (std::optional<GenOnlineRealtime::ChannelChatLine> line = m_LobbyChat.Translated(event.channel_id, event.message_id, GenOnlineRealtime::ChatTranslationStore::Plain(event.translation)))
+	{
+		ShowLobbyChatLine(*line);
+	}
+}
+
 void GenOnlineLobbyInterface::ShowLobbyChatLine(const GenOnlineRealtime::ChannelChatLine& line)
 {
 	if (m_OnChatCallback == nullptr && m_OnChatMessageCallback == nullptr)
@@ -2452,12 +2465,15 @@ void GenOnlineLobbyInterface::ShowLobbyChatLine(const GenOnlineRealtime::Channel
 		}
 		unicodeStr = GenOnlineChatLine(parts);
 	}
-	// A deleted message keeps its line and shows a placeholder instead of the content.
-	if (message.IsDeleted())
+	// A deleted message keeps its line and shows a placeholder instead of the content, and a translated one its English text.
+	if (message.IsDeleted() || line.translated)
 	{
+		// The translated icon draws in the indent at the start of the line.
+		UnicodeString shownStr = line.translated ? GenOnlineTranslatedLineIndent() : UnicodeString::TheEmptyString;
+		shownStr.concat(unicodeStr);
 		if (m_OnChatMessageReplacedCallback != nullptr)
 		{
-			m_OnChatMessageReplacedCallback(unicodeStr, color, line.key);
+			m_OnChatMessageReplacedCallback(shownStr, color, line.key);
 		}
 		return;
 	}

@@ -45,6 +45,9 @@
 #include "GameClient/View.h"
 #if defined(GENONLINE)
 #include "GameNetwork/NetworkDefs.h"
+#if defined(GENONLINE)
+#include "GameClient/PingRateLimit.h"
+#endif
 #endif
 
 // FORWARD DECLARATIONS ///////////////////////////////////////////////////////////////////////////
@@ -283,6 +286,39 @@ enum
 {
 	DEFAULT_FLOATING_TEXT_TIMEOUT = LOGICFRAMES_PER_SECOND/3,
 };
+
+#if defined(GENONLINE)
+// ------------------------------------------------------------------------------------------------
+// GenOnline @feature arcticdolphin 16/12/2026 Map pings. These values travel over the network, do not reorder them.
+enum UiPingType CPP_11(: Int)
+{
+	UI_PING_ENEMY_MISSING = 0,	///< "enemy missing"
+	UI_PING_DANGER,				///< "danger"
+	UI_PING_ASSIST,				///< "assist me"
+	UI_PING_ON_MY_WAY,		///< "on my way"
+
+	UI_PING_COUNT
+};
+
+// ------------------------------------------------------------------------------------------------
+class UiPingData
+{
+public:
+	UiPingData();
+	~UiPingData();
+
+	Coord3D				m_worldPos;				///< where the ping was placed
+	UiPingType			m_type;					///< semantic type used to select the marker image
+	Color					m_color;					///< colour of the pinging player, for the name above the marker
+	UnsignedInt			m_startFrame;			///< frame the ping was created on
+	UnsignedInt			m_expireFrame;		///< frame the ping disappears on
+	DisplayString*	m_label;					///< name of the pinging player, drawn above the marker
+};
+
+typedef std::list<UiPingData*> UiPingList;
+typedef UiPingList::iterator UiPingListIt;
+#endif
+
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -551,6 +587,18 @@ public:  // ********************************************************************
 	// Floating Test Methods
 	virtual void addFloatingText(const UnicodeString& text,const Coord3D * pos, Color color);
 
+#if defined(GENONLINE)
+	// Map ping methods
+	virtual Bool addPing(const Coord3D* pos, UiPingType type, Int pingingPlayerIndex);
+	virtual UnicodeString getPingText(UiPingType type) const;
+
+	// Radial ping selector
+	virtual void openPingWheel(const Coord3D* worldPos, const ICoord2D* screenAnchor);
+	virtual Bool closePingWheel(UiPingType* selectedType, Coord3D* worldPos);	///< TRUE when a segment was highlighted
+	virtual Bool isPingWheelOpen() const { return m_pingWheelOpen; }
+#endif
+
+
 	// Drawable caption stuff
 	AsciiString	getDrawableCaptionFontName()	{ return m_drawableCaptionFont; }
 	Int					getDrawableCaptionPointSize()	{ return m_drawableCaptionPointSize; }
@@ -778,6 +826,7 @@ protected:
 #endif
 #if defined(GENONLINE)
 		bool isChat;
+		bool isTranslated;											///< the display string shows the English text of the chat line
 #endif
 	};
 	enum { MAX_UI_MESSAGES = 6 };
@@ -838,6 +887,16 @@ protected:
 	void updateFloatingText();						///< Update function to move our floating text
 	void drawFloatingText();							///< Draw all our floating text
 	void clearFloatingText();							///< clear the floating text list
+
+#if defined(GENONLINE)
+	void updatePings();										///< retire expired map pings
+	void drawPings();											///< draw all active map pings
+	void clearPings();										///< clear the map ping list
+
+	Int getPingWheelSelection() const;		///< segment under the cursor, or -1 when inside the dead zone
+	Bool isPingWheelVisible() const;			///< open, not cancelled, and held long enough to show
+	void drawPingWheel();									///< draw the radial ping selector
+#endif
 
 	void clearWorldAnimations();					///< delete all world animations
 	void updateAndDrawWorldAnimations();	///< update and draw visible world animations
@@ -1096,6 +1155,18 @@ protected:
 	RadiusDecalTemplate					m_radiusCursors[RADIUSCURSOR_COUNT];
 	RadiusDecal									m_curRadiusCursor;
 	RadiusCursorType						m_curRcType;
+
+#if defined(GENONLINE)
+	//Map Ping Data
+	UiPingList									m_pingList;								///< the active map pings
+	PingRateLimit								m_pingRateLimit[MAX_PLAYER_COUNT];	///< receiver side flood control per sender, as room chat
+	Bool												m_pingWheelOpen;					///< is the radial ping selector being held open?
+	Bool												m_pingWheelCancelled;			///< a mouse click means the player is selecting, not pinging
+	UnsignedInt									m_pingWheelOpenFrame;			///< time in ms the selector was armed at
+	ICoord2D										m_pingWheelCenter;				///< screen pixel the selector is anchored to
+	Int													m_pingWheelHighlighted;		///< quarter under the cursor at the last draw, -1 for none
+	Coord3D											m_pingWheelWorldPos;			///< world position that was under the cursor when it opened
+#endif
 
 	//Floating Text Data
 	FloatingTextList						m_floatingTextList;				///< Our list of floating text

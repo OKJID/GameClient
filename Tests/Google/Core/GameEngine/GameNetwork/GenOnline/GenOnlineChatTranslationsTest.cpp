@@ -58,3 +58,37 @@ TEST(GenOnlineChatTranslations, KeepsOnlyTheNewestAndForgetsOnClear)
 	store.Clear();
 	EXPECT_EQ(store.ForMessage(std::to_string(ChatTranslationStore::MAX_KEPT)), nullptr);
 }
+
+TEST(GenOnlineChatTranslations, KeepsTheTextAsWrittenForTheTooltipOfATranslatedLine)
+{
+	ChatTranslationStore store;
+	store.Add(Translation("channel:5", "41", 300, "Bonjour", "[FR] Hello"));
+
+	ASSERT_NE(store.OriginalOfMessage("41"), nullptr);
+	EXPECT_EQ(*store.OriginalOfMessage("41"), "Bonjour");
+	EXPECT_EQ(store.OriginalOfMessage("42"), nullptr);
+
+	store.Clear();
+	EXPECT_EQ(store.OriginalOfMessage("41"), nullptr);
+}
+
+TEST(GenOnlineChatTranslations, ShowsTheEnglishTextWithoutTheLanguageTagOfANewerService)
+{
+	EXPECT_EQ(ChatTranslationStore::Plain("[FR] Hello"), "Hello");
+	EXPECT_EQ(ChatTranslationStore::Plain("[ZH-HANS] Hello"), "Hello");
+	EXPECT_EQ(ChatTranslationStore::Plain("Hello"), "Hello");
+	EXPECT_EQ(ChatTranslationStore::Plain("[see the map] attack now"), "attack now");
+	EXPECT_EQ(ChatTranslationStore::Plain("[not a tag because this is far too long] go"), "[not a tag because this is far too long] go");
+}
+
+TEST(GenOnlineChatTranslations, NamesTheLanguageFromTheTagOrElseFromTheEvent)
+{
+	ChatTranslationStore store;
+	store.Add(Translation("channel:5", "41", 300, "Bonjour", "Hello"));
+	EXPECT_EQ(ChatTranslationStore::LanguageTag("[RU] Hello", store.LanguageOfMessage("41")), "RU");
+	EXPECT_EQ(ChatTranslationStore::LanguageTag("Hello", store.LanguageOfMessage("41")), "FR");
+	EXPECT_EQ(ChatTranslationStore::LanguageTag("Hello", nullptr), "");
+	store.Add(Translation("match:9", "", 300, "Salut", "Hi"));
+	ASSERT_NE(store.LanguageOfMatchLine(300, "Salut"), nullptr);
+	EXPECT_EQ(*store.LanguageOfMatchLine(300, "Salut"), "fr");
+}

@@ -17,6 +17,7 @@
 #include "GameLogic/VictoryConditions.h"
 #include "GameClient/InGameUI.h"
 #include "GameLogic/GameLogic.h"
+#include "GameClient/MetaEvent.h"
 
 GenOnlineSocialInterface::GenOnlineSocialInterface()
 {
@@ -517,6 +518,45 @@ void GenOnlineSocialInterface::CallSocialRest(GenOnlineRealtimeBridge::RestMetho
 		});
 }
 
+// The tip names the keys the communicator commands are bound to, so a key changed in CommandMap.ini shows as bound.
+static UnicodeString CommunicatorKeyText(GameMessage::Type meta)
+{
+	if (TheMetaMap == nullptr)
+		return UnicodeString::TheEmptyString;
+	for (const MetaMapRec *rec = TheMetaMap->getFirstMetaMapRec(); rec != nullptr; rec = rec->m_next)
+	{
+		if (rec->m_meta != meta || rec->m_key == MK_NONE)
+			continue;
+		for (const LookupListRec *keyName = KeyNames; keyName->name != nullptr; ++keyName)
+		{
+			if (keyName->value != rec->m_key)
+				continue;
+			AsciiString name(keyName->name);
+			if (name.startsWith("KEY_"))
+				name = AsciiString(name.str() + 4);
+			// Letters after the first stay capitals only in a function key such as F10.
+			AsciiString pretty;
+			for (Int i = 0; i < name.getLength(); ++i)
+			{
+				const char c = name.getCharAt(i);
+				pretty.concat(i > 0 && name.getCharAt(0) != 'F' ? (char)tolower(c) : c);
+			}
+			AsciiString text;
+			if (rec->m_modState & CTRL)
+				text.concat("Ctrl+");
+			if (rec->m_modState & ALT)
+				text.concat("Alt+");
+			if (rec->m_modState & SHIFT)
+				text.concat("Shift+");
+			text.concat(pretty);
+			UnicodeString result;
+			result.translate(text);
+			return result;
+		}
+	}
+	return UnicodeString::TheEmptyString;
+}
+
 static FriendsEntry ToFriendsEntry(const GenOnlineRealtime::Member& member, bool bOnline)
 {
 	FriendsEntry entry;
@@ -614,13 +654,19 @@ void GenOnlineSocialInterface::OnRealtimeFriends(const GenOnlineRealtime::Friend
 		}
 		else
 		{
-			strText = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlineCommunicatorKeyHint", L"Press Tab or ` to bring up the communicator.");
+			const UnicodeString shellKey = CommunicatorKeyText(GameMessage::MSG_META_TOGGLE_COMMUNICATOR);
+			const UnicodeString anyKey = CommunicatorKeyText(GameMessage::MSG_META_ALT_TOGGLE_COMMUNICATOR);
+			if (!shellKey.isEmpty() && !anyKey.isEmpty() && shellKey.compare(anyKey) != 0)
+				strText.format(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlineCommunicatorKeysHint", L"Press %ls or %ls to bring up the communicator.").str(), shellKey.str(), anyKey.str());
+			else if (!shellKey.isEmpty() || !anyKey.isEmpty())
+				strText.format(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlineCommunicatorKeyHint", L"Press %ls to bring up the communicator.").str(), (anyKey.isEmpty() ? shellKey : anyKey).str());
 		}
 		if (numPending > 0)
 		{
 			RegisterInitialPendingRequestsUponLogin(numPending);
 		}
-		GenOnlineShowNotificationBox(AsciiString::TheEmptyString, strText);
+		if (!strText.isEmpty())
+			GenOnlineShowNotificationBox(AsciiString::TheEmptyString, strText);
 	}
 	RefreshCommunicator();
 }

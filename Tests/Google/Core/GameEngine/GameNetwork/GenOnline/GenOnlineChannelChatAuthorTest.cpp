@@ -108,3 +108,26 @@ TEST(GenOnlineChannelChatAuthor, TombstoneInHistoryTurnsAShownLineIntoAPlacehold
 	EXPECT_EQ(second.deleted[0].key, first.shown[0].key);
 	EXPECT_EQ(second.deleted[0].message.author.id, 11);
 }
+
+TEST(GenOnlineChannelChatAuthor, ATranslationReplacesTheShownLineOfItsMessageAndKeepsItsAuthor)
+{
+	ChannelChatLog log;
+	log.Start("channel:1");
+	ChannelHistoryEvent history;
+	history.channel_id = "channel:1";
+	log.AddHistory(history);
+	const std::vector<ChannelChatLine> lines = log.AddLive(Message("7", 22));
+	ASSERT_EQ(lines.size(), 1u);
+
+	const std::optional<ChannelChatLine> translated = log.Translated("channel:1", "7", "[FR] Hello");
+	ASSERT_TRUE(translated.has_value());
+	EXPECT_EQ(translated->key, lines[0].key);
+	EXPECT_TRUE(translated->translated);
+	EXPECT_EQ(translated->message.content, "[FR] Hello");
+	EXPECT_EQ(translated->message.author.id, 22);
+
+	EXPECT_FALSE(log.Translated("channel:2", "7", "[FR] Hello").has_value());
+	EXPECT_FALSE(log.Translated("channel:1", "8", "[FR] Hello").has_value());
+	log.Remove("channel:1", "7");
+	EXPECT_FALSE(log.Translated("channel:1", "7", "[FR] Hello").has_value());
+}

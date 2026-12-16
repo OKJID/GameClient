@@ -353,6 +353,12 @@ void AdaptiveQuality::startMatch()
 {
 	m_inMatch = TRUE;
 	m_model.reset();
+	// a match starts at full quality whatever the last one left applied
+	TheWritableGlobalData->m_adaptiveQualityLevel = 0;
+	if (TheGameLODManager != nullptr)
+	{
+		TheGameLODManager->setAdaptiveParticleLevel(0);
+	}
 	m_matchStart = now();
 	m_secondStart = m_matchStart;
 	memset(m_hist, 0, sizeof(m_hist));

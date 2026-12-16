@@ -288,7 +288,12 @@ protected:
 	virtual void loadPostProcess() override;
 
 private:
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The minimum time between paths is 10 base frames.
+	enum { MIN_REPATH_TIME = 10 * LOGICFRAMES_PER_BASEFRAME };										///< minimum # of frames must elapse before re-pathing
+#else
 	enum { MIN_REPATH_TIME = 10 };										///< minimum # of frames must elapse before re-pathing
+#endif
 protected:
 	Coord3D							m_goalPosition;											///< the goal position to move to
 	PathfindLayerEnum		m_goalLayer;										///< The layer we are moving towards.
@@ -470,7 +475,12 @@ protected:
 
 private:
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The minimum time between paths is 10 base frames.
+	enum { MIN_RECOMPUTE_TIME = 10 * LOGICFRAMES_PER_BASEFRAME };
+#else
 	enum { MIN_RECOMPUTE_TIME = 10 };
+#endif
 
 	StateReturnType updateInternal();
 
@@ -519,7 +529,12 @@ protected:
 
 private:
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The minimum time between paths is 10 base frames.
+	enum { MIN_RECOMPUTE_TIME = 10 * LOGICFRAMES_PER_BASEFRAME };
+#else
 	enum { MIN_RECOMPUTE_TIME = 10 };
+#endif
 
 	StateReturnType updateInternal();
 

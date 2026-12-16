@@ -207,6 +207,9 @@ private:
 
 	DWORD CurrentZBufferBitCount = 0;
 	DWORD CurrentZBiasRenderState = 0;
+	// GenOnline: a mode change that Present reported or a reset that failed stays a pending reset until a reset succeeds,
+	// as CheckDeviceState does not always repeat what Present said.
+	bool ResetPending = false;
 	INT   CurrentBaseVertexIndex = 0;
 	DWORD CurrentVertexShaderHandle = 0, CurrentPixelShaderHandle = 0;
 

@@ -4148,7 +4148,8 @@ void Drawable::drawHealthBar(const IRegion2D* healthBarRegion)
 			const HealthBarLayout layout(getHealthBarHeight(getRetailHealthBarHeight(obj)));
 			const Int left = healthBarRegion->lo.x;
 			const Int right = healthBarRegion->hi.x;
-			const Int fillEnd = left + REAL_TO_INT((right - left) * healthRatio);
+			// GenOnline @bugfix arcticdolphin 16/12/2026 The fill rounds to the nearest pixel and keeps at least one, so a unit near full health shows no dark pixel at the right end.
+			const Int fillEnd = left + std::min<Int>(std::max<Int>(REAL_TO_INT_FLOOR((right - left) * healthRatio + 0.5f), 1), right - left);
 			const Color track = GameMakeColor(20, 18, 14, 190);
 			const Int rows = layout.rows();
 			for (Int row = 0; row < rows; ++row)

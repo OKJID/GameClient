@@ -44,6 +44,7 @@ set(COREI_GOOGLETEST_SRC
     GameEngine/GameNetwork/GenOnline/GenOnlineSignInDiscoveryTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineRealtimeTimeoutTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineRealtimeRecordSizeTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineReleaseTagTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineSnapshotPartsTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineClientFileGameFolderTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineGameFolderRuleTest.cpp
@@ -119,6 +120,28 @@ set(COREI_GOOGLETEST_SRC
     Libraries/WWVegas/WWMath/WWMathTestCase.h
 )
 
+# GenOnline @bugfix bobtista 15/12/2026 The sound render object needs WWAudio, which only legacy media builds.
+if(NOT RTS_NEEDS_LEGACY_MEDIA)
+    list(REMOVE_ITEM COREI_GOOGLETEST_SRC Libraries/WWVegas/WW3D2/soundrobj_test.cpp)
+endif()
+
+# GenOnline @feature bobtista 15/12/2026 The rendering tests are adapted from TheSuperHackers PR 3597 by stephanmeesters.
+if(GGC_BUILD_RENDERING_TESTS)
+    list(APPEND COREI_GOOGLETEST_SRC
+        Rendering/EXAMPLE_TEMPORARY_ClearTest.cpp
+        Rendering/EXAMPLE_TEMPORARY_LaserTest.cpp
+        Rendering/EXAMPLE_TEMPORARY_ParticlesTest.cpp
+        Rendering/EXAMPLE_TEMPORARY_Render2DBlendingTest.cpp
+        Rendering/EXAMPLE_TEMPORARY_Render2DShapesTest.cpp
+        Rendering/EXAMPLE_TEMPORARY_Render2DTextureTest.cpp
+        Rendering/EXAMPLE_TEMPORARY_TextTest.cpp
+        Rendering/EXAMPLE_TEMPORARY_TracerTest.cpp
+        Rendering/EXAMPLE_TEMPORARY_TriangleTest.cpp
+        Rendering/RenderingTestFixture.cpp
+        Rendering/RenderingTestFixture.h
+    )
+endif()
+
 add_library(corei_googletest INTERFACE)
 
 target_sources(corei_googletest INTERFACE ${COREI_GOOGLETEST_SRC})
@@ -128,6 +151,7 @@ target_link_libraries(corei_googletest INTERFACE
     depsi_googletest
     GTest::gtest
     imm32
+    stb
     vfw32
     winmm
 )

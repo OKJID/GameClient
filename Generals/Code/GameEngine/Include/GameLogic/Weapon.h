@@ -593,6 +593,9 @@ public:
 	void fireProjectileDetonationWeapon(const Object *source, const Coord3D* pos, WeaponBonusConditionFlags extraBonusFlags);
 
 	void preFireWeapon( const Object *source, const Object *victim );
+#if defined(GENONLINE)
+	void preFireWeaponFromFrame( const Object *source, const Object *victim, UnsignedInt startFrame );	///< as preFireWeapon with the delay counted from startFrame
+#endif
 
 	//Currently, this function was added to allow a script to force fire a weapon,
 	//and immediately gain control of the weapon that was fired to give it special orders...

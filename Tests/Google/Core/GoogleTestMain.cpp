@@ -41,6 +41,11 @@ static const Bool s_executableWorkingDirectorySet = rts::WorkingDirectory::setEx
 // The game engine libraries expect the executable to define these.
 HINSTANCE ApplicationHInstance = nullptr;
 HWND ApplicationHWnd = nullptr;
+#ifdef SAGE_USE_SDL3
+// GenOnline @bugfix bobtista 15/12/2026 SDL3 builds also expect the SDL window.
+struct SDL_Window;
+SDL_Window *TheSDL3Window = nullptr;
+#endif
 const char *gAppPrefix = "GoogleTest_";
 const Char *g_strFile = "data\\Generals.str";
 const Char *g_csfFile = "data\\%s\\Generals.csf";

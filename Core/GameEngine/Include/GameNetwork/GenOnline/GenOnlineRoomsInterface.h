@@ -286,6 +286,8 @@ public:
 	void OnRealtimeRoomMessage(const GenOnlineRealtime::ChatMessage& message);
 	void OnRealtimeChannelHistory(const GenOnlineRealtime::ChannelHistoryEvent& event);
 	void OnRealtimeMessageDelete(const GenOnlineRealtime::MessageDeleteEvent& event);
+	// With chat.replace_with_translation the shown line of the message reads its English text.
+	void OnRealtimeMessageTranslation(const GenOnlineRealtime::MessageTranslationEvent& event);
 	// A message in a channel the session is not in mentioned the user. The notice goes to the chat the player looks at.
 	void OnRealtimeMentionCreate(const GenOnlineRealtime::MentionCreateEvent& event);
 	void OnRealtimeNameChanged(const std::string& strOldName, const std::string& strNewName);
