@@ -456,7 +456,12 @@ Bool DumbProjectileBehavior::calcFlightPath(Bool recalcNumSegments)
 	if (recalcNumSegments)
 	{
 		Real flightDistance = flightCurve.getApproximateLength();
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 16/12/2026 The flight takes a whole number of base frames, rounded up as at the base rate.
+		m_flightPathSegments = ConvertBaseFramesToFrames( (Int)WWMath::Ceil( WWMath::Div_Safe(flightDistance, m_flightPathSpeed * (Real)LOGICFRAMES_PER_BASEFRAME, 1.0f) ) );
+#else
 		m_flightPathSegments = (Int)WWMath::Ceil( WWMath::Div_Safe(flightDistance, m_flightPathSpeed, 1.0f) );
+#endif
 	}
 	flightCurve.getSegmentPoints( m_flightPathSegments, &m_flightPath );
 	DEBUG_ASSERTCRASH(m_flightPathSegments == m_flightPath.size(), ("m_flightPathSegments mismatch"));

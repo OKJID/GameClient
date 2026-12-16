@@ -118,7 +118,12 @@ UpdateSleepTime FloatUpdate::update()
 	if (draw)
 	{
 
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 16/12/2026 The bobbing phase advances per base frame.
+		Real angle = ConvertFramesToBaseFramesReal(INT_TO_REAL(TheGameLogic->getFrame()));
+#else
 		Real angle = INT_TO_REAL(TheGameLogic->getFrame());
+#endif
 		Real yaw = WWMath::Sin(angle * 0.0291f) * 0.05f;
 		Real pitch = WWMath::Sin(angle * 0.0515f) * 0.05f;
 

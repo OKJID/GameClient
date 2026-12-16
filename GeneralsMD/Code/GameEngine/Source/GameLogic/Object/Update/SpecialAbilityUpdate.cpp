@@ -1695,7 +1695,12 @@ Object* SpecialAbilityUpdate::createSpecialObject()
       PhysicsBehavior* specialObjectPhysics = specialObject->getPhysics();
       if (specialObjectPhysics)
       {
+#if defined(GENONLINE)
+        // GenOnline @bugfix arcticdolphin 16/12/2026 The pitch rate of the special object is an angle per base frame.
+        Real pitchRate = specialObjectPhysics->getCenterOfMassOffset() / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
         Real pitchRate = specialObjectPhysics->getCenterOfMassOffset();
+#endif
         specialObjectPhysics->setPitchRate( pitchRate );
         specialObjectPhysics->setAllowAirborneFriction( false );
       }

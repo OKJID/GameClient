@@ -161,7 +161,12 @@ void DynamicShroudClearingRangeUpdate::animateGridDecals()
 	Coord3D pos;
 	pos.z = 0;
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The grid ring grows by 2 per base frame.
+	Real radius = m_currentClearingRange + ConvertFramesToBaseFramesReal((Real)(m_totalFrames - m_stateCountDown)) * 2;
+#else
 	Real radius = m_currentClearingRange + ((m_totalFrames - m_stateCountDown) * 2);
+#endif
 	Real angle = 0.0f;
 	Real angleInc = (PI*2.0f) / (Real)GRID_FX_DECAL_COUNT;
 	Real opacity = 1.0f - (m_currentClearingRange / m_nativeClearingRange);

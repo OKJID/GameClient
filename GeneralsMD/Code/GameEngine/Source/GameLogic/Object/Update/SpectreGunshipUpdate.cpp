@@ -666,7 +666,12 @@ UpdateSleepTime SpectreGunshipUpdate::update()
 			const Player *localPlayer = rts::getObservedOrLocalPlayer();
 
 			//Make sure the gunship is visible to the player before drawing effects.
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 16/12/2026 The strafe smoke is made once per base frame.
+			if ( TheGameLogic->IsBaseFrame() && gunship->getShroudedStatus( localPlayer->getPlayerIndex() ) <= OBJECTSHROUD_PARTIAL_CLEAR )
+#else
 			if ( gunship->getShroudedStatus( localPlayer->getPlayerIndex() ) <= OBJECTSHROUD_PARTIAL_CLEAR )
+#endif
 			{
 
 				// This makes the client smoke effects of the gattling cannon strafing the ground toward the attack position

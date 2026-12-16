@@ -137,8 +137,8 @@ UpdateSleepTime EMPUpdate::update()
 	UnsignedInt now = TheGameLogic->getFrame();
 
 #if defined(GENONLINE)
-	// TODO_GENONLINE: Use a frame time delta here instead of assuming 60 fps
-	m_currentScale += ( m_targetScale - m_currentScale ) * (0.05f / LOGICFRAMES_PER_BASEFRAME);
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The gap to the target scale shrinks to 0.95 of itself per base frame.
+	m_currentScale += ( m_targetScale - m_currentScale ) * (1.0f - ConvertBaseFrameFactorToFrameFactor(0.95f));
 #else
 	m_currentScale += ( m_targetScale - m_currentScale ) * 0.05f;
 #endif

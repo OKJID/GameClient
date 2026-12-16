@@ -202,7 +202,12 @@ UpdateSleepTime DeliverPayloadAIUpdate::update()
 			{
 				//SHOOT!!
 				const Coord3D *velocity = getObject()->getPhysics()->getVelocity();
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 16/12/2026 The climb limit is a speed per base frame.
+				if( velocity->z < 5.0f / (Real)LOGICFRAMES_PER_BASEFRAME )
+#else
 				if( velocity->z < 5.0f )
+#endif
 				{
 					//Calc strafe ratio
 					Real startDiveDistance = getData()->m_diveStartDistance;

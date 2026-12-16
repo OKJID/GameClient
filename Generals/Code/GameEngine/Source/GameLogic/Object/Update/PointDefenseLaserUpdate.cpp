@@ -224,7 +224,12 @@ void PointDefenseLaserUpdate::fireWhenReady()
 				deleteInstance(w);
 
 				// And now that we have shot, set our internal reload timer.
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 16/12/2026 The countdown takes one update more than its value, which is one base frame.
+				m_nextShotAvailableInFrames = wt->getDelayBetweenShots( bonus ) + (LOGICFRAMES_PER_BASEFRAME - 1);
+#else
 				m_nextShotAvailableInFrames = wt->getDelayBetweenShots( bonus );
+#endif
 			}
 
 			if( target->isEffectivelyDead() )

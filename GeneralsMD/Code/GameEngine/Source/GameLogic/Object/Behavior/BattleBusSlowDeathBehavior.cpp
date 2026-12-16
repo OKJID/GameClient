@@ -48,7 +48,12 @@
 enum
 {
 	GROUND_CHECK_DELAY = 10,		///< Check for colliding with the ground only after this long, to prevent hitting on the way up
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The empty hulk is checked every 15 base frames.
+	EMPTY_HULK_CHECK_DELAY = 15 * LOGICFRAMES_PER_BASEFRAME ///< Check for empty hulk every this often instead of every frame
+#else
 	EMPTY_HULK_CHECK_DELAY = 15 ///< Check for empty hulk every this often instead of every frame
+#endif
 };
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
