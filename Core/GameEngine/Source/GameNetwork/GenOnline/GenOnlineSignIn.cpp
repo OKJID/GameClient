@@ -561,6 +561,11 @@ void GenOnlineSignIn::PostTokenForm(const FormFields& form, int attempt)
 			}
 			result.outcome = error.error == "invalid_grant" ? Outcome::InvalidGrant : Outcome::Failed;
 			result.error = "the token endpoint answered " + std::to_string(statusCode) + (error.error.empty() ? std::string() : " " + error.error);
+			// The description says why a saved login was refused, such as a refresh token that was already redeemed or revoked.
+			if (error.error_description.has_value() && !error.error_description->empty())
+			{
+				result.error += ": " + error.error_description->substr(0, 200);
+			}
 			Finish(attempt, result);
 		}, nullptr, -1, true);
 }
