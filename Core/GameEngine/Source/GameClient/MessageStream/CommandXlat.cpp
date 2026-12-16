@@ -97,6 +97,7 @@
 #if defined(GENONLINE)
 #include "../GenOnlineInit.h"
 #include "GameClient/GenOnlineInGamePanel.h"
+#include "GameNetwork/Online/IOnlineGameHooks.h"
 #endif
 #include <Utility/erase_adapter.h>
 
@@ -3543,6 +3544,11 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		{
 			// Tab completes commands and names and Home moves the cursor in a text field, so they open nothing there.
 			if (IsTypingInTextField())
+			{
+				break;
+			}
+			// GenOnline @bugfix arcticdolphin 16/12/2026 The communicator opens only for a signed in player, so the key does nothing in the menus before Generals Online is open.
+			if (GetOnlineGameHooks() == nullptr || !GetOnlineGameHooks()->isLoggedIn())
 			{
 				break;
 			}
