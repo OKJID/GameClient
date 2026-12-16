@@ -1446,6 +1446,21 @@ void Object::preFireCurrentWeapon( const Object *victim )
 	}
 }
 
+#if defined(GENONLINE)
+//=============================================================================
+// GenOnline @bugfix arcticdolphin 16/12/2026 The fire state acts on fireFrame, one base frame after it would enter at the base rate, so the weapon is tested for that frame and its pre-attack delay counts from one base frame before it.
+void Object::preFireCurrentWeaponForFrame( const Object *victim, UnsignedInt fireFrame )
+{
+	Weapon* weapon = m_weaponSet.getCurWeapon();
+
+	if (weapon && fireFrame >= weapon->getPossibleNextShotFrame() )
+	{
+		weapon->preFireWeaponFromFrame( this, victim, fireFrame - LOGICFRAMES_PER_BASEFRAME );
+		friend_setUndetectedDefector( FALSE );// My secret is out
+	}
+}
+#endif
+
 // ============================================================================
 /** Using the firing tracker, return the frame a shot was last fired on */
 // ============================================================================

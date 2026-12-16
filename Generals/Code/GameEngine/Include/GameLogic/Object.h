@@ -470,6 +470,9 @@ public:
 	void fireCurrentWeapon(Object *target);
 	void fireCurrentWeapon(const Coord3D* pos);
 	void preFireCurrentWeapon( const Object *victim );
+#if defined(GENONLINE)
+	void preFireCurrentWeaponForFrame( const Object *victim, UnsignedInt fireFrame );	///< as preFireCurrentWeapon for a fire state that acts on fireFrame
+#endif
 	UnsignedInt getLastShotFiredFrame() const;					///< Get the frame a shot was last fired on
 	ObjectID getLastVictimID() const;						///< Get the last victim we shot at
 	Weapon* findWaypointFollowingCapableWeapon();

@@ -5101,7 +5101,6 @@ StateReturnType AIAttackFireWeaponState::onEnter()
 	}
 
 	obj->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_IS_FIRING_WEAPON ) );
-	obj->preFireCurrentWeapon( getMachineGoalObject() );
 #if defined(GENONLINE)
 
 	// Each step of the aim and fire states takes one base frame, so the weapon is checked every two base frames at every logic frame rate.
@@ -5110,7 +5109,15 @@ StateReturnType AIAttackFireWeaponState::onEnter()
 		m_actFrame = TheGameLogic->getFrame() + LOGICFRAMES_PER_BASEFRAME;
 		if (m_actFrame < m_exitFrame + 2 * LOGICFRAMES_PER_BASEFRAME)
 			m_actFrame = m_exitFrame + 2 * LOGICFRAMES_PER_BASEFRAME;
+		// GenOnline @bugfix arcticdolphin 16/12/2026 The pre-attack delay starts when the weapon is ready on the frame this state acts, not on the next logic frame.
+		obj->preFireCurrentWeaponForFrame( getMachineGoalObject(), m_actFrame );
 	}
+	else
+	{
+		obj->preFireCurrentWeapon( getMachineGoalObject() );
+	}
+#else
+	obj->preFireCurrentWeapon( getMachineGoalObject() );
 #endif
 	return STATE_CONTINUE;
 }

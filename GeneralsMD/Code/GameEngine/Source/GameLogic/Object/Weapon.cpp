@@ -2860,6 +2860,23 @@ void Weapon::preFireWeapon( const Object *source, const Object *victim )
 	}
 }
 
+#if defined(GENONLINE)
+//-------------------------------------------------------------------------------------------------
+void Weapon::preFireWeaponFromFrame( const Object *source, const Object *victim, UnsignedInt startFrame )
+{
+	Int delay = getPreAttackDelay( source, victim );
+	if( delay > 0 )
+	{
+		setStatus( PRE_ATTACK );
+		setPreAttackFinishedFrame( startFrame + delay );
+		if( m_template->isLeechRangeWeapon() )
+		{
+			setLeechRangeActive( TRUE );
+		}
+	}
+}
+#endif
+
 //-------------------------------------------------------------------------------------------------
 Bool Weapon::fireWeapon(const Object *source, Object *target, ObjectID* projectileID)
 {
