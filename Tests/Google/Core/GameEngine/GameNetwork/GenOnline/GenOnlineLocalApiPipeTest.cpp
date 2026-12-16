@@ -678,6 +678,14 @@ TEST(GenOnlineLocalApiUiState, GenOnlineLayoutsNameTheirScreens)
 	EXPECT_EQ(localapi::UI_SCREEN_ONLINE_WELCOME, LocalApiLiveScreenForLayout("Menus/GenOnlineWelcomeMenu.wnd"));
 	EXPECT_EQ(localapi::UI_SCREEN_ONLINE_LOBBY, LocalApiLiveScreenForLayout("Menus/GenOnlineCustomLobby.wnd"));
 	EXPECT_EQ(localapi::UI_SCREEN_ONLINE_GAME_SETUP, LocalApiLiveScreenForLayout("Menus/GenOnlineGameOptionsMenu.wnd"));
+	// every online room has 12 slots, and the setup and map select screens of 12 slot rooms are their own files
+	EXPECT_EQ(localapi::UI_SCREEN_ONLINE_GAME_SETUP, LocalApiLiveScreenForLayout("Menus/GenOnlineGameOptionsMenu12.wnd"));
+	EXPECT_EQ(localapi::UI_SCREEN_ONLINE_GAME_SETUP, LocalApiLiveScreenForLayout("Menus/GenOnlineMapSelectMenu.wnd"));
+	EXPECT_EQ(localapi::UI_SCREEN_ONLINE_GAME_SETUP, LocalApiLiveScreenForLayout("Menus/GenOnlineMapSelectMenu12.wnd"));
+	EXPECT_EQ(localapi::UI_SCREEN_SKIRMISH_SETUP, LocalApiLiveScreenForLayout("Menus/SkirmishGameOptionsMenu12.wnd"));
+	EXPECT_EQ(localapi::UI_SCREEN_SKIRMISH_SETUP, LocalApiLiveScreenForLayout("Menus/SkirmishMapSelectMenu12.wnd"));
+	EXPECT_EQ(localapi::UI_SCREEN_LAN_GAME_SETUP, LocalApiLiveScreenForLayout("Menus/LanGameOptionsMenu12.wnd"));
+	EXPECT_EQ(localapi::UI_SCREEN_LAN_GAME_SETUP, LocalApiLiveScreenForLayout("Menus/LanMapSelectMenu12.wnd"));
 	EXPECT_EQ(localapi::UI_SCREEN_ONLINE_QUICKMATCH, LocalApiLiveScreenForLayout("Menus/GenOnlineQuickMatchMenu.wnd"));
 	EXPECT_EQ(localapi::UI_SCREEN_ONLINE_LEADERBOARDS, LocalApiLiveScreenForLayout("Menus/WOLLadderScreen.wnd"));
 }
