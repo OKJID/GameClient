@@ -120,6 +120,7 @@ enum GgcFlagType
 	/* --- Automation harness --- */ \
 	X(GgcFlag_BgfxScreenshotAfter, "GGC_BGFX_SCREENSHOT_AFTER", NULL, GgcTier_Harness, GgcFlagType_Int, 0, 0.0f, "render frame at which to take the first bgfx screenshot") \
 	X(GgcFlag_BgfxScreenshotInterval, "GGC_BGFX_SCREENSHOT_INTERVAL", NULL, GgcTier_Harness, GgcFlagType_Int, 500, 0.0f, "frames between repeated bgfx screenshots") \
+	X(GgcFlag_BgfxNoPostFx, "GGC_BGFX_NO_POSTFX", NULL, GgcTier_Harness, GgcFlagType_Presence, 0, 0.0f, "skip the bgfx post effects so captured pixels match the drawn colors") \
 	X(GgcFlag_BgfxScreenshotPath, "GGC_BGFX_SCREENSHOT_PATH", NULL, GgcTier_Harness, GgcFlagType_String, 0, 0.0f, "base output path for bgfx screenshots") \
 	X(GgcFlag_BgfxScreenshotLogicFrame, "GGC_BGFX_SCREENSHOT_LOGICFRAME", NULL, GgcTier_Harness, GgcFlagType_Int, 0, 0.0f, "logic frame that triggers one deterministic bgfx screenshot") \
 	X(GgcFlag_Dx8ScreenshotAfter, "GGC_DX8_SCREENSHOT_AFTER", NULL, GgcTier_Harness, GgcFlagType_Int, 0, 0.0f, "render frame at which to take the first DX8 backend screenshot") \

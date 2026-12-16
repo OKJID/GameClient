@@ -3,6 +3,8 @@
 #include "WW3D2/dx8wrapper.h"
 
 // The layer header sits on an include path that only WW3D2 sees, and the test links the layer through WW3D2.
+// GenOnline @bugfix bobtista 15/12/2026 d3d8to9 is linked only into D3D builds.
+#if !defined(GGC_RENDER_BACKEND_BGFX)
 extern "C" bool GenOnlineD3D8To9ShouldLogFailure(unsigned int count);
 extern "C" unsigned int GenOnlineD3D8To9ClampLod(unsigned int width, unsigned int height, unsigned int levels, unsigned int lod, unsigned int blockSize);
 
@@ -44,6 +46,8 @@ TEST(GenOnlineRenderBackend, LodKeepsWholeBlocksForCompressedTextures)
 	// A top level that is no whole block keeps it.
 	EXPECT_EQ(0u, GenOnlineD3D8To9ClampLod(6, 6, 2, 1, 4));
 }
+
+#endif
 
 TEST(GenOnlineRenderBackend, FallsBackToD3D8OnlyWhenTheD3D9ExDeviceFails)
 {

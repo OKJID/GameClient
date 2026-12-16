@@ -19,6 +19,8 @@
 // TheSuperHackers @refactor bobtista 04/12/2026 Settings read by the bgfx backend. These return the defaults
 // that apply when no Bgfx.ini overrides them.
 
+#include "WWLib/GgcRuntimeFlags.h"
+
 #ifdef RTS_ZEROHOUR
 
 extern "C" void GGC_GetBgfxWipeParams(float * params)
@@ -159,7 +161,8 @@ extern "C" void GGC_GetBgfxDiagnosticFlags(int * logStats, int * noSceneFramebuf
 	}
 	if (noPostFx)
 	{
-		*noPostFx = 0;
+		// GenOnline @feature bobtista 15/12/2026 The rendering tests turn the post effects off to compare exact colors.
+		*noPostFx = GgcFlags::Enabled(GgcFlag_BgfxNoPostFx) ? 1 : 0;
 	}
 }
 
