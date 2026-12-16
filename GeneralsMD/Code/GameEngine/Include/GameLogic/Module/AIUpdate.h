@@ -738,6 +738,12 @@ private:
 		NEVER EVER EVER set this directly. you must call setQueueForPathTime() in ALL CASES.
 	*/
 	UnsignedInt	m_queueForPathFrame;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 A new order from a player takes its path without the repath delay.
+	UnsignedInt	m_playerCommandFrame;				///< frame of the last order from a player
+	Bool				m_playerCommandWaitsForPath;	///< that order has not asked for its path yet
+	Bool genOnlineRepathTooSoon();
+#endif
 	Coord3D			m_finalPosition;						///< Final position for the moveto states.
 	ObjectID		m_repulsor1;								///< First object we are running away from.
 	ObjectID		m_repulsor2;								///< Second object we are running away from.
