@@ -346,6 +346,10 @@ void ToggleQuitMenu()
 				noSaveLoadQuitMenuLayout = TheWindowManager->winCreateLayout( "Menus/QuitNoSave.wnd" );
 			quitMenuLayout = noSaveLoadQuitMenuLayout;
 			initGadgetsNoSaveQuit();
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 16/12/2026 The feedback button and the taller menu exist before the transition starts, so they flash in with the other buttons the first time too.
+			GenOnlineShowEscMenuFeedbackButton(buttonOptionsWin);
+#endif
 			TheTransitionHandler->remove("QuitNoSave");
 			TheTransitionHandler->setGroup("QuitNoSave");
 		}
@@ -355,6 +359,10 @@ void ToggleQuitMenu()
 				fullQuitMenuLayout= TheWindowManager->winCreateLayout( "Menus/QuitMenu.wnd" );
 			quitMenuLayout = fullQuitMenuLayout;
 			initGadgetsFullQuit();
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 16/12/2026 The feedback button and the taller menu exist before the transition starts, so they flash in with the other buttons the first time too.
+			GenOnlineShowEscMenuFeedbackButton(buttonOptionsWin);
+#endif
 			TheTransitionHandler->remove("QuitFull");
 			TheTransitionHandler->setGroup("QuitFull");
 		}
@@ -382,11 +390,6 @@ void ToggleQuitMenu()
 				buttonSaveLoadWin->winEnable(TRUE);
 			buttonOptionsWin->winEnable(TRUE);
 		}
-
-#if defined(GENONLINE)
-		// GenOnline @feature arcticdolphin 15/12/2026 The Esc menu offers the feedback screen while the service takes feedback.
-		GenOnlineShowEscMenuFeedbackButton(buttonOptionsWin);
-#endif
 
 		// Disable the restart, load, save, etc buttons in network games
 		if ( TheGameLogic->isInMultiplayerGame() || TheGameLogic->isInSkirmishGame() )
