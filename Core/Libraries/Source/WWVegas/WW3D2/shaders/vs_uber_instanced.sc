@@ -50,7 +50,13 @@ void main()
 	}
 	vec4 worldPos = mul(worldMtx, vec4(position, 1.0));
 	gl_Position = mul(u_viewProj, worldPos);
-	gl_Position.z -= u_zBias.x * gl_Position.w;
+	float zPull = u_zBias.x * gl_Position.w;
+	// GenOnline @bugfix bobtista 15/12/2026 u_zBias.z caps the pull at a fixed view depth, since a fixed NDC pull grows with the square of the distance.
+	if (u_zBias.z > 0.0)
+	{
+		zPull = min(zPull, u_zBias.z / max(gl_Position.w, 1.0));
+	}
+	gl_Position.z -= zPull;
 	// TheSuperHackers @bugfix bobtista 05/06/2026 Near-plane guard removed; DX11
 	// near-plane clipping is restored by disabling depth-clamp (see vs_uber.sc).
 

@@ -9625,6 +9625,8 @@ static const float kSortedDecalMaxZBias = 0.00075f;
 // pull it toward the camera or the dirt quad blends over the tunnel shell.
 static const float kSneakAttackDecalMinZBias = 0.0f;
 static const float kSneakAttackDecalMaxZBias = 0.0f;
+// GenOnline @bugfix bobtista 15/12/2026 A fixed NDC pull grows with the square of the view depth, so it is capped at this world distance. Uncapped it pulled the police car flasher that hides inside the body out through it at gameplay zoom.
+static const float kSortedDecalMaxPullWorld = 0.25f;
 
 static void ClampSortedMaterialDecalZBias()
 {
@@ -9648,6 +9650,13 @@ static void ClampSortedMaterialDecalZBias()
     else if (g_draw.zBias[0] > maxZBias)
     {
         g_draw.zBias[0] = maxZBias;
+    }
+    const float* proj = g_views.inSortFlush && g_frame.sortProjCaptured
+        ? g_frame.sortProj
+        : (g_frame.cameraCaptured ? g_frame.cameraProj : g_frame.proj);
+    if (!IsNonPerspectiveProjection(proj))
+    {
+        g_draw.zBias[2] = std::fabs(proj[14]) * kSortedDecalMaxPullWorld;
     }
 }
 
@@ -11037,6 +11046,7 @@ void BgfxBackend::Submit_Sorted_Draw(const DynamicVBAccessClass & dyn_vb,
     }
     {
         g_draw.zBias[0] = static_cast<float>(g_draw.zBiasUnits) * kZBiasPerUnit;
+        g_draw.zBias[2] = 0.0f;
         TraceLegacyZBiasTranslation();
         // GenOnline @performance bobtista 13/12/2026 The decal and texture name checks only matter while the vertex normal bias is active.
         const bool applySubmittedNormalBias = g_draw.activeVertexNormalBias && ShouldApplySubmittedNormalBias(GetEffectiveDrawState());
@@ -14263,6 +14273,7 @@ void SubmitEngineDraw(unsigned short start_index,
     // at the previous (or default) value and defeats the whole fix.
     {
         g_draw.zBias[0] = static_cast<float>(g_draw.zBiasUnits) * kZBiasPerUnit;
+        g_draw.zBias[2] = 0.0f;
         TraceLegacyZBiasTranslation();
         // GenOnline @performance bobtista 13/12/2026 The decal and texture name checks only matter while the vertex normal bias is active.
         const bool applySubmittedNormalBias = g_draw.activeVertexNormalBias && ShouldApplySubmittedNormalBias(routeState);
