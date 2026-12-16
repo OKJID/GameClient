@@ -136,6 +136,10 @@ static uint64_t s_quickMatchMenuGeneration = 0;
 static DisplayString *s_queueValue = nullptr;
 static DisplayString *s_queueLabel = nullptr;
 static Int s_queuePlayers = -1;
+// The queue count reads like the other fields of its row: the label band of the ladder label above the box band of the ladder box.
+static Int s_queueLabelHeight = 0;
+static Color s_queueLabelColor = 0;
+static Color s_queueValueColor = 0;
 static UnsignedInt s_nextQueuePoll = 0;
 constexpr UnsignedInt QUEUE_POLL_MS = 10000;
 
@@ -168,7 +172,32 @@ static void drawQueue(GameWindow *window, WinInstanceData *)
 	Int left, top, width, height;
 	window->winGetScreenPosition(&left, &top);
 	window->winGetSize(&width, &height);
-	GenOnlineDrawCountStat(s_queueValue, s_queueLabel, s_queuePlayers, UnicodeString(L"IN QUEUE"), left, top, left + width, top + height);
+	if (s_queueLabelHeight <= 0 || s_queueLabelHeight >= height || s_queueLabel->getFont() == nullptr || s_queueValue->getFont() == nullptr)
+	{
+		GenOnlineDrawCountStat(s_queueValue, s_queueLabel, s_queuePlayers, UnicodeString(L"IN QUEUE"), left, top, left + width, top + height);
+		return;
+	}
+
+	UnicodeString label = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOQuickMatchInQueue", L"In Queue:");
+	UnicodeString value;
+	if (s_queuePlayers < 0)
+		value = UnicodeString(L"...");
+	else if (s_queuePlayers == 1)
+		value = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOQuickMatchQueueOne", L"1 player");
+	else
+		value.format(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOQuickMatchQueueMany", L"%d players").str(), s_queuePlayers);
+	if (s_queueLabel->getText().compare(label) != 0)
+		s_queueLabel->setText(label);
+	if (s_queueValue->getText().compare(value) != 0)
+		s_queueValue->setText(value);
+
+	// The insets are the ones the label and box of the ladder draw their text with.
+	const Int boxTop = top + s_queueLabelHeight;
+	const Int boxHeight = height - s_queueLabelHeight;
+	const Int labelTop = top + (s_queueLabelHeight - s_queueLabel->getFont()->height) / 2;
+	const Int valueTop = boxTop + (boxHeight - s_queueValue->getFont()->height) / 2;
+	s_queueLabel->draw(left + GameWindowManager::winScaleLayoutSize(5), labelTop, s_queueLabelColor, GameMakeColor(0, 0, 0, 255));
+	s_queueValue->draw(left + GameWindowManager::winScaleLayoutSize(7), valueTop, s_queueValueColor, GameMakeColor(0, 0, 0, 255));
 }
 
 static void pollQueue()
@@ -354,6 +383,13 @@ static void arrangeLadderRow()
 		queueParent->winGetScreenPosition(&parentX, &parentY);
 	queue->winSetPosition(labelX - parentX, labelY - parentY);
 	queue->winSetSize(ladderWidth, comboY + comboHeight - labelY);
+	s_queueLabelHeight = comboY - labelY;
+	s_queueLabelColor = ladderLabel->winGetEnabledTextColor();
+	s_queueValueColor = GOUIColor(GOUICOLOR_TEXT, GameMakeColor(255, 255, 255, 255));
+	if (s_queueLabel != nullptr && ladderLabel->winGetFont() != nullptr)
+		s_queueLabel->setFont(ladderLabel->winGetFont());
+	if (s_queueValue != nullptr && ladderCombo->winGetFont() != nullptr)
+		s_queueValue->setFont(ladderCombo->winGetFont());
 
 	// The ladder runs from the first column to the end of the second.
 	Int x, y, width, height;
