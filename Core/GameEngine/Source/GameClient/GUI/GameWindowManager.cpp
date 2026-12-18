@@ -57,6 +57,7 @@
 #include "GameClient/GameWindowTransitions.h"
 #include "GameClient/HeaderTemplate.h"
 #if defined(GENONLINE)
+#include "GameClient/GenOnlineKitMessageBox.h"
 #include "GameClient/Shell.h"
 #endif
 #include "Common/NameKeyGenerator.h"
@@ -2064,29 +2065,9 @@ GameWindow *GameWindowManager::gogoMessageBox(Int x, Int y, Int width, Int heigh
 
 #if defined(GENONLINE)
 	// GenOnline @tweak arcticdolphin 10/12/2026 The message lines up left under the title and the shown buttons sit together at the right edge.
+	// GenOnline @bugfix arcticdolphin 19/12/2026 Only a dialog of the GenOnline UI kit gets this look, the message boxes of mods keep their own layout.
 	if( !useLogo )
-	{
-		TextData *messageData = staticTextMessage != nullptr ? (TextData *)staticTextMessage->winGetUserData() : nullptr;
-		if( messageData != nullptr )
-			messageData->centered = FALSE;
-
-		Int noWidth, cancelWidth, buttonHeight;
-		buttonNo->winGetSize( &noWidth, &buttonHeight );
-		buttonCancel->winGetSize( &cancelWidth, &buttonHeight );
-		const Int gap = buttonX[2] - ( buttonX[1] + noWidth );
-		Int right = buttonX[2] + cancelWidth;
-		GameWindow *buttons[] = { buttonCancel, buttonNo, buttonYes, buttonOk };
-		for( GameWindow *button : buttons )
-		{
-			if( button->winIsHidden() )
-				continue;
-			Int buttonWidth;
-			button->winGetSize( &buttonWidth, &buttonHeight );
-			right -= buttonWidth;
-			button->winSetPosition( right, buttonY[2] );
-			right -= gap;
-		}
-	}
+		GenOnlineArrangeKitMessageBox( parent, menuName, staticTextMessage, { buttonOk, buttonYes, buttonNo, buttonCancel }, buttonX, buttonY );
 #endif
 
 	// create a structure that will pass the functions to

@@ -30,6 +30,7 @@ list(APPEND GAMEENGINE_SRC
     Include/GameClient/GenOnlineContextMenu.h
     Include/GameClient/GenOnlineTextEntryEdit.h
     Include/GameClient/GenOnlineUIKit.h
+    Include/GameClient/GenOnlineKitMessageBox.h
     Include/GameClient/GenOnlineLobbyRoom.h
     Include/GameClient/GenOnlineLobbyDock.h
     Include/GameClient/GenOnlineLobbyDockMenu.h
@@ -104,6 +105,7 @@ list(APPEND GAMEENGINE_SRC
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineRankProgress.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineTextEntryEdit.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineUIKit.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineKitMessageBox.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineLobbyMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineLobbyDockMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineLanLobby.cpp
