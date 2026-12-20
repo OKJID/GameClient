@@ -8,6 +8,7 @@
 | **Xcode Command Line Tools** | Latest | `xcode-select --install` |
 | **CMake** | 3.25+ | `brew install cmake` |
 | **Ninja** | Latest | `brew install ninja` |
+| **vcpkg** | Latest | `git clone https://github.com/microsoft/vcpkg ~/vcpkg && ~/vcpkg/bootstrap-vcpkg.sh`, then `export VCPKG_ROOT=~/vcpkg` |
 | **dylibbundler** | Latest | `brew install dylibbundler` (required for `--launcher`) |
 | **Game Data** | Generals: Zero Hour | `.big` files from a Windows installation |
 
@@ -77,11 +78,11 @@ Flags can be combined: `sh build_run_mac.sh --clean --screenshot`
 
 ## Launcher & Distribution
 
-The **Launcher** is a SwiftUI app (`Platform/MacOS/Launcher/`) that replaces `GeneralsOnlineZH` as the `.app` entry point. It:
+The **Launcher** is a SwiftUI app (`Platform/MacOS/Launcher/`) that replaces `genonline_zerohour` as the `.app` entry point. It:
 1. Presents a folder picker for the user to select the game data directory
 2. Validates the selection (checks for `INIZH.big` + `INI.big` markers)
 3. Persists the path to `UserDefaults`
-4. Launches `GeneralsOnlineZH` with `GENERALS_INSTALL_PATH` set in the environment
+4. Launches `genonline_zerohour` with `GENERALS_INSTALL_PATH` set in the environment
 5. Terminates itself after launch
 
 ### Distribution Pipeline (`assemble_distribution.sh`)
@@ -93,9 +94,9 @@ Run via `sh build_mac.sh --launcher`. Performs 6 steps:
 3. **Compile Launcher** — `swiftc` compiles `LauncherApp.swift` + `MainView.swift` into the app bundle
 4. **Inject assets** — `background.png`, `dir_image.png`, `AppIcon.png` → `Contents/Resources/`; patches `Info.plist` to set `CFBundleExecutable` to `GeneralsLauncher`
 5. **Generate README** — creates `README_INSTALL.md` with Gatekeeper bypass instructions (`xattr -cr`)
-6. **Create ZIP** — packages `Generals Online.app` + README into `outputs/Generals_Online_Mac_Alpha.zip`
+6. **Create ZIP** — packages `Generals Online.app` + README into `outputs/Generals_Online_macOS.zip`
 
-Final output: `Platform/MacOS/Launcher/outputs/Generals_Online_Mac_Alpha.zip`
+Final output: `Platform/MacOS/Launcher/outputs/Generals_Online_macOS.zip`
 
 ## Logging
 
@@ -111,7 +112,7 @@ Useful patterns in the log:
 
 ### Game does not launch
 - Verify `.big` files exist and `GENERALS_INSTALL_PATH` is correct
-- Kill stale processes: `killall GeneralsOnlineZH`
+- Kill stale processes: `killall genonline_zerohour`
 - Clean rebuild: `sh build_run_mac.sh --clean`
 
 ### Black screen

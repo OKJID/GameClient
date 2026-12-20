@@ -50,6 +50,7 @@
 #include "Common/GameAudio.h"
 #include "Common/INI.h"
 #include "Common/OptionPreferences.h"
+#include "Common/Registry.h"
 #include "Common/version.h"
 
 #include "GameLogic/AI.h"
@@ -61,6 +62,10 @@
 #include "GameClient/TerrainVisual.h"
 
 #include "GameNetwork/FirewallHelper.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineInit.h"
+#include "GameNetwork/GenOnline/GenOnlineReleaseBuild.h"
+#endif
 
 #ifdef __APPLE__
 extern "C" void MacOS_GetAdaptiveResolution(int *w, int *h);
@@ -71,6 +76,54 @@ GlobalData* TheWritableGlobalData = nullptr;				///< The global data singleton
 
 //-------------------------------------------------------------------------------------------------
 GlobalData* GlobalData::m_theOriginal = nullptr;
+#if defined(GENONLINE)
+
+#endif
+#if defined(GENONLINE)
+// GenOnline @bugfix arcticdolphin 21/11/2026 Keep non ASCII characters of the documents folder path working with the char file APIs.
+#ifndef WC_NO_BEST_FIT_CHARS
+#define WC_NO_BEST_FIT_CHARS 0x00000400
+#endif
+
+//-------------------------------------------------------------------------------------------------
+// Converts to the process code page that every char* file API uses and fails instead of mangling characters it cannot represent.
+static Bool wideToProcessCodePage(const wchar_t* widePath, AsciiString& out)
+{
+	const Bool isUtf8 = GetACP() == CP_UTF8;
+	const UINT codePage = isUtf8 ? CP_UTF8 : CP_ACP;
+	const DWORD flags = isUtf8 ? 0 : WC_NO_BEST_FIT_CHARS;
+	BOOL usedDefaultChar = FALSE;
+	BOOL* pUsedDefaultChar = isUtf8 ? nullptr : &usedDefaultChar;
+
+	const int len = WideCharToMultiByte(codePage, flags, widePath, -1, nullptr, 0, nullptr, pUsedDefaultChar);
+	if (len <= 0 || usedDefaultChar)
+		return FALSE;
+
+	char* buffer = new char[len];
+	const int written = WideCharToMultiByte(codePage, flags, widePath, -1, buffer, len, nullptr, pUsedDefaultChar);
+	if (written > 0 && !usedDefaultChar)
+		out = buffer;
+	delete[] buffer;
+	return written > 0 && !usedDefaultChar;
+}
+
+//-------------------------------------------------------------------------------------------------
+// Falls back to the ASCII 8.3 short path when the code page cannot hold the path, as on Windows versions before UTF-8 support.
+static AsciiString widePathToFileApiPath(const wchar_t* widePath)
+{
+	AsciiString path;
+	if (wideToProcessCodePage(widePath, path))
+		return path;
+
+	wchar_t shortPath[_MAX_PATH + 1];
+	const DWORD shortLen = GetShortPathNameW(widePath, shortPath, _MAX_PATH + 1);
+	if (shortLen > 0 && shortLen <= _MAX_PATH && wideToProcessCodePage(shortPath, path))
+		return path;
+
+	DEBUG_LOG(("Documents path can't be represented in code page %u and has no short name", GetACP()));
+	return AsciiString::TheEmptyString;
+}
+#endif
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
@@ -567,6 +620,9 @@ GlobalData::GlobalData()
 		m_theOriginal = this;
 	m_next = nullptr;
 
+#if defined(RTS_DEBUG) || defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
+	m_specialPowerUsesDelay = TRUE;
+#endif
   m_TiVOFastMode = FALSE;
 
 #if defined(RTS_DEBUG) || ENABLE_CONFIGURABLE_SHROUD
@@ -583,7 +639,6 @@ GlobalData::GlobalData()
 	m_showCollisionExtents = FALSE;
   m_showAudioLocations = FALSE;
 	m_debugCamera = FALSE;
-	m_specialPowerUsesDelay = TRUE;
 	m_debugVisibility = FALSE;
 	m_debugVisibilityTileCount = 32;	// default to 32.
 	m_debugVisibilityTileDuration = LOGICFRAMES_PER_SECOND;
@@ -632,14 +687,22 @@ GlobalData::GlobalData()
 	m_useTreeSway = TRUE;
 	m_useDrawModuleLOD = FALSE;
 	m_useHeatEffects = TRUE;
+#if defined(GENONLINE)
+	m_adaptiveQualityLevel = 0;
+#endif
 	m_useFpsLimit = FALSE;
 	m_dumpAssetUsage = FALSE;
 	m_framesPerSecondLimit = 0;
 	m_chipSetType = 0;
 	m_headless = FALSE;
+#if defined(GENONLINE)
+	m_exportStats = FALSE;
+	m_botRunner = FALSE;
+	m_botRunnerPlaylistId = -1;
+#endif
 	m_windowed = 0;
-	m_xResolution = 800;
-	m_yResolution = 600;
+	m_xResolution = DEFAULT_DISPLAY_WIDTH;
+	m_yResolution = DEFAULT_DISPLAY_HEIGHT;
 	m_maxShellScreens = 0;
 	m_useCloudMap = FALSE;
 	m_use3WayTerrainBlends = 1;
@@ -854,9 +917,6 @@ GlobalData::GlobalData()
 #endif
 	m_minCameraHeight = 100.0f;
 	m_maxCameraHeight = 300.0f;
-#ifdef __APPLE__
-	m_iniMaxCameraHeight = m_maxCameraHeight;
-#endif
 	m_terrainHeightAtEdgeOfMap = 0.0f;
 
 	m_unitDamagedThresh = 0.5f;
@@ -946,7 +1006,6 @@ GlobalData::GlobalData()
 //	m_languageFilterPref = false;
 	m_languageFilterPref = true;
 	m_firewallBehavior = FirewallHelperClass::FIREWALL_TYPE_UNKNOWN;
-	m_firewallSendDelay = FALSE;
 	m_firewallPortOverride = 0;
 	m_firewallPortAllocationDelta = 0;
 	m_loadScreenDemo = FALSE;
@@ -962,13 +1021,22 @@ GlobalData::GlobalData()
 	m_gameTimeFontSize = 8;
 	m_playerInfoListFontSize = 8;
 
-	m_showMoneyPerMinute = FALSE;
-	m_allowMoneyPerMinuteForPlayer = FALSE;
+#if defined(GENONLINE)
+	m_observerStatsFontSize = 7;
+	m_observerNotificationFontSize = 10;
 	m_observerNotificationSpecialPowerUsage = TRUE;
 	m_observerNotificationSpecialPowerPurchase = TRUE;
 	m_observerNotificationMilestone = TRUE;
 
+#endif
+	m_showMoneyPerMinute = FALSE;
+	m_allowMoneyPerMinuteForPlayer = FALSE;
+
+#if defined(GENONLINE)
 	m_gameWindowTransitionSpeedMultiplier = 2.5f;
+#else
+	m_gameWindowTransitionSpeedMultiplier = 1.0f;
+#endif
 
 	m_debugShowGraphicalFramerate = FALSE;
 
@@ -982,7 +1050,11 @@ GlobalData::GlobalData()
 	m_networkFPSHistoryLength = 30;
 	m_networkLatencyHistoryLength = 200;
 	m_networkRunAheadMetricsTime = 500;
+#if defined(GENONLINE)
+	m_networkCushionHistoryLength = 10 * LOGICFRAMES_PER_BASEFRAME; // the 333 ms that retail's 10 frames covered
+#else
 	m_networkCushionHistoryLength = 10;
+#endif
 	m_networkRunAheadSlack = 10;
 	m_networkKeepAliveDelay = 20;
 	m_networkDisconnectTime = 5000;
@@ -1025,6 +1097,8 @@ GlobalData::GlobalData()
 	m_loadScreenRender = FALSE;
 
 	m_keyboardDefaultScrollFactor = m_keyboardScrollFactor = 0.5f;
+	m_drawScrollAnchor = FALSE;
+	m_moveScrollAnchor = FALSE;
 	m_scrollAmountCutoff = 10.0f;
 	m_cameraAdjustSpeed = 0.1f;
 	m_enforceMaxCameraHeight = TRUE;
@@ -1050,6 +1124,11 @@ GlobalData::GlobalData()
 	m_forceBenchmark = FALSE;	///<forces running of CPU detection benchmark, even on known cpu's.
 
 	m_keyboardCameraRotateSpeed = 0.1f;
+#if defined(GENONLINE)
+	m_cameraRotateFactor = 0.5f;
+	m_cameraPitchFactor = 0.5f;
+	m_cameraZoomFactor = 0.5f;
+#endif
 
 	m_useAlternateMouse = FALSE;
 #if RTS_GENERALS
@@ -1069,14 +1148,68 @@ AsciiString GlobalData::getPath_UserData() const
 	return m_userDataDir;
 }
 
+#ifdef __APPLE__
+//-------------------------------------------------------------------------------------------------
+static AsciiString lastModPathComponent(const AsciiString& modDir)
+{
+	const char *separator = modDir.reverseFind('\\');
+	return AsciiString(separator != nullptr ? separator + 1 : modDir.str());
+}
+
+//-------------------------------------------------------------------------------------------------
+static AsciiString flattenedModPath(const AsciiString& modDir)
+{
+	AsciiString flattened;
+	for (const char *cursor = modDir.str(); *cursor != '\0'; ++cursor)
+	{
+		if (*cursor != '\\')
+		{
+			flattened.concat(*cursor);
+			continue;
+		}
+
+		if (flattened.isNotEmpty())
+		{
+			flattened.concat('_');
+		}
+	}
+
+	return flattened;
+}
+
+//-------------------------------------------------------------------------------------------------
+AsciiString GlobalData::getModUserDataSubdir() const
+{
+	AsciiString modDir = m_modDir;
+	while (modDir.endsWith("\\") || modDir.endsWith("/"))
+	{
+		modDir.removeLastChar();
+	}
+
+	if (modDir.isEmpty())
+	{
+		return AsciiString::TheEmptyString;
+	}
+
+	const Bool isIdentifiedByManifest = m_modId.isNotEmpty();
+	AsciiString subdir = isIdentifiedByManifest ? lastModPathComponent(modDir) : flattenedModPath(modDir);
+	subdir.concat('\\');
+	return subdir;
+}
+#endif
+
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 GlobalData::~GlobalData()
 {
 	DEBUG_ASSERTCRASH( TheWritableGlobalData->m_next == nullptr, ("~GlobalData: theOriginal is not original") );
 
+#if defined(GENONLINE)
 	if (m_weaponBonusSet)
 		deleteInstance(m_weaponBonusSet);
+#else
+	deleteInstance(m_weaponBonusSet);
+#endif
 
 	if( m_theOriginal == this )	{
 		m_theOriginal = nullptr;
@@ -1202,15 +1335,17 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	// parse the ini weapon definition
 	ini->initFromINI( TheWritableGlobalData, s_GlobalDataFieldParseTable );
 
-	TheWritableGlobalData->m_userDataDir.clear();
-	TheWritableGlobalData->m_userDataDir = BuildUserDataPathFromIni();
-	CreateDirectory(TheWritableGlobalData->m_userDataDir.str(), nullptr);
+	if( ini->getLoadType() != INI_LOAD_CREATE_OVERRIDES )
+	{
+		TheWritableGlobalData->m_userDataDir.clear();
+		TheWritableGlobalData->m_userDataDir = TheWritableGlobalData->BuildUserDataPath();
+		CreateDirectory(TheWritableGlobalData->m_userDataDir.str(), nullptr);
+	}
 
 	// override INI values with user preferences
 	OptionPreferences optionPref;
 #ifdef __APPLE__
 	MacDebugLogConfigure(optionPref.getVerboseEngineLogging(), TheWritableGlobalData->getPath_UserData().str());
-	TheWritableGlobalData->m_iniMaxCameraHeight = TheWritableGlobalData->m_maxCameraHeight;
 #endif
 	TheWritableGlobalData->m_useAlternateMouse = optionPref.getAlternateMouseModeEnabled();
 	TheWritableGlobalData->m_useRightMouseScrollWithAlternateMouse = optionPref.getRightMouseScrollWithAlternateMouseEnabled();
@@ -1218,8 +1353,9 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_doubleClickAttackMove = optionPref.getDoubleClickAttackMoveEnabled();
 	TheWritableGlobalData->m_jpegQuality = optionPref.getJpegQuality();
 	TheWritableGlobalData->m_keyboardScrollFactor = optionPref.getScrollFactor();
+	TheWritableGlobalData->m_drawScrollAnchor = optionPref.getDrawScrollAnchor();
+	TheWritableGlobalData->m_moveScrollAnchor = optionPref.getMoveScrollAnchor();
 	TheWritableGlobalData->m_defaultIP = optionPref.getLANIPAddress();
-	TheWritableGlobalData->m_firewallSendDelay = optionPref.getSendDelay();
 	TheWritableGlobalData->m_firewallBehavior = optionPref.getFirewallBehavior();
 	TheWritableGlobalData->m_firewallPortAllocationDelta = optionPref.getFirewallPortAllocationDelta();
 	TheWritableGlobalData->m_firewallPortOverride = optionPref.getFirewallPortOverride();
@@ -1234,10 +1370,11 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_gameTimeFontSize = optionPref.getGameTimeFontSize();
 	TheWritableGlobalData->m_playerInfoListFontSize = optionPref.getPlayerInfoListFontSize();
 	TheWritableGlobalData->m_showMoneyPerMinute = optionPref.getShowMoneyPerMinute();
-	TheWritableGlobalData->m_observerNotificationSpecialPowerUsage = optionPref.getObserverNotificationSpecialPowerUsage();
-	TheWritableGlobalData->m_observerNotificationSpecialPowerPurchase = optionPref.getObserverNotificationSpecialPowerPurchase();
-	TheWritableGlobalData->m_observerNotificationMilestone = optionPref.getObserverNotificationMilestone();
 	TheWritableGlobalData->m_gameWindowTransitionSpeedMultiplier = optionPref.getGameWindowTransitionSpeedMultiplier();
+#if defined(GENONLINE)
+	// The camera factors and the observer overlay settings come from settings.client.json.
+	TheWritableGlobalData->applyGenOnlineClientSettings();
+#endif
 
 	TheWritableGlobalData->m_antiAliasLevel = optionPref.getAntiAliasing();
 	TheWritableGlobalData->m_textureFilteringMode = optionPref.getTextureFilterMode();
@@ -1246,7 +1383,8 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	Int val=optionPref.getGammaValue();
 	//generate a value between 0.6 and 2.0.
 	if (val < 50)
-	{	//darker gamma
+	{
+		//darker gamma
 		if (val <= 0)
 			TheWritableGlobalData->m_displayGamma = 0.6f;
 		else
@@ -1292,6 +1430,27 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_yResolution = yres;
 }
 
+#if defined(GENONLINE)
+//-------------------------------------------------------------------------------------------------
+void GlobalData::applyGenOnlineClientSettings()
+{
+	const GenOnlineSettings& genOnlineSettings = GenOnlineServicesManager::Settings;
+	m_cameraRotateFactor = genOnlineSettings.Camera_GetRotateFactor();
+	m_cameraPitchFactor = genOnlineSettings.Camera_GetPitchFactor();
+	m_cameraZoomFactor = genOnlineSettings.Camera_GetZoomFactor();
+	m_observerStatsFontSize = genOnlineSettings.Observer_GetStatsFontSize();
+	m_observerNotificationFontSize = genOnlineSettings.Observer_GetNotificationFontSize();
+	m_observerNotificationSpecialPowerUsage = genOnlineSettings.Observer_NotificationSpecialPowerUsage();
+	m_observerNotificationSpecialPowerPurchase = genOnlineSettings.Observer_NotificationSpecialPowerPurchase();
+	m_observerNotificationMilestone = genOnlineSettings.Observer_NotificationMilestone();
+	// GenOnline @feature arcticdolphin 01/12/2026 The display mode of the Options menu applies before the display exists, a command line choice wins.
+	if (TheDisplay == nullptr && genOnlineSettings.Display_HasWindowed() && !GenOnlineSettings::Display_CommandLineChoosesMode())
+		m_windowed = genOnlineSettings.Display_Windowed();
+}
+#endif
+#if defined(GENONLINE)
+
+#endif
 void GlobalData::parseCustomDefinition()
 {
 	if (addon::HasFullviewportDat())
@@ -1341,6 +1500,13 @@ UnsignedInt GlobalData::generateExeCRC()
 		}
 	}
 #endif
+#if defined(__APPLE__) && defined(GENONLINE)
+	uint32_t releaseExecutableCRC = 0;
+	if (GenOnlineReleaseBuild::GetExecutableCRC(releaseExecutableCRC))
+	{
+		exeCRC.set(releaseExecutableCRC);
+	}
+#endif
 
 	UnsignedInt version = 0;
 	if (TheVersion)
@@ -1377,10 +1543,31 @@ UnsignedInt GlobalData::generateExeCRC()
 	return exeCRC.get();
 }
 
-AsciiString GlobalData::BuildUserDataPathFromIni()
+static Bool isValidUserDataLeafName(const AsciiString& name)
 {
-	AsciiString myDocumentsDirectory;
+	if (name.isEmpty() || strcmp(name.str(), ".") == 0 || strstr(name.str(), "..") != nullptr)
+	{
+		return FALSE;
+	}
 
+	// skip the trail byte of a double byte character, it can be 0x5C
+	for (const unsigned char* c = (const unsigned char*)name.str(); *c != '\0'; ++c)
+	{
+		if (IsDBCSLeadByte(*c) && c[1] != '\0')
+		{
+			++c;
+		}
+		else if (*c == '\\' || *c == '/' || *c == ':')
+		{
+			return FALSE;
+		}
+	}
+
+	return TRUE;
+}
+
+AsciiString GlobalData::BuildUserDataPath()
+{
 #ifndef __APPLE__
 #if defined(_MSC_VER) && (_MSC_VER < 1300)
 	// VC6 lacks FOLDERID_Documents and KF_FLAG_DEFAULT
@@ -1390,6 +1577,7 @@ AsciiString GlobalData::BuildUserDataPathFromIni()
 
 	typedef HRESULT(WINAPI* PFN_SHGetKnownFolderPath)(const GUID& rfid, DWORD dwFlags, HANDLE hToken, PWSTR* ppszPath);
 
+	AsciiString myDocumentsDirectory;
 	HMODULE shell32module = GetModuleHandleA("shell32.dll");
 	PFN_SHGetKnownFolderPath pSHGetKnownFolderPath = nullptr;
 
@@ -1405,17 +1593,30 @@ AsciiString GlobalData::BuildUserDataPathFromIni()
 		HRESULT hr = pSHGetKnownFolderPath(FOLDERID_Documents, KF_FLAG_DEFAULT, nullptr, &pszPath);
 
 		if (SUCCEEDED(hr) && pszPath) {
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 21/11/2026 Convert through the process code page instead of narrowing each character.
+			myDocumentsDirectory = widePathToFileApiPath(pszPath);
+#else
 			myDocumentsDirectory.translate(pszPath);
+#endif
 			CoTaskMemFree(pszPath);
 		}
 	}
 	else {
+#if defined(GENONLINE)
+		wchar_t temp[_MAX_PATH + 1];
+		if (SHGetSpecialFolderPathW(nullptr, temp, CSIDL_PERSONAL, true)) {
+			myDocumentsDirectory = widePathToFileApiPath(temp);
+		}
+#else
 		char temp[_MAX_PATH + 1];
 		if (SHGetSpecialFolderPath(nullptr, temp, CSIDL_PERSONAL, true)) {
 			myDocumentsDirectory = temp;
 		}
+#endif
 	}
 #else
+	AsciiString myDocumentsDirectory;
 	char temp[_MAX_PATH + 1];
 	if (SHGetSpecialFolderPath(nullptr, temp, CSIDL_PERSONAL, true)) {
 		myDocumentsDirectory = temp;
@@ -1427,7 +1628,17 @@ AsciiString GlobalData::BuildUserDataPathFromIni()
 		if (!myDocumentsDirectory.endsWith("\\"))
 			myDocumentsDirectory.concat('\\');
 
-		myDocumentsDirectory.concat(TheWritableGlobalData->m_userDataLeafName.str());
+		// INI first, then registry, then the default
+		AsciiString leafName = m_userDataLeafName;
+		if (!isValidUserDataLeafName(leafName))
+		{
+			if (!GetStringFromRegistry("", "UserDataLeafName", leafName) || !isValidUserDataLeafName(leafName))
+			{
+				leafName = "Command and Conquer Generals Data";
+			}
+		}
+
+		myDocumentsDirectory.concat(leafName);
 
 		if (!myDocumentsDirectory.endsWith("\\"))
 			myDocumentsDirectory.concat('\\');

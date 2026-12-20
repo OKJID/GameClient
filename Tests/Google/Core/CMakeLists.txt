@@ -1,0 +1,157 @@
+# Core GameEngine code needs a game to compile, so g_googletest and z_googletest compile these sources.
+set(COREI_GOOGLETEST_SRC
+    GoogleTestMain.cpp
+    GameEngine/Common/AsciiStringTest.cpp
+    GameEngine/Common/ExceptionDetailsTest.cpp
+    GameEngine/Common/LocalFileSharingTest.cpp
+    GameEngine/Common/FramePacerTest.cpp
+    GameEngine/Common/AdaptiveQualityModelTest.cpp
+    GameEngine/Common/FileSystemTest.cpp
+    GameEngine/Common/FileSystemTestFixture.h
+    GameEngine/Common/INITest.cpp
+    GameEngine/GameClient/DisplayStringDummyTest.cpp
+    GameEngine/GameClient/GenOnlineChatBidiTest.cpp
+    GameEngine/GameClient/GenOnlineChatSpansTest.cpp
+    GameEngine/GameClient/GenOnlineSlotChatColourTest.cpp
+    GameEngine/GameClient/GenOnlineDefaultKeysTest.cpp
+    GameEngine/GameClient/GenOnlineInGamePanelTest.cpp
+    GameEngine/GameClient/GenOnlineLobbyRoomTest.cpp
+    GameEngine/GameClient/GenOnlineLobbyDockTest.cpp
+    GameEngine/GameClient/GenOnlineMapCacheJsonTest.cpp
+    GameEngine/GameClient/GenOnlineMotdImagesTest.cpp
+    GameEngine/GameClient/GenOnlineMotdTest.cpp
+    GameEngine/GameClient/GenOnlineRankProgressTest.cpp
+    GameEngine/GameClient/GenOnlineScrollScaleTest.cpp
+    GameEngine/GameClient/GenOnlineStaleSelectionTest.cpp
+    GameEngine/GameClient/GenOnlineTransitionMissingWindowTest.cpp
+    GameEngine/GameClient/GenOnlineWhisperParseTest.cpp
+    GameEngine/GameLogic/GenOnlineFireIntervalTest.cpp
+    GameEngine/GameLogic/GenOnlineLogicRateTest.cpp
+    GameEngine/GameLogic/GenOnlineQuickPathRuleTest.cpp
+    GameEngine/GameLogic/PathfindHierarchyTest.cpp
+    GameEngine/GameLogic/PathfindTieBreakingTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineSlotValidationTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineLocalApiPipeTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineFailureTextTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineLogFileTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlinePermissionTicketTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineConnectionTimelineTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlinePluginRolesTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineProbeRequestTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineProxyFallbackTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineMatchDataProxyTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineFeedbackTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineSignInDiscoveryTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineRealtimeTimeoutTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineRealtimeRecordSizeTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineReleaseTagTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineSnapshotPartsTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineClientFileGameFolderTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineGameFolderRuleTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineClientFileOverlayTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineTestProfile.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlinePresenceTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineCameraDefaultViewTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineModerationKickTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineModerationWarningTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineReportOutcomeTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineChatMuteTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineCredentialStoreTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineChatTranslationsTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineLiveControlsTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineChannelChatAuthorTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineOlderHistoryTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineLinkHealthTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineLeaveOrderTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineMapArchiveTransferTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineRunAheadCeilingTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineRunAheadSpikeControllerTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineObserverChatTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineMatchPrivateMessageTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineGlobalStatsTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineRejectedTokenTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineStatsRequestsTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineMapSuggestionLimitTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineMatchReportTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineStaffActionsTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineAnticheatReportTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineNameTagTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineChatFilterTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineChatFilterListTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineOptionValuesTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineContentTablesTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineRegionPingTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlinePortalUpdateTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineMatchUploadsTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineMeshReconnectTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineMeshRaceTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineBadgesTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineGroupsTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineConversationListTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineFriendGroupsTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineToastRectTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineWindowPlacementTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineLobbyInviteCardTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineDockWidthTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineLobbyRowColorTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineMenuTextColorTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineHoverCardRuleTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineRealtimeEventLogTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineRealtimeReadyOrderTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineLobbyFilterTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineLobbyGameTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineCreateLobbySettingsTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineSlotsTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineMemoryLogTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineLobbyMemberUpdateTest.cpp
+    GameEngine/GameNetwork/GenOnline/GenOnlineMatchEventsTest.cpp
+    GameEngine/GameNetwork/NetCommandWrapperListTest.cpp
+    GameEngineDevice/StdDevice/Common/StdLocalFileSystemTest.cpp
+    Libraries/Compression/CompressionManagerTest.cpp
+    Libraries/WWVegas/WW3D2/GenOnlineRawAnimStepTest.cpp
+    Libraries/WWVegas/WW3D2/GenOnlineRenderBackendTest.cpp
+    Libraries/WWVegas/WW3D2/TextureAtlasTest.cpp
+    Libraries/WWVegas/WW3D2/hlod_test.cpp
+    Libraries/WWVegas/WW3D2/soundrobj_test.cpp
+    Libraries/WWVegas/WWMath/WWMathCalls.h
+    Libraries/WWVegas/WWMath/WWMathDumps.h
+    Libraries/WWVegas/WWMath/WWMathKeys.h
+    Libraries/WWVegas/WWMath/WWMathTest.cpp
+    Libraries/WWVegas/WWMath/WWMathTestCase.h
+)
+
+# GenOnline @bugfix bobtista 15/12/2026 The sound render object needs WWAudio, which only legacy media builds.
+if(NOT RTS_NEEDS_LEGACY_MEDIA)
+    list(REMOVE_ITEM COREI_GOOGLETEST_SRC Libraries/WWVegas/WW3D2/soundrobj_test.cpp)
+endif()
+
+# GenOnline @feature bobtista 15/12/2026 The rendering tests are adapted from TheSuperHackers PR 3597 by stephanmeesters.
+if(GGC_BUILD_RENDERING_TESTS)
+    list(APPEND COREI_GOOGLETEST_SRC
+        Rendering/EXAMPLE_TEMPORARY_ClearTest.cpp
+        Rendering/EXAMPLE_TEMPORARY_LaserTest.cpp
+        Rendering/EXAMPLE_TEMPORARY_ParticlesTest.cpp
+        Rendering/EXAMPLE_TEMPORARY_Render2DBlendingTest.cpp
+        Rendering/EXAMPLE_TEMPORARY_Render2DShapesTest.cpp
+        Rendering/EXAMPLE_TEMPORARY_Render2DTextureTest.cpp
+        Rendering/EXAMPLE_TEMPORARY_TextTest.cpp
+        Rendering/EXAMPLE_TEMPORARY_TracerTest.cpp
+        Rendering/EXAMPLE_TEMPORARY_TriangleTest.cpp
+        Rendering/RenderingTestFixture.cpp
+        Rendering/RenderingTestFixture.h
+    )
+endif()
+
+add_library(corei_googletest INTERFACE)
+
+target_sources(corei_googletest INTERFACE ${COREI_GOOGLETEST_SRC})
+
+target_link_libraries(corei_googletest INTERFACE
+    comctl32
+    depsi_googletest
+    GTest::gtest
+    imm32
+    stb
+    vfw32
+    winmm
+)

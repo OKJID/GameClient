@@ -91,8 +91,8 @@ void W3DDefaultDraw::reactToTransformChange( const Matrix3D *oldMtx,
 																						 Real oldAngle )
 {
 #ifdef LOAD_TEST_ASSETS
-	if (m_renderObject)
-		m_renderObject->Set_Transform(*getDrawable()->getTransformMatrix());
+	if( m_renderObject )
+		m_renderObject->Set_Transform( *getDrawable()->getTransformMatrix() );
 #endif
 }
 
@@ -141,7 +141,8 @@ void W3DDefaultDraw::doDrawModule(const Matrix3D* transformMtx)
 	{
 		Matrix3D scaledTransform;
 		if (getDrawable()->getInstanceScale() != 1.0f)
-		{	//do custom scaling of the W3D model.
+		{
+			//do custom scaling of the W3D model.
 			scaledTransform=*transformMtx;
 			scaledTransform.Scale(getDrawable()->getInstanceScale());
 			transformMtx = &scaledTransform;

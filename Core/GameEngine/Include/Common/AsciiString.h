@@ -84,10 +84,12 @@ private:
 	// add a ctor/dtor, 'cuz they won't ever be called.
 	struct AsciiStringData
 	{
-#if defined(RTS_DEBUG)
-		const char* m_debugptr;	// just makes it easier to read in the debugger
-#endif
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 07/12/2026 The map cache holds more than 65535 copies of one template name, which overflows a 16 bit count.
+		unsigned int	m_refCount;						// reference count
+#else
 		unsigned short	m_refCount;						// reference count
+#endif
 		unsigned short	m_numCharsAllocated;  // length of data allocated
 		// char m_stringdata[];
 
@@ -182,6 +184,11 @@ public:
 		No range checking is done (except in debug mode).
 	*/
 	char getCharAt(int index) const;
+
+	// Requires a nonempty string.
+	char front() const;
+	char back() const;
+
 	/**
 		Return a pointer to the (null-terminated) string. Note that this is
 		a const pointer: do NOT change this! It is imperative that it be
@@ -353,12 +360,12 @@ public:
 	/**
 		conceptually similar to strtok():
 
-		extract the next seps-delimited token from the front
+		extract the next separators-delimited token from the front
 		of 'this' and copy it into 'token', returning true if a nonempty
 		token was found. (note that this modifies 'this' as well, stripping
 		the token off!)
 	*/
-	Bool nextToken(AsciiString* token, const char* seps = nullptr);
+	Bool nextToken(AsciiString* token, const char* separators = nullptr);
 
 	/**
 		return true iff the string is "NONE" (case-insensitive).
@@ -442,6 +449,18 @@ inline char AsciiString::getCharAt(int index) const
 	DEBUG_ASSERTCRASH(index >= 0 && index < getLength(), ("bad index in getCharAt"));
 	validate();
 	return m_data ? peek()[index] : 0;
+}
+
+// -----------------------------------------------------
+inline char AsciiString::front() const
+{
+	return getCharAt(0);
+}
+
+// -----------------------------------------------------
+inline char AsciiString::back() const
+{
+	return getCharAt(getLength() - 1);
 }
 
 // -----------------------------------------------------

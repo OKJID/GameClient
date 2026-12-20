@@ -3,20 +3,13 @@ add_library(g_wwcommon INTERFACE)
 
 target_link_libraries(g_wwcommon INTERFACE
     core_wwcommon
-    stlport
 )
-if(NOT APPLE)
-    target_link_libraries(g_wwcommon INTERFACE
-        d3d8lib
-        milesstub
-    )
-endif()
 
 target_include_directories(g_wwcommon INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
-if(NOT APPLE)
+if(RTS_NEEDS_LEGACY_MEDIA)
     add_subdirectory(WWAudio)
 endif()
 add_subdirectory(WW3D2)

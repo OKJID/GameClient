@@ -30,8 +30,6 @@
  *                                                                                             *
  *                    $Revision:: 26                                                          $*
  *                                                                                             *
- *---------------------------------------------------------------------------------------------*
- * Functions:                                                                                  *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #pragma once
@@ -41,7 +39,7 @@
 #include "WWLib/Vector.h"
 #include "WWMath/vector2.h"
 
-#include "shader.h"
+#include "WW3D2/shader.h"
 #include "WWLib/widestring.h"
 #include "WWMath/rect.h"
 #include "WWLib/bittype.h"
@@ -188,7 +186,12 @@ protected:
 	void	Internal_Add_Quad_Colors( unsigned long color );
 	void	Internal_Add_Quad_VColors( unsigned long color1, unsigned long color2 );
 	void	Internal_Add_Quad_HColors( unsigned long color1, unsigned long color2 );
+#if defined(GENONLINE)
+	void	Internal_Flush_If_Full( int vertex_count, int index_count );
+	void	Internal_Add_Quad_Indicies( bool backfaced = false );
+#else
 	void	Internal_Add_Quad_Indicies( int start_vert_index, bool backfaced = false );
+#endif
 };
 
 

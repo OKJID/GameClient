@@ -38,6 +38,9 @@
 
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Module/AIUpdate.h"
+#if defined(GENONLINE)
+#include "GameLogic/Module/DeletionUpdate.h"
+#endif
 #include "GameLogic/Module/ParachuteContain.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/Object.h"
@@ -112,8 +115,18 @@ ParachuteContain::ParachuteContain( Thing *thing, const ModuleData *moduleData )
 	const ParachuteContainModuleData* d = getParachuteContainModuleData();
 	if (d)
 	{
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The sway steps per base frame, so its rate is per base frame.
+		m_pitchRate = GameLogicRandomValueReal(-d->m_pitchRateMax, d->m_pitchRateMax) * (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 		m_pitchRate = GameLogicRandomValueReal(-d->m_pitchRateMax, d->m_pitchRateMax);
+#endif
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The sway steps per base frame, so its rate is per base frame.
+		m_rollRate = GameLogicRandomValueReal(-d->m_rollRateMax, d->m_rollRateMax) * (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 		m_rollRate = GameLogicRandomValueReal(-d->m_rollRateMax, d->m_rollRateMax);
+#endif
 	}
 
 	getObject()->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_PARACHUTING ) );
@@ -385,11 +398,19 @@ UpdateSleepTime ParachuteContain::update()
 				const Real ROLL_STIFFNESS =  locomotor->getRollStiffness();
 				const Real PITCH_DAMPING = locomotor->getPitchDamping() + altitudeDamping;
 				const Real ROLL_DAMPING = locomotor->getRollDamping() + altitudeDamping;
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 09/12/2026 The sway spring is authored per base frame.
+				if (TheGameLogic->IsBaseFrame())
+				{
+#endif
 				m_pitchRate += ((-PITCH_STIFFNESS * m_pitch) + (-PITCH_DAMPING * m_pitchRate));		// spring/damper
 				m_rollRate += ((-ROLL_STIFFNESS * m_roll) + (-ROLL_DAMPING * m_rollRate));		// spring/damper
 
 				m_pitch += m_pitchRate;
 				m_roll += m_rollRate;
+#if defined(GENONLINE)
+				}
+#endif
 
 				if( m_isLandingOverrideSet )
 				{
@@ -427,10 +448,10 @@ UpdateSleepTime ParachuteContain::update()
 	// the collide system doesn't always collide us with the ground if we fall into water.
 	// so force the issue.
 	Real waterZ;
-	if (!getObject()->isEffectivelyDead()
-			&& getObject()->getLayer() == LAYER_GROUND
-			&& TheTerrainLogic->isUnderwater(paraPos->x, paraPos->y, &waterZ)
-			&& (paraPos->z - waterZ) < d->m_killWhenLandingInWaterSlop)
+	if (!getObject()->isEffectivelyDead() &&
+			getObject()->getLayer() == LAYER_GROUND &&
+			TheTerrainLogic->isUnderwater(paraPos->x, paraPos->y, &waterZ) &&
+			(paraPos->z - waterZ) < d->m_killWhenLandingInWaterSlop)
 	{
 		getObject()->kill();
 	}
@@ -465,6 +486,16 @@ void ParachuteContain::onRemoving( Object *rider )
 	const ParachuteContainModuleData* d = getParachuteContainModuleData();
 
 	// object is no longer held inside a transport
+#if defined(GENONLINE)
+	// Info: At 60Hz, a short-lived object can reach its DeletionUpdate lifetime while parachuting, then be destroyed
+	// before its delayed OCLUpdate runs after landing. Restart an expired lifetime before releasing the object.
+	static NameKeyType key_DeletionUpdate = NAMEKEY( "DeletionUpdate" );
+	DeletionUpdate *dup = (DeletionUpdate*)rider->findUpdateModule( key_DeletionUpdate );
+	if (LOGICFRAMES_PER_BASEFRAME > 1 && dup && dup->getDieFrame() <= TheGameLogic->getFrame())
+	{
+		dup->restartLifetime();
+	}
+#endif
 	rider->clearDisabled( DISABLED_HELD );
 	rider->clearStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_PARACHUTING ) );
 
@@ -505,9 +536,9 @@ void ParachuteContain::onRemoving( Object *rider )
 	// if we land in the water, we die. alas.
 	const Coord3D* riderPos = rider->getPosition();
 	Real waterZ, terrainZ;
-	if (TheTerrainLogic->isUnderwater(riderPos->x, riderPos->y, &waterZ, &terrainZ)
-			&& riderPos->z <= waterZ + d->m_killWhenLandingInWaterSlop
-			&& rider->getLayer() == LAYER_GROUND)
+	if (TheTerrainLogic->isUnderwater(riderPos->x, riderPos->y, &waterZ, &terrainZ) &&
+			riderPos->z <= waterZ + d->m_killWhenLandingInWaterSlop &&
+			rider->getLayer() == LAYER_GROUND)
 	{
 		// don't call kill(); do it manually, so we can specify DEATH_FLOODED
 		DamageInfo damageInfo;

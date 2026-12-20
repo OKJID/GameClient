@@ -47,7 +47,15 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
-#ifndef __APPLE__
+// GenOnline @fix bobtista 29/04/2026 IMEManager is a Win-only IME
+// (asian input) integration tied to ImmCreateContext / WM_IME_* messages.
+// Stub the public surface on non-Win; SDL3 will eventually provide a portable
+// composition path.
+#if !defined(_WIN32) && !defined(__APPLE__)
+#include "GameClient/IMEManager.h"
+IMEManagerInterface *TheIMEManager = nullptr;
+IMEManagerInterface *CreateIMEManagerInterface() { return nullptr; }
+#elif !defined(__APPLE__)
 
 #include "mbstring.h"
 
@@ -675,14 +683,23 @@ Bool IMEManager::serviceIMEMessage(	void *windowsHandle, UnsignedInt message,	In
 			// --------------------------------------------------------------------
 			case WM_IME_CHAR:
 			{
+#if defined(GENONLINE)
+				// Unicode windows get UTF-16, ANSI windows get the character in the ANSI code page
+				WideChar wchar = IsWindowUnicode( (HWND)windowsHandle ) ? (WideChar) (wParam & 0xffff) : convertCharToWide(wParam);
+#else
 				WideChar wchar = convertCharToWide(wParam);
+#endif
 				#ifdef DEBUG_IME
 				DEBUG_LOG(("IMM: WM_IME_CHAR - '%hc'0x%04x", wchar, wchar ));
 				#endif
 
 				if ( m_window && (wchar > 32 || wchar == VK_RETURN ))
 				{
+#if defined(GENONLINE)
+					TheWindowManager->winSendInputMsg( m_window, GWM_IME_CHAR, wchar, lParam );
+#else
 					TheWindowManager->winSendInputMsg( m_window, GWM_IME_CHAR, (wParam & 0xffff), lParam );
+#endif
 					m_result = 0;
 					return TRUE;
 				}
@@ -726,7 +743,8 @@ Bool IMEManager::serviceIMEMessage(	void *windowsHandle, UnsignedInt message,	In
 				//First remove the composition characters
 				m_composing = FALSE;
 				while (m_compositionCharsDisplayed > 0)
-				{	//if cursor has moved since start of composition, we need to move it back using backspace message
+				{
+					//if cursor has moved since start of composition, we need to move it back using backspace message
 					TheWindowManager->winSendInputMsg( m_window, GWM_CHAR, KEY_BACKSPACE, KEY_STATE_DOWN);
 					m_compositionCharsDisplayed--;
 				}
@@ -782,7 +800,8 @@ Bool IMEManager::serviceIMEMessage(	void *windowsHandle, UnsignedInt message,	In
 						m_composing = FALSE; // reset this flag before calling GWM_IME_CHAR
 
 						while (m_compositionCharsDisplayed > 0)
-						{	//if cursor has moved since start of composition, we need to move it back using backspace message
+						{
+							//if cursor has moved since start of composition, we need to move it back using backspace message
 							TheWindowManager->winSendInputMsg( m_window, GWM_CHAR, KEY_BACKSPACE, KEY_STATE_DOWN);
 							m_compositionCharsDisplayed--;
 						}
@@ -799,13 +818,15 @@ Bool IMEManager::serviceIMEMessage(	void *windowsHandle, UnsignedInt message,	In
 				}
 				else
 				if (lParam & CS_INSERTCHAR && lParam & CS_NOMOVECARET)
-				{	//we are supposed to display the composition character without moving the cursor. (it's a candidate).
+				{
+					//we are supposed to display the composition character without moving the cursor. (it's a candidate).
 					if (m_window)
 					{
 						m_composing = FALSE; // reset this flag before calling GWM_IME_CHAR
 
 						while (m_compositionCharsDisplayed > 0)
-						{	//if cursor has moved since start of composition, we need to move it back using backspace message
+						{
+							//if cursor has moved since start of composition, we need to move it back using backspace message
 							TheWindowManager->winSendInputMsg( m_window, GWM_CHAR, KEY_BACKSPACE, KEY_STATE_DOWN);
 							m_compositionCharsDisplayed--;
 						}
@@ -823,13 +844,15 @@ Bool IMEManager::serviceIMEMessage(	void *windowsHandle, UnsignedInt message,	In
 				}
 				else
 				if (lParam & GCS_COMPSTR)
-				{	//we are supposed to display the composition character without moving the cursor. (it's a candidate).
+				{
+					//we are supposed to display the composition character without moving the cursor. (it's a candidate).
 					if (m_window)
 					{
 						m_composing = FALSE; // reset this flag before calling GWM_IME_CHAR
 
 						while (m_compositionCharsDisplayed > 0)
-						{	//if cursor has moved since start of composition, we need to move it back using backspace message
+						{
+							//if cursor has moved since start of composition, we need to move it back using backspace message
 							TheWindowManager->winSendInputMsg( m_window, GWM_CHAR, KEY_BACKSPACE, KEY_STATE_DOWN);
 							m_compositionCharsDisplayed--;
 						}
@@ -948,7 +971,8 @@ Bool IMEManager::serviceIMEMessage(	void *windowsHandle, UnsignedInt message,	In
 					case IMN_SETCOMPOSITIONFONT:     //This message is sent when the font of the input context is updated.
 					case IMN_SETCOMPOSITIONWINDOW:   //This message is sent when the style or position of the composition window is updated.
 					case IMN_PRIVATE:                //This message is for your own use, it seems.
-*/				default:
+*/
+				default:
 						m_result =  1;
 						return TRUE;
 				}
@@ -1433,7 +1457,7 @@ void IMEManager::updateCandidateList( Int candidateFlags  )
 
 						for( i=0; i < m_candidateCount; i++ )
 						{
-							Char *string = (Char*) ((UnsignedInt) clist + (UnsignedInt) clist->dwOffset[i]);
+							Char *string = (Char*) ((UnsignedByte*) clist + clist->dwOffset[i]);
 							if ( unicode )
 							{
 								m_candidateString[i].set( (WideChar *) string);

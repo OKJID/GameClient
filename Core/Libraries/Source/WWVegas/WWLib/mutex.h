@@ -20,10 +20,7 @@
 
 #include "always.h"
 #include "thread.h"
-
-#if !(defined(_MSC_VER) && _MSC_VER < 1300)
-#include <atomic>
-#endif
+#include <Utility/atomic_adapter.h>
 
 // Always use mutex or critical section when accessing the same data from multiple threads!
 
@@ -81,10 +78,14 @@ public:
 
 class CriticalSectionClass
 {
+#if defined(GENONLINE)
 	// Inline storage for CRITICAL_SECTION to avoid heap allocation entirely.
 	// CRITICAL_SECTION is 40 bytes on x64 and 24 bytes on x86; 40 bytes with
 	// 8-byte alignment is sufficient for both platforms.
 	alignas(8) char handle[40];
+#else
+	void* handle;
+#endif
 	unsigned locked;
 
 	// Lock and unlock are private so that you can't use them directly. Use LockClass as a sentry instead!
@@ -118,21 +119,9 @@ public:
 
 class FastCriticalSectionClass
 {
-#if defined(_MSC_VER) && _MSC_VER < 1300
-	// TheSuperHackers @info Mauller 30/03/2025 Added volatile to prevent reordering of critical sections if inlined
-	volatile unsigned Flag;
-#else
-	std::atomic_flag Flag{};
-#endif
+	std::atomic_flag Flag;
 
 public:
-	// Name can (and usually should) be nullptr. Use name only if you wish to create a globally unique mutex
-	FastCriticalSectionClass()
-#if defined(_MSC_VER) && _MSC_VER < 1300
-		: Flag(0)
-#endif
-	{}
-
 	class LockClass
 	{
 		FastCriticalSectionClass& cs;
@@ -149,53 +138,25 @@ public:
 
 	private:
 
-    void lock() {
+		void lock()
+		{
+			while (cs.Flag.test_and_set(std::memory_order_acq_rel))
+			{
 #if defined(_MSC_VER) && _MSC_VER < 1300
-		  volatile unsigned& nFlag=cs.Flag;
-
-		  #define ts_lock _emit 0xF0
-		  assert(((unsigned)&nFlag % 4) == 0);
-
-      // I'm terribly sorry for these emits in here but
-      // VC won't inline any functions that have labels in them...
-
-      // Had to remove the emits back to normal
-      // ASM statements because sometimes the jump
-      // would be 1 byte off....
-
-		  __asm mov ebx, [nFlag]
-		  __asm ts_lock
-		  __asm bts dword ptr [ebx], 0
-		  __asm jnc BitSet
-      //__asm _emit 0x73
-      //__asm _emit 0x0f
-
-		  The_Bit_Was_Previously_Set_So_Try_Again:
-		    ThreadClass::Switch_Thread();
-		  __asm mov ebx, [nFlag]
-		  __asm ts_lock
-		  __asm bts dword ptr [ebx], 0
-		  __asm jc  The_Bit_Was_Previously_Set_So_Try_Again
-      //_asm _emit 0x72
-      //_asm _emit 0xf1
-
-      BitSet:
-        ;
+				ThreadClass::Switch_Thread();
 #else
-        while (cs.Flag.test_and_set(std::memory_order_acq_rel)) {
-            cs.Flag.wait(true, std::memory_order_relaxed);
-        }
+				cs.Flag.wait(true, std::memory_order_relaxed);
 #endif
-    }
+			}
+		}
 
-    void unlock() {
-#if defined(_MSC_VER) && _MSC_VER < 1300
-      cs.Flag=0;
-#else
-      cs.Flag.clear(std::memory_order_release);
-      cs.Flag.notify_one();
+		void unlock()
+		{
+			cs.Flag.clear(std::memory_order_release);
+#if !(defined(_MSC_VER) && _MSC_VER < 1300)
+			cs.Flag.notify_one();
 #endif
-    }
+		}
 
 		LockClass &operator=(const LockClass&);
     LockClass(const LockClass&);

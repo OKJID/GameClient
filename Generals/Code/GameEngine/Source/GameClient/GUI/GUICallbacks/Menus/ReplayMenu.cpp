@@ -31,11 +31,13 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 
-#include "Lib/BaseType.h"
 #include "Common/FileSystem.h"
 #include "Common/GameEngine.h"
 #include "Common/GameState.h"
 #include "Common/Recorder.h"
+#if defined(GENONLINE)
+#include "Common/StatsExporter.h"
+#endif
 #include "Common/version.h"
 #include "GameClient/WindowLayout.h"
 #include "GameClient/Gadget.h"
@@ -48,6 +50,9 @@
 #include "GameClient/Mouse.h"
 #include "GameClient/GameText.h"
 #include "GameClient/GameWindowTransitions.h"
+#if defined(GENONLINE)
+#include "GameClient/GenOnlineListView.h"
+#endif
 
 typedef UnicodeString ReplayName;
 typedef UnicodeString TooltipString;
@@ -107,10 +112,7 @@ UnicodeString GetReplayFilenameFromListbox(GameWindow *listbox, Int index)
 
 static Bool readReplayMapInfo(const AsciiString& filename, RecorderClass::ReplayHeader &header, ReplayGameInfo &info, const MapMetaData *&mapData)
 {
-	header.forPlayback = FALSE;
-	header.filename = filename;
-
-	if (TheRecorder != nullptr && TheRecorder->readReplayHeader(header))
+	if (TheRecorder != nullptr && TheRecorder->readReplayHeader(header, filename, FALSE))
 	{
 		if (ParseAsciiStringToGameInfo(&info, header.gameOptions))
 		{
@@ -162,8 +164,7 @@ static UnicodeString createMapName(const AsciiString& filename, const ReplayGame
 	{
 		// TheSuperHackers @bugfix helmutbuhler 08/03/2025 Just use the filename.
 		// Displaying a long map path string would break the map list gui.
-		const char* filename = info.getMap().reverseFind('\\');
-		mapName.translate(filename ? filename + 1 : info.getMap());
+		mapName.translate(getFileName(info.getMap().str()));
 	}
 	else
 	{
@@ -197,6 +198,15 @@ static void showReplayTooltip(GameWindow* window, WinInstanceData* instData, Uns
 	else
 		TheMouse->setCursorTooltip(UnicodeString::TheEmptyString);
 }
+
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 11/12/2026 The search finds a replay by its players, which only its tooltip shows.
+static UnicodeString replaySearchText(GameWindow *listbox, Int row)
+{
+	ReplayTooltipMap::const_iterator it = replayTooltipCache.find(GetReplayFilenameFromListbox(listbox, row));
+	return it != replayTooltipCache.end() ? it->second : UnicodeString::TheEmptyString;
+}
+#endif
 
 static UnicodeString buildReplayTooltip(RecorderClass::ReplayHeader header, ReplayGameInfo info)
 {
@@ -278,7 +288,7 @@ void PopulateReplayFileListbox(GameWindow *listbox)
 	for (it = replayFilenames.begin(); it != replayFilenames.end(); ++it)
 	{
 		// just want the filename
-		asciistr.set((*it).reverseFind('\\') + 1);
+		asciistr.set(getFileName((*it).str()));
 
 		RecorderClass::ReplayHeader header;
 		ReplayGameInfo info;
@@ -294,6 +304,10 @@ void PopulateReplayFileListbox(GameWindow *listbox)
 			// TheSuperHackers @tweak Caball009 07/02/2026 Display both time and date instead of only time.
 			const UnicodeString displayTimeBuffer = getUnicodeTimeBuffer(header.timeVal);
 			const UnicodeString displayDateBuffer = getUnicodeDateBuffer(header.timeVal);
+#if defined(GENONLINE)
+			const UnsignedInt timeKey = GenOnlineListViewTimeKey(header.timeVal.wYear, header.timeVal.wMonth, header.timeVal.wDay,
+				header.timeVal.wHour, header.timeVal.wMinute, header.timeVal.wSecond);
+#endif
 
 			// version (no-op)
 
@@ -357,12 +371,27 @@ void PopulateReplayFileListbox(GameWindow *listbox)
 
 			// TheSuperHackers @info Caball009 09/02/2026 Original replay menu has 4 columns; the code now supports a future 5-column layout.
 			// If there aren't two columns for time and date, concatenate them for a single column.
+#if defined(GENONLINE)
+			// GenOnline @tweak arcticdolphin 11/12/2026 The GenOnline layout shows name, map and date, like the saved games.
+			if (columns == 3)
+			{
+				UnicodeString displayDateTimeBuffer;
+				displayDateTimeBuffer.format(L"%s %s", displayTimeBuffer.str(), displayDateBuffer.str());
+				GadgetListBoxAddEntryText(listbox, mapStr, mapColor, insertionIndex, 1);
+				GadgetListBoxAddEntryText(listbox, displayDateTimeBuffer, color, insertionIndex, 2);
+				GadgetListBoxSetItemData(listbox, (void *)(uintptr_t)timeKey, insertionIndex, 2);
+			}
+			else
+#endif
 			if (columns == 4)
 			{
 				UnicodeString displayDateTimeBuffer;
 				displayDateTimeBuffer.format(L"%s %s", displayTimeBuffer.str(), displayDateBuffer.str());
 
 				GadgetListBoxAddEntryText(listbox, displayDateTimeBuffer, color, insertionIndex, 1);
+#if defined(GENONLINE)
+				GadgetListBoxSetItemData(listbox, (void *)(uintptr_t)timeKey, insertionIndex, 1);
+#endif
 				GadgetListBoxAddEntryText(listbox, header.versionString, color, insertionIndex, 2);
 				GadgetListBoxAddEntryText(listbox, mapStr, mapColor, insertionIndex, 3);
 			}
@@ -370,6 +399,10 @@ void PopulateReplayFileListbox(GameWindow *listbox)
 			{
 				GadgetListBoxAddEntryText(listbox, displayTimeBuffer, color, insertionIndex, 1);
 				GadgetListBoxAddEntryText(listbox, displayDateBuffer, color, insertionIndex, 2);
+#if defined(GENONLINE)
+				GadgetListBoxSetItemData(listbox, (void *)(uintptr_t)timeKey, insertionIndex, 1);
+				GadgetListBoxSetItemData(listbox, (void *)(uintptr_t)timeKey, insertionIndex, 2);
+#endif
 				GadgetListBoxAddEntryText(listbox, header.versionString, color, insertionIndex, 3);
 				GadgetListBoxAddEntryText(listbox, mapStr, mapColor, insertionIndex, 4);
 			}
@@ -384,6 +417,9 @@ void PopulateReplayFileListbox(GameWindow *listbox)
 		}
 	}
 	GadgetListBoxSetSelected(listbox, 0);
+#if defined(GENONLINE)
+	GenOnlineListViewRefresh(listbox, 0);
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -405,6 +441,32 @@ void ReplayMenuInit( WindowLayout *layout, void *userData )
 	buttonLoad = TheWindowManager->winGetWindowFromId( parentReplayMenu, buttonLoadID );
 	buttonBack = TheWindowManager->winGetWindowFromId( parentReplayMenu, buttonBackID );
 	listboxReplayFiles = TheWindowManager->winGetWindowFromId( parentReplayMenu, listboxReplayFilesID );
+#if defined(GENONLINE)
+	{
+		static const GenOnlineListColumn columns3[] = { { "GUI:GOHeaderName", L"Name" }, { "GUI:GOHeaderMap", L"Map" },
+			{ "GUI:GOHeaderDate", L"Date" } };
+		static const GenOnlineListColumn columns4[] = { { "GUI:GOHeaderName", L"Name" }, { "GUI:GOHeaderDate", L"Date" },
+			{ "GUI:GOHeaderVersion", L"Version" }, { "GUI:GOHeaderMap", L"Map" } };
+		static const GenOnlineListColumn columns5[] = { { "GUI:GOHeaderName", L"Name" }, { "GUI:GOHeaderTime", L"Time" },
+			{ "GUI:GOHeaderDate", L"Date" }, { "GUI:GOHeaderVersion", L"Version" }, { "GUI:GOHeaderMap", L"Map" } };
+		// newest first, like the saved games
+		switch (GadgetListBoxGetNumColumns(listboxReplayFiles))
+		{
+		case 3:
+			GenOnlineListViewAttach(listboxReplayFiles, columns3, ARRAY_SIZE(columns3), "GUI:GOSearchReplaysHint", L"Search replays...", TRUE, 2, TRUE);
+			GenOnlineListViewSetExtraText(replaySearchText);
+			break;
+		case 5:
+			GenOnlineListViewAttach(listboxReplayFiles, columns5, ARRAY_SIZE(columns5), "GUI:GOSearchReplaysHint", L"Search replays...", TRUE, 2, TRUE);
+			GenOnlineListViewSetExtraText(replaySearchText);
+			break;
+		default:
+			GenOnlineListViewAttach(listboxReplayFiles, columns4, ARRAY_SIZE(columns4), "GUI:GOSearchReplaysHint", L"Search replays...", TRUE, 1, TRUE);
+			GenOnlineListViewSetExtraText(replaySearchText);
+			break;
+		}
+	}
+#endif
 	listboxReplayFiles->winSetTooltipFunc(showReplayTooltip);
 	buttonDelete = TheWindowManager->winGetWindowFromId( parentReplayMenu, buttonDeleteID );
 	buttonCopy = TheWindowManager->winGetWindowFromId( parentReplayMenu, buttonCopyID );
@@ -454,6 +516,9 @@ void ReplayMenuInit( WindowLayout *layout, void *userData )
 //-------------------------------------------------------------------------------------------------
 void ReplayMenuShutdown( WindowLayout *layout, void *userData )
 {
+#if defined(GENONLINE)
+	GenOnlineListViewDetach();
+#endif
 
 	Bool popImmediate = *(Bool *)userData;
 	if( popImmediate )
@@ -832,6 +897,15 @@ void deleteReplay()
 		errorStr.translate(translate);
 		MessageBoxOk(TheGameText->fetch("GUI:Error"),errorStr, nullptr);
 	}
+#if defined(GENONLINE)
+	else
+	{
+		// GenOnline @feature arcticdolphin 21/11/2026 A deleted replay takes its stats file with it
+		AsciiString statsPath;
+		StatsExporterGetStatsPathForReplay(statsPath, filename);
+		DeleteFile(statsPath.str());
+	}
+#endif
 	//Load the listbox shiznit
 	GadgetListBoxReset(listboxReplayFiles);
 	PopulateReplayFileListbox(listboxReplayFiles);
@@ -863,7 +937,7 @@ void copyReplay()
 	newFilename.concat(translate);
 	if(CopyFile(filename.str(),newFilename.str(), FALSE) == 0)
 	{
-		wchar_t buffer[1024];
+		WideChar buffer[1024];
 		FormatMessageW( FORMAT_MESSAGE_FROM_SYSTEM, nullptr, GetLastError(), 0, buffer, ARRAY_SIZE(buffer), nullptr);
 		UnicodeString errorStr;
 		errorStr.set(buffer);

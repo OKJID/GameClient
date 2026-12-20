@@ -30,8 +30,6 @@
  *                                                                                             *
  *                    $Revision:: 6                                                           $*
  *                                                                                             *
- *---------------------------------------------------------------------------------------------*
- * Functions:                                                                                  *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #pragma once
@@ -43,6 +41,16 @@
 #include "WWLib/wwstring.h"
 #include "WWLib/win.h"
 
+#if !defined(_WIN32) && !defined(__APPLE__)
+// GenOnline @fix bobtista 24/07/2026 Forward-declare the FreeType handle
+// types (both are pointers) so this public header does not pull in <ft2build.h>.
+// Consumers of the WW3D2 headers (e.g. GameEngineDevice) do not link FreeType's
+// include directory; the real FreeType headers are included in render2dsentence.cpp
+// where the FT_Library / FT_Face objects are actually used.
+typedef struct FT_LibraryRec_ *FT_Library;
+typedef struct FT_FaceRec_    *FT_Face;
+#endif
+
 /*
 ** FontCharsClass
 */
@@ -51,22 +59,47 @@ class	SurfaceClass;
 //
 //	Private data structures
 //
+// GenOnline @bugfix bobtista 07/08/2026 Width is the glyph bitmap width and
+// Advance is the pen advance. They are equal on Windows, where GDI reports one
+// extent, but differ on backends that must widen the bitmap to fit ink that
+// overhangs the advance. Spacing text by Width there made per-glyph pen advances
+// vary within a proportional font whose digits are actually tabular.
 class FontCharsClassCharDataStruct
 {
 	W3DMPO_CODE(FontCharsClassCharDataStruct)
 public:
 	WCHAR				Value;
 	short				Width;
-	uint16 *		Buffer;
+#if defined(GENONLINE)
+	short				LeftOffset; // GenOnline @bugfix arcticdolphin 08/11/2026 Columns of left overhang stored before the glyph origin.
+#endif
+	short				Advance;
+	uint8 *			Buffer;
 };
 
-enum { CHAR_BUFFER_LEN		= 32768 };
+// TheSuperHackers @tweak Glyph blocks are sized from the font's own glyph cell so that both the
+// relative waste and the allocation count stay bounded at any point size. GLYPH_BLOCK_MIN_BYTES
+// holds as many glyphs as the original fixed 64KB block did at one texel (2 bytes) per pixel,
+// which keeps Arial up to roughly 19 point at the original density. GLYPH_BLOCK_MAX_BYTES
+// bounds the allocation count for very large fonts, and only engages for Arial above roughly 80 point.
+enum
+{
+	GLYPH_BLOCK_MIN_BYTES = 32768,
+	GLYPH_BLOCK_MAX_BYTES = 524288,
+	GLYPH_BLOCK_TARGET_CELLS = 16
+};
 
 class FontCharsBuffer
 {
-	W3DMPO_CODE(FontCharsBuffer)
 public:
-	uint16			Buffer[CHAR_BUFFER_LEN];
+	FontCharsBuffer() : Length( 0 ), Buffer( nullptr ) {}
+	FontCharsBuffer( int length, uint8 *buffer ) : Length( length ), Buffer( buffer ) {}
+
+	bool operator== (const FontCharsBuffer &src) const { return Length == src.Length && Buffer == src.Buffer; }
+	bool operator!= (const FontCharsBuffer &src) const { return !(*this == src); }
+
+	int				Length;
+	uint8 *			Buffer;
 };
 
 
@@ -94,6 +127,19 @@ public:
 
 	void	Blit_Char( WCHAR ch, uint16 *dest_ptr, int dest_stride, int x, int y );
 
+	void	Free_Glyph_Cache();
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 08/11/2026 Retail UI faces resolve to the registered GO UI font while this is on.
+	static void	Set_UI_Font_Substitution( bool enable );
+#if !defined(_WIN32)
+	// GenOnline @feature bobtista 07/12/2026 Off Windows the GO UI font files register here, and CoreText or FreeType creates the substituted faces from their bytes.
+	static bool	Register_UI_Font_Data( const char *face, int weight, const void *data, int size );
+#endif
+	int	Get_Char_Ascent()			{ return CharAscent; }
+	// GenOnline @tweak arcticdolphin 02/12/2026 The accent room above the capitals, so a label can centre on its capitals.
+	int	Get_Char_Internal_Leading()	{ return CharInternalLeading; }
+#endif
+
 private:
 
 	//
@@ -104,6 +150,7 @@ private:
 	const FontCharsClassCharDataStruct *	Store_GDI_Char( WCHAR ch );
 	void							Update_Current_Buffer( int char_width );
 	const FontCharsClassCharDataStruct	*	Get_Char_Data( WCHAR ch );
+	const FontCharsClass *			Get_Char_Font( WCHAR ch ) const;
 
 	void							Grow_Unicode_Array( WCHAR ch );
 	void							Free_Character_Arrays();
@@ -112,12 +159,16 @@ private:
 	//	Private member data
 	//
 	StringClass							Name;
-	DynamicVectorClass<FontCharsBuffer*>	BufferList;
+	DynamicVectorClass<FontCharsBuffer>	BufferList;
 	int									CurrPixelOffset;
 	int									CharHeight;
 	int									CharAscent;
 	int									CharOverhang;
 	int									PixelOverlap;
+	int									GlyphBitmapWidth; // extents of the GDI scratch bitmap, derived from the font metrics
+	int									GlyphBitmapHeight;
+	int									GlyphCellBytes; // worst case bytes for one glyph of this font
+	int									GlyphBlockBytes; // size the glyph blocks ramp up to
 	int									PointSize;
 	StringClass							GDIFontName;
 	HFONT									OldGDIFont;
@@ -127,12 +178,44 @@ private:
 	uint8 *								GDIBitmapBits;
 	int									GDIBitmapStride;
 	HDC									MemDC;
+#if !defined(_WIN32) && !defined(__APPLE__)
+	FT_Library							FTLibrary;
+	FT_Face								FTFace;
+#endif
 	FontCharsClassCharDataStruct *					ASCIICharArray[256];
 	FontCharsClassCharDataStruct **					UnicodeCharArray;
 	uint16								FirstUnicodeChar;
 	uint16								LastUnicodeChar;
 	bool									IsBold;
+#if defined(GENONLINE)
+	bool									IsUIFont; // GenOnline @bugfix arcticdolphin 08/11/2026 Set when a retail face resolved to the GO UI font.
+	int									CharInternalLeading = 0;
+#if !defined(_WIN32)
+	int									UIFontDataIndex = -1;
+#endif
+#endif
 };
+
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 01/12/2026 Private use characters in a sentence change the colour of the text after them.
+enum
+{
+	SENTENCE_SPAN_COLOR = 0xE000, // Three SENTENCE_SPAN_CHANNEL plus value characters for red, green and blue follow it.
+	SENTENCE_SPAN_RESET = 0xE001, // The text after it takes the colour and style the sentence is drawn with.
+	SENTENCE_SPAN_STYLE = 0xE002, // One SENTENCE_SPAN_CHANNEL plus SENTENCE_STYLE flags character follows it.
+	SENTENCE_SPAN_CHANNEL = 0xE100,
+};
+
+enum
+{
+	SENTENCE_STYLE_SMALL = 1, // Drawn with the small span font on the baseline of the line.
+	SENTENCE_STYLE_BOLD = 2, // Drawn with the bold span font.
+	SENTENCE_STYLE_BOX = 4, // Outlined in its span colour.
+};
+
+// The number of characters of the span marker at the start of text, or 0 when text does not start with one.
+int Sentence_Span_Length( const WCHAR *text );
+#endif
 
 /*
 ** Render2DSentenceClass
@@ -149,6 +232,15 @@ public:
 
 	FontCharsClass *	Peek_Font()						{ return Font; }
 	void	Set_Font( FontCharsClass *font );
+#if defined(GENONLINE)
+	// Fonts of the small and bold span styles, a style without its font draws with the sentence font.
+	void	Set_Span_Fonts( FontCharsClass *small_font, FontCharsClass *bold_font );
+	bool	Has_Span_Fonts() const						{ return SmallFont != nullptr || BoldFont != nullptr; }
+	// Outlines of the boxed spans in screen coordinates from the last Draw_Sentence with span colours.
+	int	Get_Box_Count() const							{ return Boxes.Count (); }
+	const RectClass &	Get_Box_Rect( int index )	{ return Boxes[index].Rect; }
+	uint32	Get_Box_Color( int index )				{ return Boxes[index].Color; }
+#endif
 
 	void	Set_Location( const Vector2 & loc );
 	void	Set_Base_Location( const Vector2 & loc );
@@ -189,15 +281,18 @@ public:
 	//	Sentence control
 	//
 	void	Build_Sentence (const WCHAR *text, int *hkX, int *hkY);
+#if defined(GENONLINE)
+	void	Draw_Sentence (uint32 color = 0xFFFFFFFF, bool useSpanColors = false);
+#else
 	void	Draw_Sentence (uint32 color = 0xFFFFFFFF);
+#endif
+	bool	Has_Sentence_Data () const						{ return SentenceData.Count () > 0; }
 
 	//
 	//	Texture hint
 	//
 	void	Set_Texture_Size_Hint( int hint )				{ TextureSizeHint = hint; }
 	int	Get_Texture_Size_Hint() const				{ return TextureSizeHint; }
-
-	void	Set_Mono_Spaced( bool onoff )						{ MonoSpaced = onoff; }
 
 private:
 
@@ -208,10 +303,27 @@ private:
 		SurfaceClass *		Surface;
 		RectClass			ScreenRect;
 		RectClass			UVRect;
+#if defined(GENONLINE)
+		uint32				SpanColor; // Zero when the chunk takes the colour the sentence is drawn with.
+		int					SpanStyle;
+		RectClass			BoxRect; // Outline of a boxed chunk in the coordinates of ScreenRect.
+#endif
 
 		bool operator== (const SentenceDataStruct &src)	{ return false; }
 		bool operator!= (const SentenceDataStruct &src)	{ return true; }
 	};
+
+#if defined(GENONLINE)
+	struct BoxStruct {
+		RectClass			Rect;
+		uint32				Color;
+
+		bool operator== (const BoxStruct &src)	{ return false; }
+		bool operator!= (const BoxStruct &src)	{ return true; }
+	};
+
+	FontCharsClass *	Span_Font () const;
+#endif
 
 	struct PendingSurfaceStruct {
 		SurfaceClass *								Surface;
@@ -254,7 +366,6 @@ private:
 	int													CurrTextureSize;
 	int													TextureSizeHint;
 	SurfaceClass *							CurSurface;
-	bool												MonoSpaced;
 	float												WrapWidth;
 	bool												Centered;			// Determines whether or not to center each line
 	RectClass										ClipRect;
@@ -262,9 +373,15 @@ private:
 	bool												IsClippedEnabled;
 	bool												ParseHotKey;
 	bool												useHardWordWrap;
+#if defined(GENONLINE)
+	uint32											CurrentSpanColor;
+	int													CurrentSpanStyle;
+	FontCharsClass *						SmallFont;
+	FontCharsClass *						BoldFont;
+	DynamicVectorClass<BoxStruct>				Boxes;
+#endif
 
 	uint16 *										LockedPtr;
 	int													LockedStride;
-	TextureClass *							CurTexture;
 	ShaderClass									Shader;
 };

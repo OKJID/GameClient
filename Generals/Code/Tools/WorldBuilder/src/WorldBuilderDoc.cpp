@@ -56,6 +56,8 @@
 #include "wbview.h"
 #include "WHeightMapEdit.h"
 #include "WorldBuilderDoc.h"
+#include "SystemMaps.h"
+#include "WorldBuilderPlatform.h"
 #include "WorldBuilderView.h"
 #include "MapPreview.h"
 
@@ -330,7 +332,8 @@ void CWorldBuilderDoc::Serialize(CArchive& ar)
 			pStrm->absoluteSeek(0);
 			try {
 				DataChunkInput file( pStrm );
-				if (file.isValidFileType()) {	// Backwards compatible files aren't valid data chunk files.
+				if (file.isValidFileType()) {
+					// Backwards compatible files aren't valid data chunk files.
 					// Read the waypoints.
 					file.registerParser( "WaypointsList", AsciiString::TheEmptyString, ParseWaypointDataChunk );
 					if (!file.parse(this)) {
@@ -618,7 +621,7 @@ void CWorldBuilderDoc::OnJumpToGame()
 	try {
 		DoFileSave();
 		CString filename;
-		DEBUG_LOG(("strTitle=%s strPathName=%s", m_strTitle, m_strPathName));
+		DEBUG_LOG(("strTitle=%s strPathName=%s", static_cast<const char*>(m_strTitle), static_cast<const char*>(m_strPathName)));
 		if (strstr(m_strPathName, TheGlobalData->getPath_UserData().str()) != nullptr)
 			filename.Format("%sMaps\\%s", TheGlobalData->getPath_UserData().str(), static_cast<const char*>(m_strTitle));
 		else
@@ -657,6 +660,18 @@ BOOL CWorldBuilderDoc::DoFileSave()
 	return TRUE;
 }
 
+static Bool confirmOfficialMapName()
+{
+	const AsciiString mapName = MapObject::getWorldDict()->getAsciiString(TheKey_mapName);
+	const AsciiString officialName = SystemMaps::getOfficialGameName(mapName);
+	if (officialName.isEmpty())
+		return true;
+
+	CString warn;
+	warn.Format(IDS_OFFICIAL_TITLE_HIDDEN, mapName.str(), officialName.str());
+	return ::AfxMessageBox(warn, MB_YESNO) == IDYES;
+}
+
 BOOL CWorldBuilderDoc::DoSave(LPCTSTR lpszPathName, BOOL bReplace)
 	// Save the document data to a file
 	// lpszPathName = path name where to save document file
@@ -665,6 +680,10 @@ BOOL CWorldBuilderDoc::DoSave(LPCTSTR lpszPathName, BOOL bReplace)
 	// if 'bReplace' is TRUE will change file name if successful (SaveAs)
 	// if 'bReplace' is FALSE will not change path name (SaveCopyAs)
 {
+	// TheSuperHackers @feature Okladnoj 25/10/2026 Every save first warns when the map name hides the map behind an official one.
+	if (!confirmOfficialMapName())
+		return FALSE;
+
 	CString newName = lpszPathName;
 	if (newName.IsEmpty())
 	{
@@ -993,7 +1012,8 @@ void CWorldBuilderDoc::OnTsCanonical()
 
 		WorldHeightMapEdit *htMapEditCopy = GetHeightMap()->duplicate();
 		if (htMapEditCopy == nullptr) return;
-		if (htMapEditCopy->optimizeTiles()) {  // does all the work.
+		if (htMapEditCopy->optimizeTiles()) {
+			// does all the work.
 			IRegion2D partialRange = {0,0,0,0};
 			updateHeightMap(htMapEditCopy, false, partialRange);
 			WBDocUndoable *pUndo = new WBDocUndoable(this, htMapEditCopy);
@@ -1031,7 +1051,8 @@ void CWorldBuilderDoc::OnFileResize()
 	if (htMapEditCopy == nullptr) return;
 	Coord3D objOffset;
 	if (htMapEditCopy->resize(hi.xExtent, hi.yExtent, hi.initialHeight, hi.borderWidth,
-		hi.anchorTop, hi.anchorBottom, hi.anchorLeft, hi.anchorRight, &objOffset)) {  // does all the work.
+		hi.anchorTop, hi.anchorBottom, hi.anchorLeft, hi.anchorRight, &objOffset)) {
+			// does all the work.
 		WBDocUndoable *pUndo = new WBDocUndoable(this, htMapEditCopy, &objOffset);
 		this->AddAndDoUndoable(pUndo);
 		REF_PTR_RELEASE(pUndo); // belongs to this now.
@@ -1059,7 +1080,8 @@ void CWorldBuilderDoc::OnTsRemap()
 	if (m_heightMap) {
 		WorldHeightMapEdit *htMapEditCopy = GetHeightMap()->duplicate();
 		if (htMapEditCopy == nullptr) return;
-		if (htMapEditCopy->remapTextures()) {  // does all the work.
+		if (htMapEditCopy->remapTextures()) {
+			// does all the work.
 			IRegion2D partialRange = {0,0,0,0};
 			updateHeightMap(htMapEditCopy, false, partialRange);
 			WBDocUndoable *pUndo = new WBDocUndoable(this, htMapEditCopy);
@@ -1188,6 +1210,11 @@ BOOL CWorldBuilderDoc::OnNewDocument()
 	hi.xExtent = AfxGetApp()->GetProfileInt("GameOptions", "Default Map X-size", 100);
 	hi.yExtent = AfxGetApp()->GetProfileInt("GameOptions", "Default Map Y-size", 100);
 	hi.borderWidth = AfxGetApp()->GetProfileInt("GameOptions", "Default Map Border", 30);
+	if (!WorldHeightMapEdit::isValidPlayableMapSize(hi.xExtent, hi.yExtent, hi.borderWidth)) {
+		hi.xExtent = 100;
+		hi.yExtent = 100;
+		hi.borderWidth = 30;
+	}
 	hi.forResize = false;
 	if (!firstTime) {
 		CString label;
@@ -1348,7 +1375,7 @@ BOOL CWorldBuilderDoc::OnOpenDocument(LPCTSTR lpszPathName)
 	// clear out map-specific text
 	TheGameText->reset();
 	AsciiString s = lpszPathName;
-	const char* lastSep = s.reverseFind('\\');
+	const char* lastSep = getLastPathSeparator(s.str());
 	if (lastSep != nullptr)
 	{
 		s.truncateTo(lastSep - s.str() + 1);
@@ -1358,16 +1385,18 @@ BOOL CWorldBuilderDoc::OnOpenDocument(LPCTSTR lpszPathName)
 	TheGameText->initMapStringFile(s);
 
 	WbApp()->setCurrentDirectory(AsciiString(buf));
-	::GetModuleFileName(nullptr, buf, sizeof(buf));
-	if (char *pEnd = strrchr(buf, '\\')) {
-		*pEnd = 0;
-	}
-	::SetCurrentDirectory(buf);
+	WorldBuilderRestoreWorkingDirectory();
 
 	if (!CDocument::OnOpenDocument(lpszPathName))
 		return FALSE;
 
 	Create3DView();
+
+	// TheSuperHackers @feature Okladnoj 25/10/2026 A fresh copy of a system map drops the official map name, so the game lists it under its file name.
+	if (WbApp()->isOpeningSystemMapCopy()) {
+		MapObject::getWorldDict()->setAsciiString(TheKey_mapName, AsciiString::TheEmptyString);
+		OnSaveDocument(lpszPathName);
+	}
 
 	return TRUE;
 }
@@ -2048,6 +2077,7 @@ static void writeRawDict( FILE *theLogFile, const char* nm, const Dict* d )
 		Dict::DataType t = d->getNthType(i);
 
 		const char* typenames[] = { "Bool", "int", "float", "ascii", "unicode" };
+		static_assert(ARRAY_SIZE(typenames) == Dict::DICT_TYPE_COUNT, "Incorrect array size");
 		fprintf(theLogFile, "Entry %d is %s: %s = ",i,typenames[t], kname.str());
 
 		switch(t)
@@ -2093,6 +2123,7 @@ void CWorldBuilderDoc::OnDumpDocToText()
 {
 	MapObject *pMapObj = nullptr;
 	const char* vetStrings[] = {"Green", "Regular", "Veteran", "Elite"};
+	static_assert(ARRAY_SIZE(vetStrings) == LEVEL_COUNT, "Incorrect array size");
 	const char* aggroStrings[] = {"Passive", "Normal", "Guard", "Hunt", "Aggressive", "Sleep"};
 	AsciiString noOwner = "No Owner";
 	static FILE *theLogFile = nullptr;
@@ -2100,7 +2131,7 @@ void CWorldBuilderDoc::OnDumpDocToText()
 	try {
 		char curbuf[_MAX_PATH];
 		GetModuleFileName(nullptr, curbuf, sizeof(curbuf));
-		if (char *pEnd = strrchr(curbuf, '\\'))
+		if (char *pEnd = getLastPathSeparator(curbuf))
 		{
 			*(pEnd + 1) = 0;
 		}
@@ -2558,7 +2589,8 @@ void CWorldBuilderDoc::OnRemoveclifftexmapping()
 
 			WorldHeightMapEdit *htMapEditCopy = GetHeightMap()->duplicate();
 			if (htMapEditCopy == nullptr) return;
-			if (htMapEditCopy->removeCliffMapping()) {  // does all the work.
+			if (htMapEditCopy->removeCliffMapping()) {
+				// does all the work.
 				IRegion2D partialRange = {0,0,0,0};
 				updateHeightMap(htMapEditCopy, false, partialRange);
 				WBDocUndoable *pUndo = new WBDocUndoable(this, htMapEditCopy);

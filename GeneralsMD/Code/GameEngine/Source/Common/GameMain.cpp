@@ -31,6 +31,10 @@
 #include "Common/FramePacer.h"
 #include "Common/GameEngine.h"
 #include "Common/ReplaySimulation.h"
+#include "ICU/IcuLoader.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineBotRunner.h"
+#endif
 
 
 /**
@@ -45,13 +49,18 @@ Int GameMain()
 	TheGameEngine = CreateGameEngine();
 	TheGameEngine->init();
 
-	if (TheGlobalData->m_exportStats && (!TheGlobalData->m_headless || TheGlobalData->m_simulateReplays.empty()))
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 21/11/2026 -exportStats also records live games, only a headless run without a replay is an error
+	if (TheGlobalData->m_exportStats && TheGlobalData->m_headless && TheGlobalData->m_simulateReplays.empty())
 	{
-		printf("ERROR: -exportStats requires headless replay mode (-headless -replay <file>).\n");
+		printf("ERROR: -exportStats with -headless requires a replay to simulate (-replay <file>).\n");
 		fflush(stdout);
 		exitcode = 1;
 	}
 	else if (!TheGlobalData->m_simulateReplays.empty())
+#else
+	if (!TheGlobalData->m_simulateReplays.empty())
+#endif
 	{
 		exitcode = ReplaySimulation::simulateReplays(TheGlobalData->m_simulateReplays, TheGlobalData->m_simulateReplayJobs);
 	}
@@ -59,6 +68,9 @@ Int GameMain()
 	{
 		// run it
 		TheGameEngine->execute();
+#if defined(GENONLINE)
+		exitcode = GenOnlineBotRunner::ExitCode();
+#endif
 	}
 
 	// since execute() returned, we are exiting the game
@@ -66,6 +78,11 @@ Int GameMain()
 	TheFramePacer = nullptr;
 	delete TheGameEngine;
 	TheGameEngine = nullptr;
+
+#if defined(RTS_ICU_DYNAMIC)
+	// Unload icu.dll only after the engine and its threads that convert strings have shut down.
+	IcuLoader::unload();
+#endif
 
 	return exitcode;
 }

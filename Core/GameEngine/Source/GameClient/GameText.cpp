@@ -49,6 +49,9 @@
 #include "Common/Language.h"
 #include "Common/Registry.h"
 #include "GameClient/LanguageFilter.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineModeration.h"
+#endif
 #include "Common/Debug.h"
 #include "Common/UnicodeString.h"
 #include "Common/AsciiString.h"
@@ -56,6 +59,9 @@
 #include "Common/file.h"
 #include "Common/FileSystem.h"
 #include "Common/version.h"
+#ifdef __APPLE__
+#include "Common/System/NativeFileSystem.h"
+#endif
 
 
 
@@ -189,6 +195,13 @@ class GameTextManager : public GameTextInterface
 
 		virtual void					initMapStringFile( const AsciiString& filename ) override;
 
+#ifdef __APPLE__
+		virtual Bool					findLabelSource( const Char *label, AsciiString &filename, AsciiString &layer ) override;
+		virtual Bool					setLabelText( const Char *label, const UnicodeString &text ) override;
+		virtual Bool					writeTable( const Char *path ) override;
+		virtual Bool					readTable( const Char *path, AsciiStringVec &labels, std::vector<UnicodeString> &texts ) override;
+#endif
+
 	protected:
 
 		Int							m_textCount;
@@ -201,6 +214,9 @@ class GameTextManager : public GameTextInterface
 		StringInfo			*m_stringInfo;
 		StringLookUp		*m_stringLUT;
 		std::vector<FallbackStringTable>	m_fallbackTables;
+#ifdef __APPLE__
+		std::vector<TextSourceSpec>	m_tableSpecs;
+#endif
 		TextFileSource	m_textSource;
 		Bool						m_initialized;
 #if defined(RTS_DEBUG)
@@ -505,6 +521,9 @@ void GameTextManager::init()
 
 	std::vector<LoadedStringTable> tables;
 	tables.push_back( { chain[primaryIndex], m_stringInfo, m_stringLUT, m_textCount } );
+#ifdef __APPLE__
+	m_tableSpecs.push_back( chain[primaryIndex] );
+#endif
 
 	for ( size_t i = primaryIndex + 1; i < chain.size(); ++i )
 	{
@@ -513,6 +532,9 @@ void GameTextManager::init()
 
 		const FallbackStringTable &fallback = m_fallbackTables.back();
 		tables.push_back( { chain[i], fallback.info, fallback.lut, fallback.count } );
+#ifdef __APPLE__
+		m_tableSpecs.push_back( chain[i] );
+#endif
 	}
 
 	adoptModWording( csfFile, tables );
@@ -677,6 +699,9 @@ void GameTextManager::deinit()
 	}
 
 	m_fallbackTables.clear();
+#ifdef __APPLE__
+	m_tableSpecs.clear();
+#endif
 
 	m_textCount = 0;
 
@@ -929,7 +954,7 @@ void GameTextManager::reverseWord ( Char *file, Char *lp )
 {
 	Int first = TRUE;
 	Char f, l;
-	Int ok = TRUE	;
+	Bool ok = TRUE;
 
 	while ( ok )
 	{
@@ -1095,7 +1120,7 @@ void GameTextManager::translateCopy( WideChar *outbuf, Char *inbuf )
 
 Bool GameTextManager::getStringCount( const char *filename, Int& textCount )
 {
-	Int ok = TRUE;
+	Bool ok = TRUE;
 
 	textCount = 0;
 
@@ -1140,7 +1165,7 @@ Bool GameTextManager::getStringCount( const char *filename, Int& textCount )
 Bool GameTextManager::getCSFInfo ( const Char *filename )
 {
 	CSFHeader header;
-	Int ok = FALSE;
+	Bool ok = FALSE;
 	File *file = openTextFile(filename, File::READ | File::BINARY);
 
 	if ( file != nullptr )
@@ -1240,14 +1265,15 @@ Bool GameTextManager::parseCSF( const Char *filename )
 
 			if ( len )
 			{
-#ifdef __APPLE__
-				file->read ( m_tbuffer, len*sizeof(uint16_t) );
-				uint16_t* raw16 = (uint16_t*)m_tbuffer;
-				for (int i = len - 1; i >= 0; --i) {
-					m_tbuffer[i] = raw16[i];
-				}
-#else
+#ifdef _WIN32
 				file->read ( m_tbuffer, len*sizeof(WideChar) );
+#else
+				for (Int i = 0; i < len; ++i)
+				{
+					UnsignedShort ch = 0;
+					file->read(&ch, sizeof(ch));
+					m_tbuffer[i] = static_cast<WideChar>(ch);
+				}
 #endif
 			}
 
@@ -1263,10 +1289,10 @@ Bool GameTextManager::parseCSF( const Char *filename )
 
 					while ( *ptr )
 					{
-#ifdef __APPLE__
-						*ptr = (WideChar)(uint16_t)(~(*ptr));
-#else
+#ifdef _WIN32
 						*ptr = ~*ptr;
+#else
+						*ptr = static_cast<WideChar>(static_cast<UnsignedShort>(~static_cast<UnsignedShort>(*ptr)));
 #endif
 						ptr++;
 					}
@@ -1317,7 +1343,7 @@ quit:
 Bool GameTextManager::parseStringFile( const char *filename )
 {
 	Int listCount = 0;
-	Int ok = TRUE;
+	Bool ok = TRUE;
 
 	File *file = openTextFile(filename, File::READ | File::TEXT);
 
@@ -1447,7 +1473,7 @@ void GameTextManager::initMapStringFile( const AsciiString& filename )
 Bool GameTextManager::parseMapStringFile( const char *filename )
 {
 	Int listCount = 0;
-	Int ok = TRUE;
+	Bool ok = TRUE;
 
 	File *file;
 
@@ -1521,8 +1547,13 @@ Bool GameTextManager::parseMapStringFile( const char *filename )
 					stripSpaces ( m_tbuffer );
 
 					UnicodeString text = UnicodeString(m_tbuffer);
+#if defined(GENONLINE)
+					// GenOnline @feature arcticdolphin 28/11/2026 Map strings follow the chat filter option of the player.
+					FilterInboundChat(text, false);
+#else
 					if (TheLanguageFilter)
 						TheLanguageFilter->filterLine(text);
+#endif
 
 					m_mapStringInfo[listCount].text = text;
 					m_mapStringInfo[listCount].speech = m_buffer3;
@@ -1625,6 +1656,183 @@ UnicodeString GameTextManager::fetch( AsciiString label, Bool *exists )
 	return fetch(label.str(), exists);
 }
 
+#ifdef __APPLE__
+//============================================================================
+// GameTextManager::findLabelSource
+//============================================================================
+
+static StringLookUp *lookUpLabel( StringLookUp *lut, Int count, const StringLookUp &key )
+{
+	if ( lut == nullptr || count == 0 )
+		return nullptr;
+
+	return (StringLookUp *) bsearch( &key, (void*) lut, count, sizeof(StringLookUp), compareLUT );
+}
+
+Bool GameTextManager::findLabelSource( const Char *label, AsciiString &filename, AsciiString &layer )
+{
+	if ( m_stringInfo == nullptr || m_tableSpecs.empty() )
+		return FALSE;
+
+	AsciiString labelString( label );
+	StringLookUp key;
+	key.info = nullptr;
+	key.label = &labelString;
+
+	const TextSourceSpec *spec = nullptr;
+
+	if ( lookUpLabel( m_stringLUT, m_textCount, key ) != nullptr )
+		spec = &m_tableSpecs[0];
+
+	if ( spec == nullptr && lookUpLabel( m_mapStringLUT, m_mapTextCount, key ) != nullptr )
+	{
+		filename = "map.str";
+		layer = "map";
+		return TRUE;
+	}
+
+	for ( size_t i = 0; spec == nullptr && i < m_fallbackTables.size(); ++i )
+	{
+		if ( lookUpLabel( m_fallbackTables[i].lut, m_fallbackTables[i].count, key ) != nullptr )
+			spec = &m_tableSpecs[i + 1];
+	}
+
+	if ( spec == nullptr )
+		return FALSE;
+
+	filename = spec->filename;
+	layer = textSourceName( spec->source );
+	return TRUE;
+}
+
+//============================================================================
+// GameTextManager::setLabelText
+//============================================================================
+
+Bool GameTextManager::setLabelText( const Char *label, const UnicodeString &text )
+{
+	AsciiString labelString( label );
+	StringLookUp key;
+	key.info = nullptr;
+	key.label = &labelString;
+
+	StringLookUp *lookUp = lookUpLabel( m_stringLUT, m_textCount, key );
+
+	if ( lookUp == nullptr )
+		lookUp = lookUpLabel( m_mapStringLUT, m_mapTextCount, key );
+
+	for ( size_t i = 0; lookUp == nullptr && i < m_fallbackTables.size(); ++i )
+		lookUp = lookUpLabel( m_fallbackTables[i].lut, m_fallbackTables[i].count, key );
+
+	if ( lookUp == nullptr )
+		return FALSE;
+
+	lookUp->info->text = text;
+	return TRUE;
+}
+
+//============================================================================
+// GameTextManager::writeTable
+//============================================================================
+
+static void writeCSFInt( FILE *file, Int value )
+{
+	fwrite( &value, sizeof(value), 1, file );
+}
+
+static void writeCSFEntry( FILE *file, const StringInfo &info )
+{
+	writeCSFInt( file, CSF_LABEL );
+	writeCSFInt( file, 1 );
+	writeCSFInt( file, info.label.getLength() );
+	fwrite( info.label.str(), 1, info.label.getLength(), file );
+
+	const Bool hasSpeech = info.speech.isNotEmpty();
+	writeCSFInt( file, hasSpeech ? CSF_STRINGWITHWAVE : CSF_STRING );
+	writeCSFInt( file, info.text.getLength() );
+	for ( Int i = 0; i < info.text.getLength(); ++i )
+	{
+		const uint16_t encoded = (uint16_t)~(uint16_t)info.text.getCharAt( i );
+		fwrite( &encoded, sizeof(encoded), 1, file );
+	}
+
+	if ( !hasSpeech )
+		return;
+
+	writeCSFInt( file, info.speech.getLength() );
+	fwrite( info.speech.str(), 1, info.speech.getLength(), file );
+}
+
+static void appendUniqueStrings( const StringInfo *info, Int count, std::set<AsciiString> &labels, std::vector<const StringInfo *> &entries )
+{
+	for ( Int i = 0; i < count; ++i )
+	{
+		AsciiString label = info[i].label;
+		label.toLower();
+		if ( labels.insert( label ).second )
+			entries.push_back( &info[i] );
+	}
+}
+
+Bool GameTextManager::writeTable( const Char *path )
+{
+	std::set<AsciiString> labels;
+	std::vector<const StringInfo *> entries;
+	appendUniqueStrings( m_stringInfo, m_textCount, labels, entries );
+	for ( size_t i = 0; i < m_fallbackTables.size(); ++i )
+		appendUniqueStrings( m_fallbackTables[i].info, m_fallbackTables[i].count, labels, entries );
+
+	FILE *file = NativeFileSystem::fopen( path, "wb" );
+	if ( file == nullptr )
+		return FALSE;
+
+	CSFHeader header;
+	header.id = CSF_ID;
+	header.version = CSF_VERSION;
+	header.num_labels = (Int)entries.size();
+	header.num_strings = (Int)entries.size();
+	header.skip = 0;
+	header.langid = m_language;
+	fwrite( &header, sizeof(header), 1, file );
+
+	for ( size_t i = 0; i < entries.size(); ++i )
+		writeCSFEntry( file, *entries[i] );
+
+	const Bool isWritten = ferror( file ) == 0;
+	fclose( file );
+	return isWritten;
+}
+
+//============================================================================
+// GameTextManager::readTable
+//============================================================================
+
+Bool GameTextManager::readTable( const Char *path, AsciiStringVec &labels, std::vector<UnicodeString> &texts )
+{
+	StringInfo *activeStringInfo = m_stringInfo;
+	Int activeTextCount = m_textCount;
+	LanguageID activeLanguage = m_language;
+
+	m_stringInfo = nullptr;
+
+	const TextSourceSpec spec = { AsciiString( path ), TEXT_FILE_ANY, FALSE };
+	const Bool loaded = loadPrimaryTable( spec );
+
+	for ( Int i = 0; loaded && i < m_textCount; ++i )
+	{
+		labels.push_back( m_stringInfo[i].label );
+		texts.push_back( m_stringInfo[i].text );
+	}
+
+	delete [] m_stringInfo;
+	m_stringInfo = activeStringInfo;
+	m_textCount = activeTextCount;
+	m_language = activeLanguage;
+
+	return loaded;
+}
+#endif
+
 //============================================================================
 // *GameTextManager::fetchFormat
 //============================================================================
@@ -1685,7 +1893,8 @@ UnicodeString GameTextManager::fetchOrSubstituteFormatVA( const Char *label, con
 	if (exists)
 	{
 		UnicodeString strFormat;
-		strFormat.format_va(strFormat.str(), args);
+		// GenOnline @bugfix arcticdolphin 04/12/2026 Format the fetched text, the empty result string gave blank labels.
+		strFormat.format_va(str.str(), args);
 		str = strFormat;
 	}
 	else
@@ -1726,7 +1935,7 @@ AsciiStringVec& GameTextManager::getStringsWithLabelPrefix(AsciiString label)
 
 Bool	GameTextManager::readLine( char *buffer, Int max, File *file )
 {
-	Int ok = FALSE;
+	Bool ok = FALSE;
 
 	while ( max && file->read( buffer, 1 ) == 1 )
 	{

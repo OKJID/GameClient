@@ -230,7 +230,8 @@ Bool AITNGuardMachine::lookForInnerTarget()
 					if (info->out.m_noEffect) {
 						continue;
 					}
-					if (body->getLastDamageTimestamp() + TheAI->getAiData()->m_guardEnemyScanRate > TheGameLogic->getFrame()) {
+					const UnsignedInt *lastDamageTimestamp = body->getLastDamageTimestamp();
+					if (lastDamageTimestamp && *lastDamageTimestamp + TheAI->getAiData()->m_guardEnemyScanRate > TheGameLogic->getFrame()) {
 						// winner.
 						ObjectID attackerID = info->in.m_sourceID;
 						Object *attacker = TheGameLogic->findObjectByID(attackerID);
@@ -501,10 +502,12 @@ StateReturnType AITNGuardOuterState::onEnter()
 //--------------------------------------------------------------------------------------
 StateReturnType AITNGuardOuterState::update()
 {
+#if defined(GENONLINE)
 	if (m_attackState == nullptr) {
 		return STATE_SUCCESS;
 	}
 
+#endif
 	Object *owner = getMachineOwner();
 	Object* goalObj = m_attackState->getMachineGoalObject();
 	if (goalObj)
@@ -578,7 +581,12 @@ void AITNGuardReturnState::loadPostProcess()
 StateReturnType AITNGuardReturnState::onEnter()
 {
 	UnsignedInt now = TheGameLogic->getFrame();
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The random delay keeps the retail base frame steps.
+	m_nextReturnScanTime = now + GameLogicRandomFramesInBaseFrames(0, TheAI->getAiData()->m_guardEnemyReturnScanRate);
+#else
 	m_nextReturnScanTime = now + GameLogicRandomValue(0, TheAI->getAiData()->m_guardEnemyReturnScanRate);
+#endif
 
 	if (getMachineOwner()->getContainedBy()) {
 		// we are already inside our tunnel.  Return success. jba [8/24/2003]
@@ -683,7 +691,12 @@ StateReturnType AITNGuardIdleState::onEnter()
 	// first time thru, use a random amount so that everyone doesn't scan on the same frame,
 	// to avoid "spikes".
 	UnsignedInt now = TheGameLogic->getFrame();
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The random delay keeps the retail base frame steps.
+	m_nextEnemyScanTime = now + GameLogicRandomFramesInBaseFrames(0, TheAI->getAiData()->m_guardEnemyScanRate);
+#else
 	m_nextEnemyScanTime = now + GameLogicRandomValue(0, TheAI->getAiData()->m_guardEnemyScanRate);
+#endif
 
 	getMachineOwner()->getAI()->friend_setGoalObject(nullptr);
 	return STATE_CONTINUE;

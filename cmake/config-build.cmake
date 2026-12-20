@@ -3,12 +3,14 @@ option(RTS_BUILD_CORE_TOOLS "Build core tools" ON)
 option(RTS_BUILD_CORE_EXTRAS "Build core extra tools/tests" OFF)
 option(RTS_BUILD_ZEROHOUR "Build Zero Hour code." ON)
 option(RTS_BUILD_GENERALS "Build Generals code." ON)
-option(RTS_BUILD_OPTION_PROFILE "Build code with the \"Profile\" configuration." OFF)
-option(RTS_BUILD_OPTION_PROFILE_TRACY "Build code with Tracy profiling enabled." OFF)
 option(RTS_BUILD_OPTION_DEBUG "Build code with the \"Debug\" configuration." OFF)
 option(RTS_BUILD_OPTION_ASAN "Build code with Address Sanitizer." OFF)
 option(RTS_BUILD_OPTION_VC6_FULL_DEBUG "Build VC6 with full debug info." OFF)
-option(RTS_BUILD_OPTION_FFMPEG "Enable FFmpeg support" OFF)
+cmake_dependent_option(RTS_BUILD_OPTION_TESTS "Build the unit tests." OFF "NOT IS_VS6_BUILD" OFF)
+cmake_dependent_option(RTS_BUILD_OPTION_BENCHMARKS "Build the benchmarks." OFF "NOT IS_VS6_BUILD" OFF)
+# GenOnline @feature bobtista 15/12/2026 The rendering tests need a GPU device, so they build only on request.
+cmake_dependent_option(GGC_BUILD_RENDERING_TESTS "Build the rendering unit tests. They create a render device." OFF "RTS_BUILD_OPTION_TESTS" OFF)
+option(SAGE_USE_SDL3 "Use SDL3 for Zero Hour windowing and input. Requires GGC_RENDER_BACKEND=bgfx." OFF)
 
 if(APPLE)
     set(RTS_BUILD_GENERALS ON CACHE BOOL "" FORCE)
@@ -18,6 +20,8 @@ if(APPLE)
     set(RTS_BUILD_GENERALS_EXTRAS OFF CACHE BOOL "" FORCE)
     set(RTS_BUILD_CORE_TOOLS OFF CACHE BOOL "" FORCE)
     set(RTS_BUILD_CORE_EXTRAS OFF CACHE BOOL "" FORCE)
+    option(RTS_BUILD_ZEROHOUR_WORLDBUILDER "Build the Zero Hour WorldBuilder on macOS" OFF)
+    option(RTS_BUILD_GENERALS_WORLDBUILDER "Build the Generals WorldBuilder on macOS" OFF)
 endif()
 
 if(NOT RTS_BUILD_ZEROHOUR AND NOT RTS_BUILD_GENERALS)
@@ -29,11 +33,15 @@ add_feature_info(CoreTools RTS_BUILD_CORE_TOOLS "Build Core Mod Tools")
 add_feature_info(CoreExtras RTS_BUILD_CORE_EXTRAS "Build Core Extra Tools/Tests")
 add_feature_info(ZeroHourStuff RTS_BUILD_ZEROHOUR "Build Zero Hour code")
 add_feature_info(GeneralsStuff RTS_BUILD_GENERALS "Build Generals code")
-add_feature_info(ProfileBuild RTS_BUILD_OPTION_PROFILE "Building as a \"Profile\" build")
 add_feature_info(DebugBuild RTS_BUILD_OPTION_DEBUG "Building as a \"Debug\" build")
 add_feature_info(AddressSanitizer RTS_BUILD_OPTION_ASAN "Building with address sanitizer")
+include(${CMAKE_SOURCE_DIR}/GenOnline/cmake/config-build.cmake)
 add_feature_info(Vc6FullDebug RTS_BUILD_OPTION_VC6_FULL_DEBUG "Building VC6 with full debug info")
 add_feature_info(FFmpegSupport RTS_BUILD_OPTION_FFMPEG "Building with FFmpeg support")
+add_feature_info(Tests RTS_BUILD_OPTION_TESTS "Building the unit tests")
+add_feature_info(RenderingTests GGC_BUILD_RENDERING_TESTS "Building the rendering unit tests")
+add_feature_info(Benchmarks RTS_BUILD_OPTION_BENCHMARKS "Building the benchmarks")
+add_feature_info(SDL3Windowing SAGE_USE_SDL3 "Using SDL3 for Zero Hour windowing and input")
 
 set(RTS_BUILD_OUTPUT_SUFFIX "" CACHE STRING "Suffix appended to output names of installable targets")
 
@@ -57,41 +65,36 @@ if(RTS_BUILD_GENERALS)
     add_feature_info(GeneralsDocs RTS_BUILD_GENERALS_DOCS "Build Generals Documentation")
 endif()
 
+
 if(NOT IS_VS6_BUILD)
     # Because we set CMAKE_CXX_STANDARD_REQUIRED and CMAKE_CXX_EXTENSIONS in the compilers.cmake this should be enforced.
-    target_compile_features(core_config INTERFACE cxx_std_20)
+    target_compile_features(deps_config INTERFACE cxx_std_20)
 endif()
 
 if(IS_VS6_BUILD AND RTS_BUILD_OPTION_VC6_FULL_DEBUG)
-    target_compile_options(core_config INTERFACE ${RTS_FLAGS} /Zi)
+    target_compile_options(deps_config INTERFACE ${RTS_FLAGS} /Zi)
 else()
-    target_compile_options(core_config INTERFACE ${RTS_FLAGS})
+    target_compile_options(deps_config INTERFACE ${RTS_FLAGS})
 endif()
+
+if(UNIX)
+    target_compile_definitions(deps_config INTERFACE _UNIX)
+endif()
+
 
 # This disables a lot of warnings steering developers to use windows only functions/function names.
 if(MSVC)
     target_compile_definitions(core_config INTERFACE _CRT_NONSTDC_NO_WARNINGS _CRT_SECURE_NO_WARNINGS $<$<CONFIG:DEBUG>:_DEBUG_CRT>)
 endif()
 
-if(UNIX)
-    target_compile_definitions(core_config INTERFACE _UNIX)
+if(SAGE_USE_SDL3)
+    target_compile_definitions(core_config INTERFACE SAGE_USE_SDL3)
 endif()
 
 if(RTS_BUILD_OPTION_DEBUG)
     target_compile_definitions(core_config INTERFACE RTS_DEBUG WWDEBUG DEBUG)
 else()
     target_compile_definitions(core_config INTERFACE RTS_RELEASE NDEBUG)
-endif()
-
-if(RTS_BUILD_OPTION_PROFILE)
-    target_compile_definitions(core_config INTERFACE RTS_PROFILE_LEGACY)
-endif()
-
-# Define a dummy Tracy target when the build option is disabled.
-if(RTS_BUILD_OPTION_PROFILE_TRACY)
-    include(cmake/tracy.cmake)
-else()
-    add_library(core_profile_tracy INTERFACE)
 endif()
 
 if(APPLE)

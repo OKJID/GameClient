@@ -48,7 +48,10 @@
 
 #include "Common/ActionManager.h"
 #include "Common/BuildAssistant.h"
-#include "Common/StatsExporter.h"
+#if defined(GENONLINE)
+#include "Common/MatchEvents.h"
+#include "Common/LocalApiLive.h"
+#endif
 #include "Common/CRCDebug.h"
 #include "Common/DisabledTypes.h"
 #include "Common/GameState.h"
@@ -101,6 +104,8 @@
 #include "GameLogic/VictoryConditions.h"
 
 #include "GameNetwork/GameInfo.h"
+
+#include <Utility/algorithm_adapter.h>
 
 
 //Grey for neutral.
@@ -682,7 +687,15 @@ void Player::update()
 			{
 				continue;
 			}
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 16/12/2026 The generic team scripts run once per base frame, as the map scripts.
+			if( TheGameLogic->IsBaseFrame() )
+			{
+				team->updateGenericScripts();
+			}
+#else
 			team->updateGenericScripts();
+#endif
 		}
 	}
 
@@ -857,14 +870,15 @@ void Player::initFromDict(const Dict* d)
 				AsciiString templateName = TheSidesList->getSkirmishSideInfo(i)->getDict()->getAsciiString(TheKey_playerFaction);
 				pt = ThePlayerTemplateStore->findPlayerTemplate(NAMEKEY(templateName));
 				if (pt && pt->getSide() == mySide) {
-					qualTemplatePlayerName.format("%s%d", TheSidesList->getSkirmishSideInfo(i)->getDict()->getAsciiString(TheKey_playerName).str(), m_mpStartIndex);
+					// GenOnline @bugfix arcticdolphin 28/11/2026 Start indexes qualify names as one hex digit, so start 10 never collides with a name ending in 1 at start 0.
+					qualTemplatePlayerName.format("%s%X", TheSidesList->getSkirmishSideInfo(i)->getDict()->getAsciiString(TheKey_playerName).str(), m_mpStartIndex);
 					found = true;
 					break;
 				}
 			}
 			if (found && TheSidesList->getSkirmishSideInfo(i)->getScriptList()) {
 				AsciiString qualifier;
-				qualifier.format("%d", m_mpStartIndex);
+				qualifier.format("%X", m_mpStartIndex);
 
 				ScriptList *scripts = TheSidesList->getSkirmishSideInfo(i)->getScriptList()->duplicateAndQualify(
 							qualifier, qualTemplatePlayerName, pname);
@@ -922,7 +936,7 @@ void Player::initFromDict(const Dict* d)
 					continue;
 				}
 #endif
-				qualTemplatePlayerName.format("%s%d", TheSidesList->getSkirmishSideInfo(skirmishNdx)->getDict()->getAsciiString(TheKey_playerName).str(), m_mpStartIndex);
+				qualTemplatePlayerName.format("%s%X", TheSidesList->getSkirmishSideInfo(skirmishNdx)->getDict()->getAsciiString(TheKey_playerName).str(), m_mpStartIndex);
 				found = true;
 				break;
 			}
@@ -946,7 +960,7 @@ void Player::initFromDict(const Dict* d)
 		} else {
 			m_playerName = qualTemplatePlayerName;
 			AsciiString qualifier;
-			qualifier.format("%d", m_mpStartIndex);
+			qualifier.format("%X", m_mpStartIndex);
 			ScriptList *scripts = TheSidesList->getSkirmishSideInfo(skirmishNdx)->getScriptList()->duplicateAndQualify(
 						qualifier, qualTemplatePlayerName, pname);
 
@@ -970,7 +984,7 @@ void Player::initFromDict(const Dict* d)
 					Dict teamDict(*TheSidesList->getSkirmishTeamInfo(i)->getDict());
 					AsciiString teamName = teamDict.getAsciiString(TheKey_teamName);
 					AsciiString newName;
-					newName.format("%s%d", teamDict.getAsciiString(TheKey_teamName).str(), m_mpStartIndex);
+					newName.format("%s%X", teamDict.getAsciiString(TheKey_teamName).str(), m_mpStartIndex);
 
 					if (TheSidesList->findTeamInfo(newName)) continue;
 					teamDict.setAsciiString(TheKey_teamOwner, pname);
@@ -996,7 +1010,7 @@ void Player::initFromDict(const Dict* d)
 						tmpStr = teamDict.getAsciiString(nameKeys[j], &exists);
 						if (exists && !tmpStr.isEmpty())
 						{
-							newName.format("%s%d", tmpStr.str(), m_mpStartIndex);
+							newName.format("%s%X", tmpStr.str(), m_mpStartIndex);
 							teamDict.setAsciiString(nameKeys[j], newName);
 						}
 					}
@@ -1008,7 +1022,7 @@ void Player::initFromDict(const Dict* d)
 						tmpStr = teamDict.getAsciiString(NAMEKEY(keyName), &exists);
 						if (exists && !tmpStr.isEmpty())
 						{
-							newName.format("%s%d", tmpStr.str(), m_mpStartIndex);
+							newName.format("%s%X", tmpStr.str(), m_mpStartIndex);
 							teamDict.setAsciiString(NAMEKEY(keyName), newName);
 						}
 					}
@@ -1102,9 +1116,9 @@ void Player::becomingTeamMember(Object *obj, Bool yes)
 	}
 
 
-	if (obj->isKindOf(KINDOF_DOZER)
-			&& obj->getAIUpdateInterface()
-			&& obj->getAIUpdateInterface()->isIdle())
+	if (obj->isKindOf(KINDOF_DOZER) &&
+			obj->getAIUpdateInterface() &&
+			obj->getAIUpdateInterface()->isIdle())
 	{
 		// Need to remove it from the pick a peasant button
 		if (yes)
@@ -1256,11 +1270,11 @@ static void doFindCommandCenter(Object* obj, void* userData)
 {
 	PlayerObjectFindInfo* info = (PlayerObjectFindInfo*)userData;
 
-	if (info->obj == nullptr
-			&& obj->isKindOf(KINDOF_COMMANDCENTER)
-			&& obj->getTemplate()->getDefaultOwningSide() == info->player->getSide()
-			&& !obj->testStatus(OBJECT_STATUS_UNDER_CONSTRUCTION)
-			&& !obj->testStatus(OBJECT_STATUS_SOLD))
+	if (info->obj == nullptr &&
+			obj->isKindOf(KINDOF_COMMANDCENTER) &&
+			obj->getTemplate()->getDefaultOwningSide() == info->player->getSide() &&
+			!obj->testStatus(OBJECT_STATUS_UNDER_CONSTRUCTION) &&
+			!obj->testStatus(OBJECT_STATUS_SOLD))
 	{
 		info->obj = obj;
 	}
@@ -1279,9 +1293,9 @@ static void doFindSpecialPowerSourceObject( Object *obj, void *userData )
 		//We already found the best case scenario, so no need to iterate any more.
 		return;
 	}
-	if( !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION )
-			&& !obj->testStatus( OBJECT_STATUS_SOLD )
-			&& !obj->isEffectivelyDead() )
+	if( !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) &&
+			!obj->testStatus( OBJECT_STATUS_SOLD ) &&
+			!obj->isEffectivelyDead() )
 	{
 		if( info->spType == SPECIAL_INVALID && obj->hasAnySpecialPower() )
 		{
@@ -1341,9 +1355,9 @@ static void doCountSpecialPowersReady( Object *obj, void *userData )
 {
 	PlayerObjectFindInfo* info = (PlayerObjectFindInfo*)userData;
 
-	if( !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION )
-			&& !obj->testStatus( OBJECT_STATUS_SOLD )
-			&& !obj->isEffectivelyDead() )
+	if( !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) &&
+			!obj->testStatus( OBJECT_STATUS_SOLD ) &&
+			!obj->isEffectivelyDead() )
 	{
 		if( obj->hasSpecialPower( info->spType ) )
 		{
@@ -1394,9 +1408,9 @@ static void doFindMostReadyWeaponForThing( Object *obj, void *userData )
 
 	if( info->thing && info->thing->isEquivalentTo( obj->getTemplate() ) )
 	{
-		if( !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION )
-				&& !obj->testStatus( OBJECT_STATUS_SOLD )
-				&& !obj->isEffectivelyDead() )
+		if( !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) &&
+				!obj->testStatus( OBJECT_STATUS_SOLD ) &&
+				!obj->isEffectivelyDead() )
 		{
 			if( obj->hasAnyWeapon() )
 			{
@@ -1426,9 +1440,9 @@ static void doFindMostReadySpecialPowerForThing( Object *obj, void *userData )
 
 	if( info->thing && info->thing->isEquivalentTo( obj->getTemplate() ) )
 	{
-		if( !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION )
-				&& !obj->testStatus( OBJECT_STATUS_SOLD )
-				&& !obj->isEffectivelyDead() )
+		if( !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) &&
+				!obj->testStatus( OBJECT_STATUS_SOLD ) &&
+				!obj->isEffectivelyDead() )
 		{
 			// search the modules for the one with the matching template
 			for( BehaviorModule** m = obj->getBehaviorModules(); *m; ++m )
@@ -1462,9 +1476,9 @@ static void doFindExistingObjectWithThingTemplate( Object *obj, void *userData )
 
 	if( info->thing && info->thing->isEquivalentTo( obj->getTemplate() ) )
 	{
-		if( !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION )
-				&& !obj->testStatus( OBJECT_STATUS_SOLD )
-				&& !obj->isEffectivelyDead() )
+		if( !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) &&
+				!obj->testStatus( OBJECT_STATUS_SOLD ) &&
+				!obj->isEffectivelyDead() )
 		{
 			//We found one.
 			info->obj = obj;
@@ -1605,10 +1619,14 @@ void Player::onUnitCreated( Object *factory, Object *unit )
 
 	// increment our scorekeeper
 	m_scoreKeeper.addObjectBuilt(unit);
-	m_scoreKeeper.addMoneySpent(unit->getTemplate()->calcCostToBuild(this));
+#if defined(GENONLINE)
+	const Int unitCost = unit->getTemplate()->calcCostToBuild(this);
+	m_scoreKeeper.addMoneySpent(unitCost);
+	LocalApiLiveSpend(getPlayerIndex(), LOCAL_API_SPEND_UNITS, unitCost);
 
-	if (TheGlobalData->m_exportStats)
-		StatsExporterRecordBuild(factory, unit);
+	// GenOnline @feature arcticdolphin 21/11/2026 The exporter gates itself on an active recording
+	MatchEvents::objectBuilt(factory, unit);
+#endif
 
 	// ai notification callback
 	if( m_ai )
@@ -1697,9 +1715,15 @@ void Player::onStructureConstructionComplete( Object *builder, Object *structure
 	// increment our scorekeeper
 	if (isRebuild == FALSE) {
 		m_scoreKeeper.addObjectBuilt(structure);
+#if defined(GENONLINE)
+		const Int structureCost = structure->getTemplate()->calcCostToBuild(this);
+		m_scoreKeeper.addMoneySpent(structureCost);
+		LocalApiLiveSpend(getPlayerIndex(), LOCAL_API_SPEND_STRUCTURES, structureCost);
+		// GenOnline @feature arcticdolphin 21/11/2026 The exporter gates itself on an active recording
+		MatchEvents::objectBuilt(builder, structure);
+#else
 		m_scoreKeeper.addMoneySpent(structure->getTemplate()->calcCostToBuild(this));
-		if (TheGlobalData->m_exportStats)
-			StatsExporterRecordBuild(builder, structure);
+#endif
 	}
 
 	structure->friend_adjustPowerForPlayer(TRUE);
@@ -2199,9 +2223,9 @@ void Player::transferAssetsFromThat(Player *that)
 	{
 		const UpgradeTemplate* upgradeTemplate = upgrade->getTemplate();
 
-		if (upgrade->getStatus() == UPGRADE_STATUS_IN_PRODUCTION
-			&& upgradeTemplate->getUpgradeType() == UPGRADE_TYPE_PLAYER
-			&& (hasUpgradeComplete(upgradeTemplate) || hasUpgradeInProduction(upgradeTemplate)))
+		if (upgrade->getStatus() == UPGRADE_STATUS_IN_PRODUCTION &&
+			upgradeTemplate->getUpgradeType() == UPGRADE_TYPE_PLAYER &&
+			(hasUpgradeComplete(upgradeTemplate) || hasUpgradeInProduction(upgradeTemplate)))
 		{
 			upgradesToCancel.push_back(upgradeTemplate);
 		}
@@ -2221,8 +2245,12 @@ void Player::transferAssetsFromThat(Player *that)
 	std::list<Object *> objsToTransfer;
 
 	// let's not transfer beacons
+#if defined(GENONLINE)
 	const PlayerTemplate *thatPlayerTemplate = that->getPlayerTemplate();
 	const ThingTemplate *beaconTemplate = thatPlayerTemplate ? TheThingFactory->findTemplate( thatPlayerTemplate->getBeaconTemplate() ) : nullptr;
+#else
+	const ThingTemplate *beaconTemplate = TheThingFactory->findTemplate( that->getPlayerTemplate()->getBeaconTemplate() );
+#endif
 
 	// transfer all his units.
 	for (PlayerTeamList::iterator it = that->m_playerTeamPrototypes.begin();
@@ -2561,11 +2589,11 @@ Bool Player::addSkillPoints(Int delta)
 	if( delta == 0 )
 		return false;
 
-	Int levelCap = min( TheGameLogic->getRankLevelLimit(), TheRankInfoStore->getRankLevelCount() );
+	Int levelCap = std::min( TheRankInfoStore->getRankLevelCount(), TheGameLogic->getRankLevelLimit() );
 	Int pointCap = TheRankInfoStore->getRankInfo(levelCap)->m_skillPointsNeeded; // Cap at lowest point of cap level, not highest.
 
 	Bool levelGained = FALSE;
-	m_skillPoints = min( pointCap, (m_skillPoints + delta) );
+	m_skillPoints = std::min( (m_skillPoints + delta), pointCap );
 	while( m_skillPoints >= m_levelUp )
 	{
 		// LevelUp gets increased as a side effect of setRankLevel, and this won't infinitely loop,
@@ -2696,7 +2724,18 @@ Bool Player::attemptToPurchaseScience(ScienceType science)
 
 	Int cost = TheScienceStore->getSciencePurchaseCost(science);
 	addSciencePurchasePoints(-cost);
+#if defined(GENONLINE)
+	LocalApiLiveSpend(getPlayerIndex(), LOCAL_API_SPEND_SCIENCES, cost);
+	if (addScience(science))
+	{
+		// only purchases are events, rank grants and setup grants go through addScience too
+		LocalApiLiveScienceAcquired(
+			getPlayerIndex(), getRankLevel(), getSciencePurchasePoints(),
+			TheScienceStore->getInternalNameForScience(science).str());
+	}
+#else
 	addScience(science);
+#endif
 
 	getAcademyStats()->recordGeneralsPointsSpent( cost );
 
@@ -2705,10 +2744,12 @@ Bool Player::attemptToPurchaseScience(ScienceType science)
 		TheControlBar->markUIDirty();
 	}
 
+#if defined(GENONLINE)
 	if (TheInGameUI) {
 		TheInGameUI->notifyGeneralPromotion(this, science);
 	}
 
+#endif
 	return true;
 }
 
@@ -3129,6 +3170,9 @@ Bool Player::hasUpgradeInProduction( const UpgradeTemplate *upgradeTemplate )
 Upgrade *Player::addUpgrade( const UpgradeTemplate *upgradeTemplate, UpgradeStatusType status )
 {
 	Upgrade *u = findUpgrade( upgradeTemplate );
+#if defined(GENONLINE)
+	const Bool wasComplete = ( u != nullptr && u->getStatus() == UPGRADE_STATUS_COMPLETE );
+#endif
 
 	// if no upgrade instance found, make a new one
 	if( u == nullptr )
@@ -3160,6 +3204,12 @@ Upgrade *Player::addUpgrade( const UpgradeTemplate *upgradeTemplate, UpgradeStat
 		m_upgradesInProgress.clear( newMask );
 		m_upgradesCompleted.set( newMask );
 		onUpgradeCompleted( upgradeTemplate );
+#if defined(GENONLINE)
+		if( !wasComplete )
+		{
+			LocalApiLiveUpgradeComplete( getPlayerIndex(), upgradeTemplate->getUpgradeName().str(), upgradeTemplate->calcCostToBuild( this ), FALSE );
+		}
+#endif
 	}
 
 	if( ThePlayerList->getLocalPlayer() == this )
@@ -3242,11 +3292,11 @@ void Player::removeUpgrade( const UpgradeTemplate *upgradeTemplate )
 Bool Player::okToPlayRadarEdgeSound()
 {
 	return (
-		! TheVictoryConditions->hasSinglePlayerBeenDefeated( this )
-		&& ! m_isPlayerDead
-		&& ! TheInGameUI->isClientQuiet()
-		&& TheGameLogic->isInGameLogicUpdate()
-		&& TheGameLogic->getFrame() > 0 );
+		! TheVictoryConditions->hasSinglePlayerBeenDefeated( this ) &&
+		! m_isPlayerDead &&
+		! TheInGameUI->isClientQuiet() &&
+		TheGameLogic->isInGameLogicUpdate() &&
+		TheGameLogic->getFrame() > 0 );
 
 }
 
@@ -3256,6 +3306,9 @@ Bool Player::okToPlayRadarEdgeSound()
 void Player::addRadar( Bool disableProof )
 {
 	Bool hadRadar = hasRadar();
+#if defined(GENONLINE)
+	const Int radarStateBefore = getRadarStateForStats();
+#endif
 
 	// increment count
 	++m_radarCount;
@@ -3270,6 +3323,10 @@ void Player::addRadar( Bool disableProof )
 		soundToPlay.setPlayerIndex(getPlayerIndex());
 		TheAudio->addAudioEvent(&soundToPlay);
 	}
+#if defined(GENONLINE)
+
+	LocalApiLiveRadarChanged(getPlayerIndex(), radarStateBefore, getRadarStateForStats());
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -3278,6 +3335,9 @@ void Player::addRadar( Bool disableProof )
 void Player::removeRadar( Bool disableProof )
 {
 	Bool hadRadar = hasRadar();
+#if defined(GENONLINE)
+	const Int radarStateBefore = getRadarStateForStats();
+#endif
 
 	// decrement count
 	DEBUG_ASSERTCRASH( m_radarCount > 0, ("removeRadar: An Object is taking its radar away, but the player radar count says they don't have radar!") );
@@ -3293,28 +3353,42 @@ void Player::removeRadar( Bool disableProof )
 		soundToPlay.setPlayerIndex(getPlayerIndex());
 		TheAudio->addAudioEvent(&soundToPlay);
 	}
+#if defined(GENONLINE)
+
+	LocalApiLiveRadarChanged(getPlayerIndex(), radarStateBefore, getRadarStateForStats());
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
 void Player::disableRadar()
 {
 	Bool hadRadar = hasRadar();
+#if defined(GENONLINE)
+	const Int radarStateBefore = getRadarStateForStats();
+#endif
 	m_radarDisabled = TRUE;
 
-	if( hadRadar
-		&& !hasRadar() && okToPlayRadarEdgeSound() )
+	if( hadRadar &&
+		!hasRadar() && okToPlayRadarEdgeSound() )
 	{
 		// This player just lost radar, so play the "You lost Radar!" sound
 		AudioEventRTS soundToPlay = TheAudio->getMiscAudio()->m_radarOfflineSound;
 		soundToPlay.setPlayerIndex(getPlayerIndex());
 		TheAudio->addAudioEvent(&soundToPlay);
 	}
+#if defined(GENONLINE)
+
+	LocalApiLiveRadarChanged(getPlayerIndex(), radarStateBefore, getRadarStateForStats());
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
 void Player::enableRadar()
 {
 	Bool hadRadar = hasRadar();
+#if defined(GENONLINE)
+	const Int radarStateBefore = getRadarStateForStats();
+#endif
 	m_radarDisabled = FALSE;
 
 	if( !hadRadar && hasRadar() && okToPlayRadarEdgeSound() )
@@ -3324,6 +3398,10 @@ void Player::enableRadar()
 		soundToPlay.setPlayerIndex(getPlayerIndex());
 		TheAudio->addAudioEvent(&soundToPlay);
 	}
+#if defined(GENONLINE)
+
+	LocalApiLiveRadarChanged(getPlayerIndex(), radarStateBefore, getRadarStateForStats());
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -3337,6 +3415,36 @@ Bool Player::hasRadar() const
 	return m_radarCount > 0;
 }
 
+#if defined(GENONLINE)
+//-------------------------------------------------------------------------------------------------
+Int Player::getRadarStateForStats() const
+{
+	if( m_radarCount <= 0 )
+	{
+		return 0;
+	}
+	return hasRadar() ? 2 : 1;
+}
+
+//-------------------------------------------------------------------------------------------------
+Int Player::getActiveBattlePlan() const
+{
+	if( m_bombardBattlePlans > 0 )
+	{
+		return PLANSTATUS_BOMBARDMENT;
+	}
+	if( m_holdTheLineBattlePlans > 0 )
+	{
+		return PLANSTATUS_HOLDTHELINE;
+	}
+	if( m_searchAndDestroyBattlePlans > 0 )
+	{
+		return PLANSTATUS_SEARCHANDDESTROY;
+	}
+	return PLANSTATUS_NONE;
+}
+
+#endif
 //-------------------------------------------------------------------------------------------------
 //------------------------------------------------------------------------------------------------
 static void doPowerDisable( Object *obj, void *userData )
@@ -3513,6 +3621,9 @@ Bool Player::doesObjectQualifyForBattlePlan( Object *obj ) const
 //-------------------------------------------------------------------------------------------------
 void Player::changeBattlePlan( BattlePlanStatus plan, Int delta, const BattlePlanBonusesData *bonus )
 {
+#if defined(GENONLINE)
+	const Int battlePlanBefore = getActiveBattlePlan();
+#endif
 	DUMPBATTLEPLANBONUSES(bonus, this, nullptr);
 	Bool addBonus = false;
 	Bool removeBonus = false;
@@ -3567,8 +3678,8 @@ void Player::changeBattlePlan( BattlePlanStatus plan, Int delta, const BattlePla
 		//First, inverse the bonuses
 		BattlePlanBonusesData invertedBonus = *bonus;
 
-		invertedBonus.m_armorScalar = 1.0f / __max(bonus->m_armorScalar, 0.01f);
-		invertedBonus.m_sightRangeScalar = 1.0f / __max(bonus->m_sightRangeScalar, 0.01f);
+		invertedBonus.m_armorScalar = 1.0f / std::max(0.01f, bonus->m_armorScalar);
+		invertedBonus.m_sightRangeScalar = 1.0f / std::max(0.01f, bonus->m_sightRangeScalar);
 		if (invertedBonus.m_bombardment > 0)
 		{
 			invertedBonus.m_bombardment = -1;
@@ -3584,6 +3695,10 @@ void Player::changeBattlePlan( BattlePlanStatus plan, Int delta, const BattlePla
 
 		applyBattlePlanBonusesForPlayerObjects(&invertedBonus);
 	}
+#if defined(GENONLINE)
+
+	LocalApiLiveBattlePlanChanged(getPlayerIndex(), battlePlanBefore, getActiveBattlePlan());
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -3699,8 +3814,8 @@ void Player::removeBattlePlanBonusesForObject( Object *obj ) const
 {
 	//Create inverted bonuses.
 	BattlePlanBonusesData bonus;
-	bonus.m_armorScalar = 1.0f / __max( m_battlePlanBonuses->m_armorScalar, 0.01f );
-	bonus.m_sightRangeScalar = 1.0f / __max( m_battlePlanBonuses->m_sightRangeScalar, 0.01f );
+	bonus.m_armorScalar = 1.0f / std::max( 0.01f, m_battlePlanBonuses->m_armorScalar );
+	bonus.m_sightRangeScalar = 1.0f / std::max( 0.01f, m_battlePlanBonuses->m_sightRangeScalar );
 	bonus.m_bombardment = -ALL_PLANS; //Safe to remove as it clears the weapon bonus flag
 	bonus.m_searchAndDestroy = -ALL_PLANS; //Safe to remove as it clears the weapon bonus flag
 	bonus.m_holdTheLine = -ALL_PLANS; //Safe to remove as it clears the weapon bonus flag

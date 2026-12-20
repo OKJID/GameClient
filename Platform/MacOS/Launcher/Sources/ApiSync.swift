@@ -3,8 +3,13 @@ import Network
 
 protocol ApiResource: AnyObject {
     var resourceName: String { get }
+    var isRequired: Bool { get }
 
     func reload() throws
+}
+
+extension ApiResource {
+    var isRequired: Bool { true }
 }
 
 enum ApiSyncStatus {
@@ -15,10 +20,20 @@ enum ApiSyncStatus {
 }
 
 final class ApiSync: ObservableObject {
-    private static let baseURL = URL(string: "https://general-online-zh.web.app/api/")!
+    private static let baseURL = ProcessInfo.processInfo.environment["GO_API_BASE_URL"].flatMap(URL.init(string:))
+        ?? URL(string: "https://general-online-zh.web.app/api/")!
     private static let tickInterval: TimeInterval = 5 * 60
     private static let requestTimeout: TimeInterval = 10
     private static let freshnessWindow: TimeInterval = 60 * 60
+    private static let okStatus = 200
+    private static let notModifiedStatus = 304
+
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: configuration)
+    }()
 
     let resources: [ApiResource]
 
@@ -67,7 +82,7 @@ final class ApiSync: ObservableObject {
         for resource in resources {
             group.enter()
             fetch(resource) { succeeded in
-                if !succeeded {
+                if !succeeded && resource.isRequired {
                     failedCount += 1
                 }
 
@@ -81,27 +96,43 @@ final class ApiSync: ObservableObject {
     }
 
     private func fetch(_ resource: ApiResource, completion: @escaping (Bool) -> Void) {
-        var request = URLRequest(url: Self.baseURL.appendingPathComponent(resource.resourceName))
-        request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
-        request.timeoutInterval = Self.requestTimeout
-
-        URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
-            let statusCode = (response as? HTTPURLResponse)?.statusCode
+        Self.session.dataTask(with: makeRequest(for: resource)) { [weak self] data, response, error in
+            let httpResponse = response as? HTTPURLResponse
 
             DispatchQueue.main.async {
-                guard let self, error == nil, statusCode == 200, let data else {
+                guard let self, error == nil, let httpResponse else {
                     completion(false)
                     return
                 }
 
-                completion(self.store(data, for: resource))
+                completion(self.handle(httpResponse, data: data, for: resource))
             }
         }.resume()
     }
 
-    private func store(_ data: Data, for resource: ApiResource) -> Bool {
+    private func makeRequest(for resource: ApiResource) -> URLRequest {
+        var request = URLRequest(url: Self.baseURL.appendingPathComponent(resource.resourceName))
+        request.timeoutInterval = Self.requestTimeout
+
+        if let etag = ApiCache.etag(of: resource.resourceName) {
+            request.setValue(etag, forHTTPHeaderField: "If-None-Match")
+        }
+
+        return request
+    }
+
+    private func handle(_ response: HTTPURLResponse, data: Data?, for resource: ApiResource) -> Bool {
+        if response.statusCode == Self.notModifiedStatus {
+            return true
+        }
+
+        guard response.statusCode == Self.okStatus, let data else { return false }
+        return store(data, etag: response.value(forHTTPHeaderField: "ETag"), for: resource)
+    }
+
+    private func store(_ data: Data, etag: String?, for resource: ApiResource) -> Bool {
         do {
-            try ApiCache.write(data, as: resource.resourceName)
+            try ApiCache.write(data, as: resource.resourceName, etag: etag)
         } catch {
             isDiskAccessDenied = true
             return false

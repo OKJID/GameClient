@@ -63,6 +63,8 @@
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/ContainModule.h"
 
+#include <Utility/algorithm_adapter.h>
+
 
 
 
@@ -89,7 +91,12 @@ SpectreGunshipUpdateModuleData::SpectreGunshipUpdateModuleData()
 /*************/  m_gunshipOrbitRadius           = 250.0f;
   m_strafingIncrement = 20.0f;
   m_orbitInsertionSlope = 0.7f;
+#if defined(GENONLINE)
+  // GenOnline @bugfix arcticdolphin 09/12/2026 The default is given in base frames.
+  m_howitzerFiringRate = ConvertBaseFramesToFrames(10);
+#else
   m_howitzerFiringRate = 10;
+#endif
   m_howitzerFollowLag = 0;
   m_randomOffsetForHowitzer = 20.0f;
 }
@@ -306,7 +313,7 @@ Bool SpectreGunshipUpdate::isPointOffMap( const Coord3D& testPos ) const
 	Region3D mapRegion;
 	TheTerrainLogic->getExtentIncludingBorder( &mapRegion );
 
-	if (!mapRegion.isInRegionNoZ( testPos ))
+	if (!mapRegion.containsWithin( testPos.asCoord2D() ))
 		return true;
 
 	return false;
@@ -419,7 +426,7 @@ UpdateSleepTime SpectreGunshipUpdate::update()
 
         // declination intersects line [p][a], given an attack slope of n1/n2
         Coord3D declination;
-        Real n1 = min( ORBIT_INSERTION_SLOPE_MAX, max(ORBIT_INSERTION_SLOPE_MIN, data->m_orbitInsertionSlope) );
+        Real n1 = std::min( std::max(data->m_orbitInsertionSlope, ORBIT_INSERTION_SLOPE_MIN), ORBIT_INSERTION_SLOPE_MAX );
         Real n2 = ONE - n1;
         declination.z = zero;
         declination.x = ( perigee.x * n1 ) + ( apogee.x * n2 );
@@ -615,9 +622,9 @@ UpdateSleepTime SpectreGunshipUpdate::update()
 
 
           // GATTLING TARGETING LOGIC------------------------------------------
-				  const ParticleSystemTemplate *tmp = data->m_gattlingStrafeFXParticleSystem;
-				  // TheSuperHackers @fix The particle system is now decoupled from the logic crc
 #if RETAIL_COMPATIBLE_CRC
+				  // TheSuperHackers @fix The particle system is now decoupled from the logic crc
+				  const ParticleSystemTemplate *tmp = data->m_gattlingStrafeFXParticleSystem;
 				  if (tmp && gattling && gattling->testStatus( OBJECT_STATUS_IS_FIRING_WEAPON) )
 #else
 				  if (gattling && gattling->testStatus( OBJECT_STATUS_IS_FIRING_WEAPON) )
@@ -633,7 +640,12 @@ UpdateSleepTime SpectreGunshipUpdate::update()
             Coord3D delta = m_positionToShootAt;
             delta.sub( m_gattlingTargetPosition );
             Real dist = delta.length();
+#if defined(GENONLINE)
+            // GenOnline @bugfix arcticdolphin 09/12/2026 The strafing step is authored per base frame and applies every logic frame.
+            if ( dist < data->m_strafingIncrement / (Real)LOGICFRAMES_PER_BASEFRAME )
+#else
             if ( dist < data->m_strafingIncrement )
+#endif
             {
               m_gattlingTargetPosition = m_positionToShootAt;
               ++m_okToFireHowitzerCounter;
@@ -642,7 +654,11 @@ UpdateSleepTime SpectreGunshipUpdate::update()
             {
               m_okToFireHowitzerCounter = ZERO;
               delta.normalize();
+#if defined(GENONLINE)
+              delta.scale( data->m_strafingIncrement / (Real)LOGICFRAMES_PER_BASEFRAME );
+#else
               delta.scale( data->m_strafingIncrement );
+#endif
               m_gattlingTargetPosition.add( delta );
             }
 
@@ -650,11 +666,16 @@ UpdateSleepTime SpectreGunshipUpdate::update()
 			const Player *localPlayer = rts::getObservedOrLocalPlayer();
 
 			//Make sure the gunship is visible to the player before drawing effects.
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 16/12/2026 The strafe smoke is made once per base frame.
+			if ( TheGameLogic->IsBaseFrame() && gunship->getShroudedStatus( localPlayer->getPlayerIndex() ) <= OBJECTSHROUD_PARTIAL_CLEAR )
+#else
 			if ( gunship->getShroudedStatus( localPlayer->getPlayerIndex() ) <= OBJECTSHROUD_PARTIAL_CLEAR )
+#endif
 			{
 
 				// This makes the client smoke effects of the gattling cannon strafing the ground toward the attack position
-						  ParticleSystem *sys = TheParticleSystemManager->createParticleSystem(tmp);
+						  ParticleSystem *sys = TheParticleSystemManager->createParticleSystem(data->m_gattlingStrafeFXParticleSystem);
 						  if (sys)
 				{
 				  Coord3D impactPosition;

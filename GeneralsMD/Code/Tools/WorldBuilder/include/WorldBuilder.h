@@ -129,6 +129,8 @@ protected:
 
 	AsciiString				m_currentDirectory; ///< Current directory for open file.
 
+	Bool							m_openingSystemMapCopy;
+
 	CDocTemplate			*m_3dtemplate;
 
 	MapObject					*m_pasteMapObjList;	///< List of copied/cut map objects.
@@ -136,8 +138,7 @@ protected:
 protected:
 	void deletePasteObjList()
 	{
-		if (m_pasteMapObjList)
-			deleteInstance(m_pasteMapObjList);
+		deleteInstance(m_pasteMapObjList);
 		m_pasteMapObjList = nullptr;
 	};
 
@@ -159,6 +160,8 @@ public:
 
 	/// Sets the current directory for file opens.
 	void setCurrentDirectory(AsciiString dir) {m_currentDirectory = dir;};
+
+	Bool isOpeningSystemMapCopy() const { return m_openingSystemMapCopy; }
 
 	Tool *getCurTool() { return m_curTool; }
 

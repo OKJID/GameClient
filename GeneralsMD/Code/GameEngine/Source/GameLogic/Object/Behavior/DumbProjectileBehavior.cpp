@@ -46,6 +46,8 @@
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/Weapon.h"
 
+#include <Utility/algorithm_adapter.h>
+
 
 //-----------------------------------------------------------------------------
 //-----------------------------------------------------------------------------
@@ -212,8 +214,8 @@ static Bool calcTrajectory(
 	Real pitches[2];
 	Real cosPitches[2];
 	Real sinPitches[2];
-	Real theta_min = max(minPitch, -PI/2);
-	Real theta_max = min(maxPitch, PI/2);
+	Real theta_min = std::max(-PI/2, minPitch);
+	Real theta_max = std::min(PI/2, maxPitch);
 	const Real MIN_ANGLE_DIFF = (PI/(180.0f*16.0f));	// 1/16th of a degree. yes, we need that accuracy.
 //Int numLoops = 0;
 	while (theta_max > theta_min + MIN_ANGLE_DIFF)
@@ -381,9 +383,22 @@ void DumbProjectileBehavior::projectileFireAtObjectOrPosition( const Object *vic
  	PhysicsBehavior* physics = projectile->getPhysics();
  	if ( d->m_tumbleRandomly && physics)
 	{
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The tumble rates are authored per base frame.
+		physics->setPitchRate( GameLogicRandomValueReal( -1.0f/PI, 1.0f/PI ) / (Real)LOGICFRAMES_PER_BASEFRAME );
+#else
 		physics->setPitchRate( GameLogicRandomValueReal( -1.0f/PI, 1.0f/PI ) );
+#endif
+#if defined(GENONLINE)
+		physics->setYawRate( GameLogicRandomValueReal( -1.0f/PI, 1.0f/PI ) / (Real)LOGICFRAMES_PER_BASEFRAME );
+#else
 		physics->setYawRate( GameLogicRandomValueReal( -1.0f/PI, 1.0f/PI ) );
+#endif
+#if defined(GENONLINE)
+		physics->setRollRate( GameLogicRandomValueReal( -1.0f/PI, 1.0f/PI ) / (Real)LOGICFRAMES_PER_BASEFRAME );
+#else
 		physics->setRollRate( GameLogicRandomValueReal( -1.0f/PI, 1.0f/PI ) );
+#endif
 	}
 
 	m_flightPathStart = *getObject()->getPosition();
@@ -433,8 +448,8 @@ Bool DumbProjectileBehavior::calcFlightPath(Bool recalcNumSegments)
 	controlPoints[2].y = secondPointAlongLine.Y + controlPoints[0].y;
 
 	// Z's are determined using the highest intervening height so they won't hit hills, low end bounded by current Zs
-	highestInterveningTerrain = max( highestInterveningTerrain, controlPoints[0].z );
-	highestInterveningTerrain = max( highestInterveningTerrain, controlPoints[3].z );
+	highestInterveningTerrain = std::max( controlPoints[0].z, highestInterveningTerrain );
+	highestInterveningTerrain = std::max( controlPoints[3].z, highestInterveningTerrain );
 	controlPoints[1].z = highestInterveningTerrain + d->m_firstHeight;
 	controlPoints[2].z = highestInterveningTerrain + d->m_secondHeight;
 
@@ -444,7 +459,12 @@ Bool DumbProjectileBehavior::calcFlightPath(Bool recalcNumSegments)
 	if (recalcNumSegments)
 	{
 		Real flightDistance = flightCurve.getApproximateLength();
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 16/12/2026 The flight takes a whole number of base frames, rounded up as at the base rate.
+		m_flightPathSegments = ConvertBaseFramesToFrames( (Int)WWMath::Ceil( WWMath::Div_Safe(flightDistance, m_flightPathSpeed * (Real)LOGICFRAMES_PER_BASEFRAME, 1.0f) ) );
+#else
 		m_flightPathSegments = (Int)WWMath::Ceil( WWMath::Div_Safe(flightDistance, m_flightPathSpeed, 1.0f) );
+#endif
 	}
 
 	// TheSuperHackers @info The way flight paths are used requires at least two curve points.
@@ -471,7 +491,11 @@ Bool DumbProjectileBehavior::projectileHandleCollision( Object *other )
 		Object *projectileLauncher = TheGameLogic->findObjectByID( projectileGetLauncherID() );
 
 			// if it's not the specific thing we were targeting, see if we should incidentally collide...
+#if defined(GENONLINE)
 		if (m_detonationWeaponTmpl && !m_detonationWeaponTmpl->shouldProjectileCollideWith(projectileLauncher, getObject(), other, m_victimID))
+#else
+		if (!m_detonationWeaponTmpl->shouldProjectileCollideWith(projectileLauncher, getObject(), other, m_victimID))
+#endif
 		{
 			//DEBUG_LOG(("ignoring projectile collision with %s at frame %d",other->getTemplate()->getName().str(),TheGameLogic->getFrame()));
 			return true;
@@ -661,12 +685,12 @@ UpdateSleepTime DumbProjectileBehavior::update()
 			if (m_flightPath.size() >= 2)
 			{
 				prevPos = m_flightPath[0];
-#if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
+#if defined(GENONLINE)
 				// Info: Look one legacy frame ahead so launch orientation matches the retail 30Hz path.
 				const Int highFpsPathPointCount = (Int)m_flightPath.size();
-				const Int legacyPathPointCount = (highFpsPathPointCount + GENERALS_ONLINE_HIGH_FPS_FRAME_MULTIPLIER - 1)
-					/ GENERALS_ONLINE_HIGH_FPS_FRAME_MULTIPLIER;
-				const Int legacyPathIntervalCount = max(legacyPathPointCount - 1, 1);
+				const Int legacyPathPointCount = (highFpsPathPointCount + LOGICFRAMES_PER_BASEFRAME - 1)
+					/ LOGICFRAMES_PER_BASEFRAME;
+				const Int legacyPathIntervalCount = std::max(legacyPathPointCount - 1, 1);
 				const Int orientationStep = (highFpsPathPointCount - 1 + legacyPathIntervalCount / 2)
 					/ legacyPathIntervalCount;
 				curPos = m_flightPath[orientationStep];

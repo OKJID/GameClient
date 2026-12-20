@@ -44,10 +44,54 @@
 #include "GameNetwork/LANAPI.h"						// for testing packet size
 #include "GameNetwork/LANAPICallbacks.h"	// for testing packet size
 #include "WWLib/strtok_r.h"
+#include "ICU/utf8.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineSlotValidation.h"
+#endif
+
+#ifdef __APPLE__
+#include <execinfo.h>
+#include "GameLogic/GameLogic.h"
+
+extern "C" void MacOS_CrashTrailMark(const char* text);
+#endif
 
 
 
 GameInfo *TheGameInfo = nullptr;
+
+#ifdef __APPLE__
+static const char *symbolWithOffsetMac(const char *frame)
+{
+	const char *address = strstr(frame, " 0x");
+	if (address == nullptr)
+		return frame;
+
+	const char *symbol = strchr(address + 1, ' ');
+	return symbol != nullptr ? symbol + 1 : frame;
+}
+
+static void markCurrentGameInfoDeletedMidMatchMac()
+{
+	if (TheGameLogic == nullptr || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame())
+		return;
+
+	void *frames[8];
+	const int frameCount = backtrace(frames, ARRAY_SIZE(frames));
+	char **symbols = backtrace_symbols(frames, frameCount);
+	if (symbols == nullptr)
+		return;
+
+	MacOS_CrashTrailMark("current game info deleted mid-match, callers:");
+	for (int i = 1; i < frameCount; ++i)
+	{
+		AsciiString trailText;
+		trailText.format("  %s", symbolWithOffsetMac(symbols[i]));
+		MacOS_CrashTrailMark(trailText.str());
+	}
+	free(symbols);
+}
+#endif
 
 // GameSlot ----------------------------------------
 
@@ -68,6 +112,7 @@ void GameSlot::reset()
 	m_NATBehavior = FirewallHelperClass::FIREWALL_TYPE_SIMPLE;
 	m_lastFrameInGame = 0;
 	m_disconnected = FALSE;
+	m_IP = 0;
 	m_port = 0;
 	m_isMuted = FALSE;
 	m_hasSavedOriginalSetup = FALSE;
@@ -293,6 +338,18 @@ GameInfo::GameInfo()
 	reset();
 }
 
+GameInfo::~GameInfo()
+{
+	DEBUG_NETWORK_MAC(("GAMEINFO: delete %p, current %p", (void*)this, (void*)TheGameInfo));
+	if (TheGameInfo == this)
+	{
+#ifdef __APPLE__
+		markCurrentGameInfoDeletedMidMatchMac();
+#endif
+		TheGameInfo = nullptr;
+	}
+}
+
 void GameInfo::init()
 {
 	reset();
@@ -310,6 +367,11 @@ void GameInfo::reset()
 	m_useStats = TRUE;
 	m_surrendered = FALSE;
   m_oldFactionsOnly = FALSE;
+#if defined(GENONLINE)
+	m_maxCameraHeight = 0;
+	m_allowObservers = TRUE;
+	m_twelveSlotLobby = 1;
+#endif
 //	m_localIP = 0; // BGC - actually we don't want this to be reset since the m_localIP is
 										// set properly in the constructor of LANGameInfo which uses this as a base class.
 	m_mapCRC = 0;
@@ -324,7 +386,22 @@ void GameInfo::reset()
 	}
 
 	m_preorderMask = 0;
+#if defined(GENONLINE)
+	m_slotCount = GENONLINE_RETAIL_SLOTS;
+#endif
 }
+
+#if defined(GENONLINE)
+void GameInfo::setSlotCount( Int slots )
+{
+	m_slotCount = GenOnlineIsSlotCount(slots) ? slots : GENONLINE_RETAIL_SLOTS;
+	for (Int i = m_slotCount; i < MAX_SLOTS; ++i)
+	{
+		if (m_slot[i])
+			m_slot[i]->setState(SLOT_CLOSED);
+	}
+}
+#endif
 
 Bool GameInfo::isPlayerPreorder(Int index)
 {
@@ -376,13 +453,10 @@ Int GameInfo::getMaxPlayers() const
 	if (!TheMapCache)
 		return -1;
 
-	AsciiString lowerMap = m_mapName;
-	lowerMap.toLower();
-	MapCache::iterator it = TheMapCache->find(lowerMap);
-	if (it == TheMapCache->end())
+	const MapMetaData *mapData = TheMapCache->findMap(m_mapName);
+	if (mapData == nullptr)
 		return -1;
-	MapMetaData data = it->second;
-	return data.m_numPlayers;
+	return mapData->m_numPlayers;
 }
 
 void GameInfo::enterGame()
@@ -527,6 +601,11 @@ void GameInfo::setMap( AsciiString mapName )
 				fp = nullptr;
 			}
 
+#ifdef __APPLE__
+			path = GetINIFromMap(m_mapName);
+			DEBUG_LOG(("GameInfo::setMap() - Looking for '%s'", path.str()));
+			fp = TheFileSystem->openFile(path.str());
+#else
 			AsciiString newMapName;
 			if (!mapName.isEmpty())
 			{
@@ -537,7 +616,7 @@ void GameInfo::setMap( AsciiString mapName )
 				// directory name, we can do this since the filename
 				// is just the directory name with the file extention
 				// added onto it.
-				while (mapName.find('\\') != nullptr)
+				while (getLastPathSeparator(mapName.str()) != nullptr)
 				{
 					if (!newMapName.isEmpty())
 					{
@@ -550,6 +629,7 @@ void GameInfo::setMap( AsciiString mapName )
 			newMapName.concat("/map.ini");
 			DEBUG_LOG(("GameInfo::setMap() - Looking for '%s'", newMapName.str()));
 			fp = TheFileSystem->openFile(newMapName.str());
+#endif
 			if (fp)
 			{
 				m_mapMask |= 4;
@@ -596,6 +676,18 @@ void GameInfo::setMap( AsciiString mapName )
 				fp->close();
 				fp = nullptr;
 			}
+#if defined(GENONLINE)
+
+			// GenOnline @feature arcticdolphin 15/12/2026 A map sends its own archive of models, textures and sounds.
+			path = GetArchiveFromMap(m_mapName);
+			fp = TheFileSystem->openFile(path.str());
+			if (fp)
+			{
+				m_mapMask |= 128;
+				fp->close();
+				fp = nullptr;
+			}
+#endif
 		}
 		else
 		{
@@ -619,11 +711,9 @@ void GameInfo::setMapCRC( UnsignedInt mapCRC )
 	if (m_inGame && getLocalSlotNum() >= 0)
 	{
 		//TheMapCache->updateCache();
-		AsciiString lowerMap = m_mapName;
-		lowerMap.toLower();
 		//DEBUG_LOG(("GameInfo::setMapCRC - looking for map file \"%s\" in the map cache", lowerMap.str()));
-		std::map<AsciiString, MapMetaData>::iterator it = TheMapCache->find(lowerMap);
-		if (it == TheMapCache->end())
+		const MapMetaData *mapData = TheMapCache->findMap(m_mapName);
+		if (mapData == nullptr)
 		{
 			/*
 			DEBUG_LOG(("GameInfo::setMapCRC - could not find map file."));
@@ -636,9 +726,9 @@ void GameInfo::setMapCRC( UnsignedInt mapCRC )
 			*/
 			getSlot(getLocalSlotNum())->setMapAvailability(false);
 		}
-		else if (m_mapCRC != it->second.m_CRC)
+		else if (m_mapCRC != mapData->m_CRC)
 		{
-			DEBUG_LOG(("GameInfo::setMapCRC - map CRC's do not match (%X/%X).", m_mapCRC, it->second.m_CRC));
+			DEBUG_LOG(("GameInfo::setMapCRC - map CRC's do not match (%X/%X).", m_mapCRC, mapData->m_CRC));
 			getSlot(getLocalSlotNum())->setMapAvailability(false);
 		}
 		else
@@ -659,15 +749,13 @@ void GameInfo::setMapSize( UnsignedInt mapSize )
 	if (m_inGame && getLocalSlotNum() >= 0)
 	{
 		//TheMapCache->updateCache();
-		AsciiString lowerMap = m_mapName;
-		lowerMap.toLower();
-		std::map<AsciiString, MapMetaData>::iterator it = TheMapCache->find(lowerMap);
-		if (it == TheMapCache->end())
+		const MapMetaData *mapData = TheMapCache->findMap(m_mapName);
+		if (mapData == nullptr)
 		{
 			DEBUG_LOG(("GameInfo::setMapSize - could not find map file."));
 			getSlot(getLocalSlotNum())->setMapAvailability(false);
 		}
-		else if (m_mapCRC != it->second.m_CRC)
+		else if (m_mapCRC != mapData->m_CRC)
 		{
 			DEBUG_LOG(("GameInfo::setMapSize - map CRC's do not match."));
 			getSlot(getLocalSlotNum())->setMapAvailability(false);
@@ -891,12 +979,137 @@ Bool GameInfo::isSandbox()
 
 static const char slotListID		= 'S';
 
-AsciiString GameInfoToAsciiString( const GameInfo *game )
+#if defined(GENONLINE)
+// GenOnline @bugfix arcticdolphin 22/11/2026 A player name with a field delimiter broke the slot list and the replay left the replay list, so names are percent escaped in the options string.
+static Bool isEscapedNameChar(const unsigned char c)
 {
-	if (!game)
-		return AsciiString::TheEmptyString;
+	return c < ' ' || c == 0x7F || c == '%' || c == ',' || c == ':' || c == ';';
+}
 
-	AsciiString mapName = game->getMap();
+static AsciiString escapePlayerName(const AsciiString& name)
+{
+	AsciiString escaped;
+	for (const char* c = name.str(); *c != '\0'; ++c)
+	{
+		if (isEscapedNameChar(static_cast<unsigned char>(*c)))
+		{
+			AsciiString piece;
+			piece.format("%%%02X", static_cast<unsigned char>(*c));
+			escaped.concat(piece);
+		}
+		else
+		{
+			escaped.concat(*c);
+		}
+	}
+	return escaped;
+}
+
+static Int hexDigitValue(const char c)
+{
+	if (c >= '0' && c <= '9')
+		return c - '0';
+	if (c >= 'A' && c <= 'F')
+		return c - 'A' + 10;
+	if (c >= 'a' && c <= 'f')
+		return c - 'a' + 10;
+	return -1;
+}
+
+// Only the sequences that escapePlayerName writes are decoded, so any other percent sign stays as typed.
+static AsciiString unescapePlayerName(const char* escaped)
+{
+	AsciiString name;
+	while (*escaped != '\0')
+	{
+		if (escaped[0] == '%')
+		{
+			const Int high = hexDigitValue(escaped[1]);
+			const Int low = high >= 0 ? hexDigitValue(escaped[2]) : -1;
+			if (low >= 0 && isEscapedNameChar(static_cast<unsigned char>(high * 16 + low)))
+			{
+				name.concat(static_cast<char>(high * 16 + low));
+				escaped += 3;
+				continue;
+			}
+		}
+		name.concat(*escaped++);
+	}
+	return name;
+}
+#endif
+#if defined(GENONLINE)
+
+#endif
+// Shorten player names without cutting a UTF-8 character in half.
+static void truncatePlayerNameToByteCount(AsciiString& name, Int maxByteCount)
+{
+	const size_t truncatedLength = Utf8_Truncate_Len(name.str(), name.getLength(), maxByteCount);
+	name.truncateTo(static_cast<Int>(truncatedLength));
+}
+
+static Int getMinPlayerNameLength(const AsciiString& name)
+{
+	for (Int maxByteCount = 1; maxByteCount <= name.getLength(); ++maxByteCount)
+	{
+		const size_t truncatedLength = Utf8_Truncate_Len(name.str(), name.getLength(), maxByteCount);
+		if (truncatedLength > 0)
+		{
+			return static_cast<Int>(truncatedLength);
+		}
+	}
+
+	return 0;
+}
+
+static Bool truncatePlayerNames(const GameInfo& game, AsciiString playerNames[MAX_SLOTS], Int maxPlayerNamesLength)
+{
+	Int minLengths[MAX_SLOTS] = { 0 };
+	Int minTotalLength = 0;
+	Int playerCount = 0;
+	Int i;
+
+	for (i = 0; i < MAX_SLOTS; ++i)
+	{
+		const GameSlot *slot = game.getConstSlot(i);
+		if (slot && slot->isHuman())
+		{
+			minLengths[i] = getMinPlayerNameLength(playerNames[i]);
+			if (minLengths[i] == 0)
+			{
+				// Every serialized human must retain at least one complete UTF-8 character.
+				return false;
+			}
+			minTotalLength += minLengths[i];
+			++playerCount;
+		}
+	}
+
+	if (playerCount == 0 || maxPlayerNamesLength < minTotalLength)
+	{
+		return false;
+	}
+
+	Int remainingLength = maxPlayerNamesLength;
+	for (i = 0; i < MAX_SLOTS; ++i)
+	{
+		const GameSlot *slot = game.getConstSlot(i);
+		if (slot && slot->isHuman())
+		{
+			const Int extraLength = (remainingLength - minTotalLength) / playerCount;
+			truncatePlayerNameToByteCount(playerNames[i], minLengths[i] + extraLength);
+			remainingLength -= playerNames[i].getLength();
+			minTotalLength -= minLengths[i];
+			--playerCount;
+		}
+	}
+
+	return true;
+}
+
+static AsciiString buildGameInfoAsciiString(const GameInfo& game, const AsciiString playerNames[MAX_SLOTS])
+{
+	AsciiString mapName = game.getMap();
 	mapName = TheGameState->realMapPathToPortableMapPath(mapName);
 	AsciiString newMapName;
 	if (!mapName.isEmpty())
@@ -908,7 +1121,7 @@ AsciiString GameInfoToAsciiString( const GameInfo *game )
 		// directory name, we can do this since the filename
 		// is just the directory name with the file extention
 		// added onto it.
-		while (mapName.find('\\') != nullptr)
+		while (getLastPathSeparator(mapName.str()) != nullptr)
 		{
 			if (!newMapName.isEmpty())
 			{
@@ -922,20 +1135,33 @@ AsciiString GameInfoToAsciiString( const GameInfo *game )
 
 	AsciiString optionsString;
 #if RTS_GENERALS
-	optionsString.format("M=%2.2x%s;MC=%X;MS=%d;SD=%d;C=%d;", game->getMapContentsMask(), newMapName.str(),
-		game->getMapCRC(), game->getMapSize(), game->getSeed(), game->getCRCInterval());
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 02/12/2026 A Generals game carries its starting cash like a Zero Hour game, the parser of both games reads it.
+	optionsString.format("M=%2.2x%s;MC=%X;MS=%d;SD=%d;C=%d;SC=%u;", game.getMapContentsMask(), newMapName.str(),
+		game.getMapCRC(), game.getMapSize(), game.getSeed(), game.getCRCInterval(), game.getStartingCash().countMoney());
 #else
-	optionsString.format("US=%d;M=%2.2x%s;MC=%X;MS=%d;SD=%d;C=%d;SR=%u;SC=%u;O=%c;", game->getUseStats(), game->getMapContentsMask(), newMapName.str(),
-		game->getMapCRC(), game->getMapSize(), game->getSeed(), game->getCRCInterval(), game->getSuperweaponRestriction(),
-		game->getStartingCash().countMoney(), game->oldFactionsOnly() ? 'Y' : 'N' );
+	optionsString.format("M=%2.2x%s;MC=%X;MS=%d;SD=%d;C=%d;", game.getMapContentsMask(), newMapName.str(),
+		game.getMapCRC(), game.getMapSize(), game.getSeed(), game.getCRCInterval());
+#endif
+#else
+	optionsString.format("US=%d;M=%2.2x%s;MC=%X;MS=%d;SD=%d;C=%d;SR=%u;SC=%u;O=%c;", game.getUseStats(), game.getMapContentsMask(), newMapName.str(),
+		game.getMapCRC(), game.getMapSize(), game.getSeed(), game.getCRCInterval(), game.getSuperweaponRestriction(),
+		game.getStartingCash().countMoney(), game.oldFactionsOnly() ? 'Y' : 'N' );
+#endif
+
+#if defined(GENONLINE)
+	// older parsers skip keys they do not know
+	AsciiString genOnlineOptions;
+	genOnlineOptions.format("CH=%d;AO=%c;", game.getMaxCameraHeight(), game.getAllowObservers() ? 'Y' : 'N');
+	optionsString.concat(genOnlineOptions);
 #endif
 
 	//add player info for each slot
 	optionsString.concat(slotListID);
 	optionsString.concat('=');
-	for (Int i=0; i<MAX_SLOTS; ++i)
+	for (Int i=0; i<game.getSlotCount(); ++i)
 	{
-		const GameSlot *slot = game->getConstSlot(i);
+		const GameSlot *slot = game.getConstSlot(i);
 
 		AsciiString str;
 		if (slot && slot->isHuman())
@@ -948,15 +1174,8 @@ AsciiString GameInfoToAsciiString( const GameInfo *game )
 				slot->getColor(), slot->getPlayerTemplate(),
 				slot->getStartPos(), slot->getTeamNumber(),
 				slot->getNATBehavior() );
-			//make sure name doesn't cause overflow of m_lanMaxOptionsLength
-			int lenCur = tmp.getLength() + optionsString.getLength() + 2;  //+2 for H and trailing ;
-			int lenRem = m_lanMaxOptionsLength - lenCur;  //length remaining before overflowing
-			int lenMax = lenRem / (MAX_SLOTS-i);  //share lenRem with all remaining slots
-			AsciiString name = WideCharStringToMultiByte(slot->getName().str()).c_str();
-			while( name.getLength() > lenMax )
-				name.removeLastChar();  //what a horrible way to truncate.  I hate AsciiString.
 
-			str.format( "H%s%s", name.str(), tmp.str() );
+			str.format( "H%s%s", playerNames[i].str(), tmp.str() );
 		}
 		else if (slot && slot->isAI())
 		{
@@ -988,12 +1207,81 @@ AsciiString GameInfoToAsciiString( const GameInfo *game )
 	}
 	optionsString.concat(';');
 
-	DEBUG_ASSERTCRASH(!TheLAN || (optionsString.getLength() < m_lanMaxOptionsLength),
-		("WARNING: options string is longer than expected!  Length is %d, but max is %d!",
-		optionsString.getLength(), m_lanMaxOptionsLength));
+	return optionsString;
+}
+
+AsciiString GameInfoToAsciiString( const GameInfo *game )
+{
+	if (!game)
+	{
+		return AsciiString::TheEmptyString;
+	}
+
+	AsciiString playerNames[MAX_SLOTS];
+	Int playerNamesLength = 0;
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+	{
+		const GameSlot *slot = game->getConstSlot(i);
+		if (slot && slot->isHuman())
+		{
+#if defined(GENONLINE)
+			playerNames[i] = escapePlayerName(AsciiString(WideCharStringToMultiByte(slot->getName().str()).c_str()));
+#else
+			playerNames[i] = WideCharStringToMultiByte(slot->getName().str()).c_str();
+#endif
+			playerNamesLength += playerNames[i].getLength();
+		}
+	}
+
+	// TheSuperHackers @bugfix bobtista 23/08/2026 Prevent an infinite loop when player names exceed
+	// the LAN options limit by rebuilding the payload with bounded UTF-8 names.
+	AsciiString optionsString = buildGameInfoAsciiString(*game, playerNames);
+	Bool optionsFit = TheLAN == nullptr || optionsString.getLength() <= m_lanMaxOptionsLength;
+	if (!optionsFit)
+	{
+		const Int fixedLength = optionsString.getLength() - playerNamesLength;
+		const Int maxPlayerNamesLength = m_lanMaxOptionsLength - fixedLength;
+		if (truncatePlayerNames(*game, playerNames, maxPlayerNamesLength))
+		{
+			optionsString = buildGameInfoAsciiString(*game, playerNames);
+			optionsFit = optionsString.getLength() <= m_lanMaxOptionsLength;
+		}
+	}
+
+	if (!optionsFit)
+	{
+		DEBUG_CRASH(("WARNING: options string cannot fit within the expected length!  Length is %d, but max is %d!",
+			optionsString.getLength(), m_lanMaxOptionsLength));
+		return AsciiString::TheEmptyString;
+	}
 
 	return optionsString;
 }
+
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 11/12/2026 A LAN host asks before it seats a player whether the options still fit the packet.
+Bool GenOnlineLanOptionsFit( const GameInfo *game )
+{
+	if (!game)
+		return FALSE;
+	AsciiString playerNames[MAX_SLOTS];
+	Int playerNamesLength = 0;
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+	{
+		const GameSlot *slot = game->getConstSlot(i);
+		if (slot && slot->isHuman())
+		{
+			playerNames[i] = escapePlayerName(AsciiString(WideCharStringToMultiByte(slot->getName().str()).c_str()));
+			playerNamesLength += playerNames[i].getLength();
+		}
+	}
+	const AsciiString options = buildGameInfoAsciiString(*game, playerNames);
+	if (options.getLength() <= m_lanMaxOptionsLength)
+		return TRUE;
+	return truncatePlayerNames(*game, playerNames, m_lanMaxOptionsLength - (options.getLength() - playerNamesLength))
+		&& buildGameInfoAsciiString(*game, playerNames).getLength() <= m_lanMaxOptionsLength;
+}
+#endif
 
 static Int grabHexInt(const char *s)
 {
@@ -1018,6 +1306,10 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 	Int crc = 100;
 	Bool sawCRC = FALSE;
   Bool oldFactionsOnly = FALSE;
+#if defined(GENONLINE)
+	Int maxCameraHeight = 0;
+	Bool allowObservers = TRUE;
+#endif
 	Int useStats = TRUE;
   Money startingCash = TheGlobalData->m_defaultStartingCash;
   UnsignedShort restriction = 0; // Always the default
@@ -1031,6 +1323,9 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 	Bool sawSuperweaponRestriction = FALSE;
 	Bool sawStartingCash = FALSE;
 	Bool sawOldFactions = FALSE;
+#if defined(GENONLINE)
+	Int parsedSlots = 0;
+#endif
 
 	//DEBUG_LOG(("Saw options of %s", options.str()));
 	DEBUG_LOG(("ParseAsciiStringToGameInfo - parsing [%s]", options.str()));
@@ -1140,6 +1435,19 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
       oldFactionsOnly = ( val.compareNoCase( "Y" ) == 0 );
       sawOldFactions = TRUE;
     }
+#if defined(GENONLINE)
+		else if (key.compare("CH") == 0)
+		{
+			// 0 keeps the default limit, any other value comes into the range a host can type
+			maxCameraHeight = atoi(val.str());
+			if (maxCameraHeight != 0)
+				maxCameraHeight = GenOnlineLobbyCameraHeightInRange(maxCameraHeight);
+		}
+		else if (key.compare("AO") == 0)
+		{
+			allowObservers = (val.compareNoCase("Y") == 0);
+		}
+#endif
 		else if (key.getLength() == 1 && *key.str() == slotListID)
 		{
 			sawSlotlist = true;
@@ -1156,6 +1464,13 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 					if( rawSlotBuf )
 						freeMe = rawSlotBuf;
 					rawSlotBuf = nullptr;
+#if defined(GENONLINE)
+					// GenOnline @feature arcticdolphin 28/11/2026 The slot list holds 8 or 12 entries and its length gives the slot count of the game.
+					parsedSlots = i;
+					if (rawSlot.isEmpty() && GenOnlineIsSlotCount(i))
+						break;
+					parsedSlots = i + 1;
+#endif
 					switch (*rawSlot.str())
 					{
 						case 'H':
@@ -1172,7 +1487,11 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 								break;
 							}
 							UnicodeString name;
+#if defined(GENONLINE)
+              				name.set(MultiByteToWideCharSingleLine(unescapePlayerName(slotValue.str() +1).str()).c_str());
+#else
               				name.set(MultiByteToWideCharSingleLine(slotValue.str() +1).c_str());
+#endif
 
 							//DEBUG_LOG(("ParseAsciiStringToGameInfo - name is %s", slotValue.str()+1));
 
@@ -1484,6 +1803,22 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 
 	free(buf);
 
+#if defined(GENONLINE)
+	if (sawSlotlist && !GenOnlineIsSlotCount(parsedSlots))
+	{
+		optionsOk = false;
+		DEBUG_LOG(("ParseAsciiStringToGameInfo - slot list has %d entries, quitting", parsedSlots));
+	}
+	for (Int slotIndex = 0; optionsOk && slotIndex < parsedSlots; ++slotIndex)
+	{
+		if (newSlot[slotIndex].getStartPos() >= parsedSlots || newSlot[slotIndex].getTeamNumber() >= parsedSlots / 2)
+		{
+			optionsOk = false;
+			DEBUG_LOG(("ParseAsciiStringToGameInfo - slot %d is past the %d slots of the list, quitting", slotIndex, parsedSlots));
+		}
+	}
+#endif
+
 	// TheSuperHackers @tweak The following settings are no longer
 	// a strict requirement in the Zero Hour Replay file:
 	//  * UseStats
@@ -1503,6 +1838,9 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 
 		for(Int i = 0; i<MAX_SLOTS; i++)
 			game->setSlot(i,newSlot[i]);
+#if defined(GENONLINE)
+		game->setSlotCount(parsedSlots);
+#endif
 
 		game->setMap(mapName);
 		game->setMapCRC(mapCRC);
@@ -1514,6 +1852,10 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 		game->setSuperweaponRestriction(restriction);
 		game->setStartingCash(startingCash);
 		game->setOldFactionsOnly(oldFactionsOnly);
+#if defined(GENONLINE)
+		game->setMaxCameraHeight(maxCameraHeight);
+		game->setAllowObservers(allowObservers);
+#endif
 
 		return true;
 	}
@@ -1551,18 +1893,33 @@ void SkirmishGameInfo::xfer( Xfer *xfer )
 
 	xfer->xferInt(&m_preorderMask);
 	xfer->xferInt(&m_crcInterval);
+#if defined(GENONLINE)
 	if (m_crcInterval <= 0)
 		m_crcInterval = NET_CRC_INTERVAL;
+#endif
 	xfer->xferBool(&m_inGame);
 	xfer->xferBool(&m_inProgress);
 	xfer->xferBool(&m_surrendered);
 	xfer->xferInt(&m_gameID);
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 A save holds the slots of its game, so an 8 slot game saves as before.
+	Int slot = getSlotCount();
+	xfer->xferInt(&slot);
+	const Int savedSlots = slot;
+	if (!GenOnlineIsSlotCount(savedSlots))
+		throw XFER_INVALID_PARAMETERS;
+	if (xfer->getXferMode() == XFER_LOAD)
+		setSlotCount(savedSlots);
+
+	for (slot = 0; slot < savedSlots; slot++)
+#else
 	Int slot = MAX_SLOTS;
 	xfer->xferInt(&slot);
 	DEBUG_ASSERTCRASH(slot==MAX_SLOTS, ("MAX_SLOTS changed, need to change version. jba."));
 
 	for (slot = 0; slot < MAX_SLOTS; slot++)
+#endif
 	{
 		Int state = m_slot[slot]->getState();
 		xfer->xferInt(&state);
@@ -1652,5 +2009,4 @@ void SkirmishGameInfo::xfer( Xfer *xfer )
 void SkirmishGameInfo::loadPostProcess()
 {
 }
-
 

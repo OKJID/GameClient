@@ -47,6 +47,8 @@
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
 
+#include <Utility/algorithm_adapter.h>
+
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
@@ -159,7 +161,7 @@ ObjectID CountermeasuresBehavior::calculateCountermeasureToDivertTo( const Objec
 	Real closestFlareDist = 1e15f;
 	Object *closestFlare = nullptr;
 
-	const UnsignedInt volleySize = max(data->m_volleySize, 1u);
+	const UnsignedInt volleySize = std::max(1u, data->m_volleySize);
 	UnsignedInt volleyFlaresCounted = 0;
 
 	//Flares are pushed to the front of the list, but we only want to acquire the "newest" of the flares, therefore
@@ -335,10 +337,18 @@ void CountermeasuresBehavior::launchVolley()
 		vel.z = 0.0f;
 
 		Real velocity = physics->getVelocityMagnitude();
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 16/12/2026 The slow threshold and the fallback are speeds per base frame.
+		if( velocity < 1.0f / (Real)LOGICFRAMES_PER_BASEFRAME )
+		{
+			velocity = -10.0f / (Real)LOGICFRAMES_PER_BASEFRAME;
+		}
+#else
 		if( velocity < 1.0f )
 		{
 			velocity = -10.0f;
 		}
+#endif
 		vel.scale( velocity * data->m_volleyVelocityFactor );
 
 		const ThingTemplate *thing = TheThingFactory->findTemplate( data->m_flareTemplateName );
@@ -390,7 +400,7 @@ void CountermeasuresBehavior::xfer( Xfer *xfer )
 	// extend base class
 	UpgradeMux::upgradeMuxXfer( xfer );
 
-	if( currentVersion >= 2 )
+	if( version >= 2 )
 	{
 		xfer->xferSTLObjectIDVector( &m_counterMeasures );
 		xfer->xferUnsignedInt( &m_availableCountermeasures );

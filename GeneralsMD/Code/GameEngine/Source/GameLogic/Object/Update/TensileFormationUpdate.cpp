@@ -243,9 +243,20 @@ UpdateSleepTime TensileFormationUpdate::update()
 
 		}
 		else
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 09/12/2026 The formation is authored for base frames.
+			return UPDATE_SLEEP(ConvertBaseFramesToFrames(30));
+#else
 			return UPDATE_SLEEP(30);
+#endif
 	}
 
+
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The formation moves on base frames only, so its counters, push and friction keep their retail values.
+	if (!TheGameLogic->IsBaseFrame())
+		return UPDATE_SLEEP_NONE;
+#endif
 
 	Drawable *draw = getObject()->getDrawable();
 	if ( ! draw )
@@ -297,7 +308,12 @@ UpdateSleepTime TensileFormationUpdate::update()
 
 	Object *tree = ThePartitionManager->getClosestObject( &newPos, getObject()->getGeometryInfo().getMajorRadius(), FROM_CENTER_2D );
 	if (tree->isKindOf( KINDOF_SHRUBBERY ))
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The formation speed is kept per base frame.
+		tree->topple( &m_inertia, m_inertia.length() / (Real)LOGICFRAMES_PER_BASEFRAME, 1 );//No Bounce
+#else
 		tree->topple( &m_inertia, m_inertia.length(), 1 );//No Bounce
+#endif
 
 
 

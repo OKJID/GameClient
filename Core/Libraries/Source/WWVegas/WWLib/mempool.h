@@ -30,16 +30,6 @@
  *                                                                                             *
  *                    $Revision:: 9                                                           $*
  *                                                                                             *
- *---------------------------------------------------------------------------------------------*
- * Functions:                                                                                  *
- *   ObjectPoolClass::ObjectPoolClass -- constructor for ObjectPoolClass                       *
- *   ObjectPoolClass::~ObjectPoolClass -- destructor for ObjectPoolClass                       *
- *   ObjectPoolClass::Allocate_Object -- allocates an object for the user                      *
- *   ObjectPoolClass::Free_Object -- releases obj back into the pool                           *
- *   ObjectPoolClass::Allocate_Object_Memory -- internal function which returns memory for an  *
- *   ObjectPoolClass::Free_Object_Memory -- internal function, returns object's memory to the  *
- *   AutoPoolClass::operator new -- overridden new which calls the internal ObjectPool          *
- *   AutoPoolClass::operator delete -- overridden delete which calls the internal ObjectPool    *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #pragma once
@@ -47,6 +37,7 @@
 #include "bittype.h"
 #include "WWDebug/wwdebug.h"
 #include "mutex.h"
+#include "GgcRuntimeFlags.h"
 #include <new>
 #include <stdlib.h>
 #include <stddef.h>
@@ -165,19 +156,6 @@ ObjectPoolClass<T,BLOCKSIZE> AutoPoolClass<T,BLOCKSIZE>::Allocator = {}
 #endif
 
 
-/***********************************************************************************************
- * ObjectPoolClass::ObjectPoolClass -- constructor for ObjectPoolClass                         *
- *                                                                                             *
- * Initializes the object pool to the empty state                                              *
- *                                                                                             *
- * INPUT:                                                                                      *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *=============================================================================================*/
 template<class T,int BLOCK_SIZE>
 ObjectPoolClass<T,BLOCK_SIZE>::ObjectPoolClass() :
 	FreeListHead(nullptr),
@@ -187,22 +165,26 @@ ObjectPoolClass<T,BLOCK_SIZE>::ObjectPoolClass() :
 {
 }
 
-/***********************************************************************************************
- * ObjectPoolClass::~ObjectPoolClass -- destructor for ObjectPoolClass                         *
- *                                                                                             *
- * deletes the blocks of memory in use by the object pool.                                     *
- *                                                                                             *
- * INPUT:                                                                                      *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *=============================================================================================*/
 template<class T,int BLOCK_SIZE>
 ObjectPoolClass<T,BLOCK_SIZE>::~ObjectPoolClass()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// GenOnline @bugfix bobtista 04/05/2026 The legacy engine leaves
+	// some global multi-list users alive until process teardown. The static
+	// AutoPoolClass allocators can then destruct after their list owners,
+	// walking stale pool metadata and producing misleading crash reports during
+	// exit. Let the OS reclaim these small pools on process termination; set
+	// GGC_STRICT_POOL_SHUTDOWN=1 when specifically auditing shutdown leaks.
+	// GenOnline @bugfix bobtista 11/07/2026 Was Apple-only; the win64
+	// SDL3 build crashed 0xC0000005 in this destructor on every process exit
+	// (WER dump: main thread inside _execute_onexit_table reading the poisoned
+	// block chain after the mempool.h:216 assert), so the guard now covers all
+	// bgfx builds. The dx8/retail lane keeps the legacy strict teardown.
+	if (!GgcFlags::Enabled(GgcFlag_StrictPoolShutdown))
+	{
+		return;
+	}
+#endif
 	// assert that the user gave back all of the memory he was using
 	WWASSERT(FreeObjectCount == TotalObjectCount);
 
@@ -223,20 +205,7 @@ ObjectPoolClass<T,BLOCK_SIZE>::~ObjectPoolClass()
 
 
 
-/***********************************************************************************************
- * ObjectPoolClass::Allocate_Object -- allocates an object for the user                        *
- *                                                                                             *
- * If there are no free objects, another block of objects will be allocated.                   *
- *                                                                                             *
- * INPUT:                                                                                      *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   7/29/99    GTH : Created.                                                                 *
- *=============================================================================================*/
+// If there are no free objects, another block of objects will be allocated.
 template<class T,int BLOCK_SIZE>
 T * ObjectPoolClass<T,BLOCK_SIZE>::Allocate_Object()
 {
@@ -247,18 +216,6 @@ T * ObjectPoolClass<T,BLOCK_SIZE>::Allocate_Object()
 	return new (obj) T;
 }
 
-/***********************************************************************************************
- * ObjectPoolClass::Free_Object -- releases obj back into the pool                             *
- *                                                                                             *
- * INPUT:                                                                                      *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   7/29/99    GTH : Created.                                                                 *
- *=============================================================================================*/
 template<class T,int BLOCK_SIZE>
 void ObjectPoolClass<T,BLOCK_SIZE>::Free_Object(T * obj)
 {
@@ -269,18 +226,6 @@ void ObjectPoolClass<T,BLOCK_SIZE>::Free_Object(T * obj)
 	Free_Object_Memory(obj);
 }
 
-/***********************************************************************************************
- * ObjectPoolClass::Allocate_Object_Memory -- internal function which returns memory for an in *
- *                                                                                             *
- * INPUT:                                                                                      *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   7/29/99    GTH : Created.                                                                 *
- *=============================================================================================*/
 template<class T,int BLOCK_SIZE>
 T * ObjectPoolClass<T,BLOCK_SIZE>::Allocate_Object_Memory()
 {
@@ -320,18 +265,6 @@ T * ObjectPoolClass<T,BLOCK_SIZE>::Allocate_Object_Memory()
 }
 
 
-/***********************************************************************************************
- * ObjectPoolClass::Free_Object_Memory -- internal function, returns object's memory to the po *
- *                                                                                             *
- * INPUT:                                                                                      *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   7/29/99    GTH : Created.                                                                 *
- *=============================================================================================*/
 template<class T,int BLOCK_SIZE>
 void ObjectPoolClass<T,BLOCK_SIZE>::Free_Object_Memory(T * obj)
 {
@@ -344,18 +277,6 @@ void ObjectPoolClass<T,BLOCK_SIZE>::Free_Object_Memory(T * obj)
 }
 
 
-/***********************************************************************************************
- * AutoPoolClass::operator new -- overridden new which calls the internal ObjectPool            *
- *                                                                                             *
- * INPUT:                                                                                      *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   7/29/99    GTH : Created.                                                                 *
- *=============================================================================================*/
 template<class T, int BLOCK_SIZE>
 void * AutoPoolClass<T,BLOCK_SIZE>::operator new( size_t size )
 {
@@ -364,18 +285,6 @@ void * AutoPoolClass<T,BLOCK_SIZE>::operator new( size_t size )
 }
 
 
-/***********************************************************************************************
- * AutoPoolClass::operator delete -- overridden delete which calls the internal ObjectPool      *
- *                                                                                             *
- * INPUT:                                                                                      *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   7/29/99    GTH : Created.                                                                 *
- *=============================================================================================*/
 template<class T, int BLOCK_SIZE>
 void AutoPoolClass<T,BLOCK_SIZE>::operator delete( void * memory )
 {

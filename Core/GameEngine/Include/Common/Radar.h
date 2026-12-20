@@ -212,6 +212,11 @@ public:
 
 	virtual void newMap( TerrainLogic *terrain );	///< reset radar for new map
 
+	// GenOnline @bugfix bobtista 20/07/2026 Re-hook the radar window pointer to the current
+	// ControlBar.wnd:LeftHUD after the control bar tree is rebuilt (e.g. a mid-match resolution
+	// change), without resetting radar data the way newMap does.
+	void reattachWindow();
+
 	virtual void draw( Int pixelX, Int pixelY, Int width, Int height ) = 0;	///< draw the radar
 
 	/// empty the entire shroud
@@ -225,6 +230,13 @@ public:
 
 	virtual void notifyViewChanged() {} ///< signals that the camera view has changed
 
+#if defined(GENONLINE)
+	Real getTerrainAverageZForStats() const { return m_terrainAverageZ; } ///< the height the minimap view box is projected at, read only
+
+	/// Copies the terrain image of the minimap as RGBA bytes (R first), row-major, into `rgba`. FALSE when there is no image to read. Read-only.
+	virtual Bool getTerrainImageForStats( UnsignedByte *rgba, UnsignedInt capacity, Int *width, Int *height ) { return FALSE; }
+
+#endif
 protected:
 
 	// snapshot methods

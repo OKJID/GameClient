@@ -248,10 +248,11 @@ void W3DTankDraw::updateTreadObjects()
 			RenderObjClass *subObj=robj->Get_Sub_Object(i);
 			const char *meshName;
 			//Check if subobject name starts with "TREADS".
-			if (subObj && subObj->Class_ID() == RenderObjClass::CLASSID_MESH && subObj->Get_Name()
-				&& ( (meshName=strchr(subObj->Get_Name(),'.') ) != nullptr && *(meshName++))
-				&&_strnicmp(meshName,"TREADS", 6) == 0)
-			{	//check if sub-object has the correct material to do texture scrolling.
+			if (subObj && subObj->Class_ID() == RenderObjClass::CLASSID_MESH && subObj->Get_Name() &&
+				( (meshName=strchr(subObj->Get_Name(),'.') ) != nullptr && *(meshName++)) &&
+				_strnicmp(meshName,"TREADS", 6) == 0)
+			{
+				//check if sub-object has the correct material to do texture scrolling.
 				MaterialInfoClass *mat=subObj->Get_Material_Info();
 				if (mat)
 				{	for (Int j=0; j<mat->Vertex_Material_Count(); j++)
@@ -332,6 +333,10 @@ void W3DTankDraw::doDrawModule(const Matrix3D* transformMtx)
 	// kick debris higher the faster we move
 	Coord3D velMult;
 	velMag = (Real)sqrt( velMag );
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 08/12/2026 The dust scales with the speed per base frame, the unit its multipliers are written for.
+	velMag *= (Real)LOGICFRAMES_PER_BASEFRAME;
+#endif
 
 	velMult.x = 0.5f * velMag + 0.1f;
 	if (velMult.x > 1.0f)
@@ -390,7 +395,8 @@ void W3DTankDraw::doDrawModule(const Matrix3D* transformMtx)
 		}
 		else
 		if (physics->isMotive() && physics->getVelocityMagnitude()/maxSpeed >= getW3DTankDrawModuleData()->m_treadDriveSpeedFraction)
-		{	//do simple scrolling based only on speed when tank is moving straight at high speed.
+		{
+			//do simple scrolling based only on speed when tank is moving straight at high speed.
 			//we stop scrolling when tank slows down to reduce the appearance of sliding
 			//tread scrolling speed was not directly tied into tank velocity because it looked odd
 			//under certain situations when tank moved sideways.

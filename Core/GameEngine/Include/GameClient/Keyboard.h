@@ -51,7 +51,9 @@
 // USER INCLUDES //////////////////////////////////////////////////////////////
 #include "Common/SubsystemInterface.h"
 #include "GameClient/KeyDefs.h"
-#include "Lib/BaseType.h"
+#if defined(GENONLINE)
+#include <vector>
+#endif
 
 // FORWARD REFERENCES /////////////////////////////////////////////////////////
 
@@ -75,8 +77,7 @@ struct KeyboardIO
 
 	UnsignedByte	key;										// KeyDefType, key data
 	UnsignedByte	status;									// StatusType, above
-	UnsignedShort	state;									// KEY_STATE_* in KeyDefs.h
-	UnsignedInt		keyDownTimeMsec;				// real-time in milliseconds when key went down
+	KeyState			state;									// KEY_STATE_* in KeyDefs.h
 
 };
 
@@ -89,7 +90,7 @@ class Keyboard : public SubsystemInterface
 	enum
 	{
 		KEY_REPEAT_DELAY_MSEC = 333,	// 10 frames at 30 FPS
-		KEY_REPEAT_INTERVAL_MSEC = 67	// ~2 frames at 30 FPS
+		KEY_REPEAT_INTERVAL_MSEC = 33	// 1 frame at 30 FPS
 	};
 
 public:
@@ -112,11 +113,15 @@ public:
 	Bool isShift();
 	Bool isCtrl();
 	Bool isAlt();
-	Int getModifierFlags() { return m_modifiers; }
+	KeyState getModifierFlags() { return m_modifiers; }
 
 	// access methods for key data
 	void resetKeys();												///< reset the state of the keys
 	KeyboardIO *getFirstKey();							///< get first key ready for processing
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 15/12/2026 A load screen reads the keys for its own use and the game gets the others on its first frame.
+	void holdUnusedKeys();	///< keeps the unused keys read so far for the next createStreamMessages
+#endif
 	KeyboardIO *findKey( KeyDefType key, KeyboardIO::StatusType status ); ///< get key ready for processing, can return nullptr
 	void setKeyStatusData( KeyDefType key,
 												 KeyboardIO::StatusType data );   ///< set key status
@@ -124,7 +129,7 @@ public:
 	WideChar getPrintableKey( KeyDefType key, Int state );
 	enum { MAX_KEY_STATES = 3};
 private:
-	void refreshAltKeys() const;									///< refresh the state of the alt keys, necessary after alt tab
+	void emitModifierKeyUps() const;
 protected:
 
 	/** get the key data for a single key, KEY_NONE should be returned when
@@ -136,10 +141,10 @@ protected:
 	void updateKeys();  ///< update the state of our key data
 	Bool checkKeyRepeat();  ///< check for repeating keys
 	UnsignedByte getKeyStatusData( KeyDefType key );  ///< get key status
-	Bool getKeyStateBit( KeyDefType key, Int bit );  ///< get key state bit
-	void setKeyStateData( KeyDefType key, UnsignedByte data );  ///< get key state
+	Bool getKeyStateBit( KeyDefType key, KeyState bit );  ///< get key state bit
+	void setKeyStateData( KeyDefType key, KeyState data );  ///< set key state
 
-	UnsignedShort m_modifiers;
+	KeyState m_modifiers;
 	// internal keyboard data members
 	//Bool m_capsState;			// 1 if caps lock is on
 	//Bool m_shiftState;		// 1 if either shift key is pressed
@@ -154,7 +159,11 @@ protected:
 
 	enum { NUM_KEYS  = 256 };
 	KeyboardIO m_keys[ NUM_KEYS ];  ///< the keys
+#if defined(GENONLINE)
+	std::vector<KeyboardIO> m_heldKeys;	///< keys read while a load screen ran, in the order they came
+#endif
 	KeyboardIO m_keyStatus[ KEY_COUNT ];  ///< the key status flags
+	UnsignedInt m_keyRepeatTimeMsec[ KEY_COUNT ];  ///< real-time in milliseconds when a held key repeats next
 
 	struct
 	{

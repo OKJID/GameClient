@@ -50,7 +50,7 @@ void LanguageFilter::init() {
 		return;
 	}
 
-	wchar_t word[128];
+	WideChar word[128];
 	while (readWord(file1, word)) {
 		Int wordLen = wcslen(word);
 		if (wordLen == 0) {
@@ -76,11 +76,10 @@ void LanguageFilter::reset() {
 void LanguageFilter::update() {
 }
 
-wchar_t ignoredChars[] = L"-_*'\"";
+WideChar ignoredChars[] = L"-_*'\"";
 
 void LanguageFilter::filterLine(UnicodeString &line)
 {
-#if !defined(GENERALS_ONLINE)
 	WideChar *buf = NEW WideChar[line.getLength()+1];
 	wcscpy(buf, line.str());
 
@@ -88,7 +87,7 @@ void LanguageFilter::filterLine(UnicodeString &line)
 	UnicodeString token;
 
 	while (newLine.nextToken(&token, L" ;,.!?:=\\/><`~()&^%#\n\t")) {
-		wchar_t *pos = wcsstr(buf, token.str());
+		WideChar *pos = wcsstr(buf, token.str());
 		if (pos == nullptr) {
 			DEBUG_CRASH(("Couldn't find the token in its own string."));
 			continue;
@@ -109,14 +108,13 @@ void LanguageFilter::filterLine(UnicodeString &line)
 
 	line.set(buf);
 	delete[] buf;
-#endif
 }
 
 void LanguageFilter::unHaxor(UnicodeString &word) {
 	Int len = word.getLength();
 	UnicodeString newWord;
 	for (Int i = 0; i < len; ++i) {
-		wchar_t c = word.getCharAt(i);
+		WideChar c = word.getCharAt(i);
 		if ((c == L'p') || (c == L'P')) {
 			if (((i + 1) < len) && ((word.getCharAt(i+1) == L'h') || (word.getCharAt(i+1) == L'H'))) {
 				newWord.concat(L'f');
@@ -154,19 +152,14 @@ void LanguageFilter::unHaxor(UnicodeString &word) {
 
 // returning true means that there are more words in the file.
 Bool LanguageFilter::readWord(File *file1, WideChar *buf) {
+#ifdef _WIN32
 	Int index = 0;
 	Bool retval = TRUE;
 	Int val = 0;
 
 	WideChar c;
 
-#ifdef __APPLE__
-	uint16_t rawChar;
-	val = file1->read(&rawChar, 2);
-	c = static_cast<WideChar>(rawChar);
-#else
 	val = file1->read(&c, sizeof(WideChar));
-#endif
 	if ((val == -1) || (val == 0)) {
 		buf[index] = 0;
 		return FALSE;
@@ -175,19 +168,10 @@ Bool LanguageFilter::readWord(File *file1, WideChar *buf) {
 
 	while (buf[index] != L' ') {
 		++index;
-#ifdef __APPLE__
-		val = file1->read(&rawChar, 2);
-		if ((val == -1) || (val == 0)) {
-			c = WEOF;
-		} else {
-			c = static_cast<WideChar>(rawChar);
-		}
-#else
 		val = file1->read(&c, sizeof(WideChar));
 		if ((val == -1) || (val == 0)) {
 			c = WEOF;
 		}
-#endif
 
 		if ((c == WEOF) || (c == L' ')) {
 			buf[index] = 0;
@@ -199,6 +183,43 @@ Bool LanguageFilter::readWord(File *file1, WideChar *buf) {
 		buf[index] = c;
 	}
 	return retval;
+#else
+	constexpr Int MAX_BAD_WORD_CHARS = 127;
+	Int index = 0;
+	Bool retval = TRUE;
+	Int val = 0;
+
+	UnsignedShort raw = 0;
+	WideChar c;
+
+	val = file1->read(&raw, sizeof(raw));
+	if ((val == -1) || (val == 0)) {
+		buf[index] = 0;
+		return FALSE;
+	}
+	c = static_cast<WideChar>(raw);
+	buf[index] = c;
+
+	while (buf[index] != L' ') {
+		++index;
+		val = file1->read(&raw, sizeof(raw));
+		if ((val == -1) || (val == 0)) {
+			c = WEOF;
+		} else {
+			c = static_cast<WideChar>(raw);
+		}
+
+		if ((c == WEOF) || (c == L' ') || (index >= MAX_BAD_WORD_CHARS)) {
+			buf[index] = 0;
+			if (c == WEOF) {
+				retval = FALSE;
+			}
+			break;
+		}
+		buf[index] = c;
+	}
+	return retval;
+#endif
 }
 
 LanguageFilter * createLanguageFilter()

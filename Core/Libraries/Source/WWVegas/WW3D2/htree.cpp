@@ -31,23 +31,6 @@
  *                                                                                             *
  *                    $Revision:: 14                                                          $*
  *                                                                                             *
- *---------------------------------------------------------------------------------------------*
- * Functions:                                                                                  *
- *   HTreeClass::HTreeClass -- constructor                                                     *
- *   HTreeClass::~HTreeClass -- destructor                                                     *
- *   HTreeClass::Load -- loads a hierarchy tree from a file                                    *
- *   HTreeClass::read_pivots -- reads the pivots out of a file                                 *
- *   HTreeClass::Free -- de-allocate all memory in use                                         *
- *   HTreeClass::Base_Update -- Computes the base pose transform for each pivot                *
- *   HTreeClass::Anim_Update -- Computes the transform for each pivot with motion              *
- *   HTreeClass::Blend_Update -- computes each pivot as a blend of two anims                   *
- *   HTreeClass::Combo_Update -- compute each pivot's transform using an anim combo            *
- *   HTreeClass::Get_Transform -- returns the transformation for the desired pivot             *
- *   HTreeClass::Find_Bone -- Find a bone by name                                              *
- *   HTreeClass::Get_Bone_Name -- get the name of a bone from its index                        *
- *   HTreeClass::Update_Parent_Need_Bits -- all "needed" children force their parents to be nee*
- *   HTreeClass::HTreeClass -- copy constructor                                                *
- *   HTreeClass::Get_Parent_Index -- returns index of the parent of the given bone             *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 
@@ -57,24 +40,12 @@
 #include <assert.h>
 #include "WWMath/wwmath.h"
 #include "WWLib/chunkio.h"
-#include "WW3D2/w3d_file.h"
+#include "w3d_file.h"
 #include "WWDebug/wwmemlog.h"
-#include "WW3D2/hrawanim.h"
-#include "WW3D2/motchan.h"
-#include "WW3D2/ww3d.h"
+#include "hrawanim.h"
+#include "motchan.h"
+#include "ww3d.h"
 
-/***********************************************************************************************
- * HTreeClass::HTreeClass -- constructor                                                       *
- *                                                                                             *
- * INPUT:                                                                                      *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   08/11/1997 GH  : Created.                                                                 *
- *=============================================================================================*/
 HTreeClass::HTreeClass() :
 	NumPivots(0),
 	Pivot(nullptr),
@@ -102,18 +73,6 @@ void HTreeClass::Init_Default()
 
 }
 
-/***********************************************************************************************
- * HTreeClass::~HTreeClass -- destructor                                                       *
- *                                                                                             *
- * INPUT:                                                                                      *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   08/11/1997 GH  : Created.                                                                 *
- *=============================================================================================*/
 HTreeClass::~HTreeClass()
 {
 	Free();
@@ -123,18 +82,6 @@ HTreeClass::~HTreeClass()
 }
 
 
-/***********************************************************************************************
- * HTreeClass::HTreeClass -- copy constructor                                                  *
- *                                                                                             *
- * INPUT:                                                                                      *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   3/4/98     GTH : Created.                                                                 *
- *=============================================================================================*/
 HTreeClass::HTreeClass(const HTreeClass & src) :
 	NumPivots(0),
 	Pivot(nullptr),
@@ -160,18 +107,6 @@ HTreeClass::HTreeClass(const HTreeClass & src) :
 	ScaleFactor = src.ScaleFactor;
 }
 
-/***********************************************************************************************
- * HTreeClass::Load -- loads a hierarchy tree from a file                                      *
- *                                                                                             *
- * INPUT:                                                                                      *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   08/11/1997 GH  : Created.                                                                 *
- *=============================================================================================*/
 int HTreeClass::Load_W3D(ChunkLoadClass & cload)
 {
 	Free();
@@ -209,9 +144,10 @@ int HTreeClass::Load_W3D(ChunkLoadClass & cload)
 	*/
 	memcpy(Name,header.Name,W3D_NAME_LEN);
 	NumPivots = header.NumPivots;
-	if (NumPivots > 0) {
-		Pivot = MSGW3DNEWARRAY("HTreeClass::Pivot") PivotClass[NumPivots];
+	if (NumPivots < 1) {
+		return LOAD_ERROR;
 	}
+	Pivot = MSGW3DNEWARRAY("HTreeClass::Pivot") PivotClass[NumPivots];
 
 	/*
 	** Now, read in all of the other chunks for this hierarchy.
@@ -243,18 +179,6 @@ Error:
 }
 
 
-/***********************************************************************************************
- * HTreeClass::read_pivots -- reads the pivots out of a file                                   *
- *                                                                                             *
- * INPUT:                                                                                      *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   08/11/1997 GH  : Created.                                                                 *
- *=============================================================================================*/
 bool HTreeClass::read_pivots(ChunkLoadClass & cload,bool pre30)
 {
 	W3dPivotStruct piv;
@@ -342,18 +266,6 @@ bool HTreeClass::read_pivots(ChunkLoadClass & cload,bool pre30)
 }
 
 
-/***********************************************************************************************
- * HTreeClass::Free -- de-allocate all memory in use                                           *
- *                                                                                             *
- * INPUT:                                                                                      *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   08/11/1997 GH  : Created.                                                                 *
- *=============================================================================================*/
 void HTreeClass::Free()
 {
 	delete[] Pivot;
@@ -365,18 +277,6 @@ void HTreeClass::Free()
 }
 
 
-/***********************************************************************************************
- * HTreeClass::Simple_Evaluate_Pivot -- Returns the transform of a pivot at the given frame.	  *
- *                                                                                             *
- * INPUT:                                                                                      *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   04/13/2000 PDS  : Created.                                                                *
- *=============================================================================================*/
 bool HTreeClass::Simple_Evaluate_Pivot
 (
 	HAnimClass *		motion,
@@ -451,18 +351,6 @@ bool HTreeClass::Simple_Evaluate_Pivot
 
 
 
-/***********************************************************************************************
- * HTreeClass::Simple_Evaluate_Pivot -- Returns the transform of a pivot at the given frame.	  *
- *                                                                                             *
- * INPUT:                                                                                      *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   04/13/2000 PDS  : Created.                                                                *
- *=============================================================================================*/
 bool HTreeClass::Simple_Evaluate_Pivot
 (
 	int					pivot_index,
@@ -513,18 +401,7 @@ bool HTreeClass::Simple_Evaluate_Pivot
 }
 
 
-/***********************************************************************************************
- * HTreeClass::Base_Update -- Computes the base pose transform for each pivot                  *
- *                                                                                             *
- * INPUT:                                                                                      *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   08/11/1997 GH  : Created.                                                                 *
- *=============================================================================================*/
+// Computes the base pose transform for each pivot.
 void HTreeClass::Base_Update(const Matrix3D & root)
 {
 	PivotClass *pivot;
@@ -544,18 +421,6 @@ void HTreeClass::Base_Update(const Matrix3D & root)
 	}
 }
 
-/***********************************************************************************************
- * HTreeClass::Anim_Update -- Computes the transform for each pivot with motion                *
- *                                                                                             *
- * INPUT:                                                                                      *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   08/11/1997 GH  : Created.                                                                 *
- *=============================================================================================*/
 void HTreeClass::Anim_Update(const Matrix3D & root,HAnimClass * motion,float frame)
 {
 	PivotClass *pivot;
@@ -611,8 +476,8 @@ void HTreeClass::Anim_Update_Without_Interpolation(const Matrix3D & root,HRawAni
 	{
 		// TheSuperHackers @tweak Keep the animation frame step in sync with the ww3d frame step if they can align.
 		// @todo This needs improving if the WWSyncPerSecond is changed or the animation frame rates can be larger.
-#if defined(GENERALS_ONLINE)
-		static_assert(WWSyncPerSecond == GENERALS_ONLINE_HIGH_FPS_LIMIT, "This is currently catered to a 60/30 fps sync (depending on define)");
+#if defined(GENONLINE)
+		static_assert(WWSyncPerSecond == 30 || WWSyncPerSecond == 60, "This is currently catered to a 30 or 60 fps sync");
 #else
 		static_assert(WWSyncPerSecond == 30, "This is currently catered to a 30 fps sync");
 #endif
@@ -642,7 +507,7 @@ void HTreeClass::Anim_Update_Without_Interpolation(const Matrix3D & root,HRawAni
 	endpivot=pivot+(NumPivots-1);
 	lastAnimPivot = &Pivot[num_anim_pivots];
 
-	for (int piv_idx=1; pivot < endpivot; pivot++,nodeMotion++) {
+	for (; pivot < endpivot; pivot++,nodeMotion++) {
 
 		// base pose
 		assert(pivot->Parent != nullptr);
@@ -693,18 +558,6 @@ void HTreeClass::Anim_Update_Without_Interpolation(const Matrix3D & root,HRawAni
 }
 
 
-/***********************************************************************************************
- * HTreeClass::Blend_Update -- computes each pivot as a blend of two anims                     *
- *                                                                                             *
- * INPUT:                                                                                      *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   3/4/98     GTH : Created.                                                                 *
- *=============================================================================================*/
 void HTreeClass::Blend_Update
 (
 	const Matrix3D &					root,
@@ -765,18 +618,6 @@ void HTreeClass::Blend_Update
 
 
 
-/***********************************************************************************************
- * HTreeClass::Combo_Update -- compute each pivot's transform using an anim combo              *
- *                                                                                             *
- * INPUT:                                                                                      *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   3/4/98     GTH : Created.                                                                 *
- *=============================================================================================*/
 void HTreeClass::Combo_Update
 (
 	const Matrix3D & root,
@@ -916,18 +757,6 @@ void HTreeClass::Combo_Update
 }
 
 
-/***********************************************************************************************
- * HTreeClass::Find_Bone -- Find a bone by name                                                *
- *                                                                                             *
- * INPUT:                                                                                      *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   11/4/97    GTH : Created.                                                                 *
- *=============================================================================================*/
 int HTreeClass::Get_Bone_Index(const char * name) const
 {
 	for (int i=0; i < NumPivots; i++) {
@@ -939,18 +768,6 @@ int HTreeClass::Get_Bone_Index(const char * name) const
 }
 
 
-/***********************************************************************************************
- * HTreeClass::Get_Bone_Name -- get the name of a bone from its index                          *
- *                                                                                             *
- * INPUT:                                                                                      *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   11/4/97    GTH : Created.                                                                 *
- *=============================================================================================*/
 const char * HTreeClass::Get_Bone_Name(int boneidx) const
 {
 	assert(boneidx >= 0);
@@ -960,20 +777,6 @@ const char * HTreeClass::Get_Bone_Name(int boneidx) const
 }
 
 
-/***********************************************************************************************
- * HTreeClass::Get_Parent_Index -- returns index of the parent of the given bone               *
- *                                                                                             *
- * INPUT:                                                                                      *
- * boneidx - the bone you are interested in                                                    *
- *                                                                                             *
- * OUTPUT:                                                                                     *
- * the index of that bone's parent                                                             *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   4/12/2000  gth : Created.                                                                 *
- *=============================================================================================*/
 int HTreeClass::Get_Parent_Index(int boneidx) const
 {
 	assert(boneidx >= 0);
@@ -1081,7 +884,19 @@ HTreeClass * HTreeClass::Alter_Avatar_HTree( const HTreeClass *tree, Vector3 &sc
 	// being stretched out on the Y-axis instead of the Z-axis like the rest of the bodies. Hence, the list of pivots
 	// below are ones that I will special case and scale them based on the Z-axis scaling factor instead of the Y-axis
 	// scaling factor.
-	const char * flip_list[] = { " RIGHTFOREARM", " RIGHTHAND", " LEFTFOREARM", " LEFTHAND", "RIGHTINDEX", "RIGHTFINGERS", "RIGHTTHUMB", "LEFTINDEX", "LEFTFINGERS", "LEFTTHUMB", nullptr };
+	const char * flip_list[] = {
+		" RIGHTFOREARM",
+		" RIGHTHAND",
+		" LEFTFOREARM",
+		" LEFTHAND",
+		"RIGHTINDEX",
+		"RIGHTFINGERS",
+		"RIGHTTHUMB",
+		"LEFTINDEX",
+		"LEFTFINGERS",
+		"LEFTTHUMB",
+		nullptr
+	};
 
 	// Clone the new tree with the tree that is passed in
 	HTreeClass * new_tree = new HTreeClass( *tree );

@@ -45,11 +45,19 @@
 #include "W3DDevice/GameClient/W3DGameWindowManager.h"
 #include "W3DDevice/GameClient/W3DGameFont.h"
 #include "W3DDevice/GameClient/W3DDisplayStringManager.h"
-#ifndef __APPLE__
+#if !defined(GENONLINE)
 #include "VideoDevice/Bink/BinkVideoPlayer.h"
 #endif
 #ifdef RTS_HAS_FFMPEG
 #include "VideoDevice/FFmpeg/FFmpegVideoPlayer.h"
+#endif
+#if defined(GENONLINE)
+#ifdef RTS_HAS_LEGACY_MEDIA
+#include "VideoDevice/Bink/BinkVideoPlayer.h"
+#endif
+#if defined(RTS_HAS_MODERN_MEDIA) && defined(RTS_HAS_LEGACY_MEDIA)
+#include "OpenALAudioDevice/MediaBackend.h"
+#endif
 #endif
 #ifndef __APPLE__
 #include "Win32Device/GameClient/Win32DIKeyboard.h"
@@ -57,10 +65,11 @@
 #include "Win32Device/GameClient/Win32Mouse.h"
 #endif
 #include "W3DDevice/GameClient/W3DMouse.h"
+#if defined(SAGE_USE_SDL3)
+#include "SDL3Device/GameClient/SDL3Keyboard.h"
+#include "SDL3Device/GameClient/SDL3Mouse.h"
+#endif
 #include "W3DDevice/GameClient/W3DSnow.h"
-
-
-
 
 class ThingTemplate;
 
@@ -120,12 +129,30 @@ protected:
 
   /// Manager for display strings
 	virtual DisplayStringManager *createDisplayStringManager() override { return NEW W3DDisplayStringManager; }
+#if defined(GENONLINE)
+	virtual VideoPlayerInterface *createVideoPlayer() override
+	{
+#if defined(RTS_HAS_MODERN_MEDIA) && defined(RTS_HAS_LEGACY_MEDIA)
+		// Bink movie audio needs Miles
+		if (!isOpenALMediaSelected())
+			return NEW BinkVideoPlayer;
+#endif
+#endif
 #ifdef RTS_HAS_FFMPEG
-	virtual VideoPlayerInterface *createVideoPlayer() { return NEW FFmpegVideoPlayer; }
-#elif !defined(__APPLE__)
-	virtual VideoPlayerInterface *createVideoPlayer() override { return NEW BinkVideoPlayer; }
+#if defined(GENONLINE)
+		return NEW FFmpegVideoPlayer;
 #else
-	virtual VideoPlayerInterface *createVideoPlayer() override;
+	virtual VideoPlayerInterface *createVideoPlayer() { return NEW FFmpegVideoPlayer; }
+#endif
+#else
+#if defined(GENONLINE)
+		return NEW BinkVideoPlayer;
+#else
+	virtual VideoPlayerInterface *createVideoPlayer() override { return NEW BinkVideoPlayer; }
+#endif
+#endif
+#if defined(GENONLINE)
+	}
 #endif
 	/// factory for creating the TerrainVisual
 	virtual TerrainVisual *createTerrainVisual() override { return NEW W3DTerrainVisual; }
@@ -137,7 +164,12 @@ protected:
 
 };
 
-#ifndef __APPLE__
+#if defined(__APPLE__)
+// macOS: defined in Platform/MacOS/Source/Input/MacOSGameClientFactory.cpp
+#elif defined(SAGE_USE_SDL3)
+inline Keyboard *W3DGameClient::createKeyboard() { return NEW SDL3Keyboard; }
+inline Mouse *W3DGameClient::createMouse() { return NEW SDL3Mouse; }
+#else
 inline Keyboard *W3DGameClient::createKeyboard() { return NEW DirectInputKeyboard; }
 inline Mouse *W3DGameClient::createMouse()
 {
@@ -146,6 +178,4 @@ inline Mouse *W3DGameClient::createMouse()
 	TheWin32Mouse = mouse;   ///< global cheat for the WndProc()
 	return mouse;
 }
-#else
-// macOS: defined in Platform/MacOS/Source/Input/MacOSGameClientFactory.cpp
 #endif

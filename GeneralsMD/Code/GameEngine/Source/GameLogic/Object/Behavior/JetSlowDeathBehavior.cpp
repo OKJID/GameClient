@@ -188,11 +188,7 @@ void JetSlowDeathBehavior::beginSlowDeath( const DamageInfo *damageInfo )
 	const JetSlowDeathBehaviorModuleData *modData = getJetSlowDeathBehaviorModuleData();
 
 	// record the frame we died on
-#if defined(GENERALS_ONLINE) && defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-	m_timerDeathFrame = TheGameLogic->getFrameLegacy();
-#else
 	m_timerDeathFrame = TheGameLogic->getFrame();
-#endif
 
 	// do some effects
 	FXList::doFXObj( modData->m_fxInitialDeath, us );
@@ -209,7 +205,11 @@ void JetSlowDeathBehavior::beginSlowDeath( const DamageInfo *damageInfo )
 	}
 
 	// initialize our roll rate to that defined as the initial value in the module data
+#if defined(GENONLINE)
+	m_rollRate = modData->m_rollRate / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 	m_rollRate = modData->m_rollRate;
+#endif
 
 	// set the locomotor so that the plane starts falling
 	Locomotor *locomotor = us->getAIUpdateInterface()->getCurLocomotor();
@@ -244,7 +244,11 @@ UpdateSleepTime JetSlowDeathBehavior::update()
 		physics->setRollRate( m_rollRate );
 
 	// adjust the roll rate over time
+#if defined(GENONLINE)
+	m_rollRate *= ConvertBaseFrameFactorToFrameFactor(modData->m_rollRateDelta);
+#else
 	m_rollRate *= modData->m_rollRateDelta;
+#endif
 
 	// do effects for death while in the air
 	if( m_timerOnGroundFrame == 0 )
@@ -298,25 +302,21 @@ UpdateSleepTime JetSlowDeathBehavior::update()
 			ObjectCreationList::create( modData->m_oclHitGround, us, nullptr );
 
 			// we are now on the ground
-#if defined(GENERALS_ONLINE) && defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-			m_timerOnGroundFrame = TheGameLogic->getFrameLegacy();
-#else
 			m_timerOnGroundFrame = TheGameLogic->getFrame();
-#endif
 
 			// start us rolling on another axis too
 			if( physics )
+#if defined(GENONLINE)
+				physics->setPitchRate( modData->m_pitchRate / (Real)LOGICFRAMES_PER_BASEFRAME );
+#else
 				physics->setPitchRate( modData->m_pitchRate );
+#endif
 
 		}
 
 		// timers for the secondary effect
 		if( m_timerDeathFrame != 0 &&
-#if defined(GENERALS_ONLINE) && defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-				TheGameLogic->getFrameLegacy() - m_timerDeathFrame >= modData->m_delaySecondaryFromInitialDeath )
-#else
 				TheGameLogic->getFrame() - m_timerDeathFrame >= modData->m_delaySecondaryFromInitialDeath )
-#endif
 		{
 
 			// do some effects
@@ -332,11 +332,7 @@ UpdateSleepTime JetSlowDeathBehavior::update()
 	else
 	{
 		// we are on the ground, pay attention to the final explosion timers
-#if defined(GENERALS_ONLINE) && defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-		if( TheGameLogic->getFrameLegacy() - m_timerOnGroundFrame >= modData->m_delayFinalBlowUpFromHitGround )
-#else
 		if( TheGameLogic->getFrame() - m_timerOnGroundFrame >= modData->m_delayFinalBlowUpFromHitGround )
-#endif
 		{
 
 			// do some effects

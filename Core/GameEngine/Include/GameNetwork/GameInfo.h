@@ -155,6 +155,7 @@ class GameInfo
 {
 public:
 	GameInfo();
+	virtual ~GameInfo();
 
 	void init();
 	virtual void reset();
@@ -164,6 +165,13 @@ public:
 	Int getNumPlayers() const;									///< How many players (human and AI) are in the game?
 	Int getNumNonObserverPlayers() const;				///< How many non-observer players (human and AI) are in the game?
 	Int getMaxPlayers() const;									///< How many players (human and AI) can be in the game?
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 A game uses 8 or 12 of the MAX_SLOTS slots, the slots past its count stay closed.
+	Int getSlotCount() const { return m_slotCount; }
+	void setSlotCount( Int slots );
+#else
+	Int getSlotCount() const { return MAX_SLOTS; }
+#endif
 
 	void enterGame();														///< Mark us as having entered the game
 	void leaveGame();														///< Mark us as having left the game
@@ -200,6 +208,15 @@ public:
   void setSuperweaponRestriction( UnsignedShort restriction ); ///< Set the optional limits on superweapons
   inline const Money & getStartingCash() const;
   void setStartingCash( const Money & startingCash );
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 11/12/2026 The camera limit and the observer seats of a skirmish or LAN game, 0 keeps the default limit.
+	Int getMaxCameraHeight() const { return m_maxCameraHeight; }
+	void setMaxCameraHeight( Int height ) { m_maxCameraHeight = height; }
+	Bool getAllowObservers() const { return m_allowObservers; }
+	Int getTwelveSlotLobby() const { return m_twelveSlotLobby; }
+	void setTwelveSlotLobby( Int twelveSlotLobby ) { m_twelveSlotLobby = twelveSlotLobby; }
+	void setAllowObservers( Bool allow ) { m_allowObservers = allow; }
+#endif
 
 	void setSlotPointer( Int index, GameSlot *slot );	///< Set the slot info pointer
 
@@ -216,7 +233,11 @@ public:
 	virtual void closeOpenSlots();						///< close all slots that are currently unoccupied.
 
 	// CRC checking hack
+#if defined(GENONLINE)
 	void setCRCInterval( Int val ) { m_crcInterval = (val > 0 && val < 100) ? val : 100; }
+#else
+	void setCRCInterval( Int val ) { m_crcInterval = (val<100)?val:100; }
+#endif
 	Int getCRCInterval() const { return m_crcInterval; }
 
 	Bool haveWeSurrendered() { return m_surrendered; }
@@ -240,6 +261,9 @@ protected:
 	Bool m_surrendered;
 	Int m_gameID;
 	GameSlot *m_slot[MAX_SLOTS];
+#if defined(GENONLINE)
+	Int m_slotCount;
+#endif
 
 	UnsignedInt m_localIP;
 
@@ -253,6 +277,11 @@ protected:
   Money         m_startingCash;
   UnsignedShort m_superweaponRestriction;
   Bool m_oldFactionsOnly; // Only USA, China, GLA -- not USA Air Force General, GLA Toxic General, et al
+#if defined(GENONLINE)
+	Int m_maxCameraHeight;
+	Bool m_allowObservers;
+	Int m_twelveSlotLobby; ///< 1 when the game offers its slots past the retail eight, 0 when not, -1 when an older service does not say
+#endif
 };
 
 extern GameInfo *TheGameInfo;
@@ -276,6 +305,15 @@ Bool        GameInfo::oldFactionsOnly() const           { return m_oldFactionsOn
 void        GameInfo::setOldFactionsOnly( Bool oldFactionsOnly ) { m_oldFactionsOnly = oldFactionsOnly; }
 
 AsciiString GameInfoToAsciiString( const GameInfo *game );
+#if defined(GENONLINE)
+Int GenOnlineOfferedSlotCount( const GameInfo *game ); ///< the slots whose rows, teams and colours the setup screens offer: 12 only in a game that offers the slots past the retail eight
+Int GenOnlineShownSlotCount( const GameInfo *game ); ///< 12 when a slot past the retail eight is open or taken, else 8
+AsciiString GenOnlineLayoutForSlots( const char *layout, Int slots ); ///< the 12 row variant of a layout for 12 slots
+AsciiString GenOnlineLayoutForGame( const char *layout, const GameInfo *game ); ///< the 12 row variant of a layout when the game shows 12 rows
+Int GenOnlineHostSlotCount(); ///< the slots of a skirmish or LAN game the local player hosts, 12 with the lobby.twelve_slots permission
+Bool GenOnlineLanOptionsFit( const GameInfo *game ); ///< whether the options of a LAN game fit its packet once every player name is cut to fit
+Int GenOnlineColorCount( const GameInfo *game, Bool afterClose = FALSE ); ///< the colours a game offers, the retail eight unless it shows 12 rows, afterClose counts only the occupied slots
+#endif
 Bool ParseAsciiStringToGameInfo( GameInfo *game, AsciiString options );
 
 
@@ -301,6 +339,7 @@ public:
 		for (Int i = 0; i< MAX_SLOTS; ++i)
 			setSlotPointer(i, &m_skirmishSlot[i]);
 	}
+	virtual ~SkirmishGameInfo() override {}
 };
 
 extern SkirmishGameInfo *TheSkirmishGameInfo;

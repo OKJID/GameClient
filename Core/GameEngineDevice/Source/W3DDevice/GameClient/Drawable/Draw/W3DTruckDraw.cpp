@@ -410,7 +410,12 @@ void W3DTruckDraw::doDrawModule(const Matrix3D* transformMtx)
 		}
 
 		Real deltaAngle = desiredAngle - m_curCabRotation;
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The damping is authored per base frame.
+		deltaAngle *= 1.0f - ConvertBaseFrameFactorToFrameFactor(1.0f - moduleData->m_rotationDampingFactor);
+#else
 		deltaAngle *= moduleData->m_rotationDampingFactor;
+#endif
 		m_curCabRotation += deltaAngle;
 		cabXfrm.Rotate_Z(m_curCabRotation);
 		getRenderObject()->Capture_Bone( m_cabBone );
@@ -418,7 +423,12 @@ void W3DTruckDraw::doDrawModule(const Matrix3D* transformMtx)
 		if (m_trailerBone && wheelInfo) {
 			desiredAngle = -wheelInfo->m_wheelAngle*moduleData->m_trailerRotationFactor;
 			Real deltaAngle = desiredAngle - m_curTrailerRotation;
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 09/12/2026 The damping is authored per base frame.
+			deltaAngle *= 1.0f - ConvertBaseFrameFactorToFrameFactor(1.0f - moduleData->m_rotationDampingFactor);
+#else
 			deltaAngle *= moduleData->m_rotationDampingFactor;
+#endif
 			m_curTrailerRotation += deltaAngle;
 			cabXfrm.Make_Identity();
 			cabXfrm.Rotate_Z(m_curTrailerRotation);
@@ -429,7 +439,14 @@ void W3DTruckDraw::doDrawModule(const Matrix3D* transformMtx)
 
 	if (m_frontLeftTireBone || m_rearLeftTireBone)
 	{
-		Real powerslideRotationAddition = moduleData->m_powerslideRotationAddition;
+		const Real rotationFactor = moduleData->m_rotationSpeedMultiplier;
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The powerslide spin is authored per base frame.
+		Real powerslideRotationAddition = moduleData->m_powerslideRotationAddition / (Real)LOGICFRAMES_PER_BASEFRAME * m_isPowersliding;
+#else
+		Real powerslideRotationAddition = moduleData->m_powerslideRotationAddition * m_isPowersliding;
+#endif
+
 		if (ai) {
 			Locomotor *loco = ai->getCurLocomotor();
 			if (loco) {
@@ -439,16 +456,11 @@ void W3DTruckDraw::doDrawModule(const Matrix3D* transformMtx)
 				}
 			}
 		}
-		const Real rotationFactor = moduleData->m_rotationSpeedMultiplier;
+
 		m_frontWheelRotation += rotationFactor*speed;
-		if (m_isPowersliding)
-		{
-			m_rearWheelRotation += rotationFactor*(speed + powerslideRotationAddition);
-		}
-		else
-		{
-			m_rearWheelRotation += rotationFactor*speed;
-		}
+		m_rearWheelRotation += rotationFactor*(speed + powerslideRotationAddition);
+		m_frontWheelRotation = WWMath::Normalize_Angle(m_frontWheelRotation);
+		m_rearWheelRotation = WWMath::Normalize_Angle(m_rearWheelRotation);
 
 		// For now, just use the same values for mid wheels -- may want to do independent calcs later...
 		m_midFrontWheelRotation = m_frontWheelRotation;

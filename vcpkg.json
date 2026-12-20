@@ -1,9 +1,51 @@
 {
-    "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
-    "builtin-baseline": "b02e341c927f16d991edbd915d8ea43eac52096c",
-    "dependencies": [
-      "zlib",
-      "ffmpeg",
-      "stb"
-    ]
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "builtin-baseline": "b61d33065508ba0d5e393206abb3cb2366299699",
+  "dependencies": [
+    "zlib",
+    { "name": "icu", "platform": "!windows" },
+    "stb",
+    "genonline-plugin-sdk",
+    "protobuf",
+    {
+      "name": "curl",
+      "default-features": false,
+      "features": [ "openssl", "websockets", "http2", "http3", { "name": "sspi", "platform": "windows" } ]
+    },
+    {
+      "name": "gamenetworkingsockets",
+      "version>=": "1.6.1#1",
+      "default-features": false,
+      "features": [ "ice", "webrtc" ]
+    },
+    {
+      "name": "sentry-native",
+      "version>=": "0.17.6",
+      "default-features": false,
+      "features": [ "backend", "transport" ]
+    }
+  ],
+  "features": {
+    "tracy": {
+      "description": "Enable Tracy profiling",
+      "dependencies": [ "tracy" ]
+    },
+    "ffmpeg": {
+      "description": "Use FFmpeg instead of Bink for video rendering",
+      "dependencies": [
+        {
+          "name": "ffmpeg",
+          "platform": "!osx"
+        }
+      ]
+    },
+    "openal-audio": {
+      "description": "Trimmed static FFmpeg and OpenAL Soft for the OpenAL audio backend",
+      "dependencies": [ "ffmpeg", "openal-soft" ]
+    },
+    "tests": {
+      "description": "Link ICU into the unit tests to compare it with IcuLoader",
+      "dependencies": [ "icu" ]
+    }
   }
+}

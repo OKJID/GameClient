@@ -105,7 +105,12 @@ void W3DPoliceCarDraw::doDrawModule(const Matrix3D* transformMtx)
 	const Real floatAmt = 8.0f;
 
 	// TheSuperHackers @tweak bobtista 24/06/2026 The police car light animation time step is now decoupled from the render update.
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The light step is authored per base frame.
+	const Real animAmt = 0.25f * TheFramePacer->getActualLogicTimeScaleOverFpsRatio() / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 	const Real animAmt = 0.25f * TheFramePacer->getActualLogicTimeScaleOverFpsRatio();
+#endif
 
 	// get pointers to our render objects that we'll need
 	RenderObjClass* policeCarRenderObj = getRenderObject();

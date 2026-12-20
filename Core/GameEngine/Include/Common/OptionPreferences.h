@@ -88,9 +88,10 @@ public:
 	Bool getWASDMapScroll() const;
 	Bool getVerboseEngineLogging() const;
 #ifdef __APPLE__
-	Real getMaxCameraHeight(Real iniHeight) const;
+	Bool getCommandAsControl() const;
+	Bool getMacFullscreen() const;
+	Bool getGenOnlineMenusOverMods() const;
 #endif
-	Bool getSendDelay();
 	Int getFirewallBehavior();
 	Short getFirewallPortAllocationDelta();
 	UnsignedShort getFirewallPortOverride();
@@ -103,6 +104,7 @@ public:
 	Real getSpeechVolume();
 	Real getMusicVolume();
 	Real getMoneyTransactionVolume() const;
+	Bool getPlayAudioInBackground() const;
 	Bool saveCameraInReplays();
 	Bool useCameraInReplays();
 	Bool getPlayerObserverEnabled() const;
@@ -138,9 +140,4 @@ public:
 	Bool getShowMoneyPerMinute() const;
 
 	Real getGameWindowTransitionSpeedMultiplier() const;
-
-    Int getObserverStatsFontSize(void);
-    Int getObserverNotificationFontSize(void);
-	Bool getObserverNotificationSpecialPowerUsage(void);
-	Bool getObserverNotificationSpecialPowerPurchase(void);
-	Bool getObserverNotificationMilestone(void);};
+};

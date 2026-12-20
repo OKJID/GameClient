@@ -58,6 +58,8 @@
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/Module/ActiveBody.h"
 
+#include <Utility/algorithm_adapter.h>
+
 // TheSuperHackers @fix Mirelle 04/02/2026: Raised from 500.0f so that
 // enormous camera heights cannot see above the laser origin.
 constexpr const Real ORBITAL_BEAM_Z_OFFSET = 3500.0f;
@@ -82,7 +84,12 @@ ParticleUplinkCannonUpdateModuleData::ParticleUplinkCannonUpdateModuleData()
 	m_damageRadiusScalar						= 1.0f;
 	m_groundHitFX										= nullptr;
 	m_beamLaunchFX									= nullptr;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The default is given in base frames.
+	m_framesBetweenLaunchFXRefresh  = ConvertBaseFramesToFrames(30);
+#else
 	m_framesBetweenLaunchFXRefresh  = 30;
+#endif
 	m_totalDamagePulses							= 0;
 	m_damagePerSecond								= 0.0f;
 	m_damageType										= DAMAGE_LASER;
@@ -290,12 +297,35 @@ Bool ParticleUplinkCannonUpdate::initiateIntentToDoSpecialPower(const SpecialPow
 	}
 	else
 	{
-		DEBUG_ASSERTCRASH(targetPos, ("Particle Cannon target data must not be null"));
+		DEBUG_ASSERTCRASH(targetPos || targetObj, ("Particle Cannon target data must not be null"));
+
+		Coord3D pos;
+		if( targetPos )
+		{
+			pos.set( *targetPos );
+		}
+		else if( targetObj )
+		{
+			pos.set( *targetObj->getPosition() );
+		}
+#if !(RTS_ZEROHOUR && RETAIL_COMPATIBLE_CRC)
+		else
+		{
+			return false;
+		}
+#endif
+
+#if !RETAIL_COMPATIBLE_CRC
+		m_manualTargetMode = FALSE;
+#if !RTS_GENERALS
+		m_scriptedWaypointMode = FALSE;
+#endif
+#endif
 
 		//All computer controlled players have automatic control -- the "S" curve.
 		UnsignedInt now = TheGameLogic->getFrame();
-		m_initialTargetPosition.set( *targetPos );
-		m_startAttackFrame = max( now, (UnsignedInt)1 );
+		m_initialTargetPosition.set( pos );
+		m_startAttackFrame = std::max( (UnsignedInt)1, now );
 		m_laserStatus = LASERSTATUS_NONE;
 		setLogicalStatus( STATUS_READY_TO_FIRE );
 		m_specialPowerModule->setReadyFrame( now );
@@ -458,11 +488,6 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 				break;
 		}
 
-#if RETAIL_COMPATIBLE_CRC
-		// TheSuperHackers @info helmutbuhler 12/06/2025
-		// Note that this code is very brittle for retail compatibility. Inlining isFiring
-		// can cause incompatibility in some circumstances.
-#endif
 		const Bool isFiring = orbitalBirthFrame <= now && now < orbitalDeathFrame;
 		if ( isFiring )
 		{
@@ -485,7 +510,15 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 				Coord3D buildingToInitialTargetVector;
 				buildingToInitialTargetVector.set( m_initialTargetPosition );
 				buildingToInitialTargetVector.sub( *me->getPosition() );
+
+#if RTS_GENERALS && RETAIL_COMPATIBLE_CRC
+				// TheSuperHackers @info Caball009 25/09/2026 VC6 is extremely sensitive to the ordering of floating-point operations in this code section.
+				// Nudge the compiler to generate the call to Coord3D::length as sqrt((x*x + y*y) + z*z), rather than sqrt((z*z + x*x) + y*y).
+				// The latter ordering is not retail-compatible here.
+				Real targetDistance = sqrt(sqr(buildingToInitialTargetVector.x) + sqr(buildingToInitialTargetVector.y) + sqr(buildingToInitialTargetVector.z));
+#else
 				Real targetDistance = buildingToInitialTargetVector.length();
+#endif
 
 				//Calculate the point position assuming the target position is on the x axis relative to the building.
 				m_currentTargetPosition.x = cxDistance + targetDistance;
@@ -501,7 +534,7 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 				cartesianTargetVector.Normalize();
 
 				Real dotProduct = Vector2::Dot_Product( buildingToTargetVector, cartesianTargetVector );
-				dotProduct = __min( 0.99999f, __max( -0.99999f, dotProduct ) ); //Account for numerical errors.  Also, acos(-1.00000) is coming out QNAN on the superweapon general map.  Heh.
+				dotProduct = std::min( std::max( dotProduct, -0.99999f ), 0.99999f ); //Account for numerical errors.  Also, acos(-1.00000) is coming out QNAN on the superweapon general map.  Heh.
 
 				Real angle = (Real)ACos( dotProduct );
 
@@ -989,7 +1022,7 @@ void ParticleUplinkCannonUpdate::removeAllEffects()
 	const ParticleUplinkCannonUpdateModuleData *data = getParticleUplinkCannonUpdateModuleData();
 	for( UnsignedInt i = 0; i < data->m_outerEffectNumBones; i++ )
 	{
-		if( m_outerSystemIDs && m_outerSystemIDs[ i ] )
+		if( m_outerSystemIDs[ i ] != INVALID_PARTICLE_SYSTEM_ID )
 		{
 			TheParticleSystemManager->destroyParticleSystemByID( m_outerSystemIDs[ i ] );
 			m_outerSystemIDs[ i ] = INVALID_PARTICLE_SYSTEM_ID;
@@ -1001,12 +1034,12 @@ void ParticleUplinkCannonUpdate::removeAllEffects()
 			m_laserBeamIDs[ i ] = INVALID_DRAWABLE_ID;
 		}
 	}
-	if( m_connectorSystemID )
+	if( m_connectorSystemID != INVALID_PARTICLE_SYSTEM_ID )
 	{
 		TheParticleSystemManager->destroyParticleSystemByID( m_connectorSystemID );
 		m_connectorSystemID = INVALID_PARTICLE_SYSTEM_ID;
 	}
-	if( m_laserBaseSystemID )
+	if( m_laserBaseSystemID != INVALID_PARTICLE_SYSTEM_ID )
 	{
 		TheParticleSystemManager->destroyParticleSystemByID( m_laserBaseSystemID );
 		m_laserBaseSystemID = INVALID_PARTICLE_SYSTEM_ID;

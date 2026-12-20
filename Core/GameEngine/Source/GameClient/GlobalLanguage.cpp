@@ -60,6 +60,17 @@
 
 #include "GameClient/Display.h"
 #include "GameClient/GlobalLanguage.h"
+#if defined(GENONLINE)
+
+#endif
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineInclude.h"
+#endif
+#if defined(GENONLINE) && !defined(_WIN32)
+#include "WW3D2/render2dsentence.h"
+#endif
+
+#include <Utility/algorithm_adapter.h>
 
 //-----------------------------------------------------------------------------
 // DEFINES ////////////////////////////////////////////////////////////////////
@@ -74,6 +85,7 @@ static const LookupListRec ResolutionFontSizeMethodNames[] =
 	{ "BALANCED", GlobalLanguage::ResolutionFontSizeMethod_Balanced },
 	{ nullptr, 0 }
 };
+static_assert(ARRAY_SIZE(ResolutionFontSizeMethodNames) == GlobalLanguage::ResolutionFontSizeMethod_Count + 1, "Incorrect array size");
 
 static const FieldParse TheGlobalLanguageDataFieldParseTable[] =
 {
@@ -132,6 +144,9 @@ GlobalLanguage::GlobalLanguage()
 	m_militaryCaptionDelayMS = 750;
 
 	m_userResolutionFontSizeAdjustment = -1.0f;
+#if defined(GENONLINE)
+	m_uiFontRegistered = FALSE;
+#endif
 }
 
 GlobalLanguage::~GlobalLanguage()
@@ -146,6 +161,10 @@ GlobalLanguage::~GlobalLanguage()
 #endif
 		++it;
 	}
+#if defined(GENONLINE)
+
+	unregisterUIFonts();
+#endif
 }
 
 void GlobalLanguage::init()
@@ -175,6 +194,13 @@ void GlobalLanguage::init()
 		++it;
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 08/11/2026 Register the GO UI font process private from the file system.
+	registerUIFonts();
+#endif
+#if defined(GENONLINE)
+
+#endif
 	// override values with user preferences
 	OptionPreferences optionPref;
 	m_userResolutionFontSizeAdjustment = optionPref.getResolutionFontAdjustment();
@@ -182,6 +208,145 @@ void GlobalLanguage::init()
 
 void GlobalLanguage::reset()
 {
+#if defined(GENONLINE)
+}
+
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 08/11/2026 GO UI font files and the GDI faces they register, and render2dsentence.cpp substitutes the same faces.
+struct UIFontFile
+{
+	const char *path;
+	const char *face;
+	Int weight;
+};
+
+static const UIFontFile UIFontFiles[] =
+{
+	{ "Fonts\\IBMPlexSans-Regular.ttf", "IBM Plex Sans", FW_NORMAL },
+	{ "Fonts\\IBMPlexSans-Bold.ttf", "IBM Plex Sans", FW_BOLD },
+};
+
+#if defined(_WIN32) || defined(__APPLE__)
+#ifndef __APPLE__
+// GDI silently substitutes a missing face, so ask the DC which face it really selected.
+static Bool isUIFontFaceSelected(HDC dc, const UIFontFile &fontFile)
+{
+	HFONT font = CreateFontA(-16, 0, 0, 0, fontFile.weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+		CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, VARIABLE_PITCH, fontFile.face);
+	if (font == nullptr)
+		return FALSE;
+
+	HGDIOBJ oldFont = SelectObject(dc, font);
+	char selectedFace[LF_FACESIZE] = { 0 };
+	const Int length = GetTextFaceA(dc, LF_FACESIZE, selectedFace);
+	SelectObject(dc, oldFont);
+	DeleteObject(font);
+
+	if (length > 0 && _stricmp(selectedFace, fontFile.face) == 0)
+		return TRUE;
+
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "UI font: GDI selected '%s' instead of '%s'", selectedFace, fontFile.face);
+	return FALSE;
+}
+#endif
+
+void GlobalLanguage::registerUIFonts()
+{
+	for (Int fileIndex = 0; fileIndex < (Int)ARRAY_SIZE(UIFontFiles); ++fileIndex)
+	{
+		const UIFontFile &fontFile = UIFontFiles[fileIndex];
+		File *file = TheFileSystem->openFile(fontFile.path, File::READ | File::BINARY);
+		if (file == nullptr)
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "UI font: %s is missing, the retail fonts stay", fontFile.path);
+			unregisterUIFonts();
+			return;
+		}
+
+		const Int size = file->size();
+		char *data = file->readEntireAndClose();
+		DWORD fontCount = 0;
+		HANDLE handle = nullptr;
+		if (data != nullptr && size > 0)
+			handle = AddFontMemResourceEx(data, (DWORD)size, nullptr, &fontCount);
+		// GDI keeps its own copy of the font data.
+		delete[] data;
+
+		if (handle == nullptr || fontCount == 0)
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "UI font: %s could not be registered, the retail fonts stay", fontFile.path);
+			if (handle != nullptr)
+				RemoveFontMemResourceEx(handle);
+			unregisterUIFonts();
+			return;
+		}
+
+		m_uiFontHandles.push_back(handle);
+	}
+
+#ifndef __APPLE__
+	HDC dc = CreateCompatibleDC(nullptr);
+	Bool facesSelected = dc != nullptr;
+	for (Int faceIndex = 0; facesSelected && faceIndex < (Int)ARRAY_SIZE(UIFontFiles); ++faceIndex)
+	{
+		facesSelected = isUIFontFaceSelected(dc, UIFontFiles[faceIndex]);
+	}
+	if (dc != nullptr)
+		DeleteDC(dc);
+
+	if (!facesSelected)
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "UI font: IBM Plex Sans is registered but not selectable, the retail fonts stay");
+		unregisterUIFonts();
+		return;
+	}
+#endif
+
+	m_uiFontRegistered = TRUE;
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "UI font: IBM Plex Sans registered, the retail UI faces draw with it");
+}
+#else
+// GenOnline @fix bobtista 07/12/2026 Off Windows the glyph renderer creates the GO UI faces from the font bytes with CoreText or FreeType.
+void GlobalLanguage::registerUIFonts()
+{
+	for (Int fileIndex = 0; fileIndex < (Int)ARRAY_SIZE(UIFontFiles); ++fileIndex)
+	{
+		const UIFontFile &fontFile = UIFontFiles[fileIndex];
+		File *file = TheFileSystem->openFile(fontFile.path, File::READ | File::BINARY);
+		if (file == nullptr)
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "UI font: %s is missing, the retail fonts stay", fontFile.path);
+			return;
+		}
+
+		const Int size = file->size();
+		char *data = file->readEntireAndClose();
+		const Bool registered = data != nullptr && size > 0 && FontCharsClass::Register_UI_Font_Data(fontFile.face, fontFile.weight, data, size);
+		delete[] data;
+		if (!registered)
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "UI font: %s could not be registered, the retail fonts stay", fontFile.path);
+			return;
+		}
+	}
+
+	m_uiFontRegistered = TRUE;
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "UI font: IBM Plex Sans registered, the retail UI faces draw with it");
+}
+#endif
+#endif
+
+void GlobalLanguage::unregisterUIFonts()
+{
+#if defined(_WIN32) || defined(__APPLE__)
+	for (size_t handleIndex = 0; handleIndex < m_uiFontHandles.size(); ++handleIndex)
+	{
+		RemoveFontMemResourceEx(m_uiFontHandles[handleIndex]);
+	}
+#endif
+	m_uiFontHandles.clear();
+	m_uiFontRegistered = FALSE;
+#endif
 }
 
 void GlobalLanguage::parseFontDesc(INI *ini, void *instance, void *store, const void *userData)
@@ -238,7 +403,7 @@ Real GlobalLanguage::getResolutionFontSizeScale(ResolutionFontSizeMethod method,
 		// dimension so they scale independent of aspect ratio.
 		const Real wScale = TheDisplay->getWidth() / (Real)DEFAULT_DISPLAY_WIDTH;
 		const Real hScale = TheDisplay->getHeight() / (Real)DEFAULT_DISPLAY_HEIGHT;
-		adjustFactor = min(wScale, hScale);
+		adjustFactor = std::min(hScale, wScale);
 		adjustFactor = 1.0f + (adjustFactor - 1.0f) * scaler;
 		break;
 	}

@@ -35,6 +35,8 @@
 #include "Common/FileSystem.h"
 #include "Common/System/NativeFileSystem.h"
 
+#include <Utility/algorithm_adapter.h>
+
 // If verbose, lots of debug logging.
 #define not_VERBOSE
 
@@ -58,6 +60,13 @@ Bool CachedFileInputStream::open(AsciiString path)
 		if (m_size) {
 			m_buffer = file->readEntireAndClose();
 			file = nullptr;
+#if defined(GENONLINE)
+			if (m_buffer == nullptr)
+			{
+				m_size = 0;
+				return FALSE;
+			}
+#endif
 		}
 		m_pos=0;
 	}
@@ -247,12 +256,26 @@ DataChunkOutput::~DataChunkOutput()
 	m_contents.write(*m_pOut);
 
 	// Rewind the temp m_tmp_file
+#if defined(GENONLINE)
+	if (m_tmp_file == nullptr)
+	{
+		DEBUG_CRASH(("DataChunkOutput - temp file was never opened"));
+		return;
+	}
+#endif
 	::fclose(m_tmp_file);
 
 	AsciiString tmpFileName = TheGlobalData->getPath_UserData();
 	tmpFileName.concat(TEMP_FILENAME);
 
  	m_tmp_file = NativeFileSystem::fopen( tmpFileName.str(), "rb" );
+#if defined(GENONLINE)
+	if (m_tmp_file == nullptr)
+	{
+		DEBUG_CRASH(("DataChunkOutput - could not reopen temp file '%s'", tmpFileName.str()));
+		return;
+	}
+#endif
 	::fseek(m_tmp_file, 0, SEEK_SET);
 
 	// append the temp m_tmp_file m_contents
@@ -358,7 +381,15 @@ void DataChunkOutput::writeUnicodeString( UnicodeString theString )
 {
 	UnsignedShort len = theString.getLength();
 	::fwrite( (const char *)&len, sizeof(UnsignedShort) , 1, m_tmp_file );
+#ifdef _WIN32
 	::fwrite( theString.str(), len*sizeof(WideChar) , 1, m_tmp_file );
+#else
+	UnsignedShort *diskBuffer = new UnsignedShort[len];
+	for( Int i = 0; i < len; ++i )
+		diskBuffer[i] = (UnsignedShort)theString.str()[i];
+	::fwrite( diskBuffer, len*sizeof(UnsignedShort) , 1, m_tmp_file );
+	delete [] diskBuffer;
+#endif
 }
 
 void DataChunkOutput::writeNameKey( const NameKeyType key )
@@ -568,7 +599,7 @@ void DataChunkTableOfContents::read( ChunkInputStream &s)
 	m_headerOpened = count > 0 && !s.eof();
 
 	// adjust next ID so no ID's are reused
-	this->m_nextID = max( this->m_nextID, maxID+1 );
+	this->m_nextID = std::max( maxID+1, this->m_nextID );
 }
 
 //----------------------------------------------------------------------
@@ -638,7 +669,8 @@ Bool DataChunkInput::parse( void *userData )
 
 	while( atEndOfFile() == false )
 	{
-		if (m_chunkStack) { // If we are parsing chunks in a chunk, check current length.
+		if (m_chunkStack) {
+			// If we are parsing chunks in a chunk, check current length.
 			if (m_chunkStack->dataLeft < CHUNK_HEADER_BYTES) {
 				DEBUG_ASSERTCRASH( m_chunkStack->dataLeft==0, ("Unexpected extra data in chunk."));
 				break;
@@ -646,7 +678,8 @@ Bool DataChunkInput::parse( void *userData )
 		}
 		// open the chunk
 		label = openDataChunk( &ver );
-		if (atEndOfFile()) { // FILE * returns eof after you read past end of file, so check.
+		if (atEndOfFile()) {
+			// FILE * returns eof after you read past end of file, so check.
 			break;
 		}
 
@@ -967,26 +1000,25 @@ UnicodeString DataChunkInput::readUnicodeString()
 	DEBUG_ASSERTCRASH(m_chunkStack->dataLeft>=sizeof(UnsignedShort), ("Read past end of chunk."));
 	m_file->read( &len, sizeof(UnsignedShort) );
 	decrementDataLeft( sizeof(UnsignedShort) );
+#ifdef _WIN32
 	DEBUG_ASSERTCRASH(m_chunkStack->dataLeft>=len, ("Read past end of chunk."));
+#else
+	DEBUG_ASSERTCRASH(m_chunkStack->dataLeft>=len*sizeof(UnsignedShort), ("Read past end of chunk."));
+#endif
 	UnicodeString theString;
 	if (len>0) {
 		WideChar *str = theString.getBufferForRead(len);
-		
-#ifdef __APPLE__
-		UnsignedShort *tempBuffer = NEW UnsignedShort[len];
-		m_file->read((char*)tempBuffer, len * sizeof(UnsignedShort));
-		decrementDataLeft(len * sizeof(UnsignedShort));
-		
-		for (int i = 0; i < len; ++i) {
-			str[i] = (WideChar)tempBuffer[i];
-		}
-		
-		delete[] tempBuffer;
-#else
+#ifdef _WIN32
 		m_file->read( (char*)str, len*sizeof(WideChar) );
 		decrementDataLeft( len*sizeof(WideChar) );
+#else
+		UnsignedShort *diskBuffer = new UnsignedShort[len];
+		m_file->read( (char*)diskBuffer, len*sizeof(UnsignedShort) );
+		decrementDataLeft( len*sizeof(UnsignedShort) );
+		for( Int i = 0; i < len; ++i )
+			str[i] = (WideChar)diskBuffer[i];
+		delete [] diskBuffer;
 #endif
-		
 		// add null delimiter to string.  Note that getBufferForRead allocates space for terminating null.
 		str[len] = '\000';
 	}

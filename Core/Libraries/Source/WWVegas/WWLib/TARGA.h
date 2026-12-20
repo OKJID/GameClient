@@ -79,6 +79,11 @@ typedef struct _TGAHeader
 	short Height;
 	char  PixelDepth;
 	char  ImageDescriptor;
+
+	long PaletteBufferSize() const;
+	long ImagePixelCount() const;
+	long ImageBytesPerPixel() const;
+	long ImageBufferSize() const;
 	} TGAHeader;
 
 /* ImageType definiton */
@@ -133,13 +138,8 @@ typedef struct _TGAHeader
  */
 typedef struct _TGA2Footer
 	{
-#ifdef __APPLE__
 	int Extension;
 	int Developer;
-#else
-	long Extension;
-	long Developer;
-#endif
 	char Signature[16];
 	char RsvdChar;
 	char BZST;
@@ -229,21 +229,12 @@ typedef struct _TGA2Extension
 	TGA2TimeStamp JobTime;
 	char          SoftID[41];
 	TGA2SoftVer   SoftVer;
-#ifdef __APPLE__
 	int           KeyColor;
 	TGA2Ratio     Aspect;
 	TGA2Ratio     Gamma;
 	int           ColorCor;
 	int           PostStamp;
 	int           ScanLine;
-#else
-	long          KeyColor;
-	TGA2Ratio     Aspect;
-	TGA2Ratio     Gamma;
-	long          ColorCor;
-	long          PostStamp;
-	long          ScanLine;
-#endif
 	char          Attributes;
 	} TGA2Extension;
 
@@ -281,17 +272,16 @@ class Targa
 		long Open(const char* name, long mode);
 		void Close();
 
-		long Load(const char* name, char* palette, char* image,bool invert_image=true);
 		long Load(const char* name, long flags, bool invert_image=true);
 		long Save(const char* name, long flags, bool addextension = false);
 
 		void XFlip();
 		void YFlip();
 
-		char* SetImage(char* buffer);
+		char* SetImage(char* buffer, long size);
 		char* GetImage() const {return (mImage);}
 
-		char* SetPalette(char* buffer);
+		char* SetPalette(char* buffer, long size);
 		char* GetPalette() const {return (mPalette);}
 
 		bool IsCompressed();
@@ -309,11 +299,14 @@ class Targa
 		long mAccess;
 		long mFlags;
 		char* mImage;
+		long mImageSize;
 		char* mPalette;
+		long mPaletteSize;
 		TGA2Extension mExtension;
 
 	private:
 		// Utility functions
+		long LoadBuffers(const char* name, bool invert_image);
 		long DecodeImage();
 		long EncodeImage();
 		void InvertImage();

@@ -42,13 +42,15 @@ typedef UnsignedByte W3DShroudLevel;
 class W3DShroudMaterialPassClass : public MaterialPassClass
 {
 public:
-	W3DShroudMaterialPassClass() : m_isTransparentObjectPass(FALSE) {}
+	W3DShroudMaterialPassClass() : m_isTransparentObjectPass(FALSE), m_contextTexture(nullptr) {}
 	virtual void	Install_Materials() const override;
 	virtual void	UnInstall_Materials() const override;
+	virtual void	Set_Context_Texture(TextureClass * Texture,int stage = 0) override;
 	void enableTransparentObjectPass(Bool enable) {m_isTransparentObjectPass = enable;}
 protected:
 	//customized version to deal with transparent (alpha-tested) polys.
 	Bool m_isTransparentObjectPass;
+	TextureClass *m_contextTexture;
 };
 
 /** Custom W3D material pass which has been modified to apply
@@ -105,10 +107,7 @@ protected:
 	Int m_numMaxVisibleCellsY;				///<maximum number of shroud cells that can be visible
 	Real m_cellWidth;						///<spacing between adjacent cells
 	Real m_cellHeight;						///<spacing between adjacent cells
-	Byte *m_shroudData;						///<holds amount of shroud per cell.
-	IDirect3DSurface8 *m_pSrcTexture;		///<stores sysmem copy of visible shroud.
-	void *m_srcTextureData;					///<pointer to shroud data
-	UnsignedInt m_srcTexturePitch;			///<width (in bytes) of shroud data buffer.
+	UnsignedShort *m_shroudData;			///<sysmem copy of visible shroud.
 	TextureClass *m_pDstTexture;			///<stores vidmem copy of visible shroud.
 	Int m_dstTextureWidth;					///<dimensions of m_pDstTexture
 	Int m_dstTextureHeight;					///<dimensions of m_pDstTexture
@@ -122,4 +121,5 @@ protected:
 	W3DShroudLevel *m_currentFogData;		///<copy of intermediate logical shroud while it's interpolated.
 	void interpolateFogLevels(RECT *rect);		///<fade current fog levels to actual logic side levels.
 	void fillBorderShroudData(W3DShroudLevel level, SurfaceClass* pDestSurface);	///<fill the destination texture with a known value
+	UnsignedShort computeShroudPixel(W3DShroudLevel level);
 };

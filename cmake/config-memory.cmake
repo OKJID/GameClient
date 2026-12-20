@@ -21,7 +21,13 @@ option(RTS_MEMORYPOOL_DEBUG_CHECK_BLOCK_OWNERSHIP "Enables debug to verify that 
 option(RTS_MEMORYPOOL_DEBUG_INTENSE_DMA_BOOKKEEPING "Prints statistics for memory usage of Memory Pools." OFF)
 
 # Memory dump options
-option(RTS_CRASHDUMP_ENABLE "Enables writing crash dumps on unhandled exceptions or release crash failures." ON)
+# Default crash dumps off on non-Windows since MiniDumper is Windows-only; deriving the per-platform default before option() lets it seed the correct default while still honoring explicit -D / preset overrides on reconfigure.
+if(WIN32)
+    set(_RTS_CRASHDUMP_DEFAULT ON)
+else()
+    set(_RTS_CRASHDUMP_DEFAULT OFF)
+endif()
+option(RTS_CRASHDUMP_ENABLE "Enables writing crash dumps on unhandled exceptions or release crash failures." ${_RTS_CRASHDUMP_DEFAULT})
 
 # Game Memory features
 add_feature_info(GameMemoryEnable RTS_GAMEMEMORY_ENABLE "Build with the original game memory implementation")
@@ -64,30 +70,30 @@ else()
     if(NOT RTS_MEMORYPOOL_DEBUG_CUSTOM_NEW)
         target_compile_definitions(core_config INTERFACE DISABLE_MEMORYPOOL_DEBUG_CUSTOM_NEW=1)
     endif()
-    
+
     if(RTS_MEMORYPOOL_DEBUG_CHECKPOINTING)
         # Set to 0 to override the default setting in code
         target_compile_definitions(core_config INTERFACE DISABLE_MEMORYPOOL_CHECKPOINTING=0)
     else()
         target_compile_definitions(core_config INTERFACE DISABLE_MEMORYPOOL_CHECKPOINTING=1)
     endif()
-    
+
     if(NOT RTS_MEMORYPOOL_DEBUG_BOUNDINGWALL)
         target_compile_definitions(core_config INTERFACE DISABLE_MEMORYPOOL_BOUNDINGWALL=1)
     endif()
-    
+
     if(NOT RTS_MEMORYPOOL_DEBUG_STACKTRACE)
         target_compile_definitions(core_config INTERFACE DISABLE_MEMORYPOOL_STACKTRACE=1)
     endif()
-    
+
     if(RTS_MEMORYPOOL_DEBUG_INTENSE_VERIFY)
         target_compile_definitions(core_config INTERFACE MEMORYPOOL_INTENSE_VERIFY=1)
     endif()
-    
+
     if(RTS_MEMORYPOOL_DEBUG_CHECK_BLOCK_OWNERSHIP)
         target_compile_definitions(core_config INTERFACE MEMORYPOOL_CHECK_BLOCK_OWNERSHIP=1)
     endif()
-    
+
     if(RTS_MEMORYPOOL_DEBUG_INTENSE_DMA_BOOKKEEPING)
         target_compile_definitions(core_config INTERFACE INTENSE_DMA_BOOKKEEPING=1)
     endif()

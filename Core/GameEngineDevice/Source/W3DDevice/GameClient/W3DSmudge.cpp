@@ -37,6 +37,7 @@
 #include "WW3D2/texture.h"
 #include "WW3D2/dx8indexbuffer.h"
 #include "WW3D2/dx8wrapper.h"
+#include "WW3D2/Renderer.h"
 #include "WW3D2/rinfo.h"
 #include "WW3D2/camera.h"
 #include "WW3D2/sortingrenderer.h"
@@ -80,13 +81,20 @@ void W3DSmudgeManager::ReAcquireResources()
 {
 	ReleaseResources();
 
-	SurfaceClass *surface=DX8Wrapper::_Get_DX8_Back_Buffer();
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	SurfaceClass::SurfaceDescription surface_desc;
+	surface_desc.Format = WW3D_FORMAT_UNKNOWN;
+	surface_desc.Width = TheDisplay ? TheDisplay->getWidth() : 0;
+	surface_desc.Height = TheDisplay ? TheDisplay->getHeight() : 0;
+#else
+	SurfaceClass *surface=Renderer::Get_Back_Buffer();
 	SurfaceClass::SurfaceDescription surface_desc;
 
 	surface->Get_Description(surface_desc);
 	REF_PTR_RELEASE(surface);
 
 	m_backgroundTexture = MSGNEW("TextureClass") TextureClass(surface_desc.Width,surface_desc.Height,surface_desc.Format,MIP_LEVELS_1,TextureClass::POOL_DEFAULT, true);
+#endif
 
 	m_backBufferWidth = surface_desc.Width;
 	m_backBufferHeight = surface_desc.Height;
@@ -202,11 +210,15 @@ error:
 
 Bool W3DSmudgeManager::testHardwareSupport()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	m_hardwareSupportStatus = SMUDGE_SUPPORT_YES;
+	return TRUE;
+#else
 	if (m_hardwareSupportStatus == SMUDGE_SUPPORT_UNKNOWN)
-	{	//we have not done the test yet.
+	{
+		//we have not done the test yet.
 
-		IDirect3DTexture8 *backTexture=W3DShaderManager::getRenderTexture();
-		if (!backTexture || !W3DShaderManager::isRenderingToTexture())
+		if (!W3DShaderManager::hasRenderTexture() || !W3DShaderManager::isRenderingToTexture())
 		{
 			// TheSuperHackers @bugfix When Render-To-Texture is disabled globally, we fallback
 			// to copying the backbuffer to a texture.
@@ -221,15 +233,15 @@ Bool W3DSmudgeManager::testHardwareSupport()
 		}
 
 		VertexMaterialClass *vmat=VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
-		DX8Wrapper::Set_Material(vmat);
+		Renderer::Set_Material(vmat);
 		REF_PTR_RELEASE(vmat);	//no need to keep a reference since it's a preset.
 
 		ShaderClass shader=ShaderClass::_PresetOpaqueShader;
 		shader.Set_Depth_Compare(ShaderClass::PASS_ALWAYS);
 		shader.Set_Depth_Mask(ShaderClass::DEPTH_WRITE_DISABLE);
-		DX8Wrapper::Set_Shader(shader);
-		DX8Wrapper::Set_Texture(0,nullptr);
-		DX8Wrapper::Apply_Render_State_Changes();	//force update of view and projection matrices
+		Renderer::Set_Shader(shader);
+		Renderer::Set_Texture(0,nullptr);
+		Renderer::Apply_Render_State_Changes();	//force update of view and projection matrices
 
 		struct _TRANS_LIT_TEX_VERTEX {
 			Vector4 p;
@@ -264,7 +276,7 @@ Bool W3DSmudgeManager::testHardwareSupport()
 
 		//draw polygons like this is very inefficient but for only 2 triangles, it's
 		//not worth bothering with index/vertex buffers.
-		pDev->SetVertexShader(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1);
+		Renderer::Set_Vertex_Shader(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1);
 
 		pDev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, v, sizeof(_TRANS_LIT_TEX_VERTEX));
 
@@ -277,7 +289,7 @@ Bool W3DSmudgeManager::testHardwareSupport()
 			return FALSE;
 		}
 
-		DX8Wrapper::Set_DX8_Texture(0,backTexture);
+		Renderer::Bind_View_Capture_Texture(RenderViewCapture_Tactical, 0);
 
 		DWORD testData[BLOCK_SIZE*BLOCK_SIZE];
 		memset(testData,0xff,sizeof(testData));
@@ -306,6 +318,7 @@ Bool W3DSmudgeManager::testHardwareSupport()
 	}
 
 	return (SMUDGE_SUPPORT_YES == m_hardwareSupportStatus);
+#endif
 }
 
 #ifdef __APPLE__
@@ -324,7 +337,21 @@ void W3DSmudgeManager::render(RenderInfoClass &rinfo)
 	if (!testHardwareSupport())
 		return;
 
-	SurfaceClass *backBuffer = DX8Wrapper::_Get_DX8_Back_Buffer();
+	// TheSuperHackers @performance stephanmeesters 14/08/2026 Early return when we have no smudge sets
+	// or if the global smudge set is the only set and contains no smudges.
+	if (m_usedSmudgeSetList.empty() || (m_usedSmudgeSetList.size() == 1 && m_usedSmudgeSetList.front()->getUsedSmudgeCount() == 0))
+	{
+		m_smudgeCountLastFrame = 0;
+		return;
+	}
+
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	SurfaceClass::SurfaceDescription surface_desc;
+	surface_desc.Format = WW3D_FORMAT_UNKNOWN;
+	surface_desc.Width = TheDisplay->getWidth();
+	surface_desc.Height = TheDisplay->getHeight();
+#else
+	SurfaceClass *backBuffer = Renderer::Get_Back_Buffer();
 
 	if (!backBuffer)
 		return;
@@ -352,6 +379,7 @@ void W3DSmudgeManager::render(RenderInfoClass &rinfo)
 
 	SurfaceClass::SurfaceDescription surface_desc;
 	backBuffer->Get_Description(surface_desc);
+#endif
 
 	CameraClass &camera=rinfo.Camera;
 	Vector3 vsVert;
@@ -364,7 +392,11 @@ void W3DSmudgeManager::render(RenderInfoClass &rinfo)
 		Vector3(0.5f, 0.5f, 0.0f)
 	};
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+#define THE_COLOR (0x00ffffff)
+#else
 #define THE_COLOR (0x00ffeedd)
+#endif
 
 	UnsignedInt vertexDiffuse[5]={THE_COLOR,THE_COLOR,THE_COLOR,THE_COLOR,THE_COLOR};
 
@@ -376,6 +408,11 @@ void W3DSmudgeManager::render(RenderInfoClass &rinfo)
 
 	Real texClampX = (Real)TheTacticalView->getWidth()/(Real)surface_desc.Width;
 	Real texClampY = (Real)TheTacticalView->getHeight()/(Real)surface_desc.Height;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	const ViewportClass &viewport = camera.Get_Viewport();
+	texClampX = viewport.Max.X;
+	texClampY = viewport.Max.Y;
+#endif
 
 	Real texScaleX = texClampX*0.5f;
 	Real texScaleY = texClampY*0.5f;
@@ -385,21 +422,20 @@ void W3DSmudgeManager::render(RenderInfoClass &rinfo)
 	//TODO: Optimize out this extra pass!
 	//TODO: Find size of screen rectangle that actually needs copying.
 
-	SmudgeSet *set=m_usedSmudgeSetList.Head();	//first set that didn't fit into render batch.
+	SmudgeSetDeque::iterator setIt=m_usedSmudgeSetList.begin();	//first set that didn't fit into render batch.
 	Int count = 0;
 
-	if (set)
-	{
-		//there are possibly some smudges to render, so make sure background particles have finished drawing.
-		SortingRendererClass::Flush();	//draw sorted translucent polys like particles.
-	}
+	// make sure background particles have finished drawing.
+	SortingRendererClass::Flush();	//draw sorted translucent polys like particles.
 
-	while (set)
+	for(; setIt != m_usedSmudgeSetList.end(); ++setIt)
 	{
-		Smudge *smudge=set->getUsedSmudgeList().Head();
+		SmudgeSet* set=*setIt;
+		SmudgeDeque::iterator smudgeIt=set->getUsedSmudgeList().begin();
 
-		for (; smudge; smudge = smudge->Succ())
+		for (; smudgeIt != set->getUsedSmudgeList().end(); ++smudgeIt)
 		{
+			Smudge* smudge=*smudgeIt;
 			if (!smudge->m_draw)
 				continue;
 
@@ -426,12 +462,18 @@ void W3DSmudgeManager::render(RenderInfoClass &rinfo)
 
 				Vector2 &thisUV=verts[i].uv;
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+				// GenOnline @bugfix bobtista 13/12/2026 Clamp the corner samples to the view so smudges at the view edge keep their distortion.
+				thisUV.X = WWMath::Clamp(thisUV.X, 0.0f, texClampX);
+				thisUV.Y = WWMath::Clamp(thisUV.Y, 0.0f, texClampY);
+#else
 				// Zero coordinates that fall outside valid texel bounds
 				if (thisUV.X < 0 || thisUV.X > texClampX)
 					offset.X = 0;
 
 				if (thisUV.Y < 0 || thisUV.Y > texClampY)
 					offset.Y = 0;
+#endif
 			}
 
 			//Finish center vertex
@@ -443,12 +485,21 @@ void W3DSmudgeManager::render(RenderInfoClass &rinfo)
 
 			count++;	//increment visible smudge count.
 		}
-
-		set=set->Succ();	//advance to next node.
 	}
 
 	m_smudgeCountLastFrame = count;
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (!count)
+	{
+		return;	//nothing to render.
+	}
+
+	if (!Renderer::Is_Initialized() || !Renderer::Begin_Smudge_Distortion(texClampX, texClampY))
+	{
+		return;
+	}
+#else
 	if (!count)
 	{
 		REF_PTR_RELEASE(background);
@@ -461,39 +512,43 @@ void W3DSmudgeManager::render(RenderInfoClass &rinfo)
 
 	REF_PTR_RELEASE(background);
 	REF_PTR_RELEASE(backBuffer);
+#endif
 
 	Matrix4x4 identity(true);
-	DX8Wrapper::Set_Transform(D3DTS_WORLD,identity);
-	DX8Wrapper::Set_Transform(D3DTS_VIEW,identity);
+	Renderer::Set_Transform(RenderTransform_World,identity);
+	Renderer::Set_Transform(RenderTransform_View,identity);
 
-	DX8Wrapper::Set_Index_Buffer(m_indexBuffer,0);
+	Renderer::Set_Index_Buffer(m_indexBuffer,0);
 	//DX8Wrapper::Set_Shader(ShaderClass::_PresetOpaqueSpriteShader);
 
-	DX8Wrapper::Set_Shader(ShaderClass::_PresetAlphaShader);
+	Renderer::Set_Shader(ShaderClass::_PresetAlphaShader);
 
-	DX8Wrapper::Set_Texture(0,m_backgroundTexture);
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Texture(0,nullptr);
+#else
+	Renderer::Set_Texture(0,m_backgroundTexture);
+#endif
 	//Need these states in case texture is non-power-of-2
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+	Renderer::Set_Texture_Address_Mode( 0, RenderTextureAddress_Clamp, RenderTextureAddress_Clamp, RenderTextureAddress_Clamp);
+	Renderer::Set_Texture_Sample_Filter( 0, RenderTextureFilter_Linear, RenderTextureFilter_Linear, RenderTextureFilter_None);
 	VertexMaterialClass *vmat=VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
-	DX8Wrapper::Set_Material(vmat);
+	Renderer::Set_Material(vmat);
 	REF_PTR_RELEASE(vmat);
-	DX8Wrapper::Apply_Render_State_Changes();
+	Renderer::Apply_Render_State_Changes();
 
 #ifdef __APPLE__
 	DX8Wrapper::Set_DX8_Texture_Stage_State(0,D3DTSS_COLOROP,D3DTOP_SELECTARG1);
 	DX8Wrapper::Set_DX8_Texture_Stage_State(0,D3DTSS_ALPHAOP,D3DTOP_SELECTARG2);
 	DX8Wrapper::Set_DX8_Texture_Stage_State(0,D3DTSS_ALPHAARG2,D3DTA_DIFFUSE);
 #else
-	DX8Wrapper::Set_DX8_Texture_Stage_State(0,D3DTSS_ALPHAOP,D3DTOP_SELECTARG2);
+	//Disable reading texture alpha since it's undefined.
+	//DX8Wrapper::Set_DX8_Texture_Stage_State(0,D3DTSS_COLOROP,D3DTOP_SELECTARG1);
+	Renderer::Set_Texture_Alpha_Operation(0,RenderTextureOp_SelectArg2);
 #endif
 
 	Int smudgesRemaining=count;
-	set=m_usedSmudgeSetList.Head();	//first smudge set that needs rendering.
-	Smudge	*remainingSmudgeStart=set->getUsedSmudgeList().Head();	//first smudge that needs rendering.
+	setIt=m_usedSmudgeSetList.begin();	//first smudge set that needs rendering.
+	SmudgeDeque::iterator smudgeIt = (*setIt)->getUsedSmudgeList().begin();	//first smudge that needs rendering.
 
 	while (smudgesRemaining)	//keep drawing smudges until we run out.
 	{
@@ -510,21 +565,23 @@ void W3DSmudgeManager::render(RenderInfoClass &rinfo)
 			DynamicVBAccessClass::WriteLockClass lock(&vb_access);
 			VertexFormatXYZNDUV2* verts=lock.Get_Formatted_Vertex_Array();
 
-			while (set)
+			while (setIt != m_usedSmudgeSetList.end())
 			{
-				Smudge *smudge=remainingSmudgeStart;
+				SmudgeDeque& smudgeList = (*setIt)->getUsedSmudgeList();
 
-				for (; smudge; smudge=smudge->Succ())
+				for(; smudgeIt != smudgeList.end(); ++smudgeIt)
 				{
+					Smudge* smudge = *smudgeIt;
 					if (!smudge->m_draw)
+					{
 						continue;
+					}
 
 					Smudge::smudgeVertex *smVerts = smudge->m_verts;
 
 					//Check if we exceeded maximum number of smudges allowed per draw call.
 					if (smudgesInRenderBatch >= count)
 					{
-						remainingSmudgeStart = smudge;
 						goto flushSmudges;
 					}
 
@@ -551,23 +608,23 @@ void W3DSmudgeManager::render(RenderInfoClass &rinfo)
 					smudgesInRenderBatch++;
 				}
 
-				set=set->Succ();	//advance to next node.
+				++setIt;	//advance to next node.
 
-				if (set)	//start next batch at beginning of set.
-					remainingSmudgeStart = set->getUsedSmudgeList().Head();
+				if (setIt != m_usedSmudgeSetList.end())	//start next batch at beginning of set.
+					smudgeIt = (*setIt)->getUsedSmudgeList().begin();
 			}
 		}
 
 flushSmudges:
-		DX8Wrapper::Set_Vertex_Buffer(vb_access);
+		Renderer::Set_Vertex_Buffer(vb_access);
 
-		DX8Wrapper::Draw_Triangles(0,smudgesInRenderBatch*4, 0, smudgesInRenderBatch*5);
+		Renderer::Draw_Triangles(0,smudgesInRenderBatch*4, 0, smudgesInRenderBatch*5);
 
 //Debug Code which draws outline around smudge
 /*		DX8Wrapper::_Get_D3D_Device8()->SetRenderState(D3DRS_FILLMODE,D3DFILL_WIREFRAME);
 		DX8Wrapper::_Get_D3D_Device8()->SetRenderState(D3DRS_ALPHABLENDENABLE,FALSE);
 		DX8Wrapper::Set_DX8_Texture_Stage_State(0,D3DTSS_COLOROP,D3DTOP_SELECTARG2);
-		DX8Wrapper::Draw_Triangles(	0,smudgesInRenderBatch*4, 0, smudgesInRenderBatch*5);
+		Renderer::Draw_Triangles(	0,smudgesInRenderBatch*4, 0, smudgesInRenderBatch*5);
 		DX8Wrapper::_Get_D3D_Device8()->SetRenderState(D3DRS_FILLMODE,D3DFILL_SOLID);
 		DX8Wrapper::_Get_D3D_Device8()->SetRenderState(D3DRS_ALPHABLENDENABLE,TRUE);
 		DX8Wrapper::Set_DX8_Texture_Stage_State(0,D3DTSS_COLOROP,D3DTOP_SELECTARG1);
@@ -575,7 +632,10 @@ flushSmudges:
 		smudgesRemaining -= smudgesInRenderBatch;
 	}
 
-	DX8Wrapper::Set_DX8_Texture_Stage_State(0,D3DTSS_COLOROP,D3DTOP_MODULATE);
-	DX8Wrapper::Set_DX8_Texture_Stage_State(0,D3DTSS_ALPHAOP,D3DTOP_MODULATE);
+	Renderer::Set_Texture_Color_Operation(0,RenderTextureOp_Modulate);
+	Renderer::Set_Texture_Alpha_Operation(0,RenderTextureOp_Modulate);
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::End_Smudge_Distortion();
+#endif
 }

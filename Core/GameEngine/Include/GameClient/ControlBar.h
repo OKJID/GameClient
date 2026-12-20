@@ -99,6 +99,8 @@ enum CommandOption CPP_11(: Int)
 	USES_MINE_CLEARING_WEAPONSET= 0x00200000,	// uses the special mine-clearing weaponset, even if not current
 	CAN_USE_WAYPOINTS						= 0x00400000, // button has option to use a waypoint path
 	MUST_BE_STOPPED							= 0x00800000, // Unit must be stopped in order to be able to use button.
+
+	COMMAND_OPTION_END // keep after the last named flag
 };
 
 #ifdef DEFINE_COMMAND_OPTION_NAMES
@@ -135,6 +137,7 @@ static const char *const TheCommandOptionNames[] =
 
 	nullptr
 };
+static_assert(equalsEnumBitFlagsCount(ARRAY_SIZE(TheCommandOptionNames) - 1, COMMAND_OPTION_END), "Incorrect array size");
 #endif  // end DEFINE_COMMAND_OPTION_NAMES
 
 // convenient bit masks to group some command options together
@@ -785,7 +788,17 @@ public:
 
 	void drawSpecialPowerShortcutMultiplierText();
 
+#ifdef __APPLE__
+	DisplayString *findSpecialPowerShortcutHotKeyLabel( const GameWindow *button ) const;
+#endif
+
 protected:
+#ifdef __APPLE__
+	Int findSpecialPowerShortcutSlot( const GameWindow *button ) const;
+	void applyHotKeyLabel( GameWindow *button, const AsciiString &hotKey );
+	void applySpecialPowerShortcutHotKeyLabel( GameWindow *button, Int slot, const AsciiString &hotKey );
+#endif
+
 	void updateRadarAttackGlow ();
 
 	void setDefaultControlBarConfig();
@@ -875,10 +888,7 @@ protected:
 	void updateOCLTimerTextDisplay( UnsignedInt totalSeconds, Real percent );
 
 	void setUpDownImages();
-		// methods for flashing cameos
 public:
-	void setFlash( Bool b ) { m_flash = b; }
-
 	// get method for list of commandbuttons
 	const CommandButton *getCommandButtons() { return m_commandButtons; }
 
@@ -919,6 +929,9 @@ protected:
 	GameWindow *m_specialPowerShortcutButtons[ MAX_SPECIAL_POWER_SHORTCUTS ];
 	GameWindow *m_specialPowerShortcutButtonParents[ MAX_SPECIAL_POWER_SHORTCUTS ];
 	DisplayString *m_shortcutDisplayStrings[ MAX_SPECIAL_POWER_SHORTCUTS ];
+#ifdef __APPLE__
+	DisplayString *m_specialPowerShortcutHotKeyLabels[ MAX_SPECIAL_POWER_SHORTCUTS ];
+#endif
 	Int m_currentlyUsedSpecialPowersButtons; ///< Value will be <= MAX_SPECIAL_POWER_SHORTCUTS;
 
 
@@ -961,7 +974,7 @@ protected:
 	QueueEntry m_queueData[ MAX_BUILD_QUEUE_BUTTONS ];	///< what the build queue represents
 
 	//cameo flash
-	Bool m_flash;                                       ///< tells update whether or not to check for flash
+	Real m_commandFlashTimeAccumulator;                 ///< Frame time accumulated within the current command flash interval, in seconds
 
 	Bool m_sideSelectAnimateDown;
 	ICoord2D m_animateDownWin1Size;

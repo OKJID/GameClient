@@ -55,6 +55,9 @@
 #include "GameClient/WindowXlat.h"
 #include "GameClient/Shell.h"
 #include "GameClient/Display.h"
+#if defined(GENONLINE)
+#include "GameClient/GenOnlineInGamePanel.h"
+#endif
 
 
 // DEFINES ////////////////////////////////////////////////////////////////////
@@ -311,15 +314,19 @@ GameMessageDisposition WindowTranslator::translateGameMessage(const GameMessage 
 			UnsignedByte key		= msg->getArgument( 0 )->integer;
 			UnsignedByte state	= msg->getArgument( 1 )->integer;
 
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 03/12/2026 The open in-game panel takes the keyboard back before each key, so a key never reaches the chat or the game after another window cleared the focus.
+			GenOnlineInGamePanelClaimKeyboard();
+#endif
 			// process event through window system
 			if( TheWindowManager )
 				returnCode = TheWindowManager->winProcessKey( key, state );
 
 
 			// If we're in a movie, we want to be able to escape out of it
-			if(returnCode != WIN_INPUT_USED
-				&& (key == KEY_ESC)
-				&& (BitIsSet( state, KEY_STATE_UP )) )
+			if(returnCode != WIN_INPUT_USED &&
+				(key == KEY_ESC) &&
+				(BitIsSet( state, KEY_STATE_UP )) )
 			{
 				if (TheGameClient->skipCurrentIntroStage())
 				{
@@ -334,9 +341,9 @@ GameMessageDisposition WindowTranslator::translateGameMessage(const GameMessage 
 
 			// TheSuperHackers @bugfix If the input is disabled, then only allow the ESC button to get through.
 			// Otherwise it would be possible to call user camera actions during scripted camera scenes.
-			if(returnCode != WIN_INPUT_USED
-				&& (key != KEY_ESC)
-				&& (TheInGameUI && (TheInGameUI->getInputEnabled() == FALSE)) )
+			if(returnCode != WIN_INPUT_USED &&
+				(key != KEY_ESC) &&
+				(TheInGameUI && (TheInGameUI->getInputEnabled() == FALSE)) )
 			{
 				returnCode = WIN_INPUT_USED;
 			}

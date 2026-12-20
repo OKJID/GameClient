@@ -48,7 +48,12 @@
 enum
 {
 	GROUND_CHECK_DELAY = 10,		///< Check for colliding with the ground only after this long, to prevent hitting on the way up
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The empty hulk is checked every 15 base frames.
+	EMPTY_HULK_CHECK_DELAY = 15 * LOGICFRAMES_PER_BASEFRAME ///< Check for empty hulk every this often instead of every frame
+#else
 	EMPTY_HULK_CHECK_DELAY = 15 ///< Check for empty hulk every this often instead of every frame
+#endif
 };
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -142,7 +147,12 @@ void BattleBusSlowDeathBehavior::beginSlowDeath( const DamageInfo *damageInfo )
 	{
 		// We can intercept and do our extra slow death if this is not from a real onDie
 		m_isInFirstDeath = TRUE;
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The ground check delay is authored in base frames.
+		m_groundCheckFrame = TheGameLogic->getFrame() + ConvertBaseFramesToFrames(GROUND_CHECK_DELAY);
+#else
 		m_groundCheckFrame = TheGameLogic->getFrame() + GROUND_CHECK_DELAY;
+#endif
 
 		// First do the special effects
 		FXList::doFXObj(data->m_fxStartUndeath, me );
@@ -164,12 +174,11 @@ void BattleBusSlowDeathBehavior::beginSlowDeath( const DamageInfo *damageInfo )
 			Coord3D throwForce;
 			throwForce.x = 0;
 			throwForce.y = 0;
+#if defined(GENONLINE)
 
-#if defined(GENERALS_ONLINE) && defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-			throwForce.z = data->m_throwForce / 2.f;
-#else
-			throwForce.z = data->m_throwForce;
+			// applyShock already scales the force to the logic rate.
 #endif
+			throwForce.z = data->m_throwForce;
 			me->getPhysics()->applyShock(&throwForce);
 			me->getPhysics()->applyRandomRotation();
 		}

@@ -58,7 +58,12 @@ FireOCLAfterWeaponCooldownUpdateModuleData::FireOCLAfterWeaponCooldownUpdateModu
 	m_weaponSlot						= PRIMARY_WEAPON;
 	m_minShotsRequired			= 1;
 	m_oclLifetimePerSecond	= 1000;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The default is given in base frames.
+	m_oclMaxFrames					= ConvertBaseFramesToFrames(1000);
+#else
 	m_oclMaxFrames					= 1000;
+#endif
 	m_ocl										= nullptr;
 }
 
@@ -194,7 +199,11 @@ void FireOCLAfterWeaponCooldownUpdate::fireOCL()
 	UnsignedInt now = TheGameLogic->getFrame();
 	Real seconds = (now - m_startFrame) * SECONDS_PER_LOGICFRAME_REAL;
 	seconds *= data->m_oclLifetimePerSecond * 0.001f;
+#if defined(GENONLINE)
+	UnsignedInt oclFrames = ConvertBaseFramesToFrames((Int)ConvertFramesToBaseFramesReal(ConvertDurationFromSecsToFrames(seconds)));
+#else
 	UnsignedInt oclFrames = (UnsignedInt)(seconds * LOGICFRAMES_PER_SECOND);
+#endif
 	oclFrames = MIN( oclFrames, data->m_oclMaxFrames );
 
 	ObjectCreationList::create( data->m_ocl, obj, obj, oclFrames );

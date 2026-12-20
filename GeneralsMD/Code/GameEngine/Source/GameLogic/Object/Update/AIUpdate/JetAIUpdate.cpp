@@ -46,6 +46,9 @@
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/Weapon.h"
+#include <Utility/erase_adapter.h>
+
+#include <Utility/algorithm_adapter.h>
 
 const Real BIGNUM = 99999.0f;
 
@@ -739,7 +742,7 @@ public:
 		m_landingSoundPlayed = FALSE;
 		if (m_landing)
 		{
-			loco->setMaxSpeed(loco->getMinSpeed());
+			loco->setMaxSpeedToMinSpeed();
 		}
 		else
 		{
@@ -1003,10 +1006,13 @@ public:
 		loco->setUltraAccurate(true);
 		jetAI->ignoreObstacleID(jet->getProducerID());
 
-		Object* airfield;
-		ParkingPlaceBehaviorInterface* pp = getPP(jet->getProducerID(), &airfield);
+		ParkingPlaceBehaviorInterface* pp = getPP(jet->getProducerID());
 		if (pp == nullptr)
-			return STATE_SUCCESS;	// no airfield? just skip this step
+#if RETAIL_COMPATIBLE_CRC
+			return STATE_SUCCESS;
+#else
+			return STATE_FAILURE;
+#endif
 
 		Coord3D landingApproach;
 		if (jet->isKindOf(KINDOF_PRODUCED_AT_HELIPAD))
@@ -1623,6 +1629,13 @@ public:
 	virtual StateReturnType update() override
 	{
 		Object* jet = getMachineOwner();
+
+#if !RETAIL_COMPATIBLE_CRC
+		ParkingPlaceBehaviorInterface* pp = getPP(jet->getProducerID());
+		if (pp == nullptr)
+			return STATE_FAILURE;
+#endif
+
 		UnsignedInt now = TheGameLogic->getFrame();
 		Bool allDone = true;
 		for (Int i = 0; i < WEAPONSLOT_COUNT;	++i)
@@ -1769,8 +1782,13 @@ HeliAIStateMachine::HeliAIStateMachine(Object *owner, AsciiString name) : AIStat
 	defineState( TAKING_OFF, newInstance(HeliTakeoffOrLandingState)( this, false ), AI_IDLE, AI_IDLE );
 	defineState( LANDING_AWAIT_CLEARANCE, newInstance(SuccessState)( this ), ORIENT_FOR_PARKING_PLACE, AI_IDLE );
 	defineState( ORIENT_FOR_PARKING_PLACE, newInstance(JetOrHeliParkOrientState)( this ), LANDING, AI_IDLE );
+#if RETAIL_COMPATIBLE_CRC
 	defineState( LANDING, newInstance(HeliTakeoffOrLandingState)( this, true ), RELOAD_AMMO, AI_IDLE );
 	defineState( RELOAD_AMMO, newInstance(JetOrHeliReloadAmmoState)( this ), AI_IDLE, AI_IDLE );
+#else
+	defineState( LANDING, newInstance(HeliTakeoffOrLandingState)( this, true ), RELOAD_AMMO, TAKING_OFF );
+	defineState( RELOAD_AMMO, newInstance(JetOrHeliReloadAmmoState)( this ), AI_IDLE, TAKING_OFF );
+#endif
 	defineState( RETURN_TO_DEAD_AIRFIELD, newInstance(JetOrHeliReturningToDeadAirfieldState)( this ), CIRCLING_DEAD_AIRFIELD, RETURN_TO_DEAD_AIRFIELD );
 	defineState( CIRCLING_DEAD_AIRFIELD, newInstance(JetOrHeliCirclingDeadAirfieldState)( this ), AI_IDLE, AI_IDLE );
 	defineState( TAXI_FROM_HANGAR, newInstance(JetOrHeliTaxiState)( this, FROM_HANGAR ), AI_IDLE, AI_IDLE );
@@ -2039,9 +2057,9 @@ UpdateSleepTime JetAIUpdate::update()
 			setLastCommandSource( CMD_FROM_AI );
 			getStateMachine()->setState(RETURNING_FOR_LANDING);
 		}
-		else if (getFlag(HAS_PENDING_COMMAND)
+		else if (getFlag(HAS_PENDING_COMMAND) &&
 			// srj sez: if we are reloading ammo, wait will we are done before processing the pending command.
-			&& getStateMachine()->getCurrentStateID() != RELOAD_AMMO)
+			getStateMachine()->getCurrentStateID() != RELOAD_AMMO)
 		{
 			m_returnToBaseFrame = 0;
 
@@ -2165,11 +2183,11 @@ UpdateSleepTime JetAIUpdate::update()
 		Drawable *draw = jet->getDrawable();
 		if( draw )
 		{
-			if( getFlag(TAKEOFF_IN_PROGRESS)
-					|| getFlag(LANDING_IN_PROGRESS)
-					|| getObject()->isSignificantlyAboveTerrain()
-					|| isMoving()
-					|| isWaitingForPath() )
+			if( getFlag(TAKEOFF_IN_PROGRESS) ||
+					getFlag(LANDING_IN_PROGRESS) ||
+					getObject()->isSignificantlyAboveTerrain() ||
+					isMoving() ||
+					isWaitingForPath() )
 			{
 				if( !m_enginesOn )
 				{
@@ -2216,8 +2234,8 @@ Bool JetAIUpdate::chooseLocomotorSet(LocomotorSetType wst)
 //-------------------------------------------------------------------------------------------------
 void JetAIUpdate::setLocomotorGoalNone()
 {
-	if ((getFlag(TAKEOFF_IN_PROGRESS) || getFlag(LANDING_IN_PROGRESS))
-			&& getFlag(ALLOW_AIR_LOCO) && !getFlag(ALLOW_CIRCLING))
+	if ((getFlag(TAKEOFF_IN_PROGRESS) || getFlag(LANDING_IN_PROGRESS)) &&
+			getFlag(ALLOW_AIR_LOCO) && !getFlag(ALLOW_CIRCLING))
 	{
 		Object* jet = getObject();
 		Coord3D desiredPos = *jet->getPosition();
@@ -2255,22 +2273,18 @@ Bool JetAIUpdate::getSneakyTargetingOffset(Coord3D* offset) const
 }
 
 //----------------------------------------------------------------------------------------
+struct ObjectIDIsGone
+{
+	Bool operator()(ObjectID id) const
+	{
+		return TheGameLogic->findObjectByID(id) == nullptr;
+	}
+};
+
+//----------------------------------------------------------------------------------------
 void JetAIUpdate::pruneDeadTargeters()
 {
-	if (!m_targetedBy.empty())
-	{
-		for (std::list<ObjectID>::iterator it = m_targetedBy.begin(); it != m_targetedBy.end(); /* empty */ )
-		{
-			if (TheGameLogic->findObjectByID(*it) == nullptr)
-			{
-				it = m_targetedBy.erase(it);
-			}
-			else
-			{
-				++it;
-			}
-		}
-	}
+	std::erase_if(m_targetedBy, ObjectIDIsGone());
 }
 
 //----------------------------------------------------------------------------------------
@@ -2311,11 +2325,21 @@ void JetAIUpdate::positionLockon()
 	//
 	//		1+2+3+...n = n*(n+1)/2
 	//
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The blink sum counts base frames and advances once per base frame.
+	const UnsignedInt elapsedBase = elapsed / LOGICFRAMES_PER_BASEFRAME;
+	Real elapsedTimeSumPrev = 0.5f * (elapsedBase-1) * (elapsedBase);
+	Real elapsedTimeSumCurr = elapsedTimeSumPrev + elapsedBase;
+	Real factor = d->m_lockonFreq / ConvertFramesToBaseFramesReal((Real)d->m_lockonTime);
+	Bool thisPhase = ((Int)(factor * elapsedTimeSumCurr) & 1) != 0;
+	Bool lastPhase = (elapsed % LOGICFRAMES_PER_BASEFRAME) != 0 ? thisPhase : ((Int)(factor * elapsedTimeSumPrev) & 1) != 0;
+#else
 	Real elapsedTimeSumPrev = 0.5f * (elapsed-1) * (elapsed);
 	Real elapsedTimeSumCurr = elapsedTimeSumPrev + elapsed;
 	Real factor = d->m_lockonFreq / d->m_lockonTime;
 	Bool lastPhase = ((Int)(factor * elapsedTimeSumPrev) & 1) != 0;
 	Bool thisPhase = ((Int)(factor * elapsedTimeSumCurr) & 1) != 0;
+#endif
 
 	if (lastPhase && (!thisPhase))
 	{

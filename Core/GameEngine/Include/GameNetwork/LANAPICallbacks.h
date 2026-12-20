@@ -72,6 +72,9 @@ extern const Color acceptFalseColor;
 
 void lanUpdateSlotList();
 void updateGameOptions();
+#if defined(GENONLINE)
+void lanApplyRole();	///< the setup screen takes the controls of the host or of a player, after the host changed
+#endif
 void setLANPlayerTooltip(LANPlayer* player);
 
 //Enum is used for the utility function so other windows do not need

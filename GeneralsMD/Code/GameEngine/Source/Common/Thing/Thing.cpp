@@ -168,7 +168,7 @@ void Thing::setPositionZ( Real z )
 		TheTerrainLogic->alignOnTerrain(getOrientation(), pos, stickToGround, mtx );
 		setTransformMatrix(&mtx);
 	}
-	DEBUG_ASSERTCRASH(!(_isnan(getPosition()->x) || _isnan(getPosition()->y) || _isnan(getPosition()->z)), ("Drawable/Object position NAN! '%s'", m_template->getName().str() ));
+	DEBUG_ASSERTCRASH(!(std::isnan(getPosition()->x) || std::isnan(getPosition()->y) || std::isnan(getPosition()->z)), ("Drawable/Object position NAN! '%s'", m_template->getName().str() ));
 }
 
 //=============================================================================
@@ -181,7 +181,7 @@ void Thing::setPosition( const Coord3D *pos )
 		Coord3D oldPos = m_cachedPos;
 		Matrix3D oldMtx = m_transform;
 
-		//DEBUG_ASSERTCRASH(!(_isnan(pos->x) || _isnan(pos->y) || _isnan(pos->z)), ("Drawable/Object position NAN! '%s'", m_template->getName().str() ));
+		//DEBUG_ASSERTCRASH(!(std::isnan(pos->x) || std::isnan(pos->y) || std::isnan(pos->z)), ("Drawable/Object position NAN! '%s'", m_template->getName().str() ));
 		m_transform.Set_X_Translation( pos->x );
 		m_transform.Set_Y_Translation( pos->y );
 		m_transform.Set_Z_Translation( pos->z );
@@ -197,7 +197,7 @@ void Thing::setPosition( const Coord3D *pos )
 		TheTerrainLogic->alignOnTerrain(getOrientation(), *pos, stickToGround, mtx );
 		setTransformMatrix(&mtx);
 	}
-	DEBUG_ASSERTCRASH(!(_isnan(getPosition()->x) || _isnan(getPosition()->y) || _isnan(getPosition()->z)), ("Drawable/Object position NAN! '%s'", m_template->getName().str() ));
+	DEBUG_ASSERTCRASH(!(std::isnan(getPosition()->x) || std::isnan(getPosition()->y) || std::isnan(getPosition()->z)), ("Drawable/Object position NAN! '%s'", m_template->getName().str() ));
 }
 
 //=============================================================================
@@ -247,7 +247,7 @@ void Thing::setOrientation( Real angle )
 	m_cacheFlags &= ~VALID_DIRVECTOR;	// but don't clear the altitude flags.
 
 	reactToTransformChange(&oldMtx, &oldPos, oldAngle);
-	DEBUG_ASSERTCRASH(!(_isnan(getPosition()->x) || _isnan(getPosition()->y) || _isnan(getPosition()->z)), ("Drawable/Object position NAN! '%s'", m_template->getName().str() ));
+	DEBUG_ASSERTCRASH(!(std::isnan(getPosition()->x) || std::isnan(getPosition()->y) || std::isnan(getPosition()->z)), ("Drawable/Object position NAN! '%s'", m_template->getName().str() ));
 }
 
 //=============================================================================
@@ -268,7 +268,7 @@ void Thing::setTransformMatrix( const Matrix3D *mx )
 	m_cacheFlags = 0;
 
 	reactToTransformChange(&oldMtx, &oldPos, oldAngle);
-	DEBUG_ASSERTCRASH(!(_isnan(getPosition()->x) || _isnan(getPosition()->y) || _isnan(getPosition()->z)), ("Drawable/Object position NAN! '%s'", m_template->getName().str() ));
+	DEBUG_ASSERTCRASH(!(std::isnan(getPosition()->x) || std::isnan(getPosition()->y) || std::isnan(getPosition()->z)), ("Drawable/Object position NAN! '%s'", m_template->getName().str() ));
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -339,7 +339,13 @@ Bool Thing::isSignificantlyAboveTerrain() const
 {
 	// If it's high enough that it will take more than 3 frames to return to the ground,
 	// then it's significantly airborne.  jba
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 The airborne height covers three base frames of falling, like the locomotor check.
+	const Real AIRBORNE_FRAMES = 3.0f * (Real)LOGICFRAMES_PER_BASEFRAME;
+	return (getHeightAboveTerrain() > -(AIRBORNE_FRAMES*AIRBORNE_FRAMES)*TheGlobalData->m_gravity);
+#else
 	return (getHeightAboveTerrain() > -(3*3)*TheGlobalData->m_gravity);
+#endif
 }
 
 

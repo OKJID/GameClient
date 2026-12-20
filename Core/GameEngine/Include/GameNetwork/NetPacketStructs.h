@@ -19,7 +19,10 @@
 #pragma once
 
 #include "GameNetwork/NetworkDefs.h"
-#include "WWLib/stringex.h"
+#include "Utility/stringex.h"
+#include <cwchar>
+
+#include <Utility/algorithm_adapter.h>
 
 class AsciiString;
 class UnicodeString;
@@ -55,6 +58,10 @@ class NetDisconnectScreenOffCommandMsg;
 class NetFrameResendRequestCommandMsg;
 class NetLoadCompleteCommandMsg;
 class NetTimeOutGameStartCommandMsg;
+#if defined(GENONLINE)
+class NetSignedFrameCommandMsg;
+class NetSignaturesCommandMsg;
+#endif
 
 ////////////////////////////////////////////////////////////////////////////////
 // Helper class to pass buffer pointer and size
@@ -86,7 +93,7 @@ public:
 
 	NetPacketBuf offset(size_t size) const
 	{
-		const size_t safeSize = min(size, m_size);
+		const size_t safeSize = std::min(m_size, size);
 		return NetPacketBuf(m_data + safeSize, m_size - safeSize);
 	}
 
@@ -105,53 +112,43 @@ namespace network
 template<typename T>
 size_t readObject(T &value, NetPacketBuf src)
 {
-	const size_t readLen = min(sizeof(value), src.size());
+	const size_t readLen = std::min(src.size(), sizeof(value));
 	memcpy(&value, src.data(), readLen);
 	return readLen;
 }
 
 inline size_t readBytes(UnsignedByte *dest, size_t destLen, NetPacketBuf src)
 {
-	const size_t readLen = min(destLen, src.size());
+	const size_t readLen = std::min(src.size(), destLen);
 	memcpy(dest, src.data(), readLen);
 	return readLen;
 }
 
+// GenOnline @bugfix bobtista 10/06/2026 Serialize chat text as 16-bit UTF-16 little-endian
+// (2 bytes per code unit) on every platform instead of raw wchar_t. wchar_t is 4 bytes on macOS but
+// 2 on Windows, so the old raw memcpy corrupted in-game chat across a macOS<->Windows lockstep game.
+// On Windows this is byte-identical to the old format (wchar_t is already 16-bit LE).
 inline size_t readStringWithoutNull(UnicodeString &str, size_t maxStrLen, NetPacketBuf src)
 {
-#ifdef __APPLE__
-	const size_t strLen = min(maxStrLen, src.size() / sizeof(UnsignedShort));
-	const size_t readBytes = strLen * sizeof(UnsignedShort);
+	const size_t strLen = std::min(src.size() / 2u, maxStrLen);
 
 	if (strLen > 0)
 	{
 		WideChar *strBuf = str.getBufferForRead(strLen);
-		const UnsignedShort *srcBuf = reinterpret_cast<const UnsignedShort*>(src.data());
-		for (size_t j = 0; j < strLen; ++j)
+		const UnsignedByte *data = src.data();
+		for (size_t i = 0; i < strLen; ++i)
 		{
-			strBuf[j] = (WideChar)srcBuf[j];
+			strBuf[i] = (WideChar)((UnsignedShort)data[i * 2] | ((UnsignedShort)data[i * 2 + 1] << 8));
 		}
 		strBuf[strLen] = 0;
 	}
-	return readBytes;
-#else
-	const size_t strLen = min(maxStrLen, src.size() / sizeof(WideChar));
-	const size_t cpyLen = strLen * sizeof(WideChar);
-
-	if (strLen > 0)
-	{
-		WideChar *strBuf = str.getBufferForRead(strLen);
-		memcpy(strBuf, src.data(), cpyLen);
-		strBuf[strLen] = 0;
-	}
-	return cpyLen;
-#endif
+	return strLen * 2u;
 }
 
 inline size_t readStringWithNull(AsciiString &str, size_t maxStrLen, NetPacketBuf src)
 {
 	const size_t realStrLen = strnlen(reinterpret_cast<const char*>(src.data()), src.size());
-	const size_t usedStrLen = min(realStrLen, maxStrLen);
+	const size_t usedStrLen = std::min(maxStrLen, realStrLen);
 	const size_t realCpyLen = realStrLen * sizeof(char);
 	const size_t usedCpyLen = usedStrLen * sizeof(char);
 
@@ -184,21 +181,27 @@ inline size_t writeBytes(UnsignedByte *dest, const UnsignedByte *src, size_t len
 	return len;
 }
 
+// The wire carries UTF-16 code units, so a character outside the 16-bit range of a 4-byte wchar_t is sent as U+FFFD.
+inline UnsignedShort toWireCodeUnit(WideChar c)
+{
+#if WCHAR_MAX > 0xFFFF
+	return (UnsignedShort)(c > 0xFFFF ? 0xFFFD : c);
+#else
+	return (UnsignedShort)c;
+#endif
+}
+
 inline size_t writeStringWithoutNull(UnsignedByte *dest, const UnicodeString &value, size_t maxLen)
 {
 	const size_t copyLen = std::min<size_t>(value.getLength(), maxLen);
-#ifdef __APPLE__
-	const size_t copyBytes = copyLen * sizeof(UnsignedShort);
-	const WideChar* strData = value.str();
-	for (size_t i = 0; i < copyLen; ++i) {
-		UnsignedShort c16 = (UnsignedShort)strData[i];
-		memcpy(dest + (i * sizeof(UnsignedShort)), &c16, sizeof(UnsignedShort));
+	const WideChar *src = value.str();
+	for (size_t i = 0; i < copyLen; ++i)
+	{
+		const UnsignedShort codeUnit = toWireCodeUnit(src[i]);
+		dest[i * 2] = (UnsignedByte)(codeUnit & 0xFF);
+		dest[i * 2 + 1] = (UnsignedByte)((codeUnit >> 8) & 0xFF);
 	}
-#else
-	const size_t copyBytes = copyLen * sizeof(WideChar);
-	memcpy(dest, value.str(), copyBytes);
-#endif
-	return copyBytes;
+	return copyLen * 2u;
 }
 
 inline size_t writeStringWithNull(UnsignedByte *dest, const AsciiString &value)
@@ -280,6 +283,48 @@ struct NetPacketRepeatField
 	const NetPacketFieldType fieldType;
 };
 
+namespace network
+{
+
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 28/11/2026 A 12 slot game puts the high byte of the relay mask right after the relay field, an 8 slot game writes the retail bytes.
+inline size_t relayHighBytes()
+{
+	return GenOnlineSlotMaskBytes(GenOnlineNetworkSlotCount()) - 1;
+}
+
+template<typename Base>
+size_t commandBaseSize()
+{
+	return sizeof(Base) + relayHighBytes();
+}
+
+template<typename Base>
+size_t writeCommandBase(UnsignedByte *dest, const Base &base, SlotMaskType relay)
+{
+	const size_t split = offsetof(Base, relay) + sizeof(NetPacketRelayField);
+	size_t size = writeBytes(dest, reinterpret_cast<const UnsignedByte *>(&base), split);
+	if (relayHighBytes() != 0)
+		dest[size++] = static_cast<UnsignedByte>(relay >> 8);
+	size += writeBytes(dest + size, reinterpret_cast<const UnsignedByte *>(&base) + split, sizeof(Base) - split);
+	return size;
+}
+#else
+template<typename Base>
+size_t commandBaseSize()
+{
+	return sizeof(Base);
+}
+
+template<typename Base>
+size_t writeCommandBase(UnsignedByte *dest, const Base &base, SlotMaskType)
+{
+	return writeObject(dest, base);
+}
+#endif
+
+} // namespace network
+
 ////////////////////////////////////////////////////////////////////////////////
 // Packed Network structures
 ////////////////////////////////////////////////////////////////////////////////
@@ -331,9 +376,21 @@ struct SmallNetPacketCommandBase
 		NetPacketDataField dataHeader;
 	};
 
+	// The fields read so far, which later commands of the packet repeat.
+	struct ReadBase : CommandBase
+	{
+#if defined(GENONLINE)
+		ReadBase() : relayHigh(0) {}
+		UnsignedByte relayHigh;
+		SlotMaskType getRelay() const { return static_cast<SlotMaskType>(relay.relay | (relayHigh << 8)); }
+#else
+		SlotMaskType getRelay() const { return relay.relay; }
+#endif
+	};
+
 	static size_t getSize(const SmallNetPacketCommandBaseSelect *select = nullptr);
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref, const SmallNetPacketCommandBaseSelect *select = nullptr);
-	static size_t readMessage(NetCommandRef *&ref, CommandBase &base, NetPacketBuf buf);
+	static size_t readMessage(NetCommandRef *&ref, ReadBase &base, NetPacketBuf buf);
 private:
 	static NetCommandMsg *constructNetCommandMsg(const CommandBase &base);
 };
@@ -472,7 +529,7 @@ struct NetPacketFrameCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -508,7 +565,7 @@ struct NetPacketPlayerLeaveCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -524,9 +581,19 @@ struct NetPacketRunAheadMetricsCommandData
 	{
 		Real averageLatency;
 		UnsignedShort averageFps;
+#if defined(GENONLINE)
+		Byte cushionMin[MAX_SLOTS];	///< -128 when the player has no sample of that sender
+		UnsignedByte late[MAX_SLOTS];
+		UnsignedShort stallMs;		///< bit 15 flags a screenshot capture during the report, the low 15 bits are the ms
+#endif
 	};
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 The per sender fields go on the wire for the slots of the game only.
+	static size_t getSize(const NetCommandMsg &msg);
+#else
 	static size_t getSize(const NetCommandMsg &msg) { return sizeof(FixedData); }
+#endif
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 	static size_t readMessage(NetCommandRef &ref, NetPacketBuf buf);
 };
@@ -545,7 +612,7 @@ struct NetPacketRunAheadMetricsCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -582,7 +649,7 @@ struct NetPacketRunAheadCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -618,7 +685,7 @@ struct NetPacketDestroyPlayerCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -640,7 +707,7 @@ struct NetPacketKeepAliveCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 	static size_t readMessage(NetCommandRef &ref, NetPacketBuf buf);
 };
@@ -662,7 +729,7 @@ struct NetPacketDisconnectKeepAliveCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -670,6 +737,10 @@ struct NetPacketDisconnectKeepAliveCommandBase
 // NetPacketDisconnectPlayerCommand
 ////////////////////////////////////////////////////////////////////////////////
 
+#if defined(GENONLINE)
+enum { NET_SIGNATURE_SIZE = 64 };
+
+#endif
 struct NetPacketDisconnectPlayerCommandData
 {
 	typedef NetDisconnectPlayerCommandMsg CommandMsg;
@@ -678,6 +749,12 @@ struct NetPacketDisconnectPlayerCommandData
 	{
 		UnsignedByte disconnectSlot;
 		UnsignedInt disconnectFrame;
+#if defined(GENONLINE)
+#if !RETAIL_COMPATIBLE_NETWORKING
+		UnsignedByte hasSignature;	// the leaving player's signature of its leave, so peers can pass the notice on
+		UnsignedByte signature[NET_SIGNATURE_SIZE];
+#endif
+#endif
 	};
 
 	static size_t getSize(const NetCommandMsg &msg) { return sizeof(FixedData); }
@@ -699,7 +776,7 @@ struct NetPacketDisconnectPlayerCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -721,7 +798,7 @@ struct NetPacketRouterQueryCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -742,7 +819,7 @@ struct NetPacketRouterAckCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -779,7 +856,7 @@ struct NetPacketDisconnectVoteCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -810,7 +887,7 @@ struct NetPacketChatCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -841,7 +918,7 @@ struct NetPacketDisconnectChatCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -872,7 +949,7 @@ struct NetPacketGameCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -912,7 +989,7 @@ struct NetPacketWrapperCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -943,7 +1020,7 @@ struct NetPacketFileCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -974,7 +1051,7 @@ struct NetPacketFileAnnounceCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -1011,7 +1088,7 @@ struct NetPacketFileProgressCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -1047,7 +1124,7 @@ struct NetPacketProgressCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -1069,7 +1146,7 @@ struct NetPacketLoadCompleteCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -1091,7 +1168,7 @@ struct NetPacketTimeOutGameStartCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -1127,7 +1204,7 @@ struct NetPacketDisconnectFrameCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -1163,7 +1240,7 @@ struct NetPacketDisconnectScreenOffCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
@@ -1199,10 +1276,80 @@ struct NetPacketFrameResendRequestCommandBase
 		NetPacketDataField dataHeader;
 	};
 
-	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 
+#if defined(GENONLINE)
+// A frame info followed by the signature of its author. It is read back into a NetFrameCommandMsg.
+struct NetPacketSignedFrameCommandData
+{
+	typedef NetSignedFrameCommandMsg CommandMsg;
+
+	struct FixedData
+	{
+		UnsignedShort commandCount;
+		UnsignedByte signature[NET_SIGNATURE_SIZE];
+	};
+
+	static size_t getSize(const NetCommandMsg &msg) { return sizeof(FixedData); }
+	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
+	static size_t readMessage(NetCommandRef &ref, NetPacketBuf buf);
+	static size_t readIntoFrame(NetFrameCommandMsg *frameMsg, NetPacketBuf buf);
+};
+
+struct NetPacketSignedFrameCommandBase
+{
+	typedef NetSignedFrameCommandMsg CommandMsg;
+
+	struct CommandBase
+	{
+		NetPacketCommandTypeField commandType;
+		NetPacketFrameField frame;
+		NetPacketRelayField relay;
+		NetPacketPlayerIdField playerId;
+		NetPacketCommandIdField commandId;
+		NetPacketDataField dataHeader;
+	};
+
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
+	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
+};
+
+struct NetPacketSignaturesCommandData
+{
+	typedef NetSignaturesCommandMsg CommandMsg;
+
+	struct Entry
+	{
+		UnsignedInt frame;
+		UnsignedShort commandId;
+		UnsignedByte signature[NET_SIGNATURE_SIZE];
+	};
+
+	static size_t getSize(const NetCommandMsg &msg);
+	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
+	static size_t readMessage(NetCommandRef &ref, NetPacketBuf buf);
+};
+
+struct NetPacketSignaturesCommandBase
+{
+	typedef NetSignaturesCommandMsg CommandMsg;
+
+	struct CommandBase
+	{
+		NetPacketCommandTypeField commandType;
+		NetPacketRelayField relay;
+		NetPacketPlayerIdField playerId;
+		NetPacketCommandIdField commandId;
+		NetPacketDataField dataHeader;
+	};
+
+	static size_t getSize() { return network::commandBaseSize<CommandBase>(); }
+	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
+};
+
+#endif
 ////////////////////////////////////////////////////////////////////////////////
 
 struct NetPacketAckCommand                      : public NetPacketCommandTemplate<NetPacketAckCommandBase, NetPacketAckCommandData> {};
@@ -1230,6 +1377,10 @@ struct NetPacketTimeOutGameStartCommand         : public NetPacketCommandTemplat
 struct NetPacketDisconnectFrameCommand          : public NetPacketCommandTemplate<NetPacketDisconnectFrameCommandBase, NetPacketDisconnectFrameCommandData> {};
 struct NetPacketDisconnectScreenOffCommand      : public NetPacketCommandTemplate<NetPacketDisconnectScreenOffCommandBase, NetPacketDisconnectScreenOffCommandData> {};
 struct NetPacketFrameResendRequestCommand       : public NetPacketCommandTemplate<NetPacketFrameResendRequestCommandBase, NetPacketFrameResendRequestCommandData> {};
+#if defined(GENONLINE)
+struct NetPacketSignedFrameCommand              : public NetPacketCommandTemplate<NetPacketSignedFrameCommandBase, NetPacketSignedFrameCommandData> {};
+struct NetPacketSignaturesCommand               : public NetPacketCommandTemplate<NetPacketSignaturesCommandBase, NetPacketSignaturesCommandData> {};
+#endif
 
 struct SmallNetPacketAckCommand                 : public SmallNetPacketCommandTemplate<SmallNetPacketCommandBase, NetPacketAckCommandData> {};
 struct SmallNetPacketFrameCommand               : public SmallNetPacketCommandTemplate<SmallNetPacketCommandBase, NetPacketFrameCommandData> {};
@@ -1256,6 +1407,10 @@ struct SmallNetPacketTimeOutGameStartCommand    : public SmallNetPacketCommandTe
 struct SmallNetPacketDisconnectFrameCommand     : public SmallNetPacketCommandTemplate<SmallNetPacketCommandBase, NetPacketDisconnectFrameCommandData> {};
 struct SmallNetPacketDisconnectScreenOffCommand : public SmallNetPacketCommandTemplate<SmallNetPacketCommandBase, NetPacketDisconnectScreenOffCommandData> {};
 struct SmallNetPacketFrameResendRequestCommand  : public SmallNetPacketCommandTemplate<SmallNetPacketCommandBase, NetPacketFrameResendRequestCommandData> {};
+#if defined(GENONLINE)
+struct SmallNetPacketSignedFrameCommand         : public SmallNetPacketCommandTemplate<SmallNetPacketCommandBase, NetPacketSignedFrameCommandData> {};
+struct SmallNetPacketSignaturesCommand          : public SmallNetPacketCommandTemplate<SmallNetPacketCommandBase, NetPacketSignaturesCommandData> {};
+#endif
 
 // Restore normal struct packing
 #pragma pack(pop)

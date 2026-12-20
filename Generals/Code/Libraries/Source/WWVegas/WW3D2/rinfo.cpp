@@ -30,14 +30,12 @@
  *                                                                                             *
  *                    $Revision:: 13                                                          $*
  *                                                                                             *
- *---------------------------------------------------------------------------------------------*
- * Functions:                                                                                  *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 
 #include "rinfo.h"
 #include "camera.h"
-#include "WW3D2/matpass.h"
+#include "matpass.h"
 
 
 /***********************************************************************************************
@@ -128,8 +126,7 @@ RenderInfoClass::RINFO_OVERRIDE_FLAGS & RenderInfoClass::Current_Override_Flags(
 SpecialRenderInfoClass::SpecialRenderInfoClass(CameraClass & cam,int render_type) :
 	RenderInfoClass(cam),
 	RenderType(render_type),
-	VisRasterizer(nullptr),
-	BWRenderer(nullptr)
+	VisRasterizer(nullptr)
 {
 }
 

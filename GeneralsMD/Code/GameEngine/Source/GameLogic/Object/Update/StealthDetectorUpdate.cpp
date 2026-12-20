@@ -87,7 +87,12 @@ StealthDetectorUpdate::StealthDetectorUpdate( Thing *thing, const ModuleData* mo
 	m_enabled = !data->m_initiallyDisabled;
 	// start these guys with random phasings so that we don't
 	// have all of 'em check on the same frame.
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The random delay keeps the retail base frame steps.
+	setWakeFrame(getObject(), m_enabled ? UPDATE_SLEEP(GameLogicRandomFramesInBaseFrames(1, data->m_updateRate)) : UPDATE_SLEEP_FOREVER);
+#else
 	setWakeFrame(getObject(), m_enabled ? UPDATE_SLEEP(GameLogicRandomValue(1, data->m_updateRate)) : UPDATE_SLEEP_FOREVER);
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -187,7 +192,13 @@ UpdateSleepTime StealthDetectorUpdate::update()
 	PartitionFilterRelationship						filterTeam(self, PartitionFilterRelationship::ALLOW_ENEMIES | PartitionFilterRelationship::ALLOW_NEUTRAL );
 	PartitionFilterAcceptByKindOf					filterKindof(data->m_extraDetectKindof, data->m_extraDetectKindofNot);
 	PartitionFilterSameMapStatus					filterMapStatus(getObject());
-	PartitionFilter*											filters[] = { &filterStealthOrStealthGarrisoned, &filterTeam, &filterKindof, &filterMapStatus, nullptr };
+	PartitionFilter*											filters[] = {
+		&filterStealthOrStealthGarrisoned,
+		&filterTeam,
+		&filterKindof,
+		&filterMapStatus,
+		nullptr
+	};
 
 	Real visionRange = self->getVisionRange();
 	if( data->m_detectionRange > 0.0f )

@@ -73,6 +73,9 @@ public:
 	AsciiString m_fontName;
 	Int m_point;
 	Bool m_bold;
+#if defined(GENONLINE)
+	Bool m_genOnlineMenuFile;	///< defined by the GO header templates of the GO menu layouts
+#endif
 
 };
 

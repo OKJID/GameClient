@@ -51,6 +51,10 @@
 #include "GameClient/Gadget.h"
 #include "GameClient/GameWindowGlobal.h"
 #include "GameClient/GameWindowManager.h"
+#if defined(GENONLINE)
+#include "GameClient/GadgetComboBox.h"
+#include "GameClient/GadgetListBox.h"
+#endif
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/Display.h"
 #include "W3DDevice/GameClient/W3DGameWindow.h"
@@ -59,6 +63,8 @@
 #ifdef __APPLE__
 #include "GameClient/GameFont.h"
 #include "GameClient/Color.h"
+#include "Common/Player.h"
+#include "GameClient/ControlBar.h"
 #endif
 
 
@@ -79,6 +85,82 @@ void W3DGadgetPushButtonImageDrawOne(GameWindow *window, WinInstanceData *instDa
 
 // PRIVATE FUNCTIONS //////////////////////////////////////////////////////////
 
+#ifdef __APPLE__
+static void drawHotKeyBadge( GameWindow *window, DisplayString *text, Color textColor, Color dropColor )
+{
+	ICoord2D origin, size;
+	Int width, height;
+
+	window->winGetScreenPosition( &origin.x, &origin.y );
+	window->winGetSize( &size.x, &size.y );
+
+	const Int badgeSize = ( (size.x < size.y) ? size.x : size.y ) / 4;
+
+	if( TheFontLibrary )
+	{
+		GameFont *winFont = window->winGetFont();
+		AsciiString fontName = winFont ? winFont->nameString : AsciiString( "Arial" );
+		Int fontSize = ( badgeSize * 3 ) / 4;
+		if( fontSize < 8 )
+			fontSize = 8;
+		GameFont *badgeFont = TheFontLibrary->getFont( fontName, fontSize, TRUE );
+		if( badgeFont )
+			text->setFont( badgeFont );
+	}
+
+	text->getSize( &width, &height );
+
+	ICoord2D badgeOrigin;
+	badgeOrigin.x = origin.x;
+	badgeOrigin.y = origin.y + size.y - badgeSize;
+
+	TheDisplay->drawFillRect( badgeOrigin.x, badgeOrigin.y, badgeSize, badgeSize, GameMakeColor( 0, 0, 0, 160 ) );
+
+	UnsignedByte red, green, blue, alpha;
+	GameGetColorComponents( textColor, &red, &green, &blue, &alpha );
+	if( alpha == 0 )
+	{
+		textColor = GameMakeColor( 254, 254, 254, 255 );
+		dropColor = GameMakeColor( 0, 0, 0, 255 );
+	}
+
+	ICoord2D letterPos;
+	letterPos.x = badgeOrigin.x + ( badgeSize - width ) / 2;
+	letterPos.y = badgeOrigin.y + ( badgeSize - height ) / 2;
+	text->draw( letterPos.x, letterPos.y, textColor, dropColor );
+}
+
+static void drawSpecialPowerShortcutHotKeyBadge( GameWindow *window )
+{
+	if( !BitIsSet( window->winGetStatus(), WIN_STATUS_SHORTCUT_BUTTON ) )
+		return;
+
+	if( !BitIsSet( window->winGetStatus(), WIN_STATUS_HOTKEY_LABEL ) )
+		return;
+
+	if( TheControlBar == nullptr )
+		return;
+
+	DisplayString *hotKeyLabel = TheControlBar->findSpecialPowerShortcutHotKeyLabel( window );
+	if( hotKeyLabel == nullptr )
+		return;
+
+	drawHotKeyBadge( window, hotKeyLabel, GameMakeColor( 254, 254, 254, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
+}
+#endif
+
+#if defined(GENONLINE)
+// GenOnline @tweak arcticdolphin 28/11/2026 A chosen check like button whose chosen art is the open tab art is an open tab.
+static Bool isOpenKitTab( GameWindow *window, WinInstanceData *instData )
+{
+	if( BitIsSet( window->winGetStatus(), WIN_STATUS_CHECK_LIKE ) == FALSE || BitIsSet( instData->getState(), WIN_STATE_SELECTED ) == FALSE )
+		return FALSE;
+
+	const Image *chosen = GadgetButtonGetHiliteSelectedImage( window );
+	return chosen != nullptr && chosen == TheMappedImageCollection->findImageByName( "RadioButtonHilightedLeft" );
+}
+
+#endif
 // drawButtonText =============================================================
 /** Draw button text to the screen */
 //=============================================================================
@@ -106,7 +188,12 @@ static void drawButtonText( GameWindow *window, WinInstanceData *instData )
 		textColor = window->winGetDisabledTextColor();
 		dropColor = window->winGetDisabledTextBorderColor();
 	}
+#if defined(GENONLINE)
+	// GenOnline @tweak arcticdolphin 28/11/2026 A chosen check like button that draws the open tab art keeps its text colour under the mouse, like an open tab.
+	else if( BitIsSet( instData->getState(), WIN_STATE_HILITED ) && isOpenKitTab( window, instData ) == FALSE )
+#else
 	else if( BitIsSet( instData->getState(), WIN_STATE_HILITED ) )
+#endif
 	{
 		textColor = window->winGetHiliteTextColor();
 		dropColor = window->winGetHiliteTextBorderColor();
@@ -122,42 +209,9 @@ static void drawButtonText( GameWindow *window, WinInstanceData *instData )
 		text->setFont( window->winGetFont() );
 
 #ifdef __APPLE__
-	if( BitIsSet( window->winGetStatus(), WIN_STATUS_HOTKEY_LABEL ) )
+	if( BitIsSet( window->winGetStatus(), WIN_STATUS_HOTKEY_LABEL ) && !BitIsSet( window->winGetStatus(), WIN_STATUS_SHORTCUT_BUTTON ) )
 	{
-		const Int badgeSize = ( (size.x < size.y) ? size.x : size.y ) / 4;
-
-		if( TheFontLibrary )
-		{
-			GameFont *winFont = window->winGetFont();
-			AsciiString fontName = winFont ? winFont->nameString : AsciiString( "Arial" );
-			Int fontSize = ( badgeSize * 3 ) / 4;
-			if( fontSize < 8 )
-				fontSize = 8;
-			GameFont *badgeFont = TheFontLibrary->getFont( fontName, fontSize, TRUE );
-			if( badgeFont )
-				text->setFont( badgeFont );
-		}
-
-		text->getSize( &width, &height );
-
-		ICoord2D badgeOrigin;
-		badgeOrigin.x = origin.x;
-		badgeOrigin.y = origin.y + size.y - badgeSize;
-
-		TheDisplay->drawFillRect( badgeOrigin.x, badgeOrigin.y, badgeSize, badgeSize, GameMakeColor( 0, 0, 0, 160 ) );
-
-		UnsignedByte red, green, blue, alpha;
-		GameGetColorComponents( textColor, &red, &green, &blue, &alpha );
-		if( alpha == 0 )
-		{
-			textColor = GameMakeColor( 254, 254, 254, 255 );
-			dropColor = GameMakeColor( 0, 0, 0, 255 );
-		}
-
-		ICoord2D letterPos;
-		letterPos.x = badgeOrigin.x + ( badgeSize - width ) / 2;
-		letterPos.y = badgeOrigin.y + ( badgeSize - height ) / 2;
-		text->draw( letterPos.x, letterPos.y, textColor, dropColor );
+		drawHotKeyBadge( window, text, textColor, dropColor );
 		return;
 	}
 #endif
@@ -169,7 +223,12 @@ static void drawButtonText( GameWindow *window, WinInstanceData *instData )
 	if( BitIsSet( window->winGetStatus(), WIN_STATUS_SHORTCUT_BUTTON ) )
 	{
 		// Oh god... this is a total hack for shortcut buttons to handle rendering text top left corner...
+#if defined(GENONLINE)
+		// GenOnline @tweak arcticdolphin 08/11/2026 The text margin scales with the screen height.
+		textPos.x = origin.x + GameWindowManager::winScaleLayoutSize( 2 );
+#else
 		textPos.x = origin.x + 2;
+#endif
 		textPos.y = origin.y + 0;
 	}
 	else
@@ -355,6 +414,64 @@ void W3DGadgetPushButtonImageDraw( GameWindow *window,
 	}
 }
 
+#if defined(GENONLINE)
+//=============================================================================
+// GenOnline @feature arcticdolphin 08/11/2026 Draw list scroll arrows as kit chevrons when the GO kit scroll images exist.
+void W3DGadgetPushButtonKitScrollArrowDraw( GameWindow *window,
+																						WinInstanceData *instData )
+{
+	// the list box owns its up and down buttons
+	GameWindow *listbox = window->winGetParent();
+	KitScrollImage arrow = KIT_SCROLL_UP;
+	if( listbox && GadgetListBoxGetDownButton( listbox ) == window )
+		arrow = KIT_SCROLL_DOWN;
+
+	// GenOnline @tweak arcticdolphin 08/12/2026 The arrow sits in a square cell that shows the button state.
+	Int stateIndex = 0;
+	if( BitIsSet( window->winGetStatus(), WIN_STATUS_ENABLED ) == FALSE ||
+			( listbox && GadgetListBoxKitScrollHasTravel( GadgetListBoxGetSlider( listbox ) ) == FALSE ) )
+		stateIndex = 3;
+	else if( BitIsSet( instData->getState(), WIN_STATE_SELECTED ) )
+		stateIndex = 2;
+	else if( BitIsSet( instData->getState(), WIN_STATE_HILITED ) )
+		stateIndex = 1;
+	arrow = (KitScrollImage)(arrow + stateIndex);
+
+	const Image *image = GadgetListBoxGetKitScrollImage( arrow );
+	const Image *cell = GadgetListBoxGetKitScrollImage( (KitScrollImage)(KIT_SCROLL_CELL + stateIndex) );
+	if( image == nullptr || cell == nullptr )
+	{
+		W3DGadgetPushButtonImageDraw( window, instData );
+		return;
+	}
+
+	ICoord2D start, size;
+	window->winGetScreenPosition( &start.x, &start.y );
+	window->winGetSize( &size.x, &size.y );
+
+	Int cellX, cellSide;
+	GadgetListBoxGetKitScrollSpan( KIT_SCROLL_SPAN_CONTENT, start.x, size.x, &cellX, &cellSide );
+	if( cellSide > size.y )
+		cellSide = size.y;
+	// GenOnline @tweak arcticdolphin 09/12/2026 The cell sits on the thumb side of its button, so the free rows face the list frame.
+	Int cellY = start.y;
+	if( arrow < KIT_SCROLL_DOWN )
+		cellY += size.y - cellSide;
+	TheWindowManager->winDrawImage( cell, cellX, cellY, cellX + cellSide, cellY + cellSide );
+
+	// GenOnline @bugfix arcticdolphin 08/11/2026 The chevron centres on the column line the scroll thumb shares.
+	Int chevronX, chevronWidth;
+	GadgetListBoxGetKitScrollSpan( KIT_SCROLL_SPAN_CHEVRON, start.x, size.x, &chevronX, &chevronWidth );
+	Int chevronHeight = chevronWidth;
+	if( image->getImageWidth() > 0 )
+		chevronHeight = (image->getImageHeight() * chevronWidth + image->getImageWidth() / 2) / image->getImageWidth();
+	if( chevronHeight > size.y )
+		chevronHeight = size.y;
+	Int chevronY = cellY + (cellSide - chevronHeight) / 2;
+	TheWindowManager->winDrawImage( image, chevronX, chevronY, chevronX + chevronWidth, chevronY + chevronHeight );
+}
+
+#endif
 void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 																	 WinInstanceData *instData )
 {
@@ -395,6 +512,37 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 			if( BitIsSet( instData->getState(), WIN_STATE_SELECTED ) )
 				image			= GadgetButtonGetHiliteSelectedImage( window );
 		}
+#if defined(GENONLINE)
+
+		// GenOnline @tweak arcticdolphin 08/11/2026 A kit combo arrow lights with its whole field, never on its own.
+		GameWindow *combo = window->winGetParent();
+		if( GadgetComboBoxIsKitField( combo ) && GadgetComboBoxGetDropDownButton( combo ) == window )
+		{
+			const Bool enabled = BitIsSet( window->winGetStatus(), WIN_STATUS_ENABLED );
+			const Bool lit = enabled && GadgetComboBoxIsKitFieldLit( combo );
+			if( enabled )
+			{
+				if( lit && GadgetButtonGetHiliteImage( window ) != nullptr )
+					image = GadgetButtonGetHiliteImage( window );
+				else
+					image = GadgetButtonGetEnabledImage( window );
+			}
+			// GenOnline @tweak arcticdolphin 09/12/2026 A kit drop-down arrow takes the ComboFieldArrow art of its state, which closes the field edge.
+			const Image *kitArrow = TheMappedImageCollection->findImageByName( !enabled ? "ComboFieldArrowDisabled" : lit ? "ComboFieldArrowHilite" : "ComboFieldArrowEnabled" );
+			// GenOnline @tweak arcticdolphin 11/12/2026 The arrow of a combo that is typed in takes the TextEntryArrow art of its field state, so field and arrow read as one text field.
+			if( ( (ComboBoxData *)combo->winGetUserData() )->isEditable )
+			{
+				GameWindow *editBox = GadgetComboBoxGetEditBox( combo );
+				const Bool focused = editBox == TheWindowManager->winGetFocus() || combo == TheWindowManager->winGetFocus();
+				const Image *fieldArrow = TheMappedImageCollection->findImageByName( !enabled ? "TextEntryArrowDisabled"
+					: focused ? "TextEntryArrowFocus" : lit ? "TextEntryArrowHilite" : "TextEntryArrowEnabled" );
+				if( fieldArrow != nullptr )
+					kitArrow = fieldArrow;
+			}
+			if( kitArrow != nullptr )
+				image = kitArrow;
+		}
+#endif
 	}
 
 
@@ -438,12 +586,24 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 				}
 			}
 		}
+#if defined(GENONLINE)
+		// GenOnline @tweak arcticdolphin 08/11/2026 Kit symbol and arrow images keep their border at the kit line weight.
+		if( image->getBorder() > 0.0f && drawMode == Display::DRAW_IMAGE_ALPHA && colorMultiplier == (Int)0xffffffff )
+			TheWindowManager->winDrawImage( image, start.x, start.y, end.x, end.y );
+		else
+			TheDisplay->drawImage( image, start.x, start.y, end.x, end.y, colorMultiplier, drawMode );
+#else
 		TheDisplay->drawImage( image, start.x, start.y, end.x, end.y, colorMultiplier, drawMode );
+#endif
 	}
 
 	// draw the button text
 	if( instData->getTextLength() )
 		drawButtonText( window, instData );
+
+#ifdef __APPLE__
+	drawSpecialPowerShortcutHotKeyBadge( window );
+#endif
 
 	// get window position
 	window->winGetScreenPosition( &start.x, &start.y );
@@ -533,9 +693,15 @@ void W3DGadgetPushButtonImageDrawThree(GameWindow *window, WinInstanceData *inst
 {
 
 	const Image *leftImage, *rightImage, *centerImage;
+#if defined(GENONLINE)
+	ICoord2D origin, size, start;
+#else
 	ICoord2D origin, size, start, end;
+#endif
 	Int xOffset, yOffset;
+#if !defined(GENONLINE)
 	Int i;
+#endif
 
 	// get screen position and size
 	window->winGetScreenPosition( &origin.x, &origin.y );
@@ -613,6 +779,10 @@ void W3DGadgetPushButtonImageDrawThree(GameWindow *window, WinInstanceData *inst
 			centerImage == nullptr )
 		return;
 
+#if defined(GENONLINE)
+	TheWindowManager->winDrawThreePieceImage( leftImage, centerImage, nullptr, rightImage,
+																						 origin.x + xOffset, origin.y + yOffset, size.x, size.y );
+#else
 	// get image sizes for the ends
 	ICoord2D leftSize, rightSize;
 	leftSize.x = leftImage->getImageWidth();
@@ -699,6 +869,7 @@ void W3DGadgetPushButtonImageDrawThree(GameWindow *window, WinInstanceData *inst
 		end.y = start.y + size.y;
 		TheWindowManager->winDrawImage(rightImage, start.x, start.y, end.x, end.y);
 	}
+#endif
 
 	// draw the button text
 	if( instData->getTextLength() )

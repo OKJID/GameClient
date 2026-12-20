@@ -93,7 +93,12 @@ AutoHealBehavior::AutoHealBehavior( Thing *thing, const ModuleData* moduleData )
 		// start these guys with random phasings so that we don't
 		// have all of 'em check on the same frame.
 		UnsignedInt delay = getAutoHealBehaviorModuleData()->m_healingDelay;
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The random delay keeps the retail base frame steps.
+		setWakeFrame(getObject(), UPDATE_SLEEP(GameLogicRandomFramesInBaseFrames(1, delay)));
+#else
 		setWakeFrame(getObject(), UPDATE_SLEEP(GameLogicRandomValue(1, delay)));
+#endif
 	}
 	else
 	{
@@ -273,7 +278,12 @@ void AutoHealBehavior::pulseHealObject( Object *obj )
 	const AutoHealBehaviorModuleData *data = getAutoHealBehaviorModuleData();
 
 
+#if RETAIL_COMPATIBLE_CRC
 	if ( data->m_radius == 0.0f )
+#else
+	// TheSuperHackers @bugfix arcticdolphin 25/10/2026 Allow instant repairs while an aura is active.
+	if ( data->m_radius == 0.0f || data->m_singleBurst )
+#endif
 		obj->attemptHealing(data->m_healingAmount, getObject());
 	else
 		obj->attemptHealingFromSoleBenefactor( data->m_healingAmount, getObject(), data->m_healingDelay );

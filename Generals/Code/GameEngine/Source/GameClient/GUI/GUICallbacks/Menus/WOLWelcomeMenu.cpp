@@ -64,7 +64,8 @@
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
 #include "GameNetwork/GameSpy/ThreadUtils.h"
 #include "GameNetwork/GameSpy/MainMenuUtils.h"
-#include "GameNetwork/WOLBrowser/WebBrowser.h"
+
+#include <Utility/algorithm_adapter.h>
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
 static Bool isShuttingDown = FALSE;
@@ -315,13 +316,13 @@ OverallStats::OverallStats()
 static UnicodeString calcPercent(const OverallStats& stats, Int n, UnicodeString sideStr)
 {
 	// per side percentage of total wins
-	Real winPercentUSA   = s_statsUSA.wins[n]*100/INT_TO_REAL(max(1, s_statsUSA.wins[n]+s_statsUSA.losses[n])); // 0.0f - 100.0f
-	Real winPercentChina = s_statsChina.wins[n]*100/INT_TO_REAL(max(1, s_statsChina.wins[n]+s_statsChina.losses[n])); // 0.0f - 100.0f
-	Real winPercentGLA   = s_statsGLA.wins[n]*100/INT_TO_REAL(max(1, s_statsGLA.wins[n]+s_statsGLA.losses[n])); // 0.0f - 100.0f
-	Real thisWinPercent  = stats.wins[n]*100/INT_TO_REAL(max(1, stats.wins[n]+stats.losses[n])); // 0.0f - 100.0f
+	Real winPercentUSA   = s_statsUSA.wins[n]*100/INT_TO_REAL(std::max(s_statsUSA.wins[n]+s_statsUSA.losses[n], 1)); // 0.0f - 100.0f
+	Real winPercentChina = s_statsChina.wins[n]*100/INT_TO_REAL(std::max(s_statsChina.wins[n]+s_statsChina.losses[n], 1)); // 0.0f - 100.0f
+	Real winPercentGLA   = s_statsGLA.wins[n]*100/INT_TO_REAL(std::max(s_statsGLA.wins[n]+s_statsGLA.losses[n], 1)); // 0.0f - 100.0f
+	Real thisWinPercent  = stats.wins[n]*100/INT_TO_REAL(std::max(stats.wins[n]+stats.losses[n], 1)); // 0.0f - 100.0f
 	Real totalWinPercent = winPercentUSA + winPercentChina + winPercentGLA;
 
-	Real val = thisWinPercent*100/max(1.0f,totalWinPercent);
+	Real val = thisWinPercent*100/std::max(totalWinPercent, 1.0f);
 
 	UnicodeString s;
 	s.format(TheGameText->fetch("GUI:PerSideWinPercentage"), REAL_TO_INT(val), sideStr.str());
@@ -730,12 +731,14 @@ WindowMsgHandledType WOLWelcomeMenuSystem( GameWindow *window, UnsignedInt msg,
 {
 	UnicodeString txtInput;
 
+#if defined(GENONLINE)
 	// During shutdown the window hierarchy is being torn down; ignore all
 	// messages to prevent use-after-free crashes caused by mouse-enter/leave
 	// events that are still in-flight while the parent window is being destroyed.
 	if( isShuttingDown )
 		return MSG_IGNORED;
 
+#endif
 	switch( msg )
 	{
 
@@ -813,7 +816,7 @@ WindowMsgHandledType WOLWelcomeMenuSystem( GameWindow *window, UnsignedInt msg,
 				else if (controlID == buttonQuickMatchID)
 				{
 					GameSpyMiscPreferences mPref;
-					if ((TheDisplay->getWidth() != 800 || TheDisplay->getHeight() != 600) && mPref.getQuickMatchResLocked())
+					if ((TheDisplay->getWidth() != DEFAULT_DISPLAY_WIDTH || TheDisplay->getHeight() != DEFAULT_DISPLAY_HEIGHT) && mPref.getQuickMatchResLocked())
 					{
 						GSMessageBoxOk(TheGameText->fetch("GUI:GSErrorTitle"), TheGameText->fetch("GUI:QuickMatch800x600"));
 					}
@@ -826,13 +829,7 @@ WindowMsgHandledType WOLWelcomeMenuSystem( GameWindow *window, UnsignedInt msg,
 				}
 				else if (controlID == buttonMyInfoID )
 				{
-#ifdef __APPLE__
-					UnicodeString uniLocalName;
-					uniLocalName.translate(TheGameSpyInfo->getLocalName());
-					SetLookAtPlayer(TheGameSpyInfo->getLocalProfileID(), uniLocalName);
-#else
 					SetLookAtPlayer(TheGameSpyInfo->getLocalProfileID(), TheGameSpyInfo->getLocalName());
-#endif
 					GameSpyToggleOverlay(GSOVERLAY_PLAYERINFO);
 				}
 				else if (controlID == buttonLobbyID)

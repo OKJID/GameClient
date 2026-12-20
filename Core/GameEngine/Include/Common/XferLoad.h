@@ -63,4 +63,20 @@ protected:
 
 	FILE * m_fileFP;																					///< pointer to file
 
+#ifdef __APPLE__
+private:
+
+	enum DiskCharacterSize
+	{
+		DISK_CHARACTER_SIZE_UNKNOWN = 0,
+		DISK_CHARACTER_SIZE_WINDOWS = 2,
+		DISK_CHARACTER_SIZE_OLD_MAC = 4
+	};
+
+	Bool isOldMacSave();
+	DiskCharacterSize detectDiskCharacterSize();
+
+	DiskCharacterSize m_diskCharacterSize;
+#endif
+
 };

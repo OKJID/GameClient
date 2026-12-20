@@ -46,6 +46,13 @@
 #include "GameNetwork/FileTransfer.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/networkutil.h"
+#if defined(GENONLINE)
+#include "GameNetwork/TransportFactory.h"
+#endif
+#if defined(GENONLINE)
+#include "Common/LocalApiLive.h"
+#include "GameNetwork/GenOnline/GenOnlineModeration.h"
+#endif
 
 LANAPI *TheLAN = nullptr;
 extern Bool LANbuttonPushed;
@@ -93,10 +100,27 @@ UnicodeString LANAPIInterface::getErrorStringFromReturnType( ReturnType ret )
 	}
 }
 
+// TheSuperHackers @feature arcticdolphin 08/08/2026 Adds /me emotes to LAN player chat, consistent with WOL
+void LANAPI::RequestPlayerChat( UnicodeString message )
+{
+	if (message.startsWithNoCase(L"/me "))
+	{
+		RequestChat(UnicodeString(message.str() + 4), LANCHAT_EMOTE);
+		return;
+	}
+
+	RequestChat(message, LANCHAT_NORMAL);
+}
+
 // On functions are (generally) the result of network traffic
 
 void LANAPI::OnAccept( UnsignedInt playerIP, Bool status )
 {
+#if defined(GENONLINE)
+	// the countdown runs on everyone's accept, so nobody takes it back during it
+	if (AmIHost() && !status && m_gameStartTime != 0)
+		return;
+#endif
 	if( AmIHost() )
 	{
 		Int i = 0;
@@ -155,7 +179,12 @@ void LANAPI::OnHasMap( UnsignedInt playerIP, Bool status )
 			}
 			else
 			{
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 09/11/2026 The map name hides the folders of the user.
+				mapDisplayName = getMapNameFromPath(m_currentGame->getMap());
+#else
 				mapDisplayName.format(L"%hs", m_currentGame->getMap().str());
+#endif
 				willTransfer = WouldMapTransfer(m_currentGame->getMap());
 			}
 			if (!status)
@@ -217,7 +246,11 @@ void LANAPI::OnGameStart()
 		TheNetwork = NetworkInterface::createNetwork();
 		TheNetwork->init();
 		TheNetwork->setLocalAddress(m_localIP, 8088);
+#if defined(GENONLINE)
+		TheNetwork->initTransport(UDP_TRANSPORT_NAME);
+#else
 		TheNetwork->initTransport();
+#endif
 
 		TheNetwork->parseUserList(m_currentGame);
 
@@ -233,6 +266,7 @@ void LANAPI::OnGameStart()
 			DEBUG_LOG(("After transfer, we didn't really have the map.  Bailing..."));
 			OnPlayerLeave(m_name);
 			removeGame(m_currentGame);
+			delete m_currentGame;
 			m_currentGame = nullptr;
 			m_inLobby = TRUE;
 
@@ -280,11 +314,33 @@ void LANAPI::OnGameOptions( UnsignedInt playerIP, Int playerSlot, AsciiString op
 		AsciiString oldOptions = GameInfoToAsciiString(m_currentGame); // save these off for if we get booted
 		if(ParseGameOptionsString(m_currentGame,options))
 		{
+#if defined(GENONLINE)
+			// GenOnline @feature arcticdolphin 11/12/2026 The old host traded slots with another player, who hosts from here on.
+			if (m_currentGame->getIP(0) != playerIP)
+			{
+				if (AmIHost())
+				{
+					// a player keeps no times of the others, and without them the new host would drop everyone at once
+					for (Int p = 1; p < MAX_SLOTS; ++p)
+						m_currentGame->setPlayerLastHeard(p, timeGetTime());
+					m_keptOut.clear();
+					m_lastResendTime = 0;
+				}
+				lanApplyRole();
+				UnicodeString text;
+				text.format(TheGameText->FETCH_OR_SUBSTITUTE("LAN:GONewHost", L"%ls is now the host.").str(), m_currentGame->getPlayerName(0).str());
+				OnChat(UnicodeString::TheEmptyString, m_localIP, text, LANCHAT_SYSTEM);
+			}
+#endif
 			lanUpdateSlotList();
 			updateGameOptions();
 		}
 		Bool booted = true;
+#if defined(GENONLINE)
+		for(Int player = 0; player< MAX_SLOTS; player++)
+#else
 		for(Int player = 1; player< MAX_SLOTS; player++)
+#endif
 		{
 			if(m_currentGame->getIP(player) == m_localIP)
 			{
@@ -374,7 +430,18 @@ void LANAPI::OnGameOptions( UnsignedInt playerIP, Int playerSlot, AsciiString op
 				}
 				else if (key == "PlayerTemplate")
 				{
-					if (val >= PLAYERTEMPLATE_MIN && val < ThePlayerTemplateStore->getPlayerTemplateCount() && val != slot->getPlayerTemplate())
+					Bool allowed = val >= PLAYERTEMPLATE_MIN && val < ThePlayerTemplateStore->getPlayerTemplateCount() && val != slot->getPlayerTemplate();
+#if defined(GENONLINE)
+					// the host holds a player to its observer seats and its army limit, not only the lists it shows
+					if (allowed && val == PLAYERTEMPLATE_OBSERVER && !TheLAN->GetMyGame()->getAllowObservers())
+						allowed = FALSE;
+					if (allowed && val >= 0 && TheLAN->GetMyGame()->oldFactionsOnly())
+					{
+						const PlayerTemplate *army = ThePlayerTemplateStore->getNthPlayerTemplate(val);
+						allowed = army == nullptr || army->isOldFaction();
+					}
+#endif
+					if (allowed)
 					{
 						slot->setPlayerTemplate(val);
 						if (val == PLAYERTEMPLATE_OBSERVER)
@@ -506,7 +573,12 @@ void LANAPI::OnGameJoin( ReturnType ret, LANGameInfo *theGame )
 	if (ret == RET_OK)
 	{
 		LANbuttonPushed = true;
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 11/12/2026 A 12 slot game opens the 12 row layout.
+		TheShell->push( GenOnlineLayoutForSlots("Menus/LanGameOptionsMenu.wnd", m_currentGame ? m_currentGame->getSlotCount() : GENONLINE_RETAIL_SLOTS) );
+#else
 		TheShell->push( "Menus/LanGameOptionsMenu.wnd" );
+#endif
 		//lanUpdateSlotList();
 
 		LANPreferences pref;
@@ -597,7 +669,12 @@ void LANAPI::OnGameCreate( ReturnType ret )
 	{
 
 		LANbuttonPushed = true;
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 11/12/2026 A 12 slot game opens the 12 row layout.
+		TheShell->push( GenOnlineLayoutForSlots("Menus/LanGameOptionsMenu.wnd", m_currentGame ? m_currentGame->getSlotCount() : GENONLINE_RETAIL_SLOTS) );
+#else
 		TheShell->push( "Menus/LanGameOptionsMenu.wnd" );
+#endif
 
 		RequestLobbyLeave( false );
 		//RequestGameAnnounce(); // can't do this here, since we don't have a map set
@@ -633,7 +710,7 @@ void LANAPI::OnPlayerList( LANPlayer *playerList )
 		GadgetListBoxGetSelected(listboxPlayers, &selectedIndex);
 
 		if (selectedIndex != -1 )
-			selectedIP = (UnsignedInt)(size_t) GadgetListBoxGetItemData(listboxPlayers, selectedIndex, 0);
+			selectedIP = (UnsignedInt)(uintptr_t)GadgetListBoxGetItemData(listboxPlayers, selectedIndex, 0);
 
 		GadgetListBoxReset(listboxPlayers);
 
@@ -681,6 +758,9 @@ void LANAPI::OnChat( UnicodeString player, UnsignedInt ip, UnicodeString message
 	}
 	if (chatWindow == nullptr)
 		return;
+#if defined(GENONLINE)
+	LocalApiLiveChatLan(m_inLobby ? LOCAL_API_CHAT_LAN_LOBBY : LOCAL_API_CHAT_LAN_GAME, player, message, format == LANAPIInterface::LANCHAT_EMOTE, format == LANAPIInterface::LANCHAT_SYSTEM, ip == m_localIP);
+#endif
 	Int index = -1;
 	UnicodeString unicodeChat;
 	switch (format)
@@ -690,6 +770,10 @@ void LANAPI::OnChat( UnicodeString player, UnsignedInt ip, UnicodeString message
 			index =GadgetListBoxAddEntryText(chatWindow, unicodeChat, chatSystemColor, -1, -1);
 			break;
 		case LANAPIInterface::LANCHAT_EMOTE:
+#if defined(GENONLINE)
+			// GenOnline @feature arcticdolphin 28/11/2026 An emote of another player follows the chat filter option.
+			FilterInboundChat(message, ip == m_localIP);
+#endif
 			unicodeChat = player;
 			unicodeChat.concat(L' ');
 			unicodeChat.concat(message);
@@ -702,7 +786,12 @@ void LANAPI::OnChat( UnicodeString player, UnsignedInt ip, UnicodeString message
 		default:
 		{
 			// Do the language filtering.
+#if defined(GENONLINE)
+			// GenOnline @feature arcticdolphin 28/11/2026 The chat filter option decides the filter and own lines stay as written.
+			FilterInboundChat(message, ip == m_localIP);
+#else
 			TheLanguageFilter->filterLine(message);
+#endif
 
 			Color chatColor = GameMakeColor(255, 255, 255, 255);
 			if (m_currentGame)

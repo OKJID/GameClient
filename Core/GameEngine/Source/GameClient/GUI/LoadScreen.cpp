@@ -67,12 +67,34 @@
 #include "Common/PlayerTemplate.h"
 #include "GameClient/CampaignManager.h"
 #include "GameClient/Display.h"
+#if defined(GENONLINE)
+#include "GameClient/DisplayStringManager.h"
+#include "Common/BuildAssistant.h"
+#include "Common/ThingTemplate.h"
+#include "Common/ThingFactory.h"
+#include "GameClient/HotKey.h"
+#include "GameClient/ControlBar.h"
+#include "GameClient/Drawable.h"
+#include "GameClient/GadgetPushButton.h"
+#include "GameClient/InGameUI.h"
+#include "GameNetwork/GenOnline/NetworkMesh.h"
+#include "GameLogic/Module/ProductionUpdate.h"
+#include "GameLogic/Object.h"
+#endif
 #include "GameClient/GadgetProgressBar.h"
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/GameClient.h"
+#if defined(GENONLINE)
+#include "GameClient/GameFont.h"
+#include "GameClient/HeaderTemplate.h"
+#endif
 #include "GameClient/GameText.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GameWindowTransitions.h"
+#if defined(GENONLINE)
+#include "GameClient/GlobalLanguage.h"
+#include "GameClient/Image.h"
+#endif
 #include "GameClient/Keyboard.h"
 #include "GameClient/LoadScreen.h"
 #include "GameClient/MapUtil.h"
@@ -88,7 +110,10 @@
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
 #include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/RankPointValue.h"
-#include "GameNetwork/GeneralsOnline/NGMP_interfaces.h"
+#if defined(GENONLINE)
+#include "../GenOnlineInit.h"
+#include "../GenOnlineStatsInterface.h"
+#endif
 
 //-----------------------------------------------------------------------------
 // DEFINES ////////////////////////////////////////////////////////////////////
@@ -106,7 +131,9 @@
 //-----------------------------------------------------------------------------
 // PUBLIC DATA ////////////////////////////////////////////////////////////////
 //-----------------------------------------------------------------------------
+#if defined(GENONLINE)
 bool g_bHasDoneSOGScreenshot = false;
+#endif
 
 //-----------------------------------------------------------------------------
 // PRIVATE PROTOTYPES /////////////////////////////////////////////////////////
@@ -116,6 +143,66 @@ bool g_bHasDoneSOGScreenshot = false;
 // PRIVATE FUNCTIONS //////////////////////////////////////////////////////////
 //-----------------------------------------------------------------------------
 
+#if defined(GENONLINE)
+// GenOnline @tweak arcticdolphin 09/11/2026 The bronze bar fill of the GO bar art, null without it.
+static const Image *findGoLoadBarImage()
+{
+	const Image *image = TheMappedImageCollection->findImageByName("LoadingBar_Progress");
+	if (image == nullptr || image->getFilename().compareNoCase("GenOnline_LoadingBar.tga") != 0)
+	{
+		return nullptr;
+	}
+	return image;
+}
+
+// GenOnline @tweak arcticdolphin 09/11/2026 The plain GO shell load bar: the kit frame, and the fill inset by the frame line and an equal gap on every side.
+static void drawGoShellPlainBar( GameWindow *window, WinInstanceData *instData )
+{
+	const Image *left = GadgetProgressBarGetEnabledImageLeft(window);
+	const Image *right = GadgetProgressBarGetEnabledImageRight(window);
+	const Image *center = GadgetProgressBarGetEnabledImageCenter(window);
+	const Image *fill = GadgetProgressBarGetEnabledBarImageCenter(window);
+	if (left == nullptr || right == nullptr || center == nullptr || fill == nullptr)
+	{
+		return;
+	}
+
+	Int x, y, width, height;
+	window->winGetScreenPosition(&x, &y);
+	window->winGetSize(&width, &height);
+	TheWindowManager->winDrawThreePieceImage(left, center, nullptr, right, x, y, width, height);
+
+	Int line = REAL_TO_INT_CEIL(left->getBorder() * TheDisplay->getHeight() / 600.0f - 0.01f);
+	if (line < 1)
+	{
+		line = 1;
+	}
+	const Int inset = 2 * line;
+	const Int fillWidth = width - 2 * inset;
+	const Int fillHeight = height - 2 * inset;
+	if (fillWidth <= 0 || fillHeight <= 0)
+	{
+		return;
+	}
+
+	// GenOnline @fix bobtista 03/12/2026 The user data holds an Int, which a 64-bit pointer narrows to through intptr_t.
+	Int progress = (Int)(intptr_t)window->winGetUserData();
+	if (progress > 100)
+	{
+		progress = 100;
+	}
+	if (progress < 0)
+	{
+		progress = 0;
+	}
+	const Int drawWidth = fillWidth * progress / 100;
+	if (drawWidth > 0)
+	{
+		TheDisplay->drawImage(fill, x + inset, y + inset, x + inset + drawWidth, y + inset + fillHeight);
+	}
+}
+
+#endif
 //-----------------------------------------------------------------------------
 // PUBLIC FUNCTIONS ///////////////////////////////////////////////////////////
 //-----------------------------------------------------------------------------
@@ -158,12 +245,283 @@ LoadScreen::~LoadScreen()
 		TheWindowManager->winDestroy( m_loadScreen );
 }
 
+#if defined(GENONLINE)
+namespace
+{
+const ThingTemplate *findOpeningUnit(Object *factory)
+{
+	if (!factory || !factory->isLocallyControlled() || factory->isEffectivelyDead() ||
+		!factory->isKindOf(KINDOF_COMMANDCENTER))
+		return nullptr;
+	const CommandSet *commands = TheControlBar->findCommandSet(factory->getCommandSetString());
+	if (!commands)
+		return nullptr;
+	for (Int i = 0; i < MAX_COMMANDS_PER_SET; ++i)
+	{
+		const CommandButton *command = commands->getCommandButton(i);
+		if (command && command->getCommandType() == GUI_COMMAND_UNIT_BUILD &&
+			command->getThingTemplate() && command->getThingTemplate()->isKindOf(KINDOF_DOZER))
+			return command->getThingTemplate();
+	}
+	return nullptr;
+}
+
+// The build button of the starting worker in the command set of the army's Command Center, as the command bar shows it.
+const CommandButton *findOpeningUnitCommand(const PlayerTemplate *army, const ThingTemplate *unit)
+{
+	const ThingTemplate *center = TheThingFactory->findTemplate(army->getStartingBuilding(), FALSE);
+	const CommandSet *commands = center ? TheControlBar->findCommandSet(center->friend_getCommandSetString()) : nullptr;
+	if (!commands)
+		return nullptr;
+	for (Int i = 0; i < MAX_COMMANDS_PER_SET; ++i)
+	{
+		const CommandButton *command = commands->getCommandButton(i);
+		if (command && command->getCommandType() == GUI_COMMAND_UNIT_BUILD && command->getThingTemplate() == unit)
+			return command;
+	}
+	return nullptr;
+}
+
+// The button looks like a build button of the command bar: the cameo of the unit in a frame, grey once it is full.
+void drawOpeningUnitButton(GameWindow *window, WinInstanceData *)
+{
+	Int x, y, width, height;
+	window->winGetScreenPosition(&x, &y);
+	window->winGetSize(&width, &height);
+	const Bool enabled = BitIsSet(window->winGetStatus(), WIN_STATUS_ENABLED);
+	TheDisplay->drawFillRect(x, y, width, height, GameMakeColor(10, 12, 20, 230));
+	if (const Image *cameo = window->winGetEnabledImage(0))
+		TheDisplay->drawImage(cameo, x + 2, y + 2, x + width - 2, y + height - 2, enabled ? GameMakeColor(255, 255, 255, 255) : GameMakeColor(110, 110, 110, 255));
+	TheDisplay->drawOpenRect(x, y, width, height, 2.0f, enabled ? GameMakeColor(201, 162, 39, 255) : GameMakeColor(96, 96, 96, 255));
+}
+
+GameWindow *openingUnitText(GameWindow *parent, Int x, Int y, Int width, Int height, Color color, Bool centered, const UnicodeString &text)
+{
+	WinInstanceData instance;
+	instance.init();
+	instance.m_style = GWS_STATIC_TEXT;
+	TextData data;
+	data.text = nullptr;
+	data.centered = centered;
+	data.centeredVertically = TRUE;
+	data.leftMargin = 0;
+	data.topMargin = 0;
+	GameWindow *label = TheWindowManager->gogoGadgetStaticText(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_INPUT, x, y, width, height, &instance, &data, parent->winGetFont(), FALSE);
+	if (label)
+	{
+		label->winSetEnabledTextColors(color, GameMakeColor(0, 0, 0, 255));
+		GadgetStaticTextSetText(label, text);
+	}
+	return label;
+}
+
+void findOpeningFactory(Object *object, void *data)
+{
+	auto &factory = *static_cast<Object **>(data);
+	if (!factory && object->isKindOf(KINDOF_COMMANDCENTER))
+		factory = object;
+}
+}
+
+// The button shows as the load screen opens, for the starting worker of the local player's army.
+// The start money caps the orders here; the free queue slots and the money of the game cap them again when they are sent.
+void LoadScreen::showOpeningUnitQueue(GameInfo *game)
+{
+	if (!m_loadScreen || !game || !TheMouse || !ThePlayerTemplateStore || !TheThingFactory)
+		return;
+	const Int slotNum = game->getLocalSlotNum();
+	const GameSlot *slot = slotNum >= 0 ? game->getConstSlot(slotNum) : nullptr;
+	if (!slot || !slot->isHuman() || slot->getPlayerTemplate() < 0)
+		return;
+	const PlayerTemplate *army = ThePlayerTemplateStore->getNthPlayerTemplate(slot->getPlayerTemplate());
+	const ThingTemplate *unit = army ? TheThingFactory->findTemplate(army->getStartingUnit(0), FALSE) : nullptr;
+	if (!unit || !unit->isKindOf(KINDOF_DOZER))
+		return;
+
+	m_openingUnitCapacity = OPENING_UNIT_QUEUE_LIMIT;
+	const Int cost = unit->friend_getBuildCost();
+	if (cost > 0)
+		m_openingUnitCapacity = (std::min)(m_openingUnitCapacity, game->getStartingCash().countMoney() / static_cast<unsigned>(cost));
+	if (!m_openingUnitCapacity)
+		return;
+
+	const CommandButton *command = findOpeningUnitCommand(army, unit);
+	const Image *cameo = command && command->getButtonImage() ? command->getButtonImage() : unit->getButtonImage();
+	if (command && TheHotKeyManager)
+	{
+		const AsciiString key = TheHotKeyManager->searchHotKey(command->getTextLabel());
+		if (!key.isEmpty())
+			m_openingUnitHotKey = (WideChar)key.getCharAt(0);
+	}
+
+	// The button sits in the free top right of the band with the general's name, above the line at 80 of the 800 by 600 layout,
+	// where neither the player rows nor the frame of the screen are, at the aspect of the cameo.
+	Int width, height;
+	m_loadScreen->winGetSize(&width, &height);
+	const Int buttonHeight = height * 30 / 600;
+	const Int buttonWidth = cameo && cameo->getImageHeight() > 0 ? buttonHeight * cameo->getImageWidth() / cameo->getImageHeight() : buttonHeight * 4 / 3;
+	const Int buttonX = width * 754 / 800 - buttonWidth;
+	const Int buttonY = height * 46 / 600;
+	WinInstanceData instance;
+	instance.init();
+	instance.m_style = GWS_PUSH_BUTTON | GWS_MOUSE_TRACK;
+	m_openingUnitButton = TheWindowManager->gogoGadgetPushButton(
+		m_loadScreen, WIN_STATUS_ENABLED, buttonX, buttonY, buttonWidth, buttonHeight, &instance, m_loadScreen->winGetFont(), FALSE);
+	if (!m_openingUnitButton)
+		return;
+	m_openingUnitButton->winSetEnabledImage(0, cameo);
+	m_openingUnitButton->winSetDrawFunc(drawOpeningUnitButton);
+
+	const Color yellow = GameMakeColor(209, 253, 4, 255);
+	const Int corner = buttonHeight * 2 / 5;
+	if (m_openingUnitHotKey != 0)
+	{
+		UnicodeString key;
+		key.concat(m_openingUnitHotKey >= L'a' && m_openingUnitHotKey <= L'z' ? WideChar(m_openingUnitHotKey - L'a' + L'A') : m_openingUnitHotKey);
+		// the hotkey letter sits at the bottom left as on the command bar, the count at the top right
+		openingUnitText(m_loadScreen, buttonX + 3, buttonY + buttonHeight - corner - 2, corner, corner, yellow, FALSE, key);
+	}
+	m_openingUnitCount = openingUnitText(m_loadScreen, buttonX + buttonWidth - corner - 3, buttonY + 2, corner, corner, GameMakeColor(255, 255, 255, 255), TRUE, UnicodeString::TheEmptyString);
+
+	// Two lines on the left of the button name the unit and how to queue it, over the free band after the general's name.
+	const Int captionWidth = (std::max)(width / 5, buttonX - 8 - width * 505 / 800);
+	UnicodeString name;
+	name.format(L"Queue %s (%u at most)", unit->getDisplayName().str(), m_openingUnitCapacity);
+	UnicodeString how;
+	if (m_openingUnitHotKey != 0)
+		how.format(L"Click or press %c", m_openingUnitHotKey >= L'a' && m_openingUnitHotKey <= L'z' ? WideChar(m_openingUnitHotKey - L'a' + L'A') : m_openingUnitHotKey);
+	else
+		how = L"Click to queue";
+	GameWindow *nameLine = openingUnitText(m_loadScreen, buttonX - captionWidth - 8, buttonY, captionWidth, buttonHeight / 2, GameMakeColor(154, 163, 199, 255), FALSE, name);
+	GameWindow *howLine = openingUnitText(m_loadScreen, buttonX - captionWidth - 8, buttonY + buttonHeight / 2, captionWidth, buttonHeight / 2, yellow, FALSE, how);
+	// the two lines share the height of the button, so they take the small label font of the menus
+	if (GameFont *labelFont = TheHeaderTemplateManager ? TheHeaderTemplateManager->getFontFromTemplate("GOLabelSmall") : nullptr)
+	{
+		if (nameLine)
+			nameLine->winSetFont(labelFont);
+		if (howLine)
+			howLine->winSetFont(labelFont);
+	}
+	TheMouse->setVisibility(TRUE);
+}
+
+// One more order from a click or the hotkey, while the queue has room.
+void LoadScreen::queueOpeningUnit()
+{
+	if (!m_openingUnitQueue.request(m_openingUnitCapacity))
+		return;
+	showOpeningUnitCount();
+	if (m_openingUnitQueue.pending() >= m_openingUnitCapacity)
+		m_openingUnitButton->winEnable(FALSE);
+}
+
+void LoadScreen::showOpeningUnitCount()
+{
+	if (!m_openingUnitCount)
+		return;
+	UnicodeString count;
+	if (m_openingUnitQueue.pending() > 0)
+		count.format(L"%u", m_openingUnitQueue.pending());
+	GadgetStaticTextSetText(m_openingUnitCount, count);
+}
+
+// The hotkey of the build command queues here like a click. Every other key is held for the first frame of the game,
+// as the keyboard buffer kept it before.
+void LoadScreen::readOpeningUnitKeys()
+{
+	if (!TheKeyboard || m_openingUnitHotKey == 0)
+		return;
+	TheKeyboard->UPDATE();
+	for (KeyboardIO *key = TheKeyboard->getFirstKey(); key->key != KEY_NONE; ++key)
+	{
+		if (key->status == KeyboardIO::STATUS_USED)
+			continue;
+		const WideChar printable = TheKeyboard->getPrintableKey((KeyDefType)key->key, 0);
+		const Bool modifiers = (key->state & KEY_STATE_MODIFIERS) != 0;
+		// The press and the release of the hotkey both stay here, the release queues like the command bar does.
+		if (OpeningUnitQueue::isHotKeyRelease(true, modifiers, printable, m_openingUnitHotKey))
+		{
+			if (BitIsSet(key->state, KEY_STATE_UP))
+				queueOpeningUnit();
+			key->setUsed();
+		}
+	}
+	TheKeyboard->holdUnusedKeys();
+}
+
+unsigned LoadScreen::takeOpeningUnitOrders(bool started)
+{
+	// The polling hook also returns true when its mesh has disappeared.
+	// Only the current match's completion marker authorizes the order.
+	// an online game also needs the current match's completion marker, skirmish and LAN start when the load ends
+	NetworkMesh *mesh = TheGameLogic->isInInternetGame() ? GenOnlineServicesManager::GetNetworkMesh() : nullptr;
+	if (!started || (TheGameLogic->isInInternetGame() && (!mesh || !mesh->HasCompletedSyncedStart())))
+	{
+		m_openingUnitQueue.cancel();
+		return 0;
+	}
+	return m_openingUnitQueue.consumeIfStarted(true);
+}
+
+void LoadScreen::submitOpeningUnitOrders(unsigned orders)
+{
+	if (!TheInGameUI || !TheControlBar || !ThePlayerList || !ThePlayerList->getLocalPlayer() ||
+		!(TheGameLogic->isInInternetGame() || TheGameLogic->isInLanGame() || TheGameLogic->isInSkirmishGame()) ||
+		TheGameEngine->getQuitting() || TheGameLogic->isQuitToDesktopRequested() ||
+		TheInGameUI->getSelectCount() != 1)
+		return;
+	Drawable *selected = TheInGameUI->getFirstSelectedDrawable();
+	Object *factory = selected ? selected->getObject() : nullptr;
+	const ThingTemplate *unit = findOpeningUnit(factory);
+	if (!unit || TheBuildAssistant->canMakeUnit(factory, unit) != CANMAKE_OK)
+		return;
+	ProductionUpdateInterface *production = factory->getProductionUpdateInterface();
+	if (!production)
+		return;
+
+	// the queue and the money of the game decide how many of the orders can run
+	Player *player = ThePlayerList->getLocalPlayer();
+	orders = (std::min)(orders, static_cast<unsigned>(production->getAvailableProductionSlots()));
+	const Int cost = unit->calcCostToBuild(player);
+	if (cost > 0)
+		orders = (std::min)(orders, player->getMoney()->countMoney() / static_cast<unsigned>(cost));
+
+	// The usual multiplayer start selected this Command Center for the player.
+	// Send the stock order through the message stream, not directly to production.
+	for (unsigned i = 0; i < orders; ++i)
+	{
+		GameMessage *message = TheMessageStream->appendMessage(GameMessage::MSG_QUEUE_UNIT_CREATE);
+		message->appendIntegerArgument(unit->getTemplateID());
+		message->appendIntegerArgument(production->requestUniqueUnitID());
+	}
+}
+#endif
+
 void LoadScreen::update( Int percent )
 {
 	TheGameEngine->serviceWindowsOS();
 	if (TheGameEngine->getQuitting() || (TheGameLogic && TheGameLogic->isQuitToDesktopRequested()))
 		return;	//don't bother with any of this if the player is exiting game.
 
+#if defined(GENONLINE)
+	if (m_openingUnitButton)
+	{
+		TheMouse->update();
+		for (Int i = 0; const MouseIO *mouse = TheMouse->processLoadScreenEvent(i); ++i)
+		{
+			const Bool inside = m_openingUnitButton->winPointInWindow(mouse->pos.x, mouse->pos.y);
+			if (mouse->leftEvent == GWM_LEFT_DOWN)
+				m_openingUnitPressed = inside;
+			if (mouse->leftEvent == GWM_LEFT_UP)
+			{
+				if (m_openingUnitPressed && inside)
+					queueOpeningUnit();
+				m_openingUnitPressed = FALSE;
+			}
+		}
+		readOpeningUnitKeys();
+	}
+#endif
 	TheWindowManager->update();
 	TheDisplay->update();
 	// redraw all views, update the GUI
@@ -532,6 +890,13 @@ void SinglePlayerLoadScreen::init( GameInfo *game )
 		}
 	}
 	// else leave the default background screen
+#if defined(GENONLINE)
+	// GenOnline @tweak arcticdolphin 09/11/2026 With the GO bar art the campaign bar stays bronze instead of taking the faction colour.
+	if (const Image *goBarImage = findGoLoadBarImage())
+	{
+		m_progressBar->winSetEnabledImage( 6, goBarImage );
+	}
+#endif
 
 
 	if(TheGameLODManager && TheGameLODManager->didMemPass())
@@ -541,7 +906,11 @@ void SinglePlayerLoadScreen::init( GameInfo *game )
 
 		Int progressUpdateCount = m_videoStream->frameCount() / FRAME_FUDGE_ADD;
 		Int shiftedPercent = -FRAME_FUDGE_ADD + 1;
+#if defined(GENONLINE)
+		while (!m_videoStream->isPlaybackComplete())
+#else
 		while (m_videoStream->frameIndex() < m_videoStream->frameCount() - 1 )
+#endif
 		{
 			if (GameClient::isMovieAbortRequested())
 			{
@@ -1059,7 +1428,11 @@ void ChallengeLoadScreen::init( GameInfo *game )
 
 		Int progressUpdateCount = m_videoStream->frameCount() / FRAME_FUDGE_ADD;
 		Int shiftedPercent = -FRAME_FUDGE_ADD + 1;
+#if defined(GENONLINE)
+		while (!m_videoStream->isPlaybackComplete())
+#else
 		while (m_videoStream->frameIndex() < m_videoStream->frameCount() - 1 )
+#endif
 		{
 			if (GameClient::isMovieAbortRequested())
 			{
@@ -1217,6 +1590,13 @@ void ShellGameLoadScreen::init( GameInfo *game )
 		firstLoad = FALSE;
 	}
 	m_progressBar->winHide(FALSE);
+#if defined(GENONLINE)
+	// GenOnline @tweak arcticdolphin 09/11/2026 The shell load bar takes the kit frame and fill when the GO bar art is present.
+	if (findGoLoadBarImage() != nullptr)
+	{
+		m_progressBar->winSetDrawFunc(drawGoShellPlainBar);
+	}
+#endif
 }
 
 void ShellGameLoadScreen::reset()
@@ -1375,6 +1755,14 @@ void MultiPlayerLoadScreen::init( GameInfo *game )
 		if (!slot || !slot->isOccupied())
 			continue;
 
+		// GenOnline @bugfix arcticdolphin 28/11/2026 A player past the last row of the layout loads without a row.
+		if (m_progressBars[netSlot] == nullptr || m_playerNames[netSlot] == nullptr || m_playerSide[netSlot] == nullptr)
+		{
+			m_playerLookup[i] = netSlot;
+			netSlot++;
+			continue;
+		}
+
 		Color houseColor = TheMultiplayerSettings->getColor(slot->getApparentColor())->getColor();
 #if RTS_GENERALS
 		GadgetProgressBarSetEnabledBarColor(m_progressBars[netSlot],houseColor );
@@ -1392,13 +1780,17 @@ void MultiPlayerLoadScreen::init( GameInfo *game )
 		GadgetStaticTextSetText(m_playerNames[netSlot], name );
 		m_playerNames[netSlot]->winSetEnabledTextColors(houseColor, m_playerNames[netSlot]->winGetEnabledTextBorderColor());
 
-#if defined(GO_REVEAL_TEAMS)
+#if defined(GENONLINE)
+#if defined(GENONLINE_REVEAL_TEAMS)
         const PlayerTemplate* pt = ThePlayerTemplateStore->getNthPlayerTemplate(slot->getPlayerTemplate());
         GadgetStaticTextSetText(m_playerSide[netSlot], pt ? pt->getDisplayName() : slot->getApparentPlayerTemplateDisplayName());
 #else
         GadgetStaticTextSetText(m_playerSide[netSlot], slot->getApparentPlayerTemplateDisplayName());
 #endif
 		
+#else
+		GadgetStaticTextSetText(m_playerSide[netSlot], slot->getApparentPlayerTemplateDisplayName() );
+#endif
 		m_playerSide[netSlot]->winSetEnabledTextColors(houseColor, m_playerSide[netSlot]->winGetEnabledTextBorderColor());
 
 		if (slot->isAI() && m_progressBars[netSlot])
@@ -1419,10 +1811,14 @@ void MultiPlayerLoadScreen::init( GameInfo *game )
 
 	for(i = netSlot; i < MAX_SLOTS; ++i)
 	{
-		m_progressBars[i]->winHide(TRUE);
-		m_playerNames[i]->winHide(TRUE);
-		m_playerSide[i]->winHide(TRUE);
-		teamWin[i]->winHide(TRUE);
+		if (m_progressBars[i])
+			m_progressBars[i]->winHide(TRUE);
+		if (m_playerNames[i])
+			m_playerNames[i]->winHide(TRUE);
+		if (m_playerSide[i])
+			m_playerSide[i]->winHide(TRUE);
+		if (teamWin[i])
+			teamWin[i]->winHide(TRUE);
 	}
 
 	if(m_mapPreview)
@@ -1447,6 +1843,9 @@ void MultiPlayerLoadScreen::init( GameInfo *game )
 
 
 	TheGameLogic->initTimeOutValues();
+#if defined(GENONLINE)
+	showOpeningUnitQueue(game);
+#endif
 }
 
 void MultiPlayerLoadScreen::reset()
@@ -1531,14 +1930,16 @@ GameSpyLoadScreen::~GameSpyLoadScreen()
 	}
 }
 
-#if !defined(GENERALS_ONLINE)
+#if !defined(GENONLINE)
 extern Int GetAdditionalDisconnectsFromUserFile(Int playerID);
 #endif
 
 void GameSpyLoadScreen::init( GameInfo *game )
 {
+#if defined(GENONLINE)
 	g_bHasDoneSOGScreenshot = FALSE;
 
+#endif
 	// create the layout of the load screen
 	m_loadScreen = TheWindowManager->winCreateFromScript( "Menus/GameSpyLoadScreen.wnd" );
 	DEBUG_ASSERTCRASH(m_loadScreen, ("Can't initialize the Multiplayer loadscreen"));
@@ -1665,6 +2066,15 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
 		if (!slot || !slot->isOccupied())
 			continue;
 
+		// GenOnline @bugfix arcticdolphin 28/11/2026 A player past the last row of the layout loads without a row.
+		if (m_playerWin[netSlot] == nullptr || m_progressBars[netSlot] == nullptr || m_playerNames[netSlot] == nullptr ||
+			m_playerSide[netSlot] == nullptr || m_playerWinLosses[netSlot] == nullptr || m_playerTotalDisconnects[netSlot] == nullptr)
+		{
+			m_playerLookup[i] = netSlot;
+			netSlot++;
+			continue;
+		}
+
 		Color houseColor = TheMultiplayerSettings->getColor(slot->getApparentColor())->getColor();
 #if RTS_GENERALS
 		GadgetProgressBarSetEnabledBarColor(m_progressBars[netSlot],houseColor );
@@ -1678,10 +2088,11 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
 		m_progressBars[netSlot]->winSetEnabledImage( 6, houseImage );
 #endif
 
+#if defined(GENONLINE)
         // Get the stats for the player
-#if defined(GENERALS_ONLINE)
+#if defined(GENONLINE)
         PSPlayerStats stats = PSPlayerStats();
-        NGMP_OnlineServices_StatsInterface* pStatsInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_StatsInterface>();
+        GenOnlineStatsInterface* pStatsInterface = GenOnlineServicesManager::GetInterface<GenOnlineStatsInterface>();
         if (pStatsInterface != nullptr)
         {
             // Data should be in cache from lobby joins, so we can do this synchronously
@@ -1691,43 +2102,50 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
         PSPlayerStats stats = TheGameSpyPSMessageQueue->findPlayerStatsByID(slot->getProfileID());
 #endif
 
+#endif
 		UnicodeString name = slot->getName();
+#if defined(GENONLINE)
 
-#if defined(GENERALS_ONLINE)
+#if defined(GENONLINE)
 		// if QM, show ELO
-		NGMPGame* pNGMPGame = (NGMPGame*)game;
-		if (pNGMPGame->isQMGame())
+		GenOnlineGame* pGenOnlineGame = (GenOnlineGame*)game;
+		if (pGenOnlineGame->isQMGame())
 		{
 			name.format(L"%s (Elo: %d)", slot->getName().str(), stats.elo_rating);
 		}
 #endif
 
+#endif
 		GadgetStaticTextSetText(m_playerNames[netSlot], name );
 		m_playerNames[netSlot]->winSetEnabledTextColors(houseColor, m_playerNames[netSlot]->winGetEnabledTextBorderColor());
 
+#if !defined(GENONLINE)
+		// Get the stats for the player
+		PSPlayerStats stats = TheGameSpyPSMessageQueue->findPlayerStatsByID(slot->getProfileID());
+#endif
 		DEBUG_LOG(("LoadScreen - populating info for %ls(%d) - stats returned id %d",
 			slot->getName().str(), slot->getProfileID(), stats.id));
 
-#if defined(GENERALS_ONLINE)
+#if defined(GENONLINE)
 		Bool isPreorder = false;
 #else
 		Bool isPreorder = TheGameSpyInfo->didPlayerPreorder(stats.id);
 #endif
 		Int rankPoints = CalculateRank(stats);
 		Int favSide = GetFavoriteSide(stats);
-
 		const Image *preorderImg = TheMappedImageCollection->findImageByName("OfficersClubsmall");
 		if (!isPreorder)
 			preorderImg = nullptr;
 		const Image *rankImg = LookupSmallRankImage(favSide, rankPoints);
-		m_playerOfficerMedal[i]->winSetEnabledImage(0, preorderImg);
-		m_playerRank[i]->winSetEnabledImage(0, rankImg);
+		if (m_playerOfficerMedal[i])
+			m_playerOfficerMedal[i]->winSetEnabledImage(0, preorderImg);
+		if (m_playerRank[i])
+			m_playerRank[i]->winSetEnabledImage(0, rankImg);
 
 		UnicodeString formatString;
 
 		// pop wins and losses
 		Int numLosses = 0;
-
 		PerGeneralMap::iterator it;
 		for(it = stats.losses.begin(); it != stats.losses.end(); ++it)
 		{
@@ -1742,9 +2160,8 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
 		GadgetStaticTextSetText(m_playerWinLosses[netSlot], formatString);
 		m_playerWinLosses[netSlot]->winSetEnabledTextColors(houseColor, m_playerWinLosses[netSlot]->winGetEnabledTextBorderColor());
 		// favoriteFaction
-		Int numGames = 0;
+			Int numGames = 0;
 		Int favorite = 0;
-
 		for(it =stats.games.begin(); it != stats.games.end(); ++it)
 		{
 			if(it->second >= numGames)
@@ -1753,7 +2170,6 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
 				favorite = it->first;
 			}
 		}
-
 //		if(numGames == 0)
 //			GadgetStaticTextSetText(m_playerFavoriteFactions[netSlot], TheGameText->fetch("GUI:None"));
 //		else if( stats.gamesAsRandom > numGames )
@@ -1772,8 +2188,6 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
 //		m_playerFavoriteFactions[netSlot]->winSetEnabledTextColors(houseColor, m_playerFavoriteFactions[netSlot]->winGetEnabledTextBorderColor());
 		// disconnects
 		numGames = 0;
-
-
 		for(it =stats.discons.begin(); it != stats.discons.end(); ++it)
 		{
 			numGames += it->second;
@@ -1782,19 +2196,23 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
 		{
 			numGames += it->second;
 		}
-#if !defined(GENERALS_ONLINE)
+#if !defined(GENONLINE)
 		numGames += GetAdditionalDisconnectsFromUserFile(stats.id);
 #endif
 
 		formatString.format(L"%d", numGames);
 		GadgetStaticTextSetText(m_playerTotalDisconnects[netSlot], formatString);
 		m_playerTotalDisconnects[netSlot]->winSetEnabledTextColors(houseColor, m_playerTotalDisconnects[netSlot]->winGetEnabledTextBorderColor());
+#if defined(GENONLINE)
 
-#if defined(GO_REVEAL_TEAMS)
+#if defined(GENONLINE_REVEAL_TEAMS)
 		const PlayerTemplate* pt = ThePlayerTemplateStore->getNthPlayerTemplate(slot->getPlayerTemplate());
         GadgetStaticTextSetText(m_playerSide[netSlot], pt ? pt->getDisplayName() : slot->getApparentPlayerTemplateDisplayName());
 #else
 		GadgetStaticTextSetText(m_playerSide[netSlot], slot->getApparentPlayerTemplateDisplayName());
+#endif
+#else
+		GadgetStaticTextSetText(m_playerSide[netSlot], slot->getApparentPlayerTemplateDisplayName() );
 #endif
 		m_playerSide[netSlot]->winSetEnabledTextColors(houseColor, m_playerSide[netSlot]->winGetEnabledTextBorderColor());
 
@@ -1820,7 +2238,12 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
 			teamStr.format("Team:%d", slot->getTeamNumber() + 1);
 			if (slot->isAI() && slot->getTeamNumber() == -1)
 				teamStr = "Team:AI";
+#if defined(GENONLINE)
+			// GenOnline @feature arcticdolphin 08/12/2026 Retail strings stop at Team:4, so teams 5 and 6 of 12 slot games show the bare number.
+			GadgetStaticTextSetText(teamWin[netSlot], TheGameText->fetchOrSubstituteFormat(teamStr.str(), L"%d", slot->getTeamNumber() + 1));
+#else
 			GadgetStaticTextSetText(teamWin[netSlot], TheGameText->fetch(teamStr));
+#endif
 			teamWin[netSlot]->winSetEnabledTextColors(houseColor, m_playerNames[netSlot]->winGetEnabledTextBorderColor());
 		}
 
@@ -1831,7 +2254,8 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
 
 	for(i = netSlot; i < MAX_SLOTS; ++i)
 	{
-		m_playerWin[i]->winHide(TRUE);
+		if (m_playerWin[i])
+			m_playerWin[i]->winHide(TRUE);
 		//m_playerNames[i]->winHide(TRUE);
 		//m_playerSide[i]->winHide(TRUE);
 	}
@@ -1857,6 +2281,9 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
 	}
 
 	TheGameLogic->initTimeOutValues();
+#if defined(GENONLINE)
+	showOpeningUnitQueue(game);
+#endif
 }
 
 void GameSpyLoadScreen::reset()
@@ -1876,6 +2303,7 @@ void GameSpyLoadScreen::update( Int percent )
 		TheNetwork->updateLoadProgress( percent );
 	TheNetwork->liteupdate();
 
+#if defined(GENONLINE)
 	if (TheNetwork != nullptr)
 	{
 		if (percent >= 50)
@@ -1883,18 +2311,22 @@ void GameSpyLoadScreen::update( Int percent )
 			if (!g_bHasDoneSOGScreenshot)
 			{
 				g_bHasDoneSOGScreenshot = true;
-				NGMP_OnlineServicesManager::GetInstance()->CaptureScreenshotForProbe(EScreenshotType::SCREENSHOT_TYPE_LOADSCREEN, std::string()); // pass no URI here, wait until we have one received from server
+
+				GenOnlineServicesManager::GetInstance()->CaptureScreenshotForProbe(EScreenshotType::SCREENSHOT_TYPE_LOADSCREEN, std::string()); // pass no URI here, wait until we have one received from server
 			}
 		}
 	}
 
+#endif
 	//GadgetProgressBarSetProgress(m_progressBars[TheNetwork->getLocalPlayerID()], percent );
 
+#if defined(GENONLINE)
 	// GENERALS ONLINE: this is ticked in game engine, but game engine doesnt tick for MP loads when the host is complete and remotes arent... do a liteupdate like TheNetwork does
-	if (NGMP_OnlineServicesManager::GetInstance() != nullptr)
+	if (GenOnlineServicesManager::GetInstance() != nullptr)
 	{
-		NGMP_OnlineServicesManager::GetInstance()->Tick();
+		GenOnlineServicesManager::GetInstance()->Tick();
 	}
+#endif
 	TheMouse->setCursorTooltip(UnicodeString::TheEmptyString);
 
 	// Do this last!
@@ -1938,7 +2370,12 @@ MapTransferLoadScreen::~MapTransferLoadScreen()
 void MapTransferLoadScreen::init( GameInfo *game )
 {
 	// create the layout of the load screen
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 A 12 slot game shows the 12 row layout.
+	m_loadScreen = TheWindowManager->winCreateFromScript( GenOnlineLayoutForGame("Menus/MapTransferScreen.wnd", TheGameInfo) );
+#else
 	m_loadScreen = TheWindowManager->winCreateFromScript( "Menus/MapTransferScreen.wnd" );
+#endif
 	DEBUG_ASSERTCRASH(m_loadScreen, ("Can't initialize the map transfer loadscreen"));
 	if (!m_loadScreen)
 		return;
@@ -1985,6 +2422,13 @@ void MapTransferLoadScreen::init( GameInfo *game )
 		GameSlot *slot = game->getSlot(i);
 		if (!slot || !slot->isHuman())
 			continue;
+		// GenOnline @bugfix arcticdolphin 28/11/2026 A player past the last row of the layout loads without a row.
+		if (m_progressBars[netSlot] == nullptr || m_playerNames[netSlot] == nullptr || m_progressText[netSlot] == nullptr)
+		{
+			m_playerLookup[i] = netSlot;
+			netSlot++;
+			continue;
+		}
 		Color houseColor = TheMultiplayerSettings->getColor(slot->getApparentColor())->getColor();
 		GadgetProgressBarSetEnabledBarColor(m_progressBars[netSlot], houseColor );
 
@@ -1995,8 +2439,12 @@ void MapTransferLoadScreen::init( GameInfo *game )
 		GadgetStaticTextSetText(m_progressText[netSlot], UnicodeString::TheEmptyString );
 		m_progressText[netSlot]->winSetEnabledTextColors(houseColor, m_progressText[netSlot]->winGetEnabledTextBorderColor());
 
+#if defined(GENONLINE)
 		const GameSlot *gameInfoSlot = TheGameInfo->getConstSlot(i);
 		if ((i == 0 || (gameInfoSlot && gameInfoSlot->isHuman() && gameInfoSlot->hasMap())) && m_progressBars[netSlot])
+#else
+		if ((i == 0 || (TheGameInfo->getConstSlot(i)->isHuman() && TheGameInfo->getConstSlot(i)->hasMap())) && m_progressBars[netSlot])
+#endif
 			m_progressBars[netSlot]->winHide(TRUE);
 
 		m_playerLookup[i] = netSlot; // save our mapping so we can update progress correctly
@@ -2006,9 +2454,12 @@ void MapTransferLoadScreen::init( GameInfo *game )
 
 	for(i = netSlot; i < MAX_SLOTS; ++i)
 	{
-		m_progressBars[i]->winHide(TRUE);
-		m_playerNames[i]->winHide(TRUE);
-		m_progressText[i]->winHide(TRUE);
+		if (m_progressBars[i])
+			m_progressBars[i]->winHide(TRUE);
+		if (m_playerNames[i])
+			m_playerNames[i]->winHide(TRUE);
+		if (m_progressText[i])
+			m_progressText[i]->winHide(TRUE);
 	}
 }
 
@@ -2034,12 +2485,14 @@ void MapTransferLoadScreen::update( Int percent )
 		TheNetwork->liteupdate();
 	}
 
+#if defined(GENONLINE)
 	// GENERALS ONLINE: this is ticked in game engine, but game engine doesnt tick for MP loads and map transfers are while(true)... when the host is complete and remotes arent... do a liteupdate like TheNetwork does
-	if (NGMP_OnlineServicesManager::GetInstance() != nullptr)
+	if (GenOnlineServicesManager::GetInstance() != nullptr)
 	{
-		NGMP_OnlineServicesManager::GetInstance()->Tick();
+		GenOnlineServicesManager::GetInstance()->Tick();
 	}
 
+#endif
 	TheMouse->setCursorTooltip(UnicodeString::TheEmptyString);
 
 	// Do this last!

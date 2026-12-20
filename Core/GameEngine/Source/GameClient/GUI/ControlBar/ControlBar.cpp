@@ -305,7 +305,7 @@ void ControlBar::populatePurchaseScience( Player* player )
 
 			setControlCommand( m_sciencePurchaseWindowsRank3[ i ], commandButton );
 			ScienceType	st = SCIENCE_INVALID;
-			ScienceVec sv = commandButton->getScienceVec();
+			const ScienceVec &sv = commandButton->getScienceVec();
 			if (! sv.empty())
 			{
 				st = sv[ 0 ];
@@ -935,6 +935,9 @@ ControlBar::ControlBar()
 	{
 		m_specialPowerShortcutButtons[i] = nullptr;
 		m_specialPowerShortcutButtonParents[i] = nullptr;
+#ifdef __APPLE__
+		m_specialPowerShortcutHotKeyLabels[i] = nullptr;
+#endif
 	}
 
 	m_specialPowerShortcutParent = nullptr;
@@ -960,7 +963,7 @@ ControlBar::ControlBar()
 	m_animateWindowManager = nullptr;
 	m_generalsScreenAnimate = nullptr;
 	m_animateWindowManagerForGenShortcuts = nullptr;
-	m_flash = FALSE;
+	m_commandFlashTimeAccumulator = 0.0f;
 	m_toggleButtonUpIn = nullptr;
 	m_toggleButtonUpOn = nullptr;
 	m_toggleButtonUpPushed = nullptr;
@@ -1056,6 +1059,15 @@ ControlBar::~ControlBar()
 		delete m_rightHUDCameoWindow->winGetUserData();
 		m_rightHUDCameoWindow->winSetUserData(nullptr);
 	}
+
+#ifdef __APPLE__
+	for( Int i = 0; i < MAX_SPECIAL_POWER_SHORTCUTS; i++ )
+	{
+		if( m_specialPowerShortcutHotKeyLabels[i] && TheDisplayStringManager )
+			TheDisplayStringManager->freeDisplayString( m_specialPowerShortcutHotKeyLabels[i] );
+		m_specialPowerShortcutHotKeyLabels[i] = nullptr;
+	}
+#endif
 
 }
 void ControlBarPopupDescriptionUpdateFunc( WindowLayout *layout, void *param );
@@ -1347,6 +1359,14 @@ void ControlBar::reset()
 		m_animateDownWindow = nullptr;
 	}
 
+	for( size_t i = 0; i < ARRAY_SIZE(m_commandWindows); ++i )
+	{
+		if( m_commandWindows[ i ] )
+		{
+			GadgetButtonSetData( m_commandWindows[ i ], nullptr );
+		}
+	}
+
 	// Remove any overridden sets.
 	CommandSet *set, *nextSet;
 	set = m_commandSets;
@@ -1374,6 +1394,8 @@ void ControlBar::reset()
 		if (button == m_commandButtons) {
 			possibleAdjustment = TRUE;
 		}
+
+		button->setFlashCount(0);
 
 		Overridable *stillValid = button->deleteOverrides();
 		if (stillValid == nullptr && possibleAdjustment) {
@@ -1480,11 +1502,19 @@ void ControlBar::update()
 	}
 
 
-	// check flashing
-	if( m_flash )
+	// TheSuperHackers @tweak bobtista 12/11/2026 Flash on a wall-clock cycle so the rate is independent of render frame rate and logic time scale.
+	const Real flashIntervalSeconds = 10.0f / (Real)BaseFps;
+	m_commandFlashTimeAccumulator += TheFramePacer->getUpdateTime();
+	const Bool flashStep = m_commandFlashTimeAccumulator >= flashIntervalSeconds;
+	while( m_commandFlashTimeAccumulator >= flashIntervalSeconds )
+	{
+		m_commandFlashTimeAccumulator -= flashIntervalSeconds;
+	}
+
+	if( flashStep )
 	{
 		// go through all the command buttons to see which one needs to flash
-		for( Int i = 0; i < MAX_COMMANDS_PER_SET; ++i )
+		for( size_t i = 0; i < ARRAY_SIZE(m_commandWindows); ++i )
 		{
 			GameWindow *button = m_commandWindows[ i ];
 			if( button != nullptr)
@@ -1492,7 +1522,7 @@ void ControlBar::update()
 				const CommandButton *commandButton = (const CommandButton *)GadgetButtonGetData(button);
 				if( commandButton != nullptr )
 				{
-					if( commandButton->getFlashCount() > 0 && TheGameClient->getFrame() % 10 == 0 )
+					if( commandButton->getFlashCount() > 0 )
 					{
 						if( commandButton->getFlashCount() % 2 == 0 )
 						{
@@ -1503,10 +1533,6 @@ void ControlBar::update()
 						{
 							commandButton->setFlashCount(commandButton->getFlashCount() - 1);
 							button->winClearStatus( WIN_STATUS_FLASHING );
-							if( commandButton->getFlashCount() == 0 )
-							{
-								setFlash( FALSE );
-							}
 						}
 					}
 				}
@@ -1786,9 +1812,9 @@ void ControlBar::evaluateContextUI()
 			return;
 		}
 
-		if (obj->getControllingPlayer()
-			&& obj->getControllingPlayer()->getPlayerTemplate()
-			&& obj->getControllingPlayer()->getPlayerTemplate()->getBeaconTemplate().compare(obj->getTemplate()->getName()) == 0
+		if (obj->getControllingPlayer() &&
+			obj->getControllingPlayer()->getPlayerTemplate() &&
+			obj->getControllingPlayer()->getPlayerTemplate()->getBeaconTemplate().compare(obj->getTemplate()->getName()) == 0
 			)
 		{
 			switchToContext( CB_CONTEXT_BEACON, draw );
@@ -1928,8 +1954,12 @@ void ControlBar::evaluateContextUI()
 				switchToContext( CB_CONTEXT_COMMAND, drawToEvaluateFor );
 
 			}
+#if defined(GENONLINE)
 			else if (obj->getControllingPlayer()->getPlayerTemplate()
 				&& obj->getControllingPlayer()->getPlayerTemplate()->getBeaconTemplate().compare(obj->getTemplate()->getName()) == 0)
+#else
+			else if (obj->getControllingPlayer()->getPlayerTemplate()->getBeaconTemplate().compare(obj->getTemplate()->getName()) == 0)
+#endif
 			{
 				switchToContext( CB_CONTEXT_BEACON, drawToEvaluateFor );
 			}
@@ -2168,7 +2198,19 @@ void ControlBar::switchToContext( ControlBarContext context, Drawable *draw )
 	// save a pointer for the currently selected drawable
 	m_currentSelectedDrawable = draw;
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 10/12/2026 A selection change leaves the keyboard with a focused text field so typed letters never reach the hotkeys.
+	GameWindow *focus = TheWindowManager->winGetFocus();
+	Bool typing = focus != nullptr && BitIsSet( focus->winGetStyle(), GWS_ENTRY_FIELD );
+	// GenOnline @bugfix arcticdolphin 10/12/2026 A field inside a context parent is hidden by the switch without a focus loss message so it releases focus here.
+	for( GameWindow *owner = focus; typing && owner; owner = owner->winGetParent() )
+		for( Int i = 0; i < NUM_CONTEXT_PARENTS; ++i )
+			if( m_contextParent[ i ] == owner )
+				typing = FALSE;
+	if (!typing && IsInGameChatActive() == FALSE && TheGameLogic && !TheGameLogic->isInShellGame()) {
+#else
 	if (IsInGameChatActive() == FALSE && TheGameLogic && !TheGameLogic->isInShellGame()) {
+#endif
 		TheWindowManager->winSetFocus( nullptr );
 	}
 
@@ -2459,6 +2501,64 @@ static UnicodeString toUpperHotKeyLabel( const AsciiString &hotKey )
 		label.concat( (WideChar)toupper( (unsigned char)*c ) );
 	return label;
 }
+
+//-------------------------------------------------------------------------------------------------
+Int ControlBar::findSpecialPowerShortcutSlot( const GameWindow *button ) const
+{
+	for( Int i = 0; i < MAX_SPECIAL_POWER_SHORTCUTS; ++i )
+	{
+		if( m_specialPowerShortcutButtons[i] == button )
+			return i;
+	}
+	return -1;
+}
+
+//-------------------------------------------------------------------------------------------------
+DisplayString *ControlBar::findSpecialPowerShortcutHotKeyLabel( const GameWindow *button ) const
+{
+	const Int slot = findSpecialPowerShortcutSlot( button );
+	if( slot < 0 )
+		return nullptr;
+	return m_specialPowerShortcutHotKeyLabels[slot];
+}
+
+//-------------------------------------------------------------------------------------------------
+void ControlBar::applySpecialPowerShortcutHotKeyLabel( GameWindow *button, Int slot, const AsciiString &hotKey )
+{
+	if( hotKey.isEmpty() )
+	{
+		button->winClearStatus( WIN_STATUS_HOTKEY_LABEL );
+		return;
+	}
+
+	if( m_specialPowerShortcutHotKeyLabels[slot] == nullptr )
+		m_specialPowerShortcutHotKeyLabels[slot] = TheDisplayStringManager->newDisplayString();
+
+	m_specialPowerShortcutHotKeyLabels[slot]->setText( toUpperHotKeyLabel( hotKey ) );
+	button->winSetStatus( WIN_STATUS_HOTKEY_LABEL );
+}
+
+//-------------------------------------------------------------------------------------------------
+void ControlBar::applyHotKeyLabel( GameWindow *button, const AsciiString &hotKey )
+{
+	const Int shortcutSlot = findSpecialPowerShortcutSlot( button );
+	if( shortcutSlot >= 0 )
+	{
+		applySpecialPowerShortcutHotKeyLabel( button, shortcutSlot, hotKey );
+		return;
+	}
+
+	if( hotKey.isEmpty() )
+	{
+		if( BitIsSet( button->winGetStatus(), WIN_STATUS_HOTKEY_LABEL ) )
+			GadgetButtonSetText( button, L"" );
+		button->winClearStatus( WIN_STATUS_HOTKEY_LABEL );
+		return;
+	}
+
+	GadgetButtonSetText( button, toUpperHotKeyLabel( hotKey ) );
+	button->winSetStatus( WIN_STATUS_HOTKEY_LABEL );
+}
 #endif
 
 //-------------------------------------------------------------------------------------------------
@@ -2541,16 +2641,7 @@ void ControlBar::setControlCommand( GameWindow *button, const CommandButton *com
 
 #ifdef __APPLE__
 		static const Bool s_showHotKeyLabels = OptionPreferences().getShowHotKeyLabels();
-
-		Bool isSpecialPowerShortcutButton = FALSE;
-		for (Int i = 0; i < MAX_SPECIAL_POWER_SHORTCUTS; ++i)
-			isSpecialPowerShortcutButton |= (m_specialPowerShortcutButtons[i] == button);
-
-		if (s_showHotKeyLabels && hotKey.isNotEmpty() && !isSpecialPowerShortcutButton)
-		{
-			GadgetButtonSetText(button, toUpperHotKeyLabel(hotKey));
-			button->winSetStatus(WIN_STATUS_HOTKEY_LABEL);
-		}
+		applyHotKeyLabel(button, s_showHotKeyLabels ? hotKey : AsciiString::TheEmptyString);
 #endif
 	}
 
@@ -2764,13 +2855,15 @@ void ControlBar::showRallyPoint(const Coord3D* loc)
 	if (m_rallyPointDrawableID == INVALID_DRAWABLE_ID)
 	{
 		const ThingTemplate* ttn = TheThingFactory->findTemplate("RallyPointMarker");
+		if (!ttn)
+		{
+			return;
+		}
+
 		marker = TheThingFactory->newDrawable(ttn);
 		DEBUG_ASSERTCRASH(marker, ("showRallyPoint: Unable to create rally point drawable"));
-		if (marker)
-		{
-			marker->setDrawableStatus(DRAWABLE_STATUS_NO_SAVE);
-			m_rallyPointDrawableID = marker->getID();
-		}
+		marker->setDrawableStatus(DRAWABLE_STATUS_NO_SAVE);
+		m_rallyPointDrawableID = marker->getID();
 	}
 	else
 		marker = TheGameClient->findDrawableByID(m_rallyPointDrawableID);
@@ -3288,15 +3381,21 @@ void ControlBar::initSpecialPowershortcutBar( Player *player)
 	m_currentlyUsedSpecialPowersButtons = 0;
 	const PlayerTemplate *pt = player->getPlayerTemplate();
 
-	if(!player || !pt|| !player->isLocalPlayer()
-			|| pt->getSpecialPowerShortcutButtonCount() == 0
-			|| pt->getSpecialPowerShortcutWinName().isEmpty()
-			|| !player->isPlayerActive())
+	if(!player || !pt|| !player->isLocalPlayer() ||
+			pt->getSpecialPowerShortcutButtonCount() == 0 ||
+			pt->getSpecialPowerShortcutWinName().isEmpty() ||
+			!player->isPlayerActive())
 		return;
 	m_currentlyUsedSpecialPowersButtons = pt->getSpecialPowerShortcutButtonCount();
 	AsciiString layoutName, tempName, windowName, parentName;
 	layoutName = pt->getSpecialPowerShortcutWinName();
 	m_specialPowerLayout = TheWindowManager->winCreateLayout(layoutName);
+	// GenOnline @bugfix arcticdolphin 04/12/2026 The layout a mod names can be missing.
+	if(!m_specialPowerLayout)
+	{
+		m_currentlyUsedSpecialPowersButtons = 0;
+		return;
+	}
 	m_specialPowerLayout->hide(TRUE);
 
 	tempName = layoutName;
@@ -3329,15 +3428,26 @@ void ControlBar::initSpecialPowershortcutBar( Player *player)
 		}
 	}
 
+	// GenOnline @bugfix arcticdolphin 04/12/2026 The button count a mod sets can exceed the buttons its layout has.
+	if(!m_specialPowerShortcutParent)
+		m_currentlyUsedSpecialPowersButtons = 0;
+	for( i = 0; i < m_currentlyUsedSpecialPowersButtons; i++ )
+	{
+		if( !m_specialPowerShortcutButtons[ i ] || !m_specialPowerShortcutButtonParents[ i ] )
+		{
+			m_currentlyUsedSpecialPowersButtons = i;
+			break;
+		}
+	}
 }
 
 void ControlBar::populateSpecialPowerShortcut( Player *player)
 {
 	const CommandSet *commandSet;
 	Int i;
-	if(!player || !player->getPlayerTemplate()
-			|| !player->isLocalPlayer() || m_currentlyUsedSpecialPowersButtons == 0
-			|| m_specialPowerShortcutButtons == nullptr || m_specialPowerShortcutButtonParents == nullptr)
+	if(!player || !player->getPlayerTemplate() ||
+			!player->isLocalPlayer() || m_currentlyUsedSpecialPowersButtons == 0 ||
+			m_specialPowerShortcutButtons == nullptr || m_specialPowerShortcutButtonParents == nullptr)
 		return;
 	for( i = 0; i < MAX_SPECIAL_POWER_SHORTCUTS; ++i )
 	{
@@ -3448,10 +3558,10 @@ void ControlBar::populateSpecialPowerShortcut( Player *player)
 							Int i;
 
 							// get command set
-							if( !player || !player->getPlayerTemplate()
-									|| player->getPlayerTemplate()->getPurchaseScienceCommandSetRank1().isEmpty()
-									|| player->getPlayerTemplate()->getPurchaseScienceCommandSetRank3().isEmpty()
-									|| player->getPlayerTemplate()->getPurchaseScienceCommandSetRank8().isEmpty() )
+							if( !player || !player->getPlayerTemplate() ||
+									player->getPlayerTemplate()->getPurchaseScienceCommandSetRank1().isEmpty() ||
+									player->getPlayerTemplate()->getPurchaseScienceCommandSetRank3().isEmpty() ||
+									player->getPlayerTemplate()->getPurchaseScienceCommandSetRank8().isEmpty() )
 							{
 								continue;
 							}
@@ -3610,23 +3720,24 @@ Bool ControlBar::canShowSpecialPowerShortcut() const
 //-------------------------------------------------------------------------------------------------
 void ControlBar::updateSpecialPowerShortcut()
 {
-	if(!m_specialPowerShortcutParent || !m_specialPowerShortcutButtons
-	   || !ThePlayerList || !ThePlayerList->getLocalPlayer())
+	if(!m_specialPowerShortcutParent || !m_specialPowerShortcutButtons ||
+	   !ThePlayerList || !ThePlayerList->getLocalPlayer())
 		return;
 
 	const Bool hasValidShortcutButton = canShowSpecialPowerShortcut();
 
-	if( hasValidShortcutButton
-		  && m_specialPowerShortcutParent->winIsHidden()
-			&& m_contextParent[ CP_MASTER ]
-			&& !m_contextParent[ CP_MASTER ]->winIsHidden() )
+	if( hasValidShortcutButton &&
+		  m_specialPowerShortcutParent->winIsHidden() &&
+			m_contextParent[ CP_MASTER ] &&
+			!m_contextParent[ CP_MASTER ]->winIsHidden() )
 	{
 		showSpecialPowerShortcut();
 		animateSpecialPowerShortcut(TRUE);
 	}
-	else if( !hasValidShortcutButton
-					 && !m_specialPowerShortcutParent->winIsHidden()
-					 && m_animateWindowManagerForGenShortcuts->isFinished() )
+	else if( !hasValidShortcutButton &&
+					 !m_specialPowerShortcutParent->winIsHidden() &&
+					 m_animateWindowManagerForGenShortcuts &&
+					 m_animateWindowManagerForGenShortcuts->isFinished() )
 	{
 		animateSpecialPowerShortcut(FALSE);
 	}
@@ -3814,8 +3925,8 @@ void ControlBar::animateSpecialPowerShortcut( Bool isOn )
 
 void ControlBar::showSpecialPowerShortcut()
 {
-	if(TheScriptEngine->isGameEnding() || !m_specialPowerShortcutParent
-		||!m_specialPowerShortcutButtons || !ThePlayerList || !ThePlayerList->getLocalPlayer())
+	if(TheScriptEngine->isGameEnding() || !m_specialPowerShortcutParent ||
+		!m_specialPowerShortcutButtons || !ThePlayerList || !ThePlayerList->getLocalPlayer())
 		return;
 	Bool dontAnimate = TRUE;
 	for( Int i = 0; i < m_currentlyUsedSpecialPowersButtons; ++i )

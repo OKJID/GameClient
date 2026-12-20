@@ -57,6 +57,9 @@
 #include "GameClient/GameWindowManager.h"
 #include "Common/FramePacer.h"
 #include "Common/GlobalData.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineInclude.h"
+#endif
 
 #ifdef __APPLE__
 extern "C" void MacOS_CrashTrailMark(const char* text);
@@ -147,6 +150,12 @@ Transition *getTransitionForStyle( Int style )
 	return nullptr;
 }
 
+// GenOnline @bugfix arcticdolphin 04/12/2026 These styles draw on the whole screen or play a sound and run without a window.
+static Bool transitionStyleNeedsWindow( Int style )
+{
+	return style != SCREEN_FADE_TRANSITION && style != REVERSE_SOUND_TRANSITION && style != CONTROL_BAR_ARROW_TRANSITION;
+}
+
 TransitionWindow::TransitionWindow()
 {
 	m_currentFrameDelay = m_frameDelay = 0;
@@ -178,7 +187,20 @@ Bool TransitionWindow::init()
 //		return FALSE;
 
 	delete m_transition;
+	m_transition = nullptr;
+
+	// GenOnline @bugfix arcticdolphin 04/12/2026 A mod can animate a window that the loaded layout lacks, and that entry stays idle.
+	if( !m_win && transitionStyleNeedsWindow( m_style ) )
+	{
+#if defined(GENONLINE)
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "Window transition: %s does not exist, its entry is skipped", m_winName.str());
+#endif
+		return FALSE;
+	}
+
 	m_transition = getTransitionForStyle( m_style );
+	if( !m_transition )
+		return FALSE;
 	m_transition->init(m_win);
 
 	// TheSuperHackers @fix Mauller 15/05/2025 Link TransitionWindow to the GameWindow so the GameWindow can unlink itself when it is destroyed
@@ -190,6 +212,9 @@ Bool TransitionWindow::init()
 
 void TransitionWindow::update( Int frame )
 {
+	// GenOnline @bugfix arcticdolphin 04/12/2026 An entry skipped by init has no transition.
+	if(!m_transition)
+		return;
 	if(frame < m_currentFrameDelay || frame > (m_currentFrameDelay + m_transition->getFrameLength()))
 		return;
 
@@ -244,7 +269,9 @@ void TransitionWindow::unlinkGameWindow(GameWindow* win)
 		MacOS_CrashTrailMark(trailText.str());
 	}
 #endif
-	m_transition->unlinkGameWindow(win);
+	// GenOnline @bugfix arcticdolphin 04/12/2026 An entry with an unknown style has no transition.
+	if(m_transition)
+		m_transition->unlinkGameWindow(win);
 	m_win = nullptr;
 }
 
@@ -412,6 +439,18 @@ void TransitionGroup::addWindow( TransitionWindow *transWin )
 	m_transitionWindowList.push_back(transWin);
 }
 
+#if defined(GENONLINE)
+TransitionWindow *TransitionGroup::findWindow( const AsciiString &winName )
+{
+	for (TransitionWindowList::iterator it = m_transitionWindowList.begin(); it != m_transitionWindowList.end(); ++it)
+	{
+		if ((*it)->m_winName.compareNoCase(winName) == 0)
+			return *it;
+	}
+	return nullptr;
+}
+#endif
+
 //-----------------------------------------------------------------------------
 
 GameWindowTransitionsHandler::GameWindowTransitionsHandler()
@@ -540,6 +579,9 @@ void GameWindowTransitionsHandler::setGroup(AsciiString groupName, Bool immediat
 void GameWindowTransitionsHandler::reverse( AsciiString groupName )
 {
 	TransitionGroup *g = findGroup(groupName);
+	// GenOnline @bugfix arcticdolphin 04/12/2026 The transitions of a mod can lack a group that a menu reverses.
+	if( !g )
+		return;
 	if( m_currentGroup == g )
 	{
 		m_currentGroup->reverse();
@@ -564,7 +606,13 @@ void GameWindowTransitionsHandler::reverse( AsciiString groupName )
 
 void GameWindowTransitionsHandler::remove( AsciiString groupName,  Bool skipPending )
 {
-	TransitionGroup *g = findGroup(groupName);
+	TransitionGroup* g = findGroup(groupName);
+
+	if (!g)
+	{
+		return;
+	}
+
 	if(m_pendingGroup == g)
 	{
 		if(skipPending)
@@ -618,6 +666,26 @@ void GameWindowTransitionsHandler::onResolutionChanged()
 //-----------------------------------------------------------------------------
 // PRIVATE FUNCTIONS //////////////////////////////////////////////////////////
 //-----------------------------------------------------------------------------
+#if defined(GENONLINE)
+void GameWindowTransitionsHandler::addWindowLike( AsciiString groupName, const AsciiString &winName, const AsciiString &likeWinName )
+{
+	TransitionGroup *g = findGroup(groupName);
+	if (!g || g->findWindow(winName))
+		return;
+	const TransitionWindow *like = g->findWindow(likeWinName);
+	if (!like)
+		return;
+	TransitionWindow *tWin = NEW TransitionWindow;
+	tWin->m_winName = winName;
+	tWin->m_style = like->m_style;
+	tWin->m_frameDelay = like->m_frameDelay;
+	g->addWindow(tWin);
+	// a group that already started finds its windows again only at its next start
+	if (g == m_currentGroup || g == m_pendingGroup)
+		tWin->init();
+}
+#endif
+
 TransitionGroup *GameWindowTransitionsHandler::findGroup( AsciiString groupName )
 {
 	if(groupName.isEmpty())

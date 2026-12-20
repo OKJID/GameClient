@@ -33,6 +33,7 @@
 #define D3DERR_DRIVERINTERNALERROR ((HRESULT)0x8876086cL)
 #define D3DERR_OUTOFVIDEOMEMORY ((HRESULT)0x88760864L)
 #define D3DERR_NOTAVAILABLE ((HRESULT)0x8876086aL)
+#define D3DERR_INVALIDCALL ((HRESULT)0x8876086cL)
 #define D3DERR_TOOMANYOPERATIONS ((HRESULT)0x88760871L)
 #define D3DERR_UNSUPPORTEDALPHAARG ((HRESULT)0x88760872L)
 #define D3DERR_UNSUPPORTEDALPHAOPERATION ((HRESULT)0x88760873L)
@@ -89,6 +90,7 @@
 // ── FVF defines ────────────────────────────────────────────────────────
 
 #define D3DFVF_RESERVED0 0x001
+#define D3DFVF_POSITION_MASK 0x00E
 #define D3DFVF_XYZ 0x002
 #define D3DFVF_XYZRHW 0x004
 #define D3DFVF_XYZB1 0x006
@@ -132,6 +134,11 @@
 #define D3DVSD_STREAM(s) (0x80000000 | (s))
 #define D3DVSD_REG(r, t) ((r) | ((t) << 16))
 
+// ── Shader token macros ────────────────────────────────────────────────
+
+#define D3DPS_VERSION(major, minor) (0xFFFF0000 | ((major) << 8) | (minor))
+#define D3DPS_END() 0x0000FFFF
+
 // ── Texture argument defines ───────────────────────────────────────────
 
 #define D3DTA_DIFFUSE 0x00000000
@@ -167,9 +174,12 @@
 #define D3DFOG_EXP2 2
 #define D3DFOG_LINEAR 3
 
-#define D3DMCS_MATERIAL 0
-#define D3DMCS_COLOR1 1
-#define D3DMCS_COLOR2 2
+typedef enum _D3DMATERIALCOLORSOURCE {
+    D3DMCS_MATERIAL = 0,
+    D3DMCS_COLOR1 = 1,
+    D3DMCS_COLOR2 = 2,
+    D3DMCS_FORCE_DWORD = 0x7fffffff
+} D3DMATERIALCOLORSOURCE;
 
 // ── Capabilities flags ─────────────────────────────────────────────────
 

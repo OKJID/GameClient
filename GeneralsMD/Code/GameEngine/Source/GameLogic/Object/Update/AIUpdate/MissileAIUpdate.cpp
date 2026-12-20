@@ -75,7 +75,12 @@ MissileAIUpdateModuleData::MissileAIUpdateModuleData()
 	m_lockDistance = 75.0f;
 	m_distanceScatterWhenJammed = 75.0f;
     m_detonateCallsKill = FALSE;
+#if defined(GENONLINE)
+    // GenOnline @bugfix arcticdolphin 09/12/2026 The default contrail hold is authored in base frames.
+    m_killSelfDelay   = ConvertBaseFramesToFrames(3); // just long enough for the contrail to catch up to me
+#else
     m_killSelfDelay   = 3; // just long enough for the contrail to catch up to me
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -627,7 +632,12 @@ void MissileAIUpdate::doKillState()
 			Real closeEnough = 1.0f;
 			if (curLoco)
 			{
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 16/12/2026 Close enough is one base frame of travel.
+				closeEnough = curLoco->getMaxSpeedForCondition(BODY_PRISTINE) * (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 				closeEnough = curLoco->getMaxSpeedForCondition(BODY_PRISTINE);
+#endif
 			}
 			Real distanceToTargetSq = ThePartitionManager->getDistanceSquared( getObject(), getGoalObject(), FROM_BOUNDINGSPHERE_3D);
 			//DEBUG_LOG(("Distance to target %f, closeEnough %f", sqrt(distanceToTargetSq), closeEnough));

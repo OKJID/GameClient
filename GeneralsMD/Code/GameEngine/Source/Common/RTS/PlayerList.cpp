@@ -140,6 +140,12 @@ void PlayerList::newGame()
 			continue;	// it's neutral, which we've already done, so skip it.
 
 		/// @todo The Player class should have a reset() method, instead of directly calling initFromDict() (MSB)
+		// GenOnline @bugfix arcticdolphin 28/11/2026 A map with more sides than player entries stops here instead of writing past the array.
+		if (m_playerCount >= MAX_PLAYER_COUNT)
+		{
+			DEBUG_CRASH(("Too many sides for %d players, skipping side %s", MAX_PLAYER_COUNT, pname.str()));
+			break;
+		}
 		Player* p = m_players[m_playerCount++];
 		p->initFromDict(d);
 
@@ -242,6 +248,7 @@ void PlayerList::init()
 		m_players[i]->init(nullptr);
 
 	std::fill(m_slotIndices, m_slotIndices + ARRAY_SIZE(m_slotIndices), -1);
+	std::fill(m_slotToPlayerIndices, m_slotToPlayerIndices + ARRAY_SIZE(m_slotToPlayerIndices), -1);
 
 	// call setLocalPlayer so that becomingLocalPlayer() gets called appropriately
 	setLocalPlayer(m_players[0]);
@@ -294,11 +301,7 @@ Team *PlayerList::validateTeam( AsciiString owner )
 {
 	// owner could be a player or team. first, check team names.
 	Team *t = TheTeamFactory->findTeam(owner);
-	if (t)
-	{
-		//DEBUG_LOG(("assigned obj %08lx to team %s",obj,owner.str()));
-	}
-	else
+	if (!t)
 	{
 		DEBUG_CRASH(("no team or player named %s could be found!", owner.str()));
 		t = getNeutralPlayer()->getDefaultTeam();
@@ -492,7 +495,18 @@ void PlayerList::setSlotIndex(Int playerIndex, Int slotIndex)
 {
 	if (playerIndex >= 0 && playerIndex < ARRAY_SIZE(m_slotIndices))
 	{
+		const Int oldSlotIndex = m_slotIndices[playerIndex];
+		if (oldSlotIndex >= 0 && oldSlotIndex < ARRAY_SIZE(m_slotToPlayerIndices))
+		{
+			m_slotToPlayerIndices[oldSlotIndex] = -1;
+		}
+
 		m_slotIndices[playerIndex] = slotIndex;
+
+		if (slotIndex >= 0 && slotIndex < ARRAY_SIZE(m_slotToPlayerIndices))
+		{
+			m_slotToPlayerIndices[slotIndex] = playerIndex;
+		}
 	}
 }
 
@@ -505,6 +519,29 @@ Int PlayerList::getSlotIndex(Int playerIndex) const
 	}
 
 	return -1;
+}
+
+//-----------------------------------------------------------------------------
+Int PlayerList::getPlayerIndexFromSlotIndex(Int slotIndex) const
+{
+	if (slotIndex >= 0 && slotIndex < ARRAY_SIZE(m_slotToPlayerIndices))
+	{
+		return m_slotToPlayerIndices[slotIndex];
+	}
+
+	return -1;
+}
+
+//-----------------------------------------------------------------------------
+Player *PlayerList::getPlayerFromSlotIndex(Int slotIndex) const
+{
+	const Int playerIndex = getPlayerIndexFromSlotIndex(slotIndex);
+	if (playerIndex >= 0 && playerIndex < m_playerCount)
+	{
+		return m_players[playerIndex];
+	}
+
+	return nullptr;
 }
 
 //-----------------------------------------------------------------------------

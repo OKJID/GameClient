@@ -1,13 +1,18 @@
 // MacOSGameEngine.mm — macOS game engine following Win32GameEngine structure
 //
-// 10 of 12 factory methods are identical to Win32GameEngine.
-// Only LocalFileSystem, ArchiveFileSystem, WebBrowser, and AudioManager differ.
+// Only LocalFileSystem, ArchiveFileSystem, and AudioManager differ.
 
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
 
 #include "MacOSGameEngine.h"
 #include "MacOSCrashTrail.h"
+#include "MacOSHostServices.h"
+#include "MacOSHotkeyApply.h"
+#include "MacOSHotkeyDump.h"
+#include "MacOSHotkeyExport.h"
+#include "MacOSHotkeyImport.h"
+#include "MacOSInstallPaths.h"
 
 #include "Utility/time_compat.h"
 
@@ -26,7 +31,6 @@ extern MacOSMouse *TheMacOSMouse;
 #include "W3DDevice/Common/W3DRadar.h"
 #include "Common/Radar.h"
 #include "Common/GameAudio.h"
-#include "W3DDevice/GameClient/W3DWebBrowser.h"
 #include "GameClient/ParticleSys.h"
 #include "GameNetwork/NetworkInterface.h"
 #include "GameClient/IMEManager.h"
@@ -34,202 +38,28 @@ extern MacOSMouse *TheMacOSMouse;
 #include "GameClient/WindowLayout.h"
 #include "GameLogic/GameLogic.h"
 #include "Common/GlobalData.h"
+#include "Common/System/NativeFileSystem.h"
+#include "GameClient/Display.h"
+#include "GameClient/GameText.h"
+#include "Common/OptionPreferences.h"
+#include "MacOSRichMessageBox.h"
 
 extern HWND ApplicationHWnd;
 
 #include "../System/MacOSLocalFileSystem.h"
-#include "StdDevice/Common/StdBIGFileSystem.h"
+#include "../Utils/MacDebug.h"
+#include "Common/BIGFileSystem.h"
 #include <unistd.h>
 #include <strings.h>
 #include <cerrno>
+#include <algorithm>
+#include <mach/mach.h>
 
 #include "GameNetwork/LANAPICallbacks.h"
-#if defined(RTS_ZEROHOUR)
-#include "GameNetwork/GeneralsOnline/OnlineServices_Init.h"
-#endif
 #include "../Audio/MacOSAudioManager.h"
 
 extern DWORD TheMessageTime;
-
-static NSString* const InstallPathBookmarkKey = @"GeneralsInstallPathBookmark";
-
-// macOS denies reads under ~/Documents, ~/Desktop and ~/Downloads until the user approves them.
-// A denied prompt is never shown again, so the game has to say what happened and offer a way out.
-static bool InstallPathAccessDenied(const std::string& path)
-{
-	if (path.empty()) {
-		return false;
-	}
-
-	if (access(path.c_str(), R_OK | X_OK) == 0) {
-		return false;
-	}
-
-	return errno == EACCES || errno == EPERM;
-}
-
-// A security scoped bookmark keeps the folder the user picked readable across restarts,
-// which a plain path cannot do once TCC is involved.
-static bool StartAccessingBookmarkedInstallPath(const std::string& path)
-{
-	NSData* bookmark = [[NSUserDefaults standardUserDefaults] dataForKey:InstallPathBookmarkKey];
-	if (bookmark == nil) {
-		return false;
-	}
-
-	BOOL stale = NO;
-	NSError* error = nil;
-	NSURL* url = [NSURL URLByResolvingBookmarkData:bookmark
-										   options:NSURLBookmarkResolutionWithSecurityScope
-									 relativeToURL:nil
-							   bookmarkDataIsStale:&stale
-											 error:&error];
-
-	if (url == nil || error != nil) {
-		return false;
-	}
-
-	if (!path.empty() && strcmp([[url path] UTF8String], path.c_str()) != 0) {
-		return false;
-	}
-
-	return [url startAccessingSecurityScopedResource] == YES;
-}
-
-static void SaveInstallPathBookmark(NSURL* url)
-{
-	NSError* error = nil;
-	NSData* bookmark = [url bookmarkDataWithOptions:NSURLBookmarkCreationWithSecurityScope
-					 includingResourceValuesForKeys:nil
-									  relativeToURL:nil
-											  error:&error];
-
-	if (bookmark == nil || error != nil) {
-		return;
-	}
-
-	[[NSUserDefaults standardUserDefaults] setObject:bookmark forKey:InstallPathBookmarkKey];
-}
-
-static std::string AskUserForInstallPath(const std::string& deniedPath)
-{
-	NSAlert* alert = [[NSAlert alloc] init];
-	[alert setMessageText:@"No access to the game folder"];
-	[alert setInformativeText:[NSString stringWithFormat:
-		@"macOS blocked reading:\n%s\n\nChoose the folder to grant access, or open System Settings "
-		 "> Privacy & Security > Files and Folders and enable it there.",
-		deniedPath.c_str()]];
-	[alert addButtonWithTitle:@"Choose Folder…"];
-	[alert addButtonWithTitle:@"Open Settings"];
-	[alert addButtonWithTitle:@"Quit"];
-
-	const NSModalResponse choice = [alert runModal];
-
-	if (choice == NSAlertSecondButtonReturn) {
-		[[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:
-			@"x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders"]];
-		return std::string();
-	}
-
-	if (choice != NSAlertFirstButtonReturn) {
-		return std::string();
-	}
-
-	NSOpenPanel* panel = [NSOpenPanel openPanel];
-	[panel setCanChooseFiles:NO];
-	[panel setCanChooseDirectories:YES];
-	[panel setAllowsMultipleSelection:NO];
-	[panel setMessage:@"Select the folder that contains the Generals installations"];
-
-	if (!deniedPath.empty()) {
-		[panel setDirectoryURL:[NSURL fileURLWithPath:[NSString stringWithUTF8String:deniedPath.c_str()]]];
-	}
-
-	if ([panel runModal] != NSModalResponseOK) {
-		return std::string();
-	}
-
-	NSURL* picked = [panel URL];
-	if (picked == nil) {
-		return std::string();
-	}
-
-	[picked startAccessingSecurityScopedResource];
-	SaveInstallPathBookmark(picked);
-
-	return std::string([[picked path] UTF8String]);
-}
-
-static bool DetectGameModes(const std::string& rootPath, std::string& outZH, std::string& outBase)
-{
-	std::error_code ec;
-	auto rootIter = std::filesystem::directory_iterator(rootPath, ec);
-	if (ec) {
-		printf("DetectGameModes - failed to scan: '%s' (%s)\n", rootPath.c_str(), ec.message().c_str());
-		fflush(stdout);
-		return false;
-	}
-
-	for (auto it = rootIter; it != std::filesystem::directory_iterator(); ) {
-		const std::filesystem::directory_entry& entry = *it;
-
-		std::error_code statEc;
-		if (!entry.is_directory(statEc) || statEc) {
-			it.increment(ec);
-			if (ec) {
-				break;
-			}
-			continue;
-		}
-
-		bool hasINIZH = false;
-		bool hasINI = false;
-		std::string subdir = entry.path().string();
-
-		auto subIter = std::filesystem::directory_iterator(subdir, ec);
-
-		for (auto subIt = subIter; !ec && subIt != std::filesystem::directory_iterator(); ) {
-			std::error_code subStatEc;
-			if (!subIt->is_directory(subStatEc) && !subStatEc) {
-				std::string name = subIt->path().filename().string();
-				if (strcasecmp(name.c_str(), "INIZH.big") == 0) { hasINIZH = true; }
-				if (strcasecmp(name.c_str(), "INI.big") == 0) { hasINI = true; }
-			}
-
-			std::error_code subIterEc;
-			subIt.increment(subIterEc);
-			if (subIterEc) {
-				break;
-			}
-		}
-
-		ec.clear();
-
-		if (hasINIZH && outZH.empty()) {
-			outZH = subdir;
-		}
-		if (hasINI && outBase.empty()) {
-			outBase = subdir;
-		}
-
-		it.increment(ec);
-		if (ec) {
-			break;
-		}
-	}
-
-	printf("DetectGameModes - ZH: '%s', Base: '%s'\n",
-		outZH.empty() ? "(not found)" : outZH.c_str(),
-		outBase.empty() ? "(not found)" : outBase.c_str());
-	fflush(stdout);
-
-	// Each build only needs its own install; the other game may not be present at all.
-#if defined(RTS_GENERALS)
-	return !outBase.empty();
-#else
-	return !outZH.empty();
-#endif
-}
+extern "C" bool MacOS_ToggleFullscreen();
 
 static const char* GameModeName(GameMode mode)
 {
@@ -297,6 +127,204 @@ private:
 
 static GameStateTrail s_gameStateTrail;
 
+static const char* ThermalStateName(NSProcessInfoThermalState state)
+{
+	switch (state) {
+		case NSProcessInfoThermalStateNominal: return "nominal";
+		case NSProcessInfoThermalStateFair: return "fair";
+		case NSProcessInfoThermalStateSerious: return "serious";
+		case NSProcessInfoThermalStateCritical: return "critical";
+	}
+	return "unknown";
+}
+
+static unsigned long long PhysicalFootprintMB()
+{
+	task_vm_info_data_t info;
+	mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+	if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) != KERN_SUCCESS) {
+		return 0;
+	}
+
+	return info.phys_footprint / (1024 * 1024);
+}
+
+class FramePaceTrail
+{
+public:
+	void update()
+	{
+		const double now = CACurrentMediaTime();
+		if (m_minuteStart == 0.0) {
+			startMinute(now);
+			return;
+		}
+
+		recordFrame(now);
+
+		if (now - m_secondStart >= 1.0) {
+			closeSecond(now);
+		}
+
+		if (now - m_minuteStart >= 60.0) {
+			logMinute(now);
+			startMinute(now);
+		}
+	}
+
+private:
+	void startMinute(double now)
+	{
+		m_minuteStart = now;
+		m_secondStart = now;
+		m_lastFrame = now;
+		m_framesThisSecond = 0;
+		m_framesThisMinute = 0;
+		m_minSecondFps = -1.0;
+		m_maxFrameSeconds = 0.0;
+		m_logicFrameAtMinuteStart = currentLogicFrame();
+	}
+
+	void recordFrame(double now)
+	{
+		m_maxFrameSeconds = std::max(m_maxFrameSeconds, now - m_lastFrame);
+		m_lastFrame = now;
+		++m_framesThisSecond;
+		++m_framesThisMinute;
+	}
+
+	void closeSecond(double now)
+	{
+		const double secondFps = m_framesThisSecond / (now - m_secondStart);
+		if (m_minSecondFps < 0.0 || secondFps < m_minSecondFps) {
+			m_minSecondFps = secondFps;
+		}
+
+		m_framesThisSecond = 0;
+		m_secondStart = now;
+		logThermalChange();
+		logDisplayChange();
+	}
+
+	void logMinute(double now)
+	{
+		NSProcessInfo* processInfo = [NSProcessInfo processInfo];
+		DEBUG_PERF_MAC(("minute fps avg=%.1f min1s=%.1f maxFrameMs=%.1f logicFrames=%u thermal=%s lowPower=%d footprintMB=%llu mode=%s",
+			m_framesThisMinute / (now - m_minuteStart),
+			m_minSecondFps,
+			m_maxFrameSeconds * 1000.0,
+			logicFramesThisMinute(),
+			ThermalStateName(processInfo.thermalState),
+			processInfo.isLowPowerModeEnabled ? 1 : 0,
+			PhysicalFootprintMB(),
+			TheGameLogic != nullptr ? GameModeName(TheGameLogic->getGameMode()) : "none"));
+	}
+
+	void logThermalChange()
+	{
+		NSProcessInfo* processInfo = [NSProcessInfo processInfo];
+		const NSProcessInfoThermalState state = processInfo.thermalState;
+		if (state == m_thermalState) {
+			return;
+		}
+
+		m_thermalState = state;
+		DEBUG_PERF_MAC(("thermal=%s lowPower=%d logicFrame=%u",
+			ThermalStateName(state),
+			processInfo.isLowPowerModeEnabled ? 1 : 0,
+			currentLogicFrame()));
+	}
+
+	void logDisplayChange()
+	{
+		char description[256];
+		describeDisplay(description, sizeof(description));
+		if (m_display == description) {
+			return;
+		}
+
+		m_display = description;
+		DEBUG_PERF_MAC(("display %s", description));
+	}
+
+	static void describeDisplay(char* buffer, size_t size)
+	{
+		NSWindow* window = (__bridge NSWindow*)ApplicationHWnd;
+		NSScreen* screen = window != nil ? window.screen : nil;
+		if (screen == nil || TheDisplay == nullptr) {
+			snprintf(buffer, size, "(none)");
+			return;
+		}
+
+		snprintf(buffer, size, "screen=\"%s\" points=%.0fx%.0f scale=%.0f maxHz=%ld render=%dx%d windowed=%d",
+			screen.localizedName.UTF8String,
+			screen.frame.size.width,
+			screen.frame.size.height,
+			screen.backingScaleFactor,
+			(long)screen.maximumFramesPerSecond,
+			TheDisplay->getWidth(),
+			TheDisplay->getHeight(),
+			TheDisplay->getWindowed() ? 1 : 0);
+	}
+
+	UnsignedInt logicFramesThisMinute() const
+	{
+		const UnsignedInt frame = currentLogicFrame();
+		if (frame < m_logicFrameAtMinuteStart) {
+			return frame;
+		}
+
+		return frame - m_logicFrameAtMinuteStart;
+	}
+
+	static UnsignedInt currentLogicFrame()
+	{
+		return TheGameLogic != nullptr ? TheGameLogic->getFrame() : 0;
+	}
+
+	double m_minuteStart = 0.0;
+	double m_secondStart = 0.0;
+	double m_lastFrame = 0.0;
+	double m_minSecondFps = -1.0;
+	double m_maxFrameSeconds = 0.0;
+	int m_framesThisSecond = 0;
+	int m_framesThisMinute = 0;
+	UnsignedInt m_logicFrameAtMinuteStart = 0;
+	NSProcessInfoThermalState m_thermalState = (NSProcessInfoThermalState)-1;
+	std::string m_display;
+};
+
+static FramePaceTrail s_framePaceTrail;
+
+class SavedFullscreenRestore
+{
+public:
+	void restoreOnFirstFrame()
+	{
+		if (m_isDone) {
+			return;
+		}
+
+		m_isDone = true;
+
+		if (TheDisplay == nullptr || !TheDisplay->getWindowed()) {
+			return;
+		}
+
+		if (!OptionPreferences().getMacFullscreen()) {
+			return;
+		}
+
+		DEBUG_INFO_MAC(("FULLSCREEN: Options.ini has MacFullscreen = yes, entering full screen on startup"));
+		MacOS_ToggleFullscreen();
+	}
+
+private:
+	bool m_isDone = false;
+};
+
+static SavedFullscreenRestore s_savedFullscreenRestore;
+
 // ── Constructor/Destructor (mirrors Win32GameEngine) ──
 
 MacOSGameEngine::MacOSGameEngine()
@@ -311,78 +339,31 @@ MacOSGameEngine::~MacOSGameEngine()
 
 void MacOSGameEngine::init()
 {
-	const char* rootPathEnv = getenv("GENERALS_INSTALL_PATH");
-	std::string rootPath = rootPathEnv != nullptr ? rootPathEnv : "";
-
-	if (!rootPath.empty()) {
-		StartAccessingBookmarkedInstallPath(rootPath);
-
-		if (InstallPathAccessDenied(rootPath)) {
-			printf("MacOSGameEngine::init - access denied: '%s'\n", rootPath.c_str());
-			fflush(stdout);
-
-			const std::string picked = AskUserForInstallPath(rootPath);
-			if (picked.empty()) {
-				printf("MacOSGameEngine::init - no readable install path, aborting startup\n");
-				fflush(stdout);
-				exit(1);
-			}
-
-			rootPath = picked;
-			setenv("GENERALS_INSTALL_PATH", rootPath.c_str(), 1);
-		}
-	}
-
-	if (!rootPath.empty()) {
-		std::string zhPath, basePath;
-		if (!DetectGameModes(rootPath, zhPath, basePath)) {
-			// Continuing without a CWD sends the archive scan across the whole file system.
-			NSAlert* alert = [[NSAlert alloc] init];
-			[alert setMessageText:@"Game installation not found"];
-			[alert setInformativeText:[NSString stringWithFormat:
-				@"No Generals installation was found in:\n%s", rootPath.c_str()]];
-			[alert runModal];
-
-			printf("MacOSGameEngine::init - no installation under '%s', aborting startup\n", rootPath.c_str());
-			fflush(stdout);
-			exit(1);
-		}
-
-		{
-#if defined(RTS_GENERALS)
-			const std::string& gamePath = basePath;
-			const char* gameName = "Generals";
-#else
-			const std::string& gamePath = zhPath;
-			const char* gameName = "Zero Hour";
-#endif
-			if (chdir(gamePath.c_str()) != 0) {
-				printf("MacOSGameEngine::init - chdir FAILED: '%s', aborting startup\n", gamePath.c_str());
-				fflush(stdout);
-				exit(1);
-			}
-
-			printf("MacOSGameEngine::init - CWD set to %s: '%s'\n", gameName, gamePath.c_str());
-			fflush(stdout);
-
-			// The file system only ever scans the running game's own install: loose files
-			// from the other game would shadow its archives and crash INI parsing on enums
-			// that this executable does not know.
-			setenv("GENERALS_ACTIVE_INSTALL_PATH", gamePath.c_str(), 1);
-
-			if (!zhPath.empty()) {
-				setenv("GENERALS_ZH_INSTALL_PATH", zhPath.c_str(), 1);
-			}
-
-			if (!basePath.empty()) {
-				setenv("GENERALS_BASE_INSTALL_PATH", basePath.c_str(), 1);
-				printf("MacOSGameEngine::init - Base path: '%s'\n", basePath.c_str());
-				fflush(stdout);
-			}
-		}
-	}
+	MacOS_PrepareInstallPaths();
 
 	GameEngine::init();
+
+	const char* hotkeyEditPath = MacOS_GetCommandLineValue(MacOSHotkeyApply::kFlag);
+	const char* hotkeyDumpPath = MacOS_GetCommandLineValue(MacOSHotkeyDump::kFlag);
+	const char* hotkeyImportPath = MacOS_GetCommandLineValue(MacOSHotkeyImport::kFlag);
+	const char* hotkeyPresetPath = MacOS_GetCommandLineValue(MacOSHotkeyImport::kOutputFlag);
+	const char* hotkeyExportPath = MacOS_GetCommandLineValue(MacOSHotkeyExport::kFlag);
+	if (hotkeyEditPath == nullptr && hotkeyDumpPath == nullptr && hotkeyImportPath == nullptr && hotkeyExportPath == nullptr)
+		return;
+
+	if (hotkeyImportPath != nullptr && hotkeyPresetPath != nullptr)
+		MacOSHotkeyImport::write(NativeFileSystem::get_engine_path(hotkeyImportPath), NativeFileSystem::get_engine_path(hotkeyPresetPath));
+
+	if (hotkeyExportPath != nullptr)
+		MacOSHotkeyExport::write(NativeFileSystem::get_engine_path(hotkeyExportPath));
+
+	if (hotkeyEditPath != nullptr)
+		MacOSHotkeyApply::apply(NativeFileSystem::get_engine_path(hotkeyEditPath));
+
+	if (hotkeyDumpPath != nullptr)
+		MacOSHotkeyDump::write(NativeFileSystem::get_engine_path(hotkeyDumpPath));
+
+	setQuitting(TRUE);
 }
 
 void MacOSGameEngine::reset()
@@ -400,8 +381,10 @@ void MacOSGameEngine::update()
 {
 	@autoreleasepool {
 		serviceWindowsOS();
+		s_savedFullscreenRestore.restoreOnFirstFrame();
 		GameEngine::update();
 		s_gameStateTrail.update();
+		s_framePaceTrail.update();
 	}
 }
 
@@ -416,6 +399,97 @@ static bool IsInsideContentView(NSEvent* event)
 	const NSPoint location = [contentView convertPoint:[event locationInWindow] fromView:nil];
 	return NSPointInRect(location, contentView.bounds);
 }
+
+class FullscreenExitHint
+{
+public:
+	void show()
+	{
+		close();
+
+		if (TheDisplay == nullptr || TheDisplay->getWindowed() || TheGameText == nullptr) {
+			return;
+		}
+
+		m_box.show(
+			TheGameText->fetchOrSubstitute("GUI:MacFullscreenHintTitle", L"Full Screen"),
+			TheGameText->fetchOrSubstitute("GUI:MacFullscreenHintBody",
+				L"To return to windowed mode, press\n"
+				L"{gold}**Control + Command + F**{/}  (⌃⌘F)\n\n"
+				L"**Command + Tab** (⌘⇥) does not work in full screen mode."));
+	}
+
+	void close()
+	{
+		m_box.close();
+	}
+
+private:
+	MacOSRichMessageBox m_box;
+};
+
+static FullscreenExitHint s_fullscreenExitHint;
+
+extern "C" void MacOS_ToggleFullscreenWithHint()
+{
+	if (TheDisplay == nullptr) {
+		return;
+	}
+
+	s_fullscreenExitHint.close();
+	MacOS_ToggleFullscreen();
+	s_fullscreenExitHint.show();
+}
+
+class FullscreenShortcut
+{
+public:
+	bool consume(NSEvent* event)
+	{
+		const NSEventType type = [event type];
+		if (type != NSEventTypeKeyDown && type != NSEventTypeKeyUp) {
+			return false;
+		}
+
+		if ([event keyCode] != FKeyCode) {
+			return false;
+		}
+
+		if (type == NSEventTypeKeyUp) {
+			return releaseHeldKey();
+		}
+
+		if (!hasShortcutModifiers([event modifierFlags])) {
+			return false;
+		}
+
+		m_isKeyHeld = true;
+		if (![event isARepeat]) {
+			MacOS_ToggleFullscreenWithHint();
+		}
+		return true;
+	}
+
+private:
+	bool releaseHeldKey()
+	{
+		const bool wasHeld = m_isKeyHeld;
+		m_isKeyHeld = false;
+		return wasHeld;
+	}
+
+	static bool hasShortcutModifiers(NSEventModifierFlags flags)
+	{
+		const NSEventModifierFlags shortcutFlags = NSEventModifierFlagControl | NSEventModifierFlagCommand;
+		const NSEventModifierFlags consideredFlags = shortcutFlags | NSEventModifierFlagOption | NSEventModifierFlagShift;
+		return (flags & consideredFlags) == shortcutFlags;
+	}
+
+	static const unsigned short FKeyCode = 3;
+	bool m_isKeyHeld = false;
+};
+
+static FullscreenShortcut s_fullscreenShortcut;
 
 // ── serviceWindowsOS() mirrors Win32GameEngine lines 140-175 ──
 // NSEvent polling replaces PeekMessage/GetMessage/DispatchMessage
@@ -435,6 +509,9 @@ void MacOSGameEngine::serviceWindowsOS()
 			unsigned int timeMs = timeGetTime();
 			TheMessageTime = timeMs;
 			NSEventType type = [event type];
+			if (s_fullscreenShortcut.consume(event)) {
+				continue;
+			}
 			
 			if (type == NSEventTypeKeyDown || type == NSEventTypeKeyUp) {
 				if (TheMacOSKeyboard) {
@@ -584,8 +661,7 @@ ParticleSystemManager* MacOSGameEngine::createParticleSystemManager(Bool dummy)
 // ── macOS-specific factories ──
 
 LocalFileSystem* MacOSGameEngine::createLocalFileSystem() { return NEW MacOSLocalFileSystem; }
-ArchiveFileSystem* MacOSGameEngine::createArchiveFileSystem() { return NEW StdBIGFileSystem; }
-WebBrowser* MacOSGameEngine::createWebBrowser() { return nullptr; }
+ArchiveFileSystem* MacOSGameEngine::createArchiveFileSystem() { return NEW BIGFileSystem; }
 class MacOSAudioManagerDummy : public MacOSAudioManager
 {
 public:
@@ -620,7 +696,6 @@ public:
 	virtual void adjustVolumeOfPlayingAudio(AsciiString eventName, Real newVolume) override {}
 	virtual void removePlayingAudio(AsciiString eventName) override {}
 	virtual void removeAllDisabledAudio() override {}
-	virtual Bool has3DSensitiveStreamsPlaying() const override { return FALSE; }
 	virtual void* getHandleForBink() override { return nullptr; }
 	virtual void releaseHandleForBink() override {}
 	virtual void friend_forcePlayAudioEventRTS(const AudioEventRTS* eventToPlay) override {}

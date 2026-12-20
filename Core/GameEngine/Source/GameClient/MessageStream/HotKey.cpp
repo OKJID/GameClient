@@ -52,7 +52,6 @@
 //-----------------------------------------------------------------------------
 #include "GameClient/HotKey.h"
 #include "GameClient/KeyDefs.h"
-#include "GameClient/MetaEvent.h"
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/Keyboard.h"
@@ -76,44 +75,24 @@ GameMessageDisposition HotKeyTranslator::translateGameMessage(const GameMessage 
 
 	if ( t == GameMessage::MSG_RAW_KEY_UP)
 	{
-
-		//char key = msg->getArgument(0)->integer;
-		Int keyState = msg->getArgument(1)->integer;
-
-		// for our purposes here, we don't care to distinguish between right and left keys,
-		// so just fudge a little to simplify things.
-		Int newModState = 0;
-
-		if( keyState & KEY_STATE_CONTROL )
-		{
-			newModState |= CTRL;
-		}
-
-		if( keyState & KEY_STATE_SHIFT )
-		{
-			newModState |= SHIFT;
-		}
-
-		if( keyState & KEY_STATE_ALT )
-		{
-			newModState |= ALT;
-		}
-		if(newModState != 0)
+		const KeyDefType key = (KeyDefType)msg->getArgument(0)->integer;
+		const KeyState keyState = (KeyState)msg->getArgument(1)->integer;
+		if( keyState & KEY_STATE_MODIFIERS )
 			return disp;
+
 #ifdef __APPLE__
 		{
 			static const Bool s_wasdMapScroll = OptionPreferences().getWASDMapScroll();
 			if (s_wasdMapScroll && !(TheShell && TheShell->isShellActive()))
 			{
-				const Int keyCode = msg->getArgument(0)->integer;
-				if (keyCode == KEY_W || keyCode == KEY_A || keyCode == KEY_S || keyCode == KEY_D)
+				if (key == KEY_W || key == KEY_A || key == KEY_S || key == KEY_D)
 					return disp;
 			}
 		}
 #endif
-		WideChar key = TheKeyboard->getPrintableKey((KeyDefType)msg->getArgument(0)->integer, 0);
+		WideChar printableKey = TheKeyboard->getPrintableKey(key, 0);
 		UnicodeString uKey;
-		uKey.concat(key);
+		uKey.concat(printableKey);
 		AsciiString aKey;
 		aKey.translate(uKey);
 		if(TheHotKeyManager && TheHotKeyManager->executeHotKey(aKey))

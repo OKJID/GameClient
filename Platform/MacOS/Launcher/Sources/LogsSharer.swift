@@ -8,26 +8,30 @@ enum LogsSharer {
     static let crashReportNames = ["MacCrash.txt", "MacCrash.txt.bak", "MacCrash.txt.bak2", "MacCrash.txt.bak3"]
 
     private static func candidateLogs(in base: URL) -> [URL] {
-        [
+        let worldBuilderPrefix = CrashSource.worldBuilder.fileNamePrefix
+        return [
             base.appendingPathComponent("MacDebug.txt"),
-            base.appendingPathComponent("GeneralsOnlineData/GeneralsOnline.log")
+            base.appendingPathComponent("GeneralsOnlineData/logs/genonline_zerohour.log"),
+            base.appendingPathComponent("GeneralsOnlineData/logs/genonline_generals.log"),
+            base.appendingPathComponent(worldBuilderPrefix + "MacDebug.txt")
         ] + crashReportNames.map { base.appendingPathComponent($0) }
+          + crashReportNames.map { base.appendingPathComponent(worldBuilderPrefix + $0) }
     }
 
     static func existingLogs(in base: URL) -> [URL] {
         candidateLogs(in: base).filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
-    static func existingCrashReports(in base: URL) -> [URL] {
+    static func existingCrashReports(in base: URL, prefix: String) -> [URL] {
         crashReportNames
-            .map { base.appendingPathComponent($0) }
+            .map { base.appendingPathComponent(prefix + $0) }
             .filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
-    static func share() {
+    static func share(onProblem: @escaping (String) -> Void) {
         let files = existingLogs(in: GameProfile.current.userDataDirURL)
         if files.isEmpty {
-            presentAlert(L10n.settings.shareLogsNone)
+            onProblem(L10n.settings.shareLogsNone)
             return
         }
 
@@ -35,7 +39,7 @@ enum LogsSharer {
             let zipURL = makeZip(of: files, prefix: GameProfile.current.logsArchivePrefix)
             DispatchQueue.main.async {
                 guard let zipURL = zipURL else {
-                    presentAlert(L10n.settings.shareLogsFailed)
+                    onProblem(L10n.settings.shareLogsFailed)
                     return
                 }
                 openTelegram()
@@ -81,12 +85,5 @@ enum LogsSharer {
             return nil
         }
         return zipURL
-    }
-
-    private static func presentAlert(_ message: String) {
-        let alert = NSAlert()
-        alert.messageText = L10n.settings.shareLogs
-        alert.informativeText = message
-        alert.runModal()
     }
 }

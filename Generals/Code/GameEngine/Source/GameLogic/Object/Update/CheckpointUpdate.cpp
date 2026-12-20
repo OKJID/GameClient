@@ -52,7 +52,12 @@ m_maxMinorRadius(0)
 	m_maxMinorRadius = getObject()->getGeometryInfo().getMinorRadius();
 
 	// bias a random amount so everyone doesn't spike at once
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The random delay keeps the retail base frame steps.
+	m_enemyScanDelay += GameLogicRandomFramesInBaseFrames(0, getCheckpointUpdateModuleData()->m_enemyScanDelayTime);
+#else
 	m_enemyScanDelay += GameLogicRandomValue(0, getCheckpointUpdateModuleData()->m_enemyScanDelayTime);
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -152,6 +157,18 @@ UpdateSleepTime CheckpointUpdate::update()
 		// THis method is more accidental than above, but it works for an unimportant thing like checkpoint
 		Real radius = geom.getMinorRadius();
 
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 16/12/2026 The gate radius steps by 0.333 per base frame.
+		const Real step = 0.333f / (Real)LOGICFRAMES_PER_BASEFRAME;
+		if ( open )
+		{
+			if ( radius > 0 ) geom.setMinorRadius( radius - step );
+		}
+		else //closed
+		{
+			if ( radius < m_maxMinorRadius ) geom.setMinorRadius( radius + step );
+		}
+#else
 		if ( open )
 		{
 			if ( radius > 0 ) geom.setMinorRadius( radius - 0.333f );
@@ -160,6 +177,7 @@ UpdateSleepTime CheckpointUpdate::update()
 		{
 			if ( radius < m_maxMinorRadius ) geom.setMinorRadius( radius + 0.333f );
 		}
+#endif
 
 
 		obj->setGeometryInfo( geom );

@@ -18,8 +18,6 @@
 #include "WW3D2/statistics.h"
 #include "WW3D2/textureloader.h"
 #include "WW3D2/missingtexture.h"
-#include "WWMath/pot.h"
-#include "WWLib/bound.h"
 #include "WW3D2/dx8vertexbuffer.h"
 #include "WW3D2/dx8indexbuffer.h"
 #include "WW3D2/sortingrenderer.h"
@@ -37,11 +35,14 @@
 #include "WWLib/ffactory.h"
 #include "WW3D2/assetmgr.h"
 
+#include <bit>
 #include <d3dx8core.h>
 
 #include "MetalDevice8.h"
 #include "MetalInterface8.h"
 #include "MetalSurface8.h"
+#include "MacOSNativeWindow.h"
+#include "MacOSSceneOverlay.h"
 #include "../Utils/MacDebug.h"
 
 // ── Constants (mirrors dx8wrapper.cpp lines 91-95) ──
@@ -162,7 +163,7 @@ bool DX8Wrapper::Init(void* hwnd, bool lite)
 	memset(&render_state,0,sizeof(RenderStateStruct));
 	memset(Shadow_Map,0,sizeof(ZTextureClass*)*MAX_SHADOW_MAPS);
 
-	_Hwnd = (HWND)hwnd;
+	_Hwnd = (HWND)MacOS_ResolveNativeWindow((HWND)hwnd);
 	_MainThreadID=ThreadClass::_Get_Current_Thread_ID();
 	CurRenderDevice = -1;
 	ResolutionWidth = DEFAULT_RESOLUTION_WIDTH;
@@ -326,7 +327,7 @@ bool DX8Wrapper::Create_Device()
 }
 
 void DX8Wrapper::Release_Device() {}
-bool DX8Wrapper::Reset_Device(bool reload_assets) { return true; }
+bool DX8Wrapper::Reset_Device(bool reload_assets, bool keep_textures) { return true; }
 // ── Enumerate_Devices (mirrors dx8wrapper.cpp lines 726-846) ──
 
 void DX8Wrapper::Enumerate_Devices()
@@ -405,8 +406,6 @@ void DX8Wrapper::Compute_Caps(WW3DFormat display_format)
 	delete CurrentCaps;
 	CurrentCaps = new DX8Caps(D3DInterface, D3DDevice, D3DFormat_To_WW3DFormat(DisplayFormat), CurrentAdapterIdentifier);
 }
-
-inline DWORD F2DW(float f) { return *((unsigned*)&f); }
 
 void DX8Wrapper::Set_Default_Global_Render_States()
 {
@@ -491,6 +490,27 @@ bool DX8Wrapper::Set_Render_Device(const char* dev_name, int width, int height, 
 	return false;
 }
 
+static int s_requestedWidth = 0;
+static int s_requestedHeight = 0;
+
+static CGFloat Back_Buffer_Scale(HWND hwnd)
+{
+	if (!MacOS_BackBufferUsesBackingScale()) return 1.0;
+	NSWindow* win = (__bridge NSWindow*)hwnd;
+	return win != nil ? win.backingScaleFactor : 1.0;
+}
+
+static int Back_Buffer_Pixels(HWND hwnd, int points)
+{
+	return (int)lround(points * Back_Buffer_Scale(hwnd));
+}
+
+static void Remember_Requested_Resolution(int width, int height)
+{
+	if (width != -1) s_requestedWidth = width;
+	if (height != -1) s_requestedHeight = height;
+}
+
 bool DX8Wrapper::Set_Render_Device(int dev, int width, int height, int bits, int windowed, bool resize_window, bool reset_device, bool restore_assets)
 {
 	WWASSERT(IsInitted);
@@ -503,8 +523,9 @@ bool DX8Wrapper::Set_Render_Device(int dev, int width, int height, int bits, int
 		CurRenderDevice = dev;
 	}
 
-	if (width != -1) ResolutionWidth = width;
-	if (height != -1) ResolutionHeight = height;
+	Remember_Requested_Resolution(width, height);
+	if (width != -1) ResolutionWidth = Back_Buffer_Pixels(_Hwnd, width);
+	if (height != -1) ResolutionHeight = Back_Buffer_Pixels(_Hwnd, height);
 
 	Render2DClass::Set_Screen_Resolution( RectClass( 0, 0, ResolutionWidth, ResolutionHeight ) );
 	DEBUG_RENDERING_MAC(("Set_Render_Device: res=%dx%d Render2D set", ResolutionWidth, ResolutionHeight));
@@ -579,6 +600,26 @@ extern "C" void MacOS_InitWindowedState(bool isWindowed, int xRes, int yRes) {
 	s_windowedHeight = yRes;
 }
 
+static NSApplicationPresentationOptions Fullscreen_Presentation_Options()
+{
+	NSApplicationPresentationOptions hiddenSystemChrome = NSApplicationPresentationHideDock | NSApplicationPresentationHideMenuBar;
+
+	if (@available(macOS 27.0, *)) {
+		return hiddenSystemChrome | NSApplicationPresentationDisableScreenCornerInteractions;
+	}
+
+	return hiddenSystemChrome | NSApplicationPresentationDisableProcessSwitching;
+}
+
+static NSWindowLevel Fullscreen_Window_Level()
+{
+	if ([NSApp isActive]) {
+		return NSMainMenuWindowLevel + 1;
+	}
+
+	return NSNormalWindowLevel;
+}
+
 bool DX8Wrapper::Toggle_Windowed() {
 	if (!_Hwnd) return false;
 
@@ -592,7 +633,7 @@ bool DX8Wrapper::Toggle_Windowed() {
 		s_windowedWidth = ResolutionWidth;
 		s_windowedHeight = ResolutionHeight;
 
-		NSApp.presentationOptions = NSApplicationPresentationHideDock | NSApplicationPresentationHideMenuBar;
+		NSApp.presentationOptions = Fullscreen_Presentation_Options();
 		[win setStyleMask:NSWindowStyleMaskBorderless];
 		
 		NSScreen* screen = [win screen] ?: [NSScreen mainScreen];
@@ -620,18 +661,43 @@ extern "C" bool MacOS_ToggleFullscreen() {
 	return true;
 }
 
+extern "C" void MacOS_SyncFullscreenWindowLevel() {
+	if (!_Hwnd || DX8Wrapper_IsWindowed) {
+		return;
+	}
+
+	NSWindow* win = (__bridge NSWindow*)_Hwnd;
+	[win setLevel:Fullscreen_Window_Level()];
+}
+
+static void Resize_Back_Buffer(HWND hwnd, int width, int height)
+{
+	NSWindow* win = (__bridge NSWindow*)hwnd;
+	if (win == nil) return;
+
+	NSView* contentView = win.contentView;
+	if (contentView.layer && [contentView.layer isKindOfClass:[CAMetalLayer class]]) {
+		CAMetalLayer* layer = (CAMetalLayer*)contentView.layer;
+		layer.drawableSize = CGSizeMake(width, height);
+	}
+	MacOS_UpdateMetalDeviceScreenSize(width, height);
+}
+
 bool DX8Wrapper::Set_Device_Resolution(int width, int height, int bits, int windowed, bool resize_window)
 {
 	if (D3DDevice != nullptr) {
+		Remember_Requested_Resolution(width, height);
 		if (width != -1) {
-			_PresentParameters.BackBufferWidth = ResolutionWidth = width;
+			_PresentParameters.BackBufferWidth = ResolutionWidth = Back_Buffer_Pixels(_Hwnd, width);
 		}
 		if (height != -1) {
-			_PresentParameters.BackBufferHeight = ResolutionHeight = height;
+			_PresentParameters.BackBufferHeight = ResolutionHeight = Back_Buffer_Pixels(_Hwnd, height);
 		}
 		// Mirrors Windows dx8wrapper.cpp line 1367-1369
 		if (resize_window) {
 			Resize_And_Position_Window();
+		} else {
+			Resize_Back_Buffer(_Hwnd, ResolutionWidth, ResolutionHeight);
 		}
 		return Reset_Device();
 	}
@@ -650,6 +716,7 @@ void DX8Wrapper::Resize_And_Position_Window()
 	NSWindow* win = (__bridge NSWindow*)_Hwnd;
 	NSView* contentView = win.contentView;
 	CGFloat bsf = win.backingScaleFactor;
+	const CGFloat backBufferScale = Back_Buffer_Scale(_Hwnd);
 
 	printf("[DX8Wrapper] Resize_And_Position_Window: IsWindowed=%d, requested %dx%d\n",
 	       IsWindowed, ResolutionWidth, ResolutionHeight);
@@ -659,10 +726,10 @@ void DX8Wrapper::Resize_And_Position_Window()
 
 	if (!IsWindowed) {
 		[win setFrame:screen.frame display:YES animate:NO];
-		[win setLevel:NSMainMenuWindowLevel + 1];
+		[win setLevel:Fullscreen_Window_Level()];
 	} else {
 		[win setLevel:NSNormalWindowLevel];
-		NSRect contentRect = NSMakeRect(0, 0, ResolutionWidth, ResolutionHeight);
+		NSRect contentRect = NSMakeRect(0, 0, ResolutionWidth / backBufferScale, ResolutionHeight / backBufferScale);
 		NSRect newFrame = [win frameRectForContentRect:contentRect];
 		NSRect visibleFrame = screen.visibleFrame;
 
@@ -686,15 +753,28 @@ void DX8Wrapper::Resize_And_Position_Window()
 		layer.contentsScale = bsf;
 		layer.contentsGravity = kCAGravityResizeAspect; 
 		CGSize logicalSize = win.contentView.bounds.size;
-		layer.drawableSize = CGSizeMake(logicalSize.width, logicalSize.height);
+		layer.drawableSize = CGSizeMake(logicalSize.width * backBufferScale, logicalSize.height * backBufferScale);
 	}
 
 	// 3. Update MetalDevice8 screen dimensions + depth texture + viewport (logical points)
 	CGSize logicalSize = win.contentView.bounds.size;
-	MacOS_UpdateMetalDeviceScreenSize((int)logicalSize.width, (int)logicalSize.height);
+	MacOS_UpdateMetalDeviceScreenSize((int)(logicalSize.width * backBufferScale), (int)(logicalSize.height * backBufferScale));
+}
+
+extern "C" void MacOS_RefreshBackBufferScale()
+{
+	if (!MacOS_BackBufferUsesBackingScale() || s_requestedWidth <= 0 || s_requestedHeight <= 0) return;
+	WW3D::Set_Device_Resolution(s_requestedWidth, s_requestedHeight, -1, -1, false);
 }
 
 // ── Scene / Frame (copied from dx8wrapper.cpp lines 1816-1984, DX8WebBrowser removed) ──
+
+static MacOSSceneOverlay s_sceneOverlay = nullptr;
+
+void MacOS_SetSceneOverlay(MacOSSceneOverlay overlay)
+{
+	s_sceneOverlay = overlay;
+}
 
 void DX8Wrapper::Begin_Scene()
 {
@@ -705,6 +785,11 @@ void DX8Wrapper::Begin_Scene()
 void DX8Wrapper::End_Scene(bool flip_frames)
 {
 	DX8_THREAD_ASSERT();
+
+	if (flip_frames && s_sceneOverlay != nullptr) {
+		s_sceneOverlay();
+	}
+
 	DX8CALL(EndScene());
 
 	if (flip_frames) {
@@ -1412,9 +1497,9 @@ void DX8Wrapper::Set_Light_Environment(LightEnvironmentClass* light_env)
 // ── Set_Gamma (mirrors dx8wrapper.cpp lines 3801-3848) ──
 void DX8Wrapper::Set_Gamma(float gamma, float bright, float contrast, bool calibrate, bool uselimit)
 {
-	gamma = Bound(gamma, 0.6f, 6.0f);
-	bright = Bound(bright, -0.5f, 0.5f);
-	contrast = Bound(contrast, 0.5f, 2.0f);
+	gamma = clamp(0.6f, gamma, 6.0f);
+	bright = clamp(-0.5f, bright, 0.5f);
+	contrast = clamp(0.5f, contrast, 2.0f);
 	float oo_gamma = 1.0f / gamma;
 
 	D3DGAMMARAMP ramp;
@@ -1430,10 +1515,10 @@ void DX8Wrapper::Set_Gamma(float gamma, float bright, float contrast, bool calib
 		float in, out;
 		in = i / 256.0f;
 		float x = in - limit;
-		x = Bound(x, 0.0f, 1.0f);
+		x = clamp(0.0f, x, 1.0f);
 		x = powf(x, oo_gamma);
 		out = contrast * x + bright;
-		out = Bound(out, 0.0f, 1.0f);
+		out = clamp(0.0f, out, 1.0f);
 		ramp.red[i] = (WORD)(out * 65535);
 		ramp.green[i] = (WORD)(out * 65535);
 		ramp.blue[i] = (WORD)(out * 65535);
@@ -1892,7 +1977,7 @@ TextureClass* DX8Wrapper::Create_Render_Target(int width, int height, WW3DFormat
 	if (height > 0 && height < width) {
 		poweroftwosize = height;
 	}
-	poweroftwosize = ::Find_POT(poweroftwosize);
+	poweroftwosize = std::bit_ceil(static_cast<unsigned int>(poweroftwosize));
 
 	if (poweroftwosize > dx8caps.MaxTextureWidth) {
 		poweroftwosize = dx8caps.MaxTextureWidth;
@@ -1934,7 +2019,7 @@ void DX8Wrapper::Create_Render_Target(int width, int height, WW3DFormat format, 
 	if (height > 0 && height < width) {
 		poweroftwosize = height;
 	}
-	poweroftwosize = ::Find_POT(poweroftwosize);
+	poweroftwosize = std::bit_ceil(static_cast<unsigned int>(poweroftwosize));
 
 	if (poweroftwosize > dx8caps.MaxTextureWidth) {
 		poweroftwosize = dx8caps.MaxTextureWidth;
@@ -2151,7 +2236,14 @@ void DX8Wrapper::Get_Device_Resolution(int& set_w, int& set_h, int& set_bits, bo
 	set_w = ResolutionWidth; set_h = ResolutionHeight; set_bits = BitDepth; set_windowed = IsWindowed;
 }
 void DX8Wrapper::Get_Render_Target_Resolution(int& set_w, int& set_h, int& set_bits, bool& set_windowed) {
-	set_w = ResolutionWidth; set_h = ResolutionHeight; set_bits = BitDepth; set_windowed = IsWindowed;
+	set_bits = BitDepth; set_windowed = IsWindowed;
+	if (CurrentRenderTarget != nullptr) {
+		D3DSURFACE_DESC info;
+		CurrentRenderTarget->GetDesc(&info);
+		set_w = info.Width; set_h = info.Height;
+		return;
+	}
+	set_w = ResolutionWidth; set_h = ResolutionHeight;
 }
 WW3DFormat DX8Wrapper::getBackBufferFormat() { return WW3D_FORMAT_A8R8G8B8; }
 bool DX8Wrapper::Has_Stencil()

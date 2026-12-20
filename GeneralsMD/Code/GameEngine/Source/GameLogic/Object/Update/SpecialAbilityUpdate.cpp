@@ -63,6 +63,11 @@
 #include "GameLogic/Module/StickyBombUpdate.h"
 #include "GameLogic/Module/StealthUpdate.h"
 #include "GameLogic/Module/ContainModule.h"
+#if defined(GENONLINE)
+#include "Common/LocalApiLive.h"
+#endif
+
+#include <Utility/algorithm_adapter.h>
 
 
 
@@ -819,7 +824,7 @@ Bool SpecialAbilityUpdate::isWithinStartAbilityRange() const
   //stopping.
   Real range = data->m_startAbilityRange;
   const Real UNDERSIZE = PATHFIND_CELL_SIZE_F * 0.25f;
-  range = __max( 0.0f, range - UNDERSIZE );
+  range = std::max( range - UNDERSIZE, 0.0f );
 
   if( m_withinStartAbilityRange )
   {
@@ -900,7 +905,7 @@ Bool SpecialAbilityUpdate::isWithinAbilityAbortRange() const
   //stopping.
   Real range = data->m_startAbilityRange;
   const Real UNDERSIZE = PATHFIND_CELL_SIZE_F * 0.25f;
-  range = __max( 0.0f, range - UNDERSIZE );
+  range = std::max( range - UNDERSIZE, 0.0f );
 
   Real fDistSquared = 0.0f;
   Object *target = nullptr;
@@ -1027,7 +1032,7 @@ void SpecialAbilityUpdate::startPreparation()
                                                    MAKE_MODELCONDITION_MASK( MODELCONDITION_RAISING_FLAG ) );
       Drawable* draw = getObject()->getDrawable();
       if (draw)
-          draw->setAnimationCompletionTime(data->m_preparationFrames);
+        draw->setAnimationCompletionTime(data->m_preparationFrames);
 
       //Warn the victim so he might have a chance to react!
       if( target && target->isLocallyViewed() )
@@ -1218,8 +1223,8 @@ Bool SpecialAbilityUpdate::continuePreparation()
 
           Real denominator = MAX(1, data->m_preparationFrames);
           Real increment = 1.0f - ((Real)m_prepFrames / denominator );
-#if defined(GENERALS_ONLINE) && defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-          m_captureFlashPhase += increment / (3.0f * GENERALS_ONLINE_HIGH_FPS_FRAME_MULTIPLIER);
+#if defined(GENONLINE)
+          m_captureFlashPhase += increment / (3.0f * LOGICFRAMES_PER_BASEFRAME);
 #else
           m_captureFlashPhase += increment / 3.0f;
 #endif
@@ -1479,6 +1484,17 @@ void SpecialAbilityUpdate::triggerAbilityEffect()
       }
 
       object->getControllingPlayer()->getAcademyStats()->recordBuildingCapture();
+#if defined(GENONLINE)
+
+      // success point for building-capture powers, excluded from SpecialPowerModule::triggerSpecialPower()
+      LocalApiLiveAbilityUse(
+        object->getControllingPlayer()->getPlayerIndex(),
+        spTemplate,
+        object->getTemplate(),
+        target->getTemplate(),
+        nullptr,
+        nullptr );
+#endif
       break;
     }
     case SPECIAL_BLACKLOTUS_STEAL_CASH_HACK:
@@ -1503,7 +1519,7 @@ void SpecialAbilityUpdate::triggerAbilityEffect()
         UnsignedInt desiredAmount = data->m_effectValue;
 #endif
         //Check to see if they have the cash, otherwise, take the remainder!
-        cash = min( desiredAmount, cash );
+        cash = std::min( cash, desiredAmount );
         if( cash > 0 )
         {
           //Steal the cash
@@ -1679,7 +1695,12 @@ Object* SpecialAbilityUpdate::createSpecialObject()
       PhysicsBehavior* specialObjectPhysics = specialObject->getPhysics();
       if (specialObjectPhysics)
       {
+#if defined(GENONLINE)
+        // GenOnline @bugfix arcticdolphin 16/12/2026 The pitch rate of the special object is an angle per base frame.
+        Real pitchRate = specialObjectPhysics->getCenterOfMassOffset() / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
         Real pitchRate = specialObjectPhysics->getCenterOfMassOffset();
+#endif
         specialObjectPhysics->setPitchRate( pitchRate );
         specialObjectPhysics->setAllowAirborneFriction( false );
       }

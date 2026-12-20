@@ -38,7 +38,7 @@ cmake --build build/macos
   │  Miles (APPLE) ────────┼──► milesstub INTERFACE    │
   │  Bink (APPLE) ─────────┼──► binkstub INTERFACE     │
   │  Win32 libs (APPLE) ───┼──► INTERFACE dummies      │
-  │  zlib (APPLE) ─────────┼──► System zlib            │
+  │  zlib (APPLE) ─────────┼──► vcpkg zlib             │
   │                       │                           │
   ├───────────────────────┼───────────────────────────┤
   │     TARGETS           │                           │
@@ -48,7 +48,7 @@ cmake --build build/macos
   │    Links: Metal, AppKit│    Input, Audio, Stubs    │
   │      QuartzCore        │                           │
   │                       │                           │
-  │  GeneralsOnlineZH ─────┼──► .app bundle            │
+  │  genonline_zerohour ───┼──► .app bundle            │
   │    Links: z_gameengine │                           │
   │      z_gameenginedevice│                           │
   │      macos_platform    │                           │
@@ -63,7 +63,7 @@ cmake --build build/macos
 | Target | Type | Output | Description |
 |:---|:---|:---|:---|
 | `macos_platform` | STATIC | `libmacos_platform.a` | All macOS-specific code |
-| `GeneralsOnlineZH` | EXECUTABLE | `.app` bundle | Zero Hour application |
+| `genonline_zerohour` | EXECUTABLE | `.app` bundle | Zero Hour application |
 | `z_gameengine` | STATIC | `libz_gameengine.a` | ZH engine library |
 | `z_gameenginedevice` | STATIC | `libz_gameenginedevice.a` | ZH device library |
 | `metal_bridge_tests` | EXECUTABLE | `Tests/metal_bridge_tests` | Metal bridge unit tests |
@@ -86,37 +86,40 @@ cmake --build build/macos
 
 ## Vendor Libraries
 
-| Library | Linking | Purpose |
-|:---|:---|:---|
-| `libcurl` | Dynamic (`.dylib`) | HTTP/WebSocket for Generals Online |
-| `GameNetworkingSockets` | Dynamic (`.dylib`) | P2P networking (Valve) |
-| `libsodium` | Dynamic (`.dylib`) | Cryptography (GNS dependency) |
-| `protobuf` | Dynamic (`.dylib`) | Serialization (GNS dependency) |
-| `OpenSSL` | Dynamic (`.dylib`) | TLS (GNS dependency) |
-| `nlohmann/json` | Header-only | JSON parsing |
-| `stb_image_write` | Header-only | Screenshot capture |
-| `miniupnpc` | Source | UPnP port forwarding |
+Third-party libraries come from vcpkg (`vcpkg.json`), the same manifest the Windows build uses.
 
-> **Note:** Dynamic libraries must be bundled into `GeneralsOnlineZH.app/Contents/Frameworks/`
-> for distribution. Use `dylibbundler` or equivalent to rewrite `@rpath` references.
+| Library | Source | Linking | Purpose |
+|:---|:---|:---|:---|
+| `curl` | vcpkg | Static | HTTP/WebSocket for Generals Online |
+| `GameNetworkingSockets` | vcpkg, `tintinhamans/GNS` registry | Static | P2P networking (ICE + WebRTC) |
+| `sentry-native` | vcpkg | Static | Error and crash reporting |
+| `zlib`, `stb` | vcpkg | Static / header-only | Compression, screenshot capture |
+| FFmpeg (Bink only) | `cmake/ffmpeg_bink.cmake` | Static | Bink video decoding; vcpkg's `ffmpeg` is excluded on macOS |
+| `nlohmann/json` | In tree | Header-only | JSON parsing |
+| `miniupnpc` | In tree | Source | UPnP port forwarding |
+
+---
+
+## EasyAntiCheat Plugin
+
+`Dependencies/eac_plugin/` is a private mirror of `GeneralsOnlineDevelopmentTeam/AntiCheatPlugin_EasyAntiCheat`
+(`Okladnoj/AntiCheatPlugin_EasyAntiCheat`, remote `god-team` for upstream merges), cloned by hand and ignored by git.
+The macOS port lives in `__APPLE__` / `if(APPLE)` blocks; on first configure it fetches the Mac EOS SDK into `EOS/`.
+
+| Switch | Where | Effect |
+|:---|:---|:---|
+| `GENERALS_ONLINE_MAC_EAC` | `NextGenMP_defines.h` | `0` (default): no anticheat plugin is loaded, online runs with `anticheat_id 0`. `1`: loads `Contents/MacOS/plugins/easyanticheat/easyanticheat.dylib`. |
+| `EAC_EOS_PRODUCT_ID`, `EAC_EOS_SANDBOX_ID`, `EAC_EOS_DEPLOYMENT_ID`, `EAC_EOS_CLIENT_ID`, `EAC_EOS_CLIENT_SECRET` | `-D` on configure or environment | The plugin is always built (`build/macos/eac_plugin/`). It and `libEOSSDK-Mac-Shipping.dylib` go into the bundle only when all five are set; otherwise both are removed from it. |
+
+`CMakeCache.txt` stores the credentials in plain text: never share the build directory.
 
 ---
 
 ## Preset Configuration
 
-`CMakePresets.json` defines the `macos` preset:
-
-```json
-{
-  "name": "macos",
-  "generator": "Ninja",
-  "binaryDir": "build/macos",
-  "cacheVariables": {
-    "CMAKE_BUILD_TYPE": "Debug",
-    "CMAKE_OSX_ARCHITECTURES": "arm64"
-  }
-}
-```
+The `macos` preset in `CMakePresets.json` builds Release with Ninja into `build/macos`, using the vcpkg toolchain
+(`$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake`) and the overlay triplet `triplets/arm64-osx-static.cmake`:
+static arm64 libraries built for the game's minimum macOS version.
 
 ---
 
@@ -124,6 +127,8 @@ cmake --build build/macos
 
 | Variable | Description | Default |
 |:---|:---|:---|
+| `VCPKG_ROOT` | vcpkg checkout used by the `macos` preset | (required) |
+| `EAC_EOS_*` | EOS credentials for the EasyAntiCheat plugin (see above) | (unset: plugin not bundled) |
 | `GENERALS_INSTALL_PATH` | Root path to game installation | (required) |
 | `GENERALS_FPS_LIMIT` | FPS cap | 60 |
 | `GENERALS_MSAA` | MSAA sample count | 1 (off) |

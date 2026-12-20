@@ -387,7 +387,11 @@ public:
 
 				if ( m_delayDeliveryFramesMax > 0 )
 				{
+#if defined(GENONLINE)
+					transport->setDisabledUntil( DISABLED_DEFAULT, TheGameLogic->getFrame() + GameLogicRandomFramesInBaseFrames(0, m_delayDeliveryFramesMax) );
+#else
 					transport->setDisabledUntil( DISABLED_DEFAULT, TheGameLogic->getFrame() + GameLogicRandomValue(0, m_delayDeliveryFramesMax) );
+#endif
 				}
 			}
 			else
@@ -590,8 +594,8 @@ static void calcRandomForce(Real minMag, Real maxMag, Real minPitch, Real maxPit
 	Real angle = GameLogicRandomValueReal(0, 2*PI);
 	Real pitch = GameLogicRandomValueReal(minPitch, maxPitch);
 	Real mag = GameLogicRandomValueReal(minMag, maxMag);
-#if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-	mag /= 2.f;
+#if defined(GENONLINE)
+	mag /= (Real)LOGICFRAMES_PER_BASEFRAME;
 #endif
 
 	Matrix3D mtx(1);
@@ -696,7 +700,9 @@ enum DebrisDisposition CPP_11(: Int)
 	RANDOM_FORCE						= 0x00000020,
 	FLOATING								= 0x00000040,
 	INHERIT_VELOCITY				= 0x00000080,
-	WHIRLING								= 0x00000100
+	WHIRLING								= 0x00000100,
+
+	DEBRIS_DISPOSITION_END // keep after the last named flag
 };
 
 static const char* const DebrisDispositionNames[] =
@@ -712,6 +718,7 @@ static const char* const DebrisDispositionNames[] =
 	"WHIRLING",
 	nullptr
 };
+static_assert(equalsEnumBitFlagsCount(ARRAY_SIZE(DebrisDispositionNames) - 1, DEBRIS_DISPOSITION_END), "Incorrect array size");
 
 std::vector<AsciiString>	debrisModelNamesGlobalHack;
 
@@ -1104,10 +1111,18 @@ protected:
 				objUp->setExtraFriction(m_extraFriction);
 
 				Coord3D force;
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 16/12/2026 The outward force is an impulse per base frame, as the flying and upward ones.
+				Real horizForce = 4.0f * m_dispositionIntensity / (Real)LOGICFRAMES_PER_BASEFRAME;
+				force.x = GameLogicRandomValueReal( -horizForce, horizForce );
+				force.y = GameLogicRandomValueReal( -horizForce, horizForce );
+				force.z = 0;
+#else
 				Real horizForce = 4.0f * m_dispositionIntensity;		// 2
 				force.x = GameLogicRandomValueReal( -horizForce, horizForce );
 				force.y = GameLogicRandomValueReal( -horizForce, horizForce );
 				force.z = 0;
+#endif
 
 				objUp->applyForce(&force);
 				if (m_orientInForceDirection)
@@ -1144,7 +1159,12 @@ protected:
 				DUMPREAL(m_extraFriction);
 
 				// if omitted from INI, calc it based on intensity.
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 09/12/2026 Only the fallback spin is per base frame because the parsed rates are already per logic frame.
+				Real spinRate		= m_spinRate >= 0.0f ? m_spinRate : (PI/32.0f) * m_dispositionIntensity / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 				Real spinRate		= m_spinRate >= 0.0f ? m_spinRate : (PI/32.0f) * m_dispositionIntensity;
+#endif
 
 				// Treat these as overrides.
 				Real yawRate		= m_yawRate		>= 0.0f ? m_yawRate		: spinRate;
@@ -1159,9 +1179,6 @@ protected:
 				Real yaw = GameLogicRandomValueReal( -yawRate, yawRate );
 				Real roll = GameLogicRandomValueReal( -rollRate, rollRate );
 				Real pitch = GameLogicRandomValueReal( -pitchRate, pitchRate );
-#if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-				yaw /= 2.f; roll /= 2.f; pitch /= 2.f;
-#endif
 				DUMPREAL(yaw);
 				DUMPREAL(roll);
 				DUMPREAL(pitch);
@@ -1171,8 +1188,8 @@ protected:
 				{
 					Real horizForce = 4.0f * m_dispositionIntensity;		// 2
 					Real vertForce = 3.0f * m_dispositionIntensity;		// 3
-#if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-					horizForce /= 2.f; vertForce /= 2.f;
+#if defined(GENONLINE)
+					horizForce /= (Real)LOGICFRAMES_PER_BASEFRAME; vertForce /= (Real)LOGICFRAMES_PER_BASEFRAME;
 #endif
 					force.x = GameLogicRandomValueReal( -horizForce, horizForce );
 					force.y = GameLogicRandomValueReal( -horizForce, horizForce );
@@ -1185,8 +1202,8 @@ protected:
 				{
 					Real horizForce = 2.0f * m_dispositionIntensity;
 					Real vertForce = 4.0f * m_dispositionIntensity;
-#if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-					horizForce /= 2.f; vertForce /= 2.f;
+#if defined(GENONLINE)
+					horizForce /= (Real)LOGICFRAMES_PER_BASEFRAME; vertForce /= (Real)LOGICFRAMES_PER_BASEFRAME;
 #endif
 
 					force.x = GameLogicRandomValueReal( -horizForce, horizForce );
@@ -1226,9 +1243,17 @@ protected:
 			PhysicsBehavior* objUp = obj->getPhysics();
 			if (objUp)
 			{
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 16/12/2026 The whirl rates are angles per base frame.
+				const Real whirl = m_dispositionIntensity / (Real)LOGICFRAMES_PER_BASEFRAME;
+				Real yaw = GameLogicRandomValueReal( -whirl, whirl );
+				Real roll = GameLogicRandomValueReal( -whirl, whirl );
+				Real pitch = GameLogicRandomValueReal( -whirl, whirl );
+#else
 				Real yaw = GameLogicRandomValueReal( -m_dispositionIntensity, m_dispositionIntensity );
 				Real roll = GameLogicRandomValueReal( -m_dispositionIntensity, m_dispositionIntensity );
 				Real pitch = GameLogicRandomValueReal( -m_dispositionIntensity, m_dispositionIntensity );
+#endif
 
 				objUp->setYawRate(yaw);
 				objUp->setRollRate(roll);
@@ -1272,9 +1297,9 @@ protected:
 	    // if we land in the water, we die. alas.
 	    const Coord3D* riderPos = obj->getPosition();
 	    Real waterZ, terrainZ;
-	    if (TheTerrainLogic->isUnderwater(riderPos->x, riderPos->y, &waterZ, &terrainZ)
-			    && riderPos->z <= waterZ + 10.0f
-			    && obj->getLayer() == LAYER_GROUND)
+	    if (TheTerrainLogic->isUnderwater(riderPos->x, riderPos->y, &waterZ, &terrainZ) &&
+			    riderPos->z <= waterZ + 10.0f &&
+			    obj->getLayer() == LAYER_GROUND)
 	    {
 		    // don't call kill(); do it manually, so we can specify DEATH_FLOODED
 		    DamageInfo damageInfo;
@@ -1294,10 +1319,10 @@ protected:
 
 	    // If we land outside the map, we die too.
 	    // Otherwise we exist outside the PartitionManger like a cheater.
-	  if( obj->isOffMap()
-      || (cellType == PathfindCell::CELL_CLIFF)
-      || (cellType == PathfindCell::CELL_WATER)
-      || (cellType == PathfindCell::CELL_IMPASSABLE) )
+	  if( obj->isOffMap() ||
+      (cellType == PathfindCell::CELL_CLIFF) ||
+      (cellType == PathfindCell::CELL_WATER) ||
+      (cellType == PathfindCell::CELL_IMPASSABLE) )
 	    {
 		    // We are sorry, for reasons beyond our control, we are experiencing technical difficulties. Please die.
 		    obj->kill();
@@ -1358,7 +1383,8 @@ protected:
 			if (m_nameAreObjects)
 				tmpl = TheThingFactory->findTemplate(m_names[pick]);
 			else
-			{	//this is using the generic debris type so it's probably safe to
+			{
+				//this is using the generic debris type so it's probably safe to
 				//remove if requested by the GameLOD manager.
 				if (TheGameLODManager->isDebrisSkipped())
 					continue;

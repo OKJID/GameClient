@@ -31,47 +31,40 @@
  *                                                                         *
  *                  Last Update : February 24, 1997 [GH]                   *
  *                                                                         *
- *-------------------------------------------------------------------------*
- * Functions:                                                              *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #pragma once
 
-#ifdef __APPLE__
 #include <stdint.h>
-#endif
 
-#ifdef __APPLE__
+#if defined(GENONLINE) && defined(_MSC_VER)
 typedef unsigned char	uint8;
 typedef unsigned short	uint16;
-typedef unsigned int	uint32;
+typedef unsigned __int32	uint32;
 typedef unsigned int    uint;
 
 typedef signed char		sint8;
-typedef signed short		sint16;
-typedef signed int		sint32;
-typedef signed int      sint;
 #else
 typedef unsigned char	uint8;
 typedef unsigned short	uint16;
-typedef unsigned long	uint32;
+typedef uint32_t			uint32;
 typedef unsigned int    uint;
 
 typedef signed char		sint8;
-typedef signed short		sint16;
-typedef signed long		sint32;
-typedef signed int      sint;
 #endif
+typedef signed short		sint16;
+typedef int32_t			sint32;
+typedef signed int      sint;
 
 typedef float				float32;
 typedef double				float64;
 
 #ifndef DWORD_DEFINED
 #define DWORD_DEFINED
-#ifdef __APPLE__
-typedef uint32_t        DWORD;
+#ifdef _WIN32
+typedef unsigned long	DWORD;
 #else
-typedef unsigned long   DWORD;
+typedef uint32_t			DWORD;
 #endif
 #endif
 typedef unsigned short	WORD;
@@ -85,16 +78,9 @@ typedef const char *		LPCSTR;
 typedef unsigned int    UINT;
 #ifndef ULONG_DEFINED
 #define ULONG_DEFINED
-#ifdef __APPLE__
-typedef uint32_t        ULONG;
+#ifdef _WIN32
+typedef unsigned long	ULONG;
 #else
-typedef unsigned long   ULONG;
-#endif
-#endif
-
-#if defined(_MSC_VER) && _MSC_VER < 1300
-#ifndef _WCHAR_T_DEFINED
-typedef unsigned short wchar_t;
-#define _WCHAR_T_DEFINED
+typedef uint32_t			ULONG;
 #endif
 #endif

@@ -31,7 +31,6 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
-#include "Lib/BaseType.h"
 #include "Common/crc.h"
 #include "Common/GameEngine.h"
 #include "Common/GlobalData.h"
@@ -52,6 +51,9 @@
 #include "GameClient/ShellHooks.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/GameInfoWindow.h"
+#if defined(GENONLINE)
+#include "GameClient/GenOnlineLanLobby.h"
+#endif
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GadgetListBox.h"
 #include "GameClient/GadgetTextEntry.h"
@@ -61,6 +63,9 @@
 #include "GameNetwork/IPEnumeration.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/LANGameInfo.h"
+#if defined(GENONLINE)
+#include "GameClient/GenOnlineUIKit.h"
+#endif
 
 Bool LANisShuttingDown = false;
 Bool LANbuttonPushed = false;
@@ -87,10 +92,10 @@ Bool LANPreferences::loadFromIniFile()
 	{
 		AsciiString fname;
 		fname.format("Network_Instance%.2u.ini", rts::ClientInstance::getInstanceId());
-		return load(fname);
+		return loadForActiveMod(fname);
 	}
 
-	return load("Network.ini");
+	return loadForActiveMod("Network.ini");
 }
 
 UnicodeString LANPreferences::getUserName()
@@ -295,7 +300,7 @@ static NameKeyType buttonClearID = NAMEKEY_INVALID;
 static NameKeyType buttonHostID = NAMEKEY_INVALID;
 static NameKeyType buttonJoinID = NAMEKEY_INVALID;
 static NameKeyType buttonDirectConnectID = NAMEKEY_INVALID;
-static NameKeyType buttonEmoteID = NAMEKEY_INVALID;
+static NameKeyType buttonChatID = NAMEKEY_INVALID;
 static NameKeyType staticToolTipID = NAMEKEY_INVALID;
 static NameKeyType textEntryPlayerNameID = NAMEKEY_INVALID;
 static NameKeyType textEntryChatID = NAMEKEY_INVALID;
@@ -310,7 +315,7 @@ static GameWindow *buttonClear = nullptr;
 static GameWindow *buttonHost = nullptr;
 static GameWindow *buttonJoin = nullptr;
 static GameWindow *buttonDirectConnect = nullptr;
-static GameWindow *buttonEmote = nullptr;
+static GameWindow *buttonChat = nullptr;
 static GameWindow *staticToolTip = nullptr;
 static GameWindow *textEntryPlayerName = nullptr;
 static GameWindow *textEntryChat = nullptr;
@@ -345,6 +350,11 @@ static void playerTooltip(GameWindow *window,
 	}
 
 	UnsignedInt playerIP = (UnsignedInt)(uintptr_t)GadgetListBoxGetItemData( window, row, col );
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 14/12/2026 The tooltip of the player list can fire after the LAN lobby shut down.
+	if (TheLAN == nullptr)
+		return;
+#endif
 	LANPlayer *player = TheLAN->LookupPlayer(playerIP);
 	if (!player)
 	{
@@ -360,8 +370,26 @@ static void playerTooltip(GameWindow *window,
 //-------------------------------------------------------------------------------------------------
 /** Initialize the Lan Lobby Menu */
 //-------------------------------------------------------------------------------------------------
+#if defined(GENONLINE)
+static Bool s_lanLobbyMenuOpen = FALSE;
+
+// The LAN lobby has no commands, so a trimmed non-empty line is sent.
+Bool LanLobbyMenuSubmitChatLine( UnicodeString text )
+{
+	text.trim();
+	if (!s_lanLobbyMenuOpen || TheLAN == nullptr || text.isEmpty())
+		return FALSE;
+
+	TheLAN->RequestChat(text, LANAPIInterface::LANCHAT_NORMAL);
+	return TRUE;
+}
+
+#endif
 void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 {
+#if defined(GENONLINE)
+	s_lanLobbyMenuOpen = TRUE;
+#endif
 	LANnextScreen = nullptr;
 	LANbuttonPushed = false;
 	LANisShuttingDown = false;
@@ -373,7 +401,7 @@ void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 	buttonHostID = TheNameKeyGenerator->nameToKey( "LanLobbyMenu.wnd:ButtonHost" );
 	buttonJoinID = TheNameKeyGenerator->nameToKey( "LanLobbyMenu.wnd:ButtonJoin" );
 	buttonDirectConnectID = TheNameKeyGenerator->nameToKey( "LanLobbyMenu.wnd:ButtonDirectConnect" );
-	buttonEmoteID = TheNameKeyGenerator->nameToKey( "LanLobbyMenu.wnd:ButtonEmote" );
+	buttonChatID = TheNameKeyGenerator->nameToKey( "LanLobbyMenu.wnd:ButtonEmote" ); // TODO Rename ButtonEmote to ButtonChat in .wnd file
 	staticToolTipID = TheNameKeyGenerator->nameToKey( "LanLobbyMenu.wnd:StaticToolTip" );
 	textEntryPlayerNameID = TheNameKeyGenerator->nameToKey( "LanLobbyMenu.wnd:TextEntryPlayerName" );
 	textEntryChatID = TheNameKeyGenerator->nameToKey( "LanLobbyMenu.wnd:TextEntryChat" );
@@ -390,7 +418,11 @@ void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 	buttonHost = TheWindowManager->winGetWindowFromId( nullptr, buttonHostID );
 	buttonJoin = TheWindowManager->winGetWindowFromId( nullptr, buttonJoinID );
 	buttonDirectConnect = TheWindowManager->winGetWindowFromId( nullptr, buttonDirectConnectID );
-	buttonEmote = TheWindowManager->winGetWindowFromId( nullptr,buttonEmoteID  );
+	buttonChat = TheWindowManager->winGetWindowFromId( nullptr,buttonChatID  );
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The player name label wrapped in its narrow cell and lost both lines to the title band, the small section label fits on one line.
+	GenOnlineMakeKitSectionLabel( TheWindowManager->winGetWindowFromId( parentLanLobby, TheNameKeyGenerator->nameToKey( "LanLobbyMenu.wnd:StaticTextPlayerName" ) ) );
+#endif
 	staticToolTip = TheWindowManager->winGetWindowFromId( nullptr, staticToolTipID );
 	textEntryPlayerName = TheWindowManager->winGetWindowFromId( nullptr, textEntryPlayerNameID );
 	textEntryChat = TheWindowManager->winGetWindowFromId( nullptr, textEntryChatID );
@@ -403,6 +435,7 @@ void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 	// Show Menu
 	layout->hide( FALSE );
 
+	DEBUG_NETWORK_MAC(("LAN: lobby init, TheLAN %p, TheGameInfo %p, in game %d", (void*)TheLAN, (void*)TheGameInfo, TheGameLogic != nullptr && TheGameLogic->isInGame()));
 	// Init LAN API Singleton
 	if (!TheLAN)
 	{
@@ -493,6 +526,9 @@ void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 	//TheWindowManager->winSetFocus( parentLanLobby );
 	TheWindowManager->winSetFocus( textEntryChat );
 	CreateLANGameInfoWindow(staticTextGameInfo);
+#if defined(GENONLINE)
+	GenOnlineLanLobbyInit(textEntryPlayerName, listboxGames, listboxPlayers, listboxChatWindow, textEntryChat, buttonChat);
+#endif
 
 	//TheShell->showShellMap(FALSE);
 	//shellmapOn = FALSE;
@@ -549,11 +585,17 @@ static void shutdownComplete( WindowLayout *layout )
 //-------------------------------------------------------------------------------------------------
 void LanLobbyMenuShutdown( WindowLayout *layout, void *userData )
 {
+#if defined(GENONLINE)
+	s_lanLobbyMenuOpen = FALSE;
+#endif
 	LANPreferences prefs;
 	prefs["UserName"] = UnicodeStringToQuotedPrintable(GadgetTextEntryGetText( textEntryPlayerName ));
 	prefs.write();
 
 	DestroyGameInfoWindow();
+#if defined(GENONLINE)
+	GenOnlineLanLobbyShutdown();
+#endif
 	// hide menu
 	//layout->hide( TRUE );
 
@@ -722,7 +764,7 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 
 					if (rowSelected >= 0)
 					{
-						LANGameInfo * theGame = TheLAN->LookupGameByListOffset(rowSelected);
+						LANGameInfo * theGame = GenOnlineLanGameAtRow(listboxGames, rowSelected);
 						if (theGame)
 						{
 							TheLAN->RequestGameJoin(theGame);
@@ -745,7 +787,7 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 						HideGameInfoWindow(TRUE);
 						break;
 					}
-					LANGameInfo * theGame = TheLAN->LookupGameByListOffset(rowSelected);
+					LANGameInfo * theGame = GenOnlineLanGameAtRow(listboxGames, rowSelected);
 					if (theGame)
 						RefreshGameInfoWindow(theGame, theGame->getName());
 					else
@@ -796,7 +838,7 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 
 					if (rowSelected >= 0)
 					{
-						LANGameInfo * theGame = TheLAN->LookupGameByListOffset(rowSelected);
+						LANGameInfo * theGame = GenOnlineLanGameAtRow(listboxGames, rowSelected);
 						if (theGame)
 						{
 							TheLAN->RequestGameJoin(theGame);
@@ -808,7 +850,7 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 					}
 
 				}
-				else if ( controlID == buttonEmoteID )
+				else if ( controlID == buttonChatID )
 				{
 					// read the user's input
 					txtInput.set(GadgetTextEntryGetText( textEntryChat ));
@@ -818,8 +860,7 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 					txtInput.trim();
 					// Echo the user's input to the chat window
 					if (!txtInput.isEmpty()) {
-//						TheLAN->RequestChat(txtInput, LANAPIInterface::LANCHAT_EMOTE);
-						TheLAN->RequestChat(txtInput, LANAPIInterface::LANCHAT_NORMAL);
+						TheLAN->RequestPlayerChat(txtInput);
 					}
 				}
 				else if (controlID == buttonDirectConnectID)
@@ -900,7 +941,9 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 
 					// Echo the user's input to the chat window
 					if (!txtInput.isEmpty())
-						TheLAN->RequestChat(txtInput, LANAPIInterface::LANCHAT_NORMAL);
+					{
+						TheLAN->RequestPlayerChat(txtInput);
+					}
 
 				}
 				/*

@@ -30,6 +30,7 @@
 
 #include "Common/SubsystemInterface.h"
 #include "Common/GameType.h"
+#include "Common/OSDisplay.h"
 
 // forward declarations
 class AudioManager;
@@ -47,15 +48,15 @@ class ModuleFactory;
 class ThingFactory;
 class FunctionLexicon;
 class Radar;
-class WebBrowser;
 class ParticleSystemManager;
-class GeneralsOnlineDiscordRPC;
 
-void TearDownGeneralsOnline();
+#if defined(GENONLINE)
+void TearDownGenOnline();
 
 /**
  * The implementation of the game engine
  */
+#endif
 class GameEngine : public SubsystemInterface
 {
 public:
@@ -78,8 +79,16 @@ public:
 
 	virtual Bool isMultiplayerSession();
 	virtual void serviceWindowsOS() {};		///< service the native OS
+	virtual void setBusyState(Bool busyDisplay, Bool busySystem) {}	///< tell the OS to keep the display and/or system awake
+	// Display a warning box to the user with the specified localized prompt, message, and
+	// buttons. (Feel free to add buttons as appropriate to the OSDisplayButtonType enum).
+	// This function will return the button pressed to close the dialog.
+	virtual OSDisplayButtonType displayWarningBox(AsciiString p, AsciiString m, UnsignedInt buttonFlags, UnsignedInt otherFlags) { return OSDBT_ERROR; }
 	virtual Bool isActive() {return m_isActive;}	///< returns whether app has OS focus.
 	virtual void setIsActive(Bool isActive) { m_isActive = isActive; };
+#if defined(GENONLINE)
+	virtual Bool isInputSuspended() { return FALSE; }	///< true while a frame runs from a Windows modal loop, the input is not read
+#endif
 
 protected:
 
@@ -88,6 +97,10 @@ protected:
 	Bool canUpdateGameLogic(UnsignedInt logicTimeQueryFlags);
 	Bool canUpdateNetworkGameLogic();
 	Bool canUpdateRegularGameLogic(UnsignedInt logicTimeQueryFlags);
+#if defined(GENONLINE)
+	Bool canUpdateGameLogicFromBacklog();	///< another logic frame already due this drawn frame, without crediting more time
+	Int getCatchUpFrames() const;			///< logic frames per drawn frame at most, 1 outside matches and in replays
+#endif
 
 	virtual FileSystem *createFileSystem();								///< Factory for FileSystem classes
 	virtual LocalFileSystem *createLocalFileSystem() = 0;	///< Factory for LocalFileSystem classes
@@ -99,7 +112,6 @@ protected:
 	virtual ThingFactory *createThingFactory() = 0;				///< Factory for the thing factory
 	virtual FunctionLexicon *createFunctionLexicon() = 0;	///< Factory for Function Lexicon
 	virtual Radar *createRadar(Bool dummy) = 0;						///< Factory for radar
-	virtual WebBrowser *createWebBrowser() = 0;						///< Factory for embedded browser
 	virtual ParticleSystemManager* createParticleSystemManager(Bool dummy) = 0;
 	virtual AudioManager *createAudioManager(Bool dummy) = 0;				///< Factory for Audio Manager
 
@@ -107,7 +119,6 @@ protected:
 
 	Bool m_quitting; ///< true when we need to quit the game
 	Bool m_isActive; ///< app has OS focus.
-	GeneralsOnlineDiscordRPC* m_discordRichPresence;
 };
 
 inline void GameEngine::setQuitting( Bool quitting ) { m_quitting = quitting; }

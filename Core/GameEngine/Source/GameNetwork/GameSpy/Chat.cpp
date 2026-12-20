@@ -29,6 +29,10 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "Common/AudioEventRTS.h"
+#if defined(GENONLINE)
+#include "Common/GOUIColors.h"
+#include "GameNetwork/GenOnline/GenOnlineModeration.h"
+#endif
 #include "Common/INI.h"
 #include "GameClient/GameText.h"
 #include "GameClient/GadgetListBox.h"
@@ -73,15 +77,33 @@ static const FieldParse GameSpyColorFieldParse[] =
 	{ nullptr,					nullptr,						nullptr,						0 }
 
 };
+static_assert(ARRAY_SIZE(GameSpyColorFieldParse) == GSCOLOR_MAX + 1, "Incorrect array size");
 
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 09/11/2026 The GO UI colour table can replace a few OnlineChatColors, as a palette sets them.
+static void applyUIColor( GOUIColorRole role, GameSpyColors which )
+{
+	Color color;
+	if( GOUIColorFind( role, &color ) )
+		GameSpyColor[ which ] = color;
+}
+
+#endif
 void INI::parseOnlineChatColorDefinition( INI* ini )
 {
 	// parse the ini definition
 	ini->initFromINI( GameSpyColor, GameSpyColorFieldParse );
+#if defined(GENONLINE)
+
+	applyUIColor( GOUICOLOR_CHAT_DEFAULT, GSCOLOR_DEFAULT );
+	applyUIColor( GOUICOLOR_LOBBY_ROW, GSCOLOR_GAME );
+	applyUIColor( GOUICOLOR_PLAYER_NORMAL, GSCOLOR_PLAYER_NORMAL );
+	applyUIColor( GOUICOLOR_BUDDY, GSCOLOR_PLAYER_BUDDY );
+#endif
 }
 
 
-Color GameSpyColor[GSCOLOR_MAX] =
+Color GameSpyColor[] =
 {
 	GameMakeColor(255,255,255,255),	// GSCOLOR_DEFAULT
 	GameMakeColor(255,255,  0,255),	// GSCOLOR_CURRENTROOM
@@ -119,6 +141,7 @@ Color GameSpyColor[GSCOLOR_MAX] =
 	GameMakeColor(255,255,255,255),	// GSCOLOR_MOTD,
 	GameMakeColor(255,255,  0,255),	// GSCOLOR_MOTD_HEADING,
 };
+static_assert(ARRAY_SIZE(GameSpyColor) == GSCOLOR_MAX, "Incorrect array size");
 
 Bool GameSpyInfo::sendChat( UnicodeString message, Bool isAction, GameWindow *playerListbox )
 {
@@ -136,7 +159,8 @@ Bool GameSpyInfo::sendChat( UnicodeString message, Bool isAction, GameWindow *pl
 	if (!message.isEmpty())
 	{
 		if (!playerListbox)
-		{	// Public message
+		{
+			// Public message
 			if( isAction  ||  message.compare(s_prevMsg) != 0 )  //don't send duplicate messages
 			{
 				req.message.isAction = isAction;
@@ -153,7 +177,8 @@ Bool GameSpyInfo::sendChat( UnicodeString message, Bool isAction, GameWindow *pl
 		GadgetListBoxGetSelected(playerListbox, (Int *)&selections);
 
 		if (selections[0] == -1)
-		{	// Public message
+		{
+			// Public message
 			if( isAction  ||  message.compare(s_prevMsg) != 0 )  //don't send duplicate messages
 			{
 				req.message.isAction = isAction;
@@ -295,7 +320,12 @@ void GameSpyInfo::addChat( PlayerInfo p, UnicodeString msg, Bool isPublic, Bool 
 	// filters language
 //  if( TheGlobalData->m_languageFilterPref )
 //  {
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 The chat filter option decides the filter and own lines stay as written.
+	FilterInboundChat(msg, isMe);
+#else
     TheLanguageFilter->filterLine(msg);
+#endif
 //  }
 
 	UnicodeString fullMsg;

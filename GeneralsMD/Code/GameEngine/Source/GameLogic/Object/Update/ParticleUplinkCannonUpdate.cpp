@@ -42,9 +42,13 @@
 
 #include "GameClient/ControlBar.h"
 #include "GameClient/GameClient.h"
+#include "GameClient/Display.h"
+#include "GameClient/View.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/FXList.h"
+
+#include "Common/GlobalData.h"
 
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/PartitionManager.h"
@@ -57,6 +61,17 @@
 #include "GameLogic/Module/ParticleUplinkCannonUpdate.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/Module/ActiveBody.h"
+#include "GgcRuntimeFlags.h"
+
+extern "C" int GGC_GetBgfxDynamicLightShadowsEnabled();
+extern "C" int GGC_GetPCannonEnhancedEnabled();
+
+static const Real PCANNON_FLASH_RADIUS = 55.0f;
+static const Int PCANNON_FLASH_INTERVAL = 7;
+static const Int PCANNON_FLASH_FADE_IN = 4;
+static const Int PCANNON_FLASH_FADE_OUT = 14;
+
+#include <Utility/algorithm_adapter.h>
 
 // TheSuperHackers @fix Mirelle 04/02/2026: Raised from 500.0f so that
 // enormous camera heights cannot see above the laser origin.
@@ -82,7 +97,12 @@ ParticleUplinkCannonUpdateModuleData::ParticleUplinkCannonUpdateModuleData()
 	m_damageRadiusScalar						= 1.0f;
 	m_groundHitFX										= nullptr;
 	m_beamLaunchFX									= nullptr;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The default is given in base frames.
+	m_framesBetweenLaunchFXRefresh  = ConvertBaseFramesToFrames(30);
+#else
 	m_framesBetweenLaunchFXRefresh  = 30;
+#endif
 	m_totalDamagePulses							= 0;
 	m_damagePerSecond								= 0.0f;
 	m_damageType										= DAMAGE_LASER;
@@ -301,7 +321,7 @@ Bool ParticleUplinkCannonUpdate::initiateIntentToDoSpecialPower(const SpecialPow
 		Coord3D pos;
 		pos.set( *way->getLocation() );
 
-		m_startAttackFrame = max( now, (UnsignedInt)1 );
+		m_startAttackFrame = std::max( (UnsignedInt)1, now );
 #if !RETAIL_COMPATIBLE_CRC
 		m_manualTargetMode = FALSE;
 #endif
@@ -329,9 +349,6 @@ Bool ParticleUplinkCannonUpdate::initiateIntentToDoSpecialPower(const SpecialPow
 	{
 		DEBUG_ASSERTCRASH(targetPos || targetObj, ("Particle Cannon target data must not be null"));
 
-		//All computer controlled players have automatic control -- the "S" curve.
-		UnsignedInt now = TheGameLogic->getFrame();
-
 		Coord3D pos;
 		if( targetPos )
 		{
@@ -341,12 +358,24 @@ Bool ParticleUplinkCannonUpdate::initiateIntentToDoSpecialPower(const SpecialPow
 		{
 			pos.set( *targetObj->getPosition() );
 		}
+#if !(RTS_ZEROHOUR && RETAIL_COMPATIBLE_CRC)
+		else
+		{
+			return false;
+		}
+#endif
+
 #if !RETAIL_COMPATIBLE_CRC
 		m_manualTargetMode = FALSE;
+#if !RTS_GENERALS
 		m_scriptedWaypointMode = FALSE;
 #endif
+#endif
+
+		//All computer controlled players have automatic control -- the "S" curve.
+		UnsignedInt now = TheGameLogic->getFrame();
 		m_initialTargetPosition.set( pos );
-		m_startAttackFrame = max( now, (UnsignedInt)1 );
+		m_startAttackFrame = std::max( (UnsignedInt)1, now );
 		m_laserStatus = LASERSTATUS_NONE;
 		setLogicalStatus( STATUS_READY_TO_FIRE );
 		m_specialPowerModule->setReadyFrame( now );
@@ -510,11 +539,6 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 				break;
 		}
 
-#if RETAIL_COMPATIBLE_CRC
-		// TheSuperHackers @info helmutbuhler 12/06/2025
-		// Note that this code is very brittle for retail compatibility. Inlining isFiring
-		// can cause incompatibility in some circumstances.
-#endif
 		const Bool isFiring = orbitalBirthFrame <= now && now < orbitalDeathFrame;
 		if ( isFiring )
 		{
@@ -537,7 +561,15 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 				Coord3D buildingToInitialTargetVector;
 				buildingToInitialTargetVector.set( m_initialTargetPosition );
 				buildingToInitialTargetVector.sub( *me->getPosition() );
+
+#if RTS_GENERALS && RETAIL_COMPATIBLE_CRC
+				// TheSuperHackers @info Caball009 25/09/2026 VC6 is extremely sensitive to the ordering of floating-point operations in this code section.
+				// Nudge the compiler to generate the call to Coord3D::length as sqrt((x*x + y*y) + z*z), rather than sqrt((z*z + x*x) + y*y).
+				// The latter ordering is not retail-compatible here.
+				Real targetDistance = sqrt(sqr(buildingToInitialTargetVector.x) + sqr(buildingToInitialTargetVector.y) + sqr(buildingToInitialTargetVector.z));
+#else
 				Real targetDistance = buildingToInitialTargetVector.length();
+#endif
 
 				//Calculate the point position assuming the target position is on the x axis relative to the building.
 				m_currentTargetPosition.x = cxDistance + targetDistance;
@@ -553,7 +585,7 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 				cartesianTargetVector.Normalize();
 
 				Real dotProduct = Vector2::Dot_Product( buildingToTargetVector, cartesianTargetVector );
-				dotProduct = __min( 0.99999f, __max( -0.99999f, dotProduct ) ); //Account for numerical errors.  Also, acos(-1.00000) is coming out QNAN on the superweapon general map.  Heh.
+				dotProduct = std::min( std::max( dotProduct, -0.99999f ), 0.99999f ); //Account for numerical errors.  Also, acos(-1.00000) is coming out QNAN on the superweapon general map.  Heh.
 				Real angle = (Real)ACos( dotProduct );
 
 				if( buildingToTargetVector.Y >= 0 )
@@ -655,11 +687,139 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 				audioPos.z += ORBITAL_BEAM_AUDIO_Z_OFFSET;
 				beam->setPosition( &audioPos );
 			}
+
 			// TheSuperHackers @refactor helmutbuhler/xezon 17/05/2025
 			// Originally the damageRadius was calculated with a value updated by LaserUpdate::clientUpdate.
 			// To no longer rely on GameClient updates, this class now maintains a copy of the LaserRadiusUpdate.
 			m_orbitToTargetLaserRadius.updateRadius();
 			const Real logicalLaserRadius = templateLaserRadius * m_orbitToTargetLaserRadius.getWidthScale();
+
+			// TheSuperHackers @feature bobtista 23/06/2026 Coloured light that rides the beam, washing
+			// nearby vehicles/buildings in the beam's faction colour (blue, or magenta for the
+			// Superweapon General) with a specular glint and a cast shadow. Gated on the BGFX
+			// dynamic-light feature so it is a no-op on the DX8 reference path; render-only, no CRC
+			// effect. One persistent light is repositioned each frame (no per-frame flicker). Its
+			// intensity follows the logic-owned laser radius rather than the client drawable's current
+			// width, so the light/shadow envelope decays smoothly with the beam instead of snapping on
+			// client update ordering.
+#if defined(GGC_RENDER_BACKEND_BGFX)
+			if( TheDisplay != nullptr && GGC_GetBgfxDynamicLightShadowsEnabled() != 0 )
+			{
+				Real intensity = (templateLaserRadius > 0.0f) ? (logicalLaserRadius / templateLaserRadius) : 1.0f;
+				if( intensity > 1.0f ) { intensity = 1.0f; }
+				if( intensity < 0.0f ) { intensity = 0.0f; }
+				const Bool isSuperweapon = (strstr( data->m_particleBeamLaserName.str(), "SupW" ) != NULL);
+				RGBColor beamColor;
+				if( isSuperweapon )
+				{
+					beamColor.red = 1.25f; beamColor.green = 0.1f; beamColor.blue = 1.25f;
+				}
+				else
+				{
+					beamColor.red = 0.06f; beamColor.green = 0.18f; beamColor.blue = 0.85f;
+				}
+				beamColor.red *= intensity;
+				beamColor.green *= intensity;
+				beamColor.blue *= intensity;
+				Coord3D beamLightPos = m_currentTargetPosition;
+				beamLightPos.z += 95.0f;
+				Real beamShadowStrength = 0.48f * intensity;
+				Bool snapBlend = FALSE;
+				// TheSuperHackers @feature bobtista 14/07/2026 Experimental dramatic beam lighting
+				// (GGC_PCANNON_ENHANCED): the primary beam light (and its main shadow) stays put with a
+				// gentle intensity flicker; the drama comes from short-lived "lightning" pulse lights
+				// spawned beside the beam at hashed, irregular moments. Each pulse decays over a few
+				// frames and casts its own real shadow through the renderer's second point-shadow
+				// slot, so extra shadows blink in from changing directions while the main shadow
+				// never moves. Purely visual: lights feed the render backend only, no logic state is
+				// touched, and the randomness is a hash of the logic frame (no game RNG consumed).
+				const Bool dramaticBeamLight = GgcFlags::Enabled(GgcFlag_PCannonEnhanced) || GGC_GetPCannonEnhancedEnabled() != 0;
+				if( dramaticBeamLight )
+				{
+					static const Bool noFlicker = GgcFlags::Enabled(GgcFlag_PCannonNoFlicker);
+					static const Bool noFlash = GgcFlags::Enabled(GgcFlag_PCannonNoFlash);
+					// The drama beam glow runs brighter than the plain tracking light: with the
+					// point-light contributions gated out of shadows and off cutouts/decals, the
+					// remaining lit-ground glow needs the extra energy to read at all.
+					beamColor.red *= 2.4f;
+					beamColor.green *= 2.4f;
+					beamColor.blue *= 2.4f;
+					// The primary light stays fixed on the beam column: one steady main shadow.
+					// The "messy" secondary shadows come only from the flash pulses sparking just
+					// outside the beam (an orbiting primary read as a nonsensical rotating shadow).
+					if( !noFlicker )
+					{
+						UnsignedInt h = now;
+						h = (h ^ 61u) ^ (h >> 16); h *= 9u; h = h ^ (h >> 4); h *= 0x27d4eb2du; h = h ^ (h >> 15);
+						const Real flickerRand = (Real)(h & 0xFFFFu) / 65535.0f;
+						const Real flicker = 0.62f + 0.38f * flickerRand;
+						beamColor.red *= flicker;
+						beamColor.green *= flicker;
+						beamColor.blue *= flicker;
+						// The beam's shadow darkness stays constant: only the light's brightness
+						// flickers. Any throb on shadow strength reads as shadow patches flashing.
+						snapBlend = TRUE;
+					}
+
+					// One lightning pulse may fire per window (PCannonFlashInterval frames), at a hashed
+					// frame within it, from a hashed direction beside the beam. The pulse fades in over
+					// PCannonFlashFadeIn frames and out over PCannonFlashFadeOut frames so it pulses
+					// softly instead of strobing.
+					const UnsignedInt flashWindow = (UnsignedInt)PCANNON_FLASH_INTERVAL;
+					const UnsignedInt window = now / flashWindow;
+					UnsignedInt wh = window * 7919u + 97u;
+					wh = (wh ^ 61u) ^ (wh >> 16); wh *= 9u; wh = wh ^ (wh >> 4); wh *= 0x27d4eb2du; wh = wh ^ (wh >> 15);
+					const Bool windowHasFlash = ((wh & 0xFFu) > 40u); // ~84% of windows
+					const UnsignedInt flashStart = window * flashWindow + ((wh >> 8) % 8u);
+					if( !noFlash && windowHasFlash && now == flashStart )
+					{
+						const Real flashAngle = ((Real)((wh >> 12) & 0x3FFu) / 1023.0f) * 6.2832f;
+						const Real flashRadiusMax = PCANNON_FLASH_RADIUS;
+						const Real flashRadiusMin = flashRadiusMax * 0.4f;
+						const Real flashRadius = flashRadiusMin + ((Real)((wh >> 22) & 0xFFu) / 255.0f) * (flashRadiusMax - flashRadiusMin);
+						Coord3D flashPos = m_currentTargetPosition;
+						flashPos.x += flashRadius * WWMath::Cosf( flashAngle );
+						flashPos.y += flashRadius * WWMath::Sinf( flashAngle );
+						// Keep the flash well overhead: a low light grazes its own shadow map across
+						// the whole footprint (a visible dark square of acne on the ground) and blows
+						// out nearby foliage sitting inside the near-full attenuation zone.
+						flashPos.z += 80.0f;
+						RGBColor flashColor;
+						// Cool and local: deep blue, so flashes read as lightning beside the beam
+						// instead of scene-wide warm brightness pulses. Bright enough to register on
+						// sunlit ground now that shadows/cutouts/decals are gated out entirely.
+						flashColor.red = 0.70f * intensity;
+						flashColor.green = 1.40f * intensity;
+						flashColor.blue = 4.20f * intensity;
+						TheDisplay->createLightPulse( &flashPos, &flashColor, 110.0f, 260.0f,
+							PCANNON_FLASH_FADE_IN, PCANNON_FLASH_FADE_OUT,
+							TRUE, 0.003f, 0.45f * intensity );
+						// TheSuperHackers @tweak bobtista 08/08/2026 Prototype tracing that emits per
+						// flash pulse. Keep it reachable for tuning but off by default, so it does
+						// not fill the log a release build now ships to players.
+						static const Bool tracePCannonFlash = GgcFlags::Enabled(GgcFlag_Trace);
+						if( tracePCannonFlash )
+						{
+							DEBUG_LOG(("PCANNON flash pulse frame=%d radius=%.0f pos=(%.0f,%.0f,%.0f) fadeIn=%d fadeOut=%d",
+								now, flashRadius, flashPos.x, flashPos.y, flashPos.z,
+								PCANNON_FLASH_FADE_IN, PCANNON_FLASH_FADE_OUT));
+						}
+					}
+
+					// TheSuperHackers @feature bobtista 17/07/2026 Light continuous camera rumble while
+					// the beam fires, like the Battle Master's fire shake but re-impulsed periodically
+					// so it sustains gently instead of building to the clamp. View-only (attenuates by
+					// the local camera's distance, decays on its own), so no logic/CRC/replay effect.
+					static const Bool noShake = GgcFlags::Enabled(GgcFlag_PCannonNoShake);
+					if( !noShake && TheTacticalView != NULL && (now % 6) == 0 )
+					{
+						TheTacticalView->shake( &m_currentTargetPosition, View::SHAKE_SUBTLE );
+					}
+				}
+				TheDisplay->updateTrackingLight( &beamLightPos, &beamColor, dramaticBeamLight ? 90.0f : 190.0f, dramaticBeamLight ? 290.0f : 560.0f, TRUE, 0.0015f, beamShadowStrength, snapBlend,
+					(UnsignedInt)getObject()->getID() );
+			}
+#endif
 			damageRadius = logicalLaserRadius * data->m_damageRadiusScalar;
 			scorchRadius = logicalLaserRadius * data->m_scorchMarkScalar;
 #if defined(RETAIL_COMPATIBLE_CRC)
@@ -1074,7 +1234,7 @@ void ParticleUplinkCannonUpdate::removeAllEffects()
 	const ParticleUplinkCannonUpdateModuleData *data = getParticleUplinkCannonUpdateModuleData();
 	for( UnsignedInt i = 0; i < data->m_outerEffectNumBones; i++ )
 	{
-		if( m_outerSystemIDs && m_outerSystemIDs[ i ] )
+		if( m_outerSystemIDs[ i ] != INVALID_PARTICLE_SYSTEM_ID )
 		{
 			TheParticleSystemManager->destroyParticleSystemByID( m_outerSystemIDs[ i ] );
 			m_outerSystemIDs[ i ] = INVALID_PARTICLE_SYSTEM_ID;
@@ -1086,12 +1246,12 @@ void ParticleUplinkCannonUpdate::removeAllEffects()
 			m_laserBeamIDs[ i ] = INVALID_DRAWABLE_ID;
 		}
 	}
-	if( m_connectorSystemID )
+	if( m_connectorSystemID != INVALID_PARTICLE_SYSTEM_ID )
 	{
 		TheParticleSystemManager->destroyParticleSystemByID( m_connectorSystemID );
 		m_connectorSystemID = INVALID_PARTICLE_SYSTEM_ID;
 	}
-	if( m_laserBaseSystemID )
+	if( m_laserBaseSystemID != INVALID_PARTICLE_SYSTEM_ID )
 	{
 		TheParticleSystemManager->destroyParticleSystemByID( m_laserBaseSystemID );
 		m_laserBaseSystemID = INVALID_PARTICLE_SYSTEM_ID;

@@ -42,8 +42,8 @@ public:
 	enum CommandEvaluateType { DO_COMMAND, DO_HINT, EVALUATE_ONLY };
 
 
-	GameMessage::Type evaluateForceAttack(Drawable* draw, const Coord3D* pos, CommandEvaluateType type);
-	GameMessage::Type evaluateContextCommand(Drawable* draw, const Coord3D* pos, CommandEvaluateType type);
+	GameMessage::Type evaluateForceAttack( Drawable *draw, const Coord3D *pos, CommandEvaluateType type );
+	GameMessage::Type evaluateContextCommand( Drawable *draw, const Coord3D *pos, CommandEvaluateType type );
 
 private:
 
@@ -56,14 +56,41 @@ private:
 	UnsignedInt m_rightMouseDownTimeMs;	// when the mouse down happened
 	UnsignedInt m_rightMouseUpTimeMs;		// when the mouse up happened
 
-	GameMessage::Type createMoveToLocationMessage(Drawable* draw, const Coord3D* dest, CommandEvaluateType commandType);
-	GameMessage::Type createAttackMessage(Drawable* draw, Drawable* other, CommandEvaluateType commandType);
-	GameMessage::Type createEnterMessage(Drawable* enter, CommandEvaluateType commandType);
-	GameMessage::Type issueMoveToLocationCommand(const Coord3D* pos, Drawable* drawableInWay, CommandEvaluateType commandType);
-	GameMessage::Type issueAttackCommand(Drawable* target, CommandEvaluateType commandType, GUICommandType command = (GUICommandType)0);
-	GameMessage::Type issueSpecialPowerCommand(const CommandButton* command, CommandEvaluateType commandType, Drawable* target, const Coord3D* pos, Object* ignoreSelObj);
-	GameMessage::Type issueFireWeaponCommand(const CommandButton* command, CommandEvaluateType commandType, Drawable* target, const Coord3D* pos);
-	GameMessage::Type issueCombatDropCommand(const CommandButton* command, CommandEvaluateType commandType, Drawable* target, const Coord3D* pos);
+	GameMessage::Type createMoveToLocationMessage( Drawable *draw, const Coord3D *dest, CommandEvaluateType commandType );
+	GameMessage::Type createAttackMessage( Drawable *draw, Drawable *other, CommandEvaluateType commandType );
+	GameMessage::Type createEnterMessage( Drawable *enter, CommandEvaluateType commandType );
+	GameMessage::Type issueMoveToLocationCommand( const Coord3D *pos, Drawable *drawableInWay, CommandEvaluateType commandType );
+	GameMessage::Type issueAttackCommand( Drawable *target, CommandEvaluateType commandType, GUICommandType command = (GUICommandType)0 );
+	GameMessage::Type issueSpecialPowerCommand( const CommandButton *command, CommandEvaluateType commandType, Drawable *target, const Coord3D *pos, Object* ignoreSelObj );
+	GameMessage::Type issueFireWeaponCommand( const CommandButton *command, CommandEvaluateType commandType, Drawable *target, const Coord3D *pos );
+	GameMessage::Type issueCombatDropCommand( const CommandButton *command, CommandEvaluateType commandType, Drawable *target, const Coord3D *pos );
+
+	void resolveContextTarget( Drawable *&draw, Object *&obj, Drawable *&drawableInWay );
+	void resolveGuiCommandTarget( const CommandButton *command, Drawable *&draw, Object *&obj );
+
+	GameMessage::Type handleWaypointModeCommand( const Coord3D *pos, Drawable *draw, CommandEvaluateType type );
+	GameMessage::Type handleGuiCommand( const CommandButton *command, Drawable *draw, Object *obj, const Coord3D *pos, CommandEvaluateType type );
+	GameMessage::Type handleSpecialPowerConstructCommand( const CommandButton *command, Drawable *draw, const Coord3D *pos, CommandEvaluateType type );
+	GameMessage::Type handleSpecialPowerOverrideDestinationCommand( const Coord3D *pos, CommandEvaluateType type );
+	GameMessage::Type handleResumeConstructionCommand( Object *obj, CommandEvaluateType type );
+	GameMessage::Type handleDockAtCommand( Object *obj, CommandEvaluateType type );
+	GameMessage::Type handleRepairObjectCommand( Object *obj, CommandEvaluateType type );
+	GameMessage::Type handleGetRepairedAtCommand( Object *obj, CommandEvaluateType type );
+	GameMessage::Type handleGetHealedAtCommand( Object *obj, CommandEvaluateType type );
+	GameMessage::Type handleHijackVehicleCommand( Drawable *draw, CommandEvaluateType type );
+	GameMessage::Type handleConvertObjectToCarBombCommand( Drawable *draw, Object *obj, CommandEvaluateType type );
+	GameMessage::Type handleSabotageBuildingCommand( Drawable *draw, CommandEvaluateType type );
+	GameMessage::Type handleSalvageCommand( Object *obj, CommandEvaluateType type );
+	GameMessage::Type handleEnterObjectCommand( Drawable *draw, Object *obj, CommandEvaluateType type );
+	GameMessage::Type handleAttackObjectCommand( Drawable *draw, Object *obj, CommandEvaluateType type, GameMessage::Type hintType );
+	GameMessage::Type handleCaptureBuildingCommand( Drawable *draw, Object *obj, const Coord3D *pos, CommandEvaluateType type );
+	GameMessage::Type handleHackCommand( Drawable *draw, Object *obj, const Coord3D *pos, CommandEvaluateType type, SpecialPowerType hackPower );
+#ifdef ALLOW_SURRENDER
+	GameMessage::Type handlePickUpPrisonerCommand( Drawable *draw, Object *obj, CommandEvaluateType type );
+#endif
+	GameMessage::Type handleSetRallyPointCommand( const Coord3D *pos, CommandEvaluateType type );
+	GameMessage::Type handleInvalidShotCommand( const Coord3D *pos );
+	GameMessage::Type handleDefaultMoveCommand( Drawable *draw, Drawable *drawableInWay, const Coord3D *pos, CommandEvaluateType type );
 
 	virtual GameMessageDisposition translateGameMessage(const GameMessage *msg) override;
 };
@@ -71,42 +98,42 @@ private:
 
 enum FilterTypes CPP_11(: Int)
 {
-	FT_NULL_FILTER = 0,
-		// The following are screen filter shaders, that modify the rendered viewport after it is drawn.
-		FT_VIEW_BW_FILTER,		//filter to apply a black & white filter to the screen.
-		FT_VIEW_MOTION_BLUR_FILTER, //filter to apply motion blur filter to screen.
-		FT_VIEW_CROSSFADE,				///<filter to apply a cross blend between previous/current views.
-		FT_VIEW_DEFAULT,				///<default filter mode for default filter.
-		FT_MAX
+	FT_NULL_FILTER=0,
+	// The following are screen filter shaders, that modify the rendered viewport after it is drawn.
+	FT_VIEW_BW_FILTER,		//filter to apply a black & white filter to the screen.
+	FT_VIEW_MOTION_BLUR_FILTER, //filter to apply motion blur filter to screen.
+	FT_VIEW_CROSSFADE,				///<filter to apply a cross blend between previous/current views.
+	FT_VIEW_DEFAULT,				///<default filter mode for default filter.
+	FT_MAX
 };
 
 enum FilterModes CPP_11(: Int)
 {
 	FM_NULL_MODE = 0,
 
-		// These apply to FT_VIEW_BW_FILTER
-		FM_VIEW_BW_BLACK_AND_WHITE, // BW Filter to black & white
-		FM_VIEW_BW_RED_AND_WHITE, // BW Filter to red & white
-		FM_VIEW_BW_GREEN_AND_WHITE, // BW Filter to green & white
+	// These apply to FT_VIEW_BW_FILTER
+	FM_VIEW_BW_BLACK_AND_WHITE, // BW Filter to black & white
+	FM_VIEW_BW_RED_AND_WHITE, // BW Filter to red & white
+	FM_VIEW_BW_GREEN_AND_WHITE, // BW Filter to green & white
 
-		// These apply to FT_VIEW_CROSSFADE
-		FM_VIEW_CROSSFADE_CIRCLE,	// Fades from previous to current view using expanding circle.
-		FM_VIEW_CROSSFADE_FB_MASK,	// Fades from previous to current using mask stored in framebuffer alpha.
+	// These apply to FT_VIEW_CROSSFADE
+	FM_VIEW_CROSSFADE_CIRCLE,	// Fades from previous to current view using expanding circle.
+	FM_VIEW_CROSSFADE_FB_MASK,	// Fades from previous to current using mask stored in framebuffer alpha.
 
-		// These apply to FT_VIEW_MOTION_BLUR_FILTER
-		FM_VIEW_MB_IN_AND_OUT_ALPHA, // Motion blur filter in and out alpha blur
-		FM_VIEW_MB_IN_AND_OUT_SATURATE, // Motion blur filter in and out saturated blur
-		FM_VIEW_MB_IN_ALPHA, // Motion blur filter in alpha blur
-		FM_VIEW_MB_OUT_ALPHA, // Motion blur filter out alpha blur
-		FM_VIEW_MB_IN_SATURATE, // Motion blur filter in saturated blur
-		FM_VIEW_MB_OUT_SATURATE, // Motion blur filter out saturated blur
-		FM_VIEW_MB_END_PAN_ALPHA, // Moton blur on screen pan (for camera tracks object mode)
+	// These apply to FT_VIEW_MOTION_BLUR_FILTER
+	FM_VIEW_MB_IN_AND_OUT_ALPHA, // Motion blur filter in and out alpha blur
+	FM_VIEW_MB_IN_AND_OUT_SATURATE, // Motion blur filter in and out saturated blur
+	FM_VIEW_MB_IN_ALPHA, // Motion blur filter in alpha blur
+	FM_VIEW_MB_OUT_ALPHA, // Motion blur filter out alpha blur
+	FM_VIEW_MB_IN_SATURATE, // Motion blur filter in saturated blur
+	FM_VIEW_MB_OUT_SATURATE, // Motion blur filter out saturated blur
+	FM_VIEW_MB_END_PAN_ALPHA, // Moton blur on screen pan (for camera tracks object mode)
 
-		FM_VIEW_DEFAULT,	//Default filter that's enabled when all others are off.
+	FM_VIEW_DEFAULT,	//Default filter that's enabled when all others are off.
 
-		// NOTE: This has to be the last entry in this enum.
-		// Add new entries before this one.  jba.
-		FM_VIEW_MB_PAN_ALPHA, // Moton blur on screen pan (for camera tracks object mode)
+	// NOTE: This has to be the last entry in this enum.
+	// Add new entries before this one.  jba.
+	FM_VIEW_MB_PAN_ALPHA, // Moton blur on screen pan (for camera tracks object mode)
 
 };
 

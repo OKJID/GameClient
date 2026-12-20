@@ -50,6 +50,10 @@
 #include "GameClient/GameWindowGlobal.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GadgetProgressBar.h"
+#if defined(GENONLINE)
+#include "Common/GOUIColors.h"
+#include "GameClient/GadgetListBox.h"
+#endif
 #include "W3DDevice/GameClient/W3DGadget.h"
 #include "W3DDevice/GameClient/W3DDisplay.h"
 
@@ -76,7 +80,7 @@ void W3DGadgetProgressBarDraw( GameWindow *window, WinInstanceData *instData )
 {
 	ICoord2D origin, size, start, end;
 	Color backColor, backBorder, barColor, barBorder;
-	Int progress = (Int)(size_t)window->winGetUserData();
+	Int progress = (Int)(intptr_t)window->winGetUserData();
 
 	// get window size and position
   window->winGetScreenPosition( &origin.x, &origin.y );
@@ -105,6 +109,16 @@ void W3DGadgetProgressBarDraw( GameWindow *window, WinInstanceData *instData )
 		barBorder		= GadgetProgressBarGetEnabledBarBorderColor( window );
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @tweak arcticdolphin 27/11/2026 A bar in the control edge colour of the kit takes that colour of the theme and draws flat, without the retail bevel lines.
+	const Bool kitBar = barColor != WIN_COLOR_UNDEFINED && (barColor & 0x00FFFFFF) == (GameMakeColor( 98, 109, 250, 255 ) & 0x00FFFFFF);
+	if( kitBar )
+	{
+		barColor = (GOUIColor( GOUICOLOR_LINE_HILITE, barColor ) & 0x00FFFFFF) | (barColor & 0xFF000000);
+		GadgetListBoxGetKitFrameColor( backBorder, &backBorder );
+	}
+
+#endif
 	// draw background border
 	if( backBorder != WIN_COLOR_UNDEFINED )
 	{
@@ -167,8 +181,15 @@ void W3DGadgetProgressBarDraw( GameWindow *window, WinInstanceData *instData )
 				TheWindowManager->winFillRect( barColor,WIN_DRAW_LINE_WIDTH,
 																		 start.x, start.y, end.x, end.y );
 
+#if defined(GENONLINE)
+				if( kitBar == FALSE )
+				{
+#endif
 				TheWindowManager->winDrawLine(GameMakeColor(255,255,255,255),WIN_DRAW_LINE_WIDTH, start.x, start.y, end.x, start.y);
 				TheWindowManager->winDrawLine(GameMakeColor(200,200,200,255),WIN_DRAW_LINE_WIDTH, start.x, start.y, start.x, end.y);
+#if defined(GENONLINE)
+				}
+#endif
 			}
 
 		}
@@ -186,7 +207,7 @@ void W3DGadgetProgressBarImageDrawA( GameWindow *window, WinInstanceData *instDa
 {
 	ICoord2D origin, size;
 	const Image *barCenter, *barRight, *left, *right, *center;
-	Int progress = (Int)(size_t)window->winGetUserData();
+	Int progress = (Int)(intptr_t)window->winGetUserData();
 	Int xOffset, yOffset;
 	Int i;
 	// get window size and position
@@ -229,7 +250,7 @@ void W3DGadgetProgressBarImageDraw( GameWindow *window, WinInstanceData *instDat
 	ICoord2D origin, size, start, end;
 	const Image *backLeft, *backRight, *backCenter,
 				 *barRight, *barCenter;//*backSmallCenter,*barLeft,, *barSmallCenter;
-	Int progress = (Int)(size_t)window->winGetUserData();
+	Int progress = (Int)(intptr_t)window->winGetUserData();
 	Int xOffset, yOffset;
 	Int i;
 
@@ -289,6 +310,10 @@ void W3DGadgetProgressBarImageDraw( GameWindow *window, WinInstanceData *instDat
 			// backSmallCenter == nullptr ||barLeft == nullptr ||barCenter == nullptr || barSmallCenter == nullptr )
 		return;
 
+#if defined(GENONLINE)
+	TheWindowManager->winDrawThreePieceImage( backLeft, backCenter, nullptr, backRight,
+																						 origin.x + xOffset, origin.y + yOffset, size.x, size.y );
+#else
 	// get image sizes for the ends
 	ICoord2D leftSize, rightSize;
 	leftSize.x = backLeft->getImageWidth();
@@ -377,6 +402,7 @@ void W3DGadgetProgressBarImageDraw( GameWindow *window, WinInstanceData *instDat
 	end.x = start.x + rightSize.x;
 	end.y = start.y + size.y;
 	TheWindowManager->winDrawImage(backRight, start.x, start.y, end.x, end.y);
+#endif
 
 
 	ICoord2D barWindowSize;  // end point of bar from window origin
@@ -384,7 +410,24 @@ void W3DGadgetProgressBarImageDraw( GameWindow *window, WinInstanceData *instDat
 	barWindowSize.x = ((size.x - 20) * progress) / 100;
 	barWindowSize.y = size.y;
 
+#if defined(GENONLINE)
+	Int pieces;
+	Int fillHeight = size.y - 10;
+	Int barCenterWidth = barCenter->getImageWidth();
+	Int barRightWidth = barRight->getImageWidth();
+	if( fillHeight > 0 && barCenter->getImageHeight() > 0 && fillHeight != barCenter->getImageHeight() )
+		barCenterWidth = (barCenterWidth * fillHeight + barCenter->getImageHeight() / 2) / barCenter->getImageHeight();
+	if( fillHeight > 0 && barRight->getImageHeight() > 0 && fillHeight != barRight->getImageHeight() )
+		barRightWidth = (barRightWidth * fillHeight + barRight->getImageHeight() / 2) / barRight->getImageHeight();
+	if( barCenterWidth < 1 )
+		barCenterWidth = 1;
+	if( barRightWidth < 1 )
+		barRightWidth = 1;
+
+	pieces = barWindowSize.x / barCenterWidth;
+#else
 	pieces = barWindowSize.x / barCenter->getImageWidth();
+#endif
  	// draw the pieces
 	start.x = origin.x +10;
 	start.y = origin.y + yOffset +5;
@@ -392,24 +435,48 @@ void W3DGadgetProgressBarImageDraw( GameWindow *window, WinInstanceData *instDat
 	for( i = 0; i < pieces; i++ )
 	{
 
+#if defined(GENONLINE)
+		end.x = start.x + barCenterWidth;
+#else
 		end.x = start.x + barCenter->getImageWidth();
+#endif
 		TheWindowManager->winDrawImage( barCenter,
 																		start.x, start.y,
 																		end.x, end.y );
+#if defined(GENONLINE)
+		start.x += barCenterWidth;
+#else
 		start.x += barCenter->getImageWidth();
+#endif
 
 	}
+#if defined(GENONLINE)
+	start.x = origin.x + 10 + barCenterWidth * pieces;
+#else
 	start.x = origin.x + 10 + barCenter->getImageWidth() * pieces;
+#endif
 	//pieces = (size.x - barWindowSize.x -20) / barRight->getImageWidth();
+#if defined(GENONLINE)
+	pieces = ((size.x - 20) / barCenterWidth) - pieces;
+#else
 	pieces = ((size.x - 20) / barCenter->getImageWidth()) - pieces;
+#endif
 	for( i = 0; i < pieces; i++ )
 	{
 
+#if defined(GENONLINE)
+		end.x = start.x + barRightWidth;
+#else
 		end.x = start.x + barRight->getImageWidth();
+#endif
 		TheWindowManager->winDrawImage( barRight,
 																		start.x, start.y,
 																		end.x, end.y );
+#if defined(GENONLINE)
+		start.x += barRightWidth;
+#else
 		start.x += barRight->getImageWidth();
+#endif
 
 	}
 

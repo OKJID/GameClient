@@ -1,0 +1,63 @@
+# A kit main menu button; `pushed_*` are the pushed state images of draw slots 1, 3 and 4, the `art_*` params name
+# the three piece art of each state without its Left, Middle or Right.
+params:
+  font: "Generals"
+  font_size: 15
+  bold: 0
+  header: "GOMainButton"
+  pushed_left: "NoImage"
+  pushed_middle: "NoImage"
+  pushed_right: "NoImage"
+  art_rest: "Buttons-"
+  art_lit: "Buttons-HiLite-"
+  art_lit_pushed: "Buttons-Pushed-"
+  art_off: "Buttons-Disabled-"
+status: [ENABLED, IMAGE]
+place: {h: button_h}
+template: |
+  WINDOWTYPE = PUSHBUTTON;
+  SCREENRECT = UPPERLEFT: {x0} {y0},
+               BOTTOMRIGHT: {x1} {y1},
+               CREATIONRESOLUTION: 800 600;
+  NAME = "{name}";
+  STATUS = {status};
+  STYLE = PUSHBUTTON+MOUSETRACK;
+  SYSTEMCALLBACK = "{system}";
+  INPUTCALLBACK = "{input}";
+  TOOLTIPCALLBACK = "{tooltip_callback}";
+  DRAWCALLBACK = "{draw}";
+  FONT = NAME: "{font}", SIZE: {font_size}, BOLD: {bold};
+  HEADERTEMPLATE = "{header}";
+  TOOLTIPTEXT = "{tooltip}";
+  TOOLTIPDELAY = -1;
+  TEXT = "{text}";
+  TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
+              DISABLED: 62 64 92 255, DISABLEDBORDER: 31 32 47 255,
+              HILITE:   186 255 12 255, HILITEBORDER:   0 2 0 255;
+  ENABLEDDRAWDATA = IMAGE: {art_rest}Left, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
+                    IMAGE: {pushed_left}, COLOR: 37 52 255 255, BORDERCOLOR: 254 254 254 255,
+                    IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                    IMAGE: {pushed_middle}, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                    IMAGE: {pushed_right}, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                    IMAGE: {art_rest}Middle, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                    IMAGE: {art_rest}Right, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                    IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                    IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+  DISABLEDDRAWDATA = IMAGE: {art_off}Left, COLOR: 128 128 128 255, BORDERCOLOR: 192 192 192 255,
+                     IMAGE: NoImage, COLOR: 192 192 192 255, BORDERCOLOR: 128 128 128 255,
+                     IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                     IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                     IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                     IMAGE: {art_off}Middle, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                     IMAGE: {art_off}Right, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                     IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                     IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+  HILITEDRAWDATA = IMAGE: {art_lit}Left, COLOR: 209 253 4 255, BORDERCOLOR: 59 60 52 255,
+                   IMAGE: {art_lit_pushed}Left, COLOR: 37 52 255 255, BORDERCOLOR: 254 254 254 255,
+                   IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                   IMAGE: {art_lit_pushed}Middle, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                   IMAGE: {art_lit_pushed}Right, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                   IMAGE: {art_lit}Middle, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                   IMAGE: {art_lit}Right, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                   IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                   IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;

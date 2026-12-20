@@ -32,6 +32,8 @@
 #include "Common/GlobalData.h"
 #include "Common/GameEngine.h"
 #include "GameClient/ClientInstance.h"
+#include "GameClient/MapUtil.h"
+#include "GameClient/MessageBox.h"
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/InGameUI.h"
@@ -42,11 +44,20 @@
 #include "GameNetwork/GameMessageParser.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameNetwork/networkutil.h"
+#if defined(GENONLINE)
+#include "GameNetwork/Online/IOnlineGameHooks.h"
+#include "GameNetwork/GenOnline/GenOnlineInclude.h"
+#endif
 #include "GameLogic/GameLogic.h"
 #include "Common/RandomValue.h"
 #include "Common/CRCDebug.h"
 #include "Common/OptionPreferences.h"
+#if defined(GENONLINE)
+#include "Common/LocalApiLive.h"
+#include "Common/StatsExporter.h"
+#endif
 #include "Common/version.h"
+#include <Utility/bit_adapter.h>
 
 constexpr const char s_genrep[] = "GENREP";
 constexpr const UnsignedInt replayBufferBytes = 8192;
@@ -102,30 +113,17 @@ static FILE* openStatsLogFile()
 
 RecorderClass::CRCInfo::CRCInfo() :
 	m_sawCRCMismatch(FALSE),
-	m_skippedOne(FALSE),
 	m_localPlayer(0)
 {}
 
-RecorderClass::CRCInfo::CRCInfo(UnsignedInt localPlayer, Bool isMultiplayer)
+RecorderClass::CRCInfo::CRCInfo(UnsignedInt localPlayer)
 {
 	m_sawCRCMismatch = FALSE;
-	m_skippedOne = !isMultiplayer;
 	m_localPlayer = localPlayer;
 }
 
 void RecorderClass::CRCInfo::addCRC(UnsignedInt val)
 {
-	// TheSuperHackers @fix helmutbuhler 03/04/2025
-	// In Multiplayer, the first MSG_LOGIC_CRC message somehow doesn't make it through the network.
-	// Perhaps this happens because the network is not yet set up on frame 0.
-	// So we also don't queue up the first local crc message, otherwise the crc
-	// messages wouldn't match up anymore and we'd desync immediately during playback.
-	if (!m_skippedOne)
-	{
-		m_skippedOne = TRUE;
-		return;
-	}
-
 	m_data.push_back(val);
 	//DEBUG_LOG(("CRCInfo::addCRC() - crc %8.8X pushes list to %d entries (full=%d)", val, m_data.size(), !m_data.empty()));
 }
@@ -183,6 +181,10 @@ void RecorderClass::logPlayerDisconnect(UnicodeString player, Int slot)
 	{
 		return;
 	}
+#if defined(GENONLINE)
+	if (slot >= m_recordSlots)
+		return;
+#endif
 	Bool flag = TRUE;
 	Int playerSlotDisconOffset = disconOffset + slot * sizeof(Bool);
 	writeAtOffset(m_file, playerSlotDisconOffset, &flag, sizeof(flag));
@@ -338,6 +340,9 @@ RecorderClass *TheRecorder = nullptr;
 RecorderClass::RecorderClass()
 {
 	m_originalGameMode = GAME_NONE;
+#if defined(GENONLINE)
+	m_recordSlots = GENONLINE_RETAIL_SLOTS;
+#endif
 	m_mode = RECORDERMODETYPE_RECORD;
 	m_file = nullptr;
 	m_fileName.clear();
@@ -364,6 +369,9 @@ RecorderClass::~RecorderClass() {
  */
 void RecorderClass::init() {
 	m_originalGameMode = GAME_NONE;
+#if defined(GENONLINE)
+	m_recordSlots = GENONLINE_RETAIL_SLOTS;
+#endif
 	m_mode = RECORDERMODETYPE_NONE;
 	m_file = nullptr;
 	m_fileName.clear();
@@ -435,7 +443,7 @@ void RecorderClass::updatePlayback() {
 	// While there are commands to be queued up for this frame, do it.
 	while (m_nextFrame == curFrame) {
 		appendNextCommand();	// append the next command to TheCommandQueue
-		readNextFrame();	// Read the next command's frame number for playback.
+		readNextFrame();	// Read and validate the next command's frame number for playback.
 	}
 }
 
@@ -444,12 +452,23 @@ void RecorderClass::updatePlayback() {
  * reaching the end of the playback file.
  */
 void RecorderClass::stopPlayback() {
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 21/11/2026 Playback files live in the replay dir and m_currentReplayFilename is a bare name
+	AsciiString finishedReplayPath = getReplayDir();
+	finishedReplayPath.concat(m_currentReplayFilename);
+
+#endif
 	if (m_file != nullptr) {
 		m_file->close();
 		m_file = nullptr;
 	}
 	m_fileName.clear();
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 21/11/2026 Report the end of a watched replay to the live stats pipe
+	LocalApiLiveMatchEnded(finishedReplayPath, TRUE);
+
+#endif
 	if (!m_doingAnalysis)
 	{
 		TheGameLogic->exitGame();
@@ -469,8 +488,8 @@ void RecorderClass::updateRecord()
 		if (msg->getType() == GameMessage::MSG_NEW_GAME &&
 			 msg->getArgument(0)->integer != GAME_SHELL &&
 			 msg->getArgument(0)->integer != GAME_NONE) {
-			m_originalGameMode = msg->getArgument(0)->integer;
-			DEBUG_LOG(("RecorderClass::updateRecord() - original game is mode %d", m_originalGameMode));
+			const GameMode originalGameMode = (GameMode)msg->getArgument(0)->integer;
+			DEBUG_LOG(("RecorderClass::updateRecord() - original game is mode %d", originalGameMode));
 			lastFrame = 0;
 			GameDifficulty diff = DIFFICULTY_NORMAL;
 			if (msg->getArgumentCount() >= 2)
@@ -482,7 +501,7 @@ void RecorderClass::updateRecord()
 			if (msg->getArgumentCount() >= 4)
 				maxFPS = msg->getArgument(3)->integer;
 
-			startRecording(diff, m_originalGameMode, rankPoints, maxFPS);
+			startRecording(diff, originalGameMode, rankPoints, maxFPS);
 		} else if (msg->getType() == GameMessage::MSG_CLEAR_GAME_DATA) {
 			if (m_file != nullptr) {
 				lastFrame = -1;
@@ -490,6 +509,10 @@ void RecorderClass::updateRecord()
 				stopRecording();
 				needFlush = FALSE;
 			}
+#if defined(GENONLINE)
+			// GenOnline @feature arcticdolphin 21/11/2026 Single player is never recorded, and this is a no-op if stopRecording already sent ENDED
+			LocalApiLiveMatchEnded(AsciiString::TheEmptyString, FALSE);
+#endif
 			m_fileName.clear();
 		} else {
 			if (m_file != nullptr) {
@@ -514,12 +537,13 @@ void RecorderClass::updateRecord()
  * Start a new file for recording. This will always overwrite the "LastReplay.rep" file with the new one.
  * So don't call this unless you really mean it.
  */
-void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, Int rankPoints, Int maxFPS) {
+void RecorderClass::startRecording(GameDifficulty diff, GameMode originalGameMode, Int rankPoints, Int maxFPS) {
 	DEBUG_ASSERTCRASH(m_file == nullptr, ("Starting to record game while game is in progress."));
 
 	reset();
 
 	m_mode = RECORDERMODETYPE_RECORD;
+	m_originalGameMode = originalGameMode;
 
 	AsciiString filepath = getReplayDir();
 
@@ -529,13 +553,46 @@ void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, In
 	m_fileName = getLastReplayFileName();
 	m_fileName.concat(getReplayExtention());
 	filepath.concat(m_fileName);
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 21/11/2026 Keep other writers out of the replay while it is written, a second instance on the same profile then records nothing
+	m_file = TheFileSystem->openFile(filepath.str(), File::WRITE | File::BINARY | File::DENYWRITE);
+	const Int openError = errno;
+#else
 	m_file = TheFileSystem->openFile(filepath.str(), File::WRITE | File::BINARY);
+#endif
 	if (m_file == nullptr) {
 		DEBUG_ASSERTCRASH(m_file != nullptr, ("Failed to create replay file"));
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 21/11/2026 The game carries on without recording when the replay file is locked or cannot be created
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[Replay] Cannot write %s (error %d), this match is not recorded", m_fileName.str(), openError);
+#endif
 		return;
 	}
+#if defined(GENONLINE)
+
+	// GenOnline @feature arcticdolphin 21/11/2026 The replay file belongs to this game now, so a stats file of the previous game is stale, and this game records its stats
+	{
+		AsciiString staleStatsPath;
+		StatsExporterGetStatsPathForReplay(staleStatsPath, filepath);
+		DeleteFile(staleStatsPath.str());
+		StatsExporterStartLiveMatch(originalGameMode == GAME_INTERNET);
+	}
+
+#endif
 	// TheSuperHackers @info the null terminator needs to be ignored to maintain retail replay file layout
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 A 12 slot replay has its own magic and 12 disconnect flags, an 8 slot replay keeps the retail layout.
+	m_recordSlots = GENONLINE_RETAIL_SLOTS;
+	if (TheNetwork)
+	{
+		const GameInfo *recordGame = TheLAN ? TheLAN->GetMyGame() : GetOnlineGameHooks()->getGameInfo();
+		if (recordGame)
+			m_recordSlots = recordGame->getSlotCount();
+	}
+	m_file->writeFormat("%s", GenOnlineReplayMagic(m_recordSlots));
+#else
 	m_file->writeFormat("%s", s_genrep);
+#endif
 
 	//
 	// save space for stats to be filled in.
@@ -552,7 +609,11 @@ void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, In
 	Bool flag = FALSE;
 	m_file->write(&flag, sizeof(flag));	// reserve space for flag (true if we desync)
 	m_file->write(&flag, sizeof(flag));	// reserve space for flag (true if we quit early)
+#if defined(GENONLINE)
+	for (Int i=0; i<m_recordSlots; ++i)
+#else
 	for (Int i=0; i<MAX_SLOTS; ++i)
+#endif
 	{
 		m_file->write(&flag, sizeof(flag));	// reserve space for flag (true if player i disconnects)
 	}
@@ -608,8 +669,14 @@ void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, In
 		}
 		else
 		{
+#if defined(GENONLINE)
+			GameInfo *onlineGame = GetOnlineGameHooks()->getGameInfo();
+			theSlotList = GameInfoToAsciiString(onlineGame);
+			localIndex = onlineGame->getLocalSlotNum();
+#else
 			theSlotList = GameInfoToAsciiString(TheGameSpyGame);
 			localIndex = TheGameSpyGame->getLocalSlotNum();
+#endif
 		}
 	}
 	else
@@ -672,7 +739,7 @@ void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, In
 	// Write maxFPS chosen
 	m_file->write(&maxFPS, sizeof(maxFPS));
 
-	DEBUG_LOG(("RecorderClass::startRecording() - diff=%d, mode=%d, FPS=%d", diff, originalGameMode, maxFPS));
+	DEBUG_LOG(("RecorderClass::startRecording() - diff=%d, mode=%d, FPS=%d", diff, (Int)originalGameMode, maxFPS));
 
 	/*
 	// Write the map name.
@@ -702,8 +769,23 @@ void RecorderClass::stopRecording() {
 		m_file->close();
 		m_file = nullptr;
 
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 12/12/2026 The stats are finished before the replay is archived and before the replay upload hook takes them
+		StatsExporterFinishLiveMatch(getReplayDir(), m_fileName);
+
+#endif
 		if (m_archiveReplays)
 			archiveReplay(m_fileName);
+#if defined(GENONLINE)
+
+		AsciiString absoluteReplayPath = getReplayDir();
+		absoluteReplayPath.concat(m_fileName);
+
+		GetOnlineGameHooks()->onReplayWritten(absoluteReplayPath);
+
+		// GenOnline @feature arcticdolphin 21/11/2026 Report the end of a recorded match to the live stats pipe
+		LocalApiLiveMatchEnded(absoluteReplayPath, FALSE);
+#endif
 	}
 	m_fileName.clear();
 }
@@ -735,6 +817,17 @@ void RecorderClass::archiveReplay(AsciiString fileName)
 
 	if (!CopyFile(sourcePath.str(), destPath.str(), FALSE))
 		DEBUG_LOG(("RecorderClass::archiveReplay: Failed to copy %s to %s", sourcePath.str(), destPath.str()));
+#if defined(GENONLINE)
+
+	// GenOnline @feature arcticdolphin 21/11/2026 The stats file travels with its replay, a missing one is fine
+	{
+		AsciiString sourceStatsPath;
+		AsciiString destStatsPath;
+		StatsExporterGetStatsPathForReplay(sourceStatsPath, sourcePath);
+		StatsExporterGetStatsPathForReplay(destStatsPath, destPath);
+		CopyFile(sourceStatsPath.str(), destStatsPath.str(), FALSE);
+	}
+#endif
 }
 
 /**
@@ -854,25 +947,29 @@ void RecorderClass::writeArgument(GameMessageArgumentDataType type, const GameMe
  * Read in a replay header, for (1) populating a replay listbox or (2) starting playback.  In
  * case (2), set FILE *m_file.
  */
-Bool RecorderClass::readReplayHeader(ReplayHeader& header)
+Bool RecorderClass::readReplayHeader(ReplayHeader& header, const AsciiString& filename, Bool forPlayback)
 {
-	AsciiString filepath = getReplayDir();
-	filepath.concat(header.filename.str());
+	header.filename = getReplayPathForRead(filename);
 
 	// TheSuperHackers @performance More buffered data reduces disk overhead and will improve fast forward playback
-	const UnsignedInt buffersize = header.forPlayback ? replayBufferBytes : File::BUFFERSIZE;
-	m_file = TheFileSystem->openFile(filepath.str(), File::READ | File::BINARY, buffersize);
+	const UnsignedInt buffersize = forPlayback ? replayBufferBytes : File::BUFFERSIZE;
+	m_file = TheFileSystem->openFile(header.filename.str(), File::READ | File::BINARY, buffersize);
 
 	if (m_file == nullptr)
 	{
-		DEBUG_LOG(("Can't open %s (%s)", filepath.str(), header.filename.str()));
+		DEBUG_LOG(("Can't open %s (%s)", header.filename.str(), filename.str()));
 		return FALSE;
 	}
 
 	// Read the GENREP header.
 	char genrep[sizeof(s_genrep) - 1] = {0};
 	m_file->read( &genrep, sizeof(s_genrep) - 1 );
+#if defined(GENONLINE)
+	const Int replaySlots = GenOnlineReplaySlots(genrep);
+	if ( replaySlots == 0 ) {
+#else
 	if ( strncmp(genrep, s_genrep, sizeof(s_genrep) - 1 ) != 0 ) {
+#endif
 		DEBUG_LOG(("RecorderClass::readReplayHeader - replay file did not have GENREP at the start."));
 		m_file->close();
 		m_file = nullptr;
@@ -890,7 +987,13 @@ Bool RecorderClass::readReplayHeader(ReplayHeader& header)
 
 	m_file->read(&header.desyncGame, sizeof(header.desyncGame));
 	m_file->read(&header.quitEarly, sizeof(header.quitEarly));
+#if defined(GENONLINE)
 	for (Int i=0; i<MAX_SLOTS; ++i)
+		header.playerDiscons[i] = FALSE;
+	for (Int i=0; i<replaySlots; ++i)
+#else
+	for (Int i=0; i<MAX_SLOTS; ++i)
+#endif
 	{
 		m_file->read(&(header.playerDiscons[i]), sizeof(Bool));
 	}
@@ -920,6 +1023,16 @@ Bool RecorderClass::readReplayHeader(ReplayHeader& header)
 		m_file = nullptr;
 		return FALSE;
 	}
+#if defined(GENONLINE)
+	if (m_gameInfo.getSlotCount() != replaySlots)
+	{
+		DEBUG_LOG(("RecorderClass::readReplayHeader - the slot list does not match the replay magic."));
+		m_gameInfo.reset();
+		m_file->close();
+		m_file = nullptr;
+		return FALSE;
+	}
+#endif
 	m_gameInfo.startGame(0);
 
 	AsciiString playerIndex = readAsciiString();
@@ -933,13 +1046,15 @@ Bool RecorderClass::readReplayHeader(ReplayHeader& header)
 		m_file = nullptr;
 		return FALSE;
 	}
+	// TheSuperHackers @bugfix bobtista 17/09/2026 Preserve the recorded local slot, including -1 for no local player.
+	m_gameInfo.setLocalSlotNum(header.localPlayerIndex);
 	if (header.localPlayerIndex >= 0)
 	{
 		Int localIP = m_gameInfo.getSlot(header.localPlayerIndex)->getIP();
 		m_gameInfo.setLocalIP(localIP);
 	}
 
-	if (!header.forPlayback)
+	if (!forPlayback)
 	{
 		m_gameInfo.endGame();
 		m_gameInfo.reset();
@@ -1007,6 +1122,19 @@ void RecorderClass::handleCRCMessage(UnsignedInt newCRC, Int playerIndex, Bool f
 		//	playbackCRC, newCRC, TheGameLogic->getFrame()-m_crcInfo.GetQueueSize()-1, playerIndex));
 		if (TheGameLogic->getFrame() > 0 && newCRC != playbackCRC && !m_crcInfo.sawCRCMismatch())
 		{
+			// TheSuperHackers @info helmutbuhler 03/04/2025
+			// Note: We subtract the queue size from the frame number. This way we calculate the correct frame
+			// the mismatch first happened in case the NetCRCInterval is set to 1 during the game.
+			const UnsignedInt mismatchFrame = TheGameLogic->getFrame() - m_crcInfo.GetQueueSize() - 1;
+
+			if (TheDebugIgnoreReplaySyncErrors)
+			{
+				DEBUG_LOG(("Replay CRC mismatch ignored\nInGame:%8.8X Replay:%8.8X\nFrame:%d",
+					playbackCRC, newCRC, mismatchFrame));
+				printf("CRC Mismatch in Frame %d (ignored) InGame:%8.8X Replay:%8.8X\n", mismatchFrame, playbackCRC, newCRC);
+				return;
+			}
+
 			// Since we don't seem to have any *visible* desyncs when replaying games, but get this warning
 			// virtually every replay, the assumption is our CRC checking is faulty.  Since we're at the
 			// tail end of patch season, let's just disable the message, and hope the users believe the
@@ -1015,11 +1143,6 @@ void RecorderClass::handleCRCMessage(UnsignedInt newCRC, Int playerIndex, Bool f
 			// TheSuperHackers @tweak helmutbuhler 03/04/2025
 			// More than 20 years later, but finally fixed and re-enabled!
 			TheInGameUI->message("GUI:CRCMismatch");
-
-			// TheSuperHackers @info helmutbuhler 03/04/2025
-			// Note: We subtract the queue size from the frame number. This way we calculate the correct frame
-			// the mismatch first happened in case the NetCRCInterval is set to 1 during the game.
-			const UnsignedInt mismatchFrame = TheGameLogic->getFrame() - m_crcInfo.GetQueueSize() - 1;
 
 			// Now also prints a UI message for it.
 			const UnicodeString mismatchDetailsStr = TheGameText->FETCH_OR_SUBSTITUTE("GUI:CRCMismatchDetails", L"InGame:%8.8X Replay:%8.8X Frame:%d");
@@ -1056,9 +1179,7 @@ void RecorderClass::handleCRCMessage(UnsignedInt newCRC, Int playerIndex, Bool f
 Bool RecorderClass::replayMatchesGameVersion(AsciiString filename)
 {
 	ReplayHeader header;
-	header.forPlayback = TRUE;
-	header.filename = filename;
-	if ( readReplayHeader( header ) )
+	if ( readReplayHeader( header, filename, TRUE ) )
 	{
 		return replayMatchesGameVersion( header );
 	}
@@ -1079,6 +1200,61 @@ Bool RecorderClass::replayMatchesGameVersion(const ReplayHeader& header)
 	return true;
 }
 
+static void showQueuedReplayLoadFailure()
+{
+	UnicodeString title = TheGameText->FETCH_OR_SUBSTITUTE("GUI:ReplayLoadFailedTitle", L"REPLAY CANNOT BE LOADED");
+	UnicodeString body = TheGameText->FETCH_OR_SUBSTITUTE("GUI:ReplayLoadFailed", L"The replay file could not be opened or is invalid.");
+
+	MessageBoxOk(title, body, nullptr);
+}
+
+static void showQueuedReplayMapNotFound()
+{
+	UnicodeString title = TheGameText->FETCH_OR_SUBSTITUTE("GUI:ReplayMapNotFoundTitle", L"MAP NOT FOUND");
+	UnicodeString body = TheGameText->FETCH_OR_SUBSTITUTE("GUI:ReplayMapNotFound", L"This replay cannot be loaded because the map was not found on this device.");
+
+	MessageBoxOk(title, body, nullptr);
+}
+
+/**
+ * Play the replay requested on startup, after the shell has been initialized
+ */
+void RecorderClass::loadQueuedReplay()
+{
+	const AsciiString filename = TheGlobalData->m_loadReplayGame;
+	TheWritableGlobalData->m_loadReplayGame.clear();
+
+	ReplayHeader header;
+	if (!readReplayHeader(header, filename, FALSE))
+	{
+		DEBUG_LOG(("Replay '%s' could not be read", filename.str()));
+		showQueuedReplayLoadFailure();
+		return;
+	}
+
+	// A replay whose map is missing starts a game that cannot load, so reject it here instead
+	ReplayGameInfo gameInfo;
+	if (!ParseAsciiStringToGameInfo(&gameInfo, header.gameOptions))
+	{
+		DEBUG_LOG(("Replay '%s' contains invalid game options", filename.str()));
+		showQueuedReplayLoadFailure();
+		return;
+	}
+
+	if (TheMapCache == nullptr || TheMapCache->findMap(gameInfo.getMap()) == nullptr)
+	{
+		DEBUG_LOG(("Replay '%s' requires unavailable map '%s'", filename.str(), gameInfo.getMap().str()));
+		showQueuedReplayMapNotFound();
+		return;
+	}
+
+	if (!playbackFile(filename))
+	{
+		DEBUG_LOG(("Failed to play replay '%s'", filename.str()));
+		showQueuedReplayLoadFailure();
+	}
+}
+
 /**
  * Start playback of the file. Return true or false depending on if the file is
  * a valid replay file or not.
@@ -1094,9 +1270,7 @@ Bool RecorderClass::playbackFile(AsciiString filename)
 	}
 
 	ReplayHeader header;
-	header.forPlayback = TRUE;
-	header.filename = filename;
-	Bool success = readReplayHeader( header );
+	Bool success = readReplayHeader( header, filename, TRUE );
 	if (!success)
 	{
 		return FALSE;
@@ -1158,15 +1332,15 @@ Bool RecorderClass::playbackFile(AsciiString filename)
 	}
 #endif
 
-	Bool isMultiplayer = m_gameInfo.getSlot(header.localPlayerIndex)->getIP() != 0;
-	m_crcInfo = CRCInfo(header.localPlayerIndex, isMultiplayer);
 	REPLAY_CRC_INTERVAL = m_gameInfo.getCRCInterval();
-	DEBUG_LOG(("Player index is %d, replay CRC interval is %d", m_crcInfo.getLocalPlayer(), REPLAY_CRC_INTERVAL));
 
 	Int difficulty = 0;
 	m_file->read(&difficulty, sizeof(difficulty));
 
 	m_file->read(&m_originalGameMode, sizeof(m_originalGameMode));
+
+	m_crcInfo = CRCInfo(header.localPlayerIndex);
+	DEBUG_LOG(("Player index is %d, replay CRC interval is %d", m_crcInfo.getLocalPlayer(), REPLAY_CRC_INTERVAL));
 
 	Int rankPoints = 0;
 	m_file->read(&rankPoints, sizeof(rankPoints));
@@ -1181,6 +1355,7 @@ Bool RecorderClass::playbackFile(AsciiString filename)
 	// Otherwise a crc message remains and messes up the crc calculation on the restarted replay.
 	TheCommandList->reset();
 
+	m_nextFrame = 0;
 	readNextFrame();
 	// readNextFrame() closes m_file via stopPlayback() if the first frame cannot be read.
 	if(m_file == nullptr)
@@ -1277,9 +1452,29 @@ AsciiString RecorderClass::readAsciiString() {
  * Read the frame number for the next command in the playback file. If the end of the file is reached, the playback
  * is stopped and the next frame is said to be -1.
  */
-void RecorderClass::readNextFrame() {
+void RecorderClass::readNextFrame()
+{
+	const UnsignedInt curFrame = m_nextFrame;
+
 	Int bytesRead = m_file->read(&m_nextFrame, sizeof(m_nextFrame));
-	if (bytesRead != sizeof(m_nextFrame)) {
+	if (bytesRead == sizeof(m_nextFrame))
+	{
+		// TheSuperHackers @bugfix Check whether the next frame value is within a reasonable range
+		// to avoid prolonging playback due to potentially corrupted data.
+		const bool isInValidRange = m_nextFrame >= curFrame && m_nextFrame < curFrame + 3600 * LOGICFRAMES_PER_SECOND;
+		if (!isInValidRange)
+		{
+			if (m_doingAnalysis)
+				return;
+
+			DEBUG_LOG(("RecorderClass::readNextFrame - current frame %d, next frame %d is in unexpected distance",
+				TheGameLogic->getFrame(), m_nextFrame));
+			m_nextFrame = -1;
+			stopPlayback();
+		}
+	}
+	else
+	{
 		DEBUG_LOG(("RecorderClass::readNextFrame - read failed on frame %d", TheGameLogic->getFrame()));
 		m_nextFrame = -1;
 		stopPlayback();
@@ -1404,7 +1599,7 @@ void RecorderClass::readArgument(GameMessageArgumentDataType type, GameMessage *
 #ifdef DEBUG_LOGGING
 			if (m_doingAnalysis)
 			{
-				DEBUG_LOG(("Real argument: %g (%8.8X)", thereal, *(int *)&thereal));
+				DEBUG_LOG(("Real argument: %g (%8.8X)", thereal, std::bit_cast<int>(thereal)));
 			}
 #endif
 			break;
@@ -1465,7 +1660,7 @@ void RecorderClass::readArgument(GameMessageArgumentDataType type, GameMessage *
 			if (m_doingAnalysis)
 			{
 				DEBUG_LOG(("Coord3D argument: %g %g %g (%8.8X %8.8X %8.8X)", loc.x, loc.y, loc.z,
-					*(int *)&loc.x, *(int *)&loc.y, *(int *)&loc.z));
+					std::bit_cast<int>(loc.x), std::bit_cast<int>(loc.y), std::bit_cast<int>(loc.z)));
 			}
 #endif
 			break;
@@ -1494,7 +1689,8 @@ void RecorderClass::readArgument(GameMessageArgumentDataType type, GameMessage *
 #endif
 			break;
 		}
-		case ARGUMENTDATATYPE_TIMESTAMP: {  // Not to be confused with Terrance Stamp... Kneel before Zod!!!
+		case ARGUMENTDATATYPE_TIMESTAMP: {
+			// Not to be confused with Terrance Stamp... Kneel before Zod!!!
 			UnsignedInt stamp;
 			m_file->read(&stamp, sizeof(stamp));
 			msg->appendTimestampArgument(stamp);
@@ -1544,9 +1740,10 @@ RecorderClass::CullBadCommandsResult RecorderClass::cullBadCommands() {
 
 	while (msg != nullptr) {
 		next = msg->next();
-		if ((msg->getType() > GameMessage::MSG_BEGIN_NETWORK_MESSAGES) &&
-				(msg->getType() < GameMessage::MSG_END_NETWORK_MESSAGES) &&
-				(msg->getType() != GameMessage::MSG_LOGIC_CRC)) {
+		if (msg->getType() > GameMessage::MSG_BEGIN_NETWORK_MESSAGES && msg->getType() < GameMessage::MSG_END_NETWORK_MESSAGES)
+		{
+			DEBUG_ASSERTCRASH(msg->getType() != GameMessage::MSG_LOGIC_CRC,
+				("Use MSG_LOGIC_CRC_PLAYBACK instead of MSG_LOGIC_CRC during replay playback"));
 
 			deleteInstance(msg);
 		}
@@ -1568,6 +1765,24 @@ AsciiString RecorderClass::getReplayDir()
 {
 	AsciiString tmp = TheGlobalData->getPath_UserData();
 	tmp.concat("Replays\\");
+#ifdef __APPLE__
+	tmp.concat(TheGlobalData->getModUserDataSubdir());
+#endif
+	return tmp;
+}
+
+/**
+ * returns the path to open for a replay filename in the replay directory or an absolute replay path.
+ */
+AsciiString RecorderClass::getReplayPathForRead(const AsciiString& filenameOrPath)
+{
+	if (isAbsolutePath(filenameOrPath.str()))
+	{
+		return filenameOrPath;
+	}
+
+	AsciiString tmp = getReplayDir();
+	tmp.concat(filenameOrPath);
 	return tmp;
 }
 
@@ -1578,6 +1793,9 @@ AsciiString RecorderClass::getReplayArchiveDir()
 {
 	AsciiString tmp = TheGlobalData->getPath_UserData();
 	tmp.concat("ArchivedReplays\\");
+#ifdef __APPLE__
+	tmp.concat(TheGlobalData->getModUserDataSubdir());
+#endif
 	return tmp;
 }
 
@@ -1599,17 +1817,20 @@ AsciiString RecorderClass::getLastReplayFileName()
 		GameInfo *game = nullptr;
 		if (TheLAN)
 			game = TheLAN->GetMyGame();
+#if defined(GENONLINE)
+		else if (GetOnlineGameHooks()->isLoggedIn())
+			game = GetOnlineGameHooks()->getGameInfo();
+#else
 		else if (TheGameSpyInfo)
 			game = TheGameSpyGame;
+#endif
 		if (game)
 		{
 			AsciiString players;
 			AsciiString full;
 			AsciiString fullPlusNum;
-			AsciiString mapName = game->getMap();
-			const char *fname = mapName.reverseFind('\\');
-			if (fname)
-				mapName = fname+1;
+			const AsciiString mapPath = game->getMap();
+			const char* mapName = getFileName(mapPath.str());
 			for (Int i=0; i<MAX_SLOTS; ++i)
 			{
 				GameSlot *slot = game->getSlot(i);
@@ -1620,7 +1841,7 @@ AsciiString RecorderClass::getLastReplayFileName()
 					players.concat(player);
 				}
 			}
-			full.format("%s%s_%d_%d", players.str(), mapName.str(), game->getSeed(), game->getLocalSlotNum());
+			full.format("%s%s_%d_%d", players.str(), mapName, game->getSeed(), game->getLocalSlotNum());
 			AsciiString testString;
 			testString.format("%s%s%s", getReplayDir().str(), full.str(), replayExtention);
 

@@ -11,6 +11,9 @@ class LauncherViewModel: ObservableObject {
     enum Route {
         case home
         case settings
+        case hotkeys
+        case guide
+        case folders
     }
 
     struct ModConfirmation: Identifiable {
@@ -29,6 +32,7 @@ class LauncherViewModel: ObservableObject {
         case modAuthorRequest(GameProfile)
         case support
         case crash(PendingCrash)
+        case discInstall
 
         var id: String {
             switch self {
@@ -36,6 +40,7 @@ class LauncherViewModel: ObservableObject {
             case .modAuthorRequest(let profile): return "modAuthorRequest:\(profile.id.rawValue)"
             case .support: return "support"
             case .crash(let crash): return "crash:\(crash.id)"
+            case .discInstall: return "discInstall"
             }
         }
     }
@@ -55,11 +60,15 @@ class LauncherViewModel: ObservableObject {
         didSet {
             UserDefaults.standard.set(activeTab.rawValue, forKey: LauncherViewModel.activeTabKey)
             invalidateValidation()
+            syncHotkeyPresetsToInstall()
         }
     }
     @Published var selectedGameID: GameID = GameProfile.selectedID
     @Published var installPath: String = UserDefaults.standard.string(forKey: "GENERALS_INSTALL_PATH") ?? "" {
-        didSet { invalidateValidation() }
+        didSet {
+            invalidateValidation()
+            syncHotkeyPresetsToInstall()
+        }
     }
     @Published var isLaunching: Bool = false
     @Published var alertMessage: String? = nil
@@ -69,8 +78,12 @@ class LauncherViewModel: ObservableObject {
     @Published var isAskingAboutStoredPassword: Bool = false
     @Published var isUpdateDismissed: Bool = false
     @Published var route: Route = .home
+    @Published var guideArticleID: String? = nil
+    @Published var highlightedSetting: SettingKey? = nil
     @Published var showPatchConfirmation: Bool = false
     @Published var modConfirmation: ModConfirmation? = nil
+    @Published var folderConfirmation: FolderConfirmation? = nil
+    @Published var logsShareProblem: String? = nil
     @Published var isConfirmingLocaleRemoval = false
     @Published var activeSheet: Sheet? = nil
     @Published var selectedLanguage: String = L10n.current
@@ -96,6 +109,24 @@ class LauncherViewModel: ObservableObject {
             reportSettingChange("wasd_map_scroll", wasdMapScroll)
         }
     }
+    @Published var commandAsControl: Bool = SettingsDefaults.commandAsControl {
+        didSet {
+            OptionsIniHelper.writeValue(value: commandAsControl ? "yes" : "no", forKey: "CommandAsControl")
+            reportSettingChange("command_as_control", commandAsControl)
+        }
+    }
+    @Published var genOnlineMenusOverMods: Bool = SettingsDefaults.genOnlineMenusOverMods {
+        didSet {
+            OptionsIniHelper.writeValue(value: genOnlineMenusOverMods ? "yes" : "no", forKey: "GenOnlineMenusOverMods")
+            reportSettingChange("genonline_menus_over_mods", genOnlineMenusOverMods)
+        }
+    }
+    @Published var genOnlineCommunityPatch: Bool = GenOnlineDataPacks.isCommunityPatchEnabled {
+        didSet {
+            GenOnlineDataPacks.isCommunityPatchEnabled = genOnlineCommunityPatch
+            reportSettingChange("genonline_community_patch", genOnlineCommunityPatch)
+        }
+    }
     @Published var gameLanguage: String = SettingsDefaults.gameLanguage {
         didSet {
             guard !isInitializing else { return }
@@ -111,7 +142,7 @@ class LauncherViewModel: ObservableObject {
         didSet { saveSettings() }
     }
     @Published var cameraMaxHeightLocal: Double = SettingsDefaults.cameraMaxHeightLocal {
-        didSet { saveCameraMaxHeightLocal() }
+        didSet { saveSettings() }
     }
     @Published var cameraMoveSpeed: Double = SettingsDefaults.cameraMoveSpeed {
         didSet { saveSettings() }
@@ -139,7 +170,15 @@ class LauncherViewModel: ObservableObject {
             reportSettingChange("alternative_endpoint", useAlternativeEndpoint)
         }
     }
-    
+
+    @Published var easyAntiCheat: Bool = EasyAntiCheatPreference.isEnabled {
+        didSet {
+            EasyAntiCheatPreference.isEnabled = easyAntiCheat
+            saveSettings()
+            reportSettingChange("easy_anti_cheat", easyAntiCheat)
+        }
+    }
+
     @Published var verboseLogging: Bool = SettingsDefaults.verboseLogging {
         didSet {
             OptionsIniHelper.writeValue(value: verboseLogging ? "yes" : "no", forKey: "VerboseEngineLogging")
@@ -149,16 +188,27 @@ class LauncherViewModel: ObservableObject {
 
     var steamCMD = SteamCMDManager()
     var assetPatcher = AssetPatcher()
+    var resourceCopier = ResourceCopier()
+    var discInstaller = DiscInstaller()
+    private(set) var discSelection = DiscSelection()
+    let folderManager = FolderManager()
     var modInstaller = ModInstaller()
     var localeInstaller = LocaleInstaller()
+    var hotkeyPresetInstaller = HotkeyPresetInstaller()
+    var hotkeyPresetReapplier = HotkeyPresetReapplier()
     var updateChecker = UpdateChecker()
+    var launcherUpdater = LauncherUpdater()
     var announcements = AnnouncementsFeed()
+    lazy var ownMod = OwnModController { [weak self] in
+        OwnModValidationContext(installRoot: self?.installRootURL)
+    }
     lazy var apiSync = ApiSync(resources: [
         updateChecker, announcements, ModCatalog.shared, ModAboutCatalog.shared, LocaleCatalog.shared,
-        DonationsCatalog.shared
+        DonationsCatalog.shared, HotkeyPresetCatalog.shared, GuideCatalog.shared
     ])
     private var cancellables = Set<AnyCancellable>()
     private var isInitializing = true
+    private var returnsToGuide = false
     private var isSendingCrashReport = false
 
     private struct ModStatus {
@@ -176,6 +226,7 @@ class LauncherViewModel: ObservableObject {
     private var baseReadyCache: [GameID: Bool] = [:]
     private var modStatusCache: [GameID: ModStatus] = [:]
     private var pathValidCache: Bool?
+    private var readOnlyInstallCache: Bool?
     private var steamAssetsValidCache: Bool?
 
     init() {
@@ -187,11 +238,31 @@ class LauncherViewModel: ObservableObject {
             self?.objectWillChange.send()
         }.store(in: &cancellables)
 
+        resourceCopier.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }.store(in: &cancellables)
+
+        discInstaller.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }.store(in: &cancellables)
+
+        folderManager.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }.store(in: &cancellables)
+
         modInstaller.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }.store(in: &cancellables)
 
+        ownMod.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }.store(in: &cancellables)
+
         localeInstaller.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }.store(in: &cancellables)
+
+        launcherUpdater.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }.store(in: &cancellables)
 
@@ -205,6 +276,7 @@ class LauncherViewModel: ObservableObject {
         updateChecker.$availableUpdate
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
+                self?.launcherUpdater.clearFailure()
                 self?.objectWillChange.send()
             }
             .store(in: &cancellables)
@@ -231,6 +303,13 @@ class LauncherViewModel: ObservableObject {
             }
             .store(in: &cancellables)
 
+        HotkeyPresetCatalog.shared.$package
+            .receive(on: RunLoop.main)
+            .sink { [weak self] package in
+                self?.syncHotkeyPresets(package)
+            }
+            .store(in: &cancellables)
+
         apiSync.$status
             .receive(on: RunLoop.main)
             .sink { [weak self] status in
@@ -254,6 +333,13 @@ class LauncherViewModel: ObservableObject {
             .sink { [weak self] state in
                 guard !state.isRunning else { return }
                 self?.invalidateValidation()
+                self?.syncHotkeyPresetsToInstall()
+            }
+            .store(in: &cancellables)
+
+        steamCMD.loginOutcome
+            .sink { [weak self] outcome in
+                self?.rememberSteamLogin(outcome)
             }
             .store(in: &cancellables)
 
@@ -280,9 +366,11 @@ class LauncherViewModel: ObservableObject {
         }
 
         loadSettings()
+        _removeLegacyHotkeyFiles()
 
         self.isInitializing = false
         apiSync.start()
+        syncHotkeyPresetsToInstall()
 
         Analytics.logOpen(
             uiLanguage: selectedLanguage,
@@ -304,26 +392,30 @@ class LauncherViewModel: ObservableObject {
         isWindowedEdgeScrollEnabled = OptionsIniHelper.readValue(forKey: "ScreenEdgeScrollEnabledInWindowedApp") == "yes"
         showHotkeyLabels = OptionsIniHelper.readValue(forKey: "ShowHotKeyLabels") == "yes"
         wasdMapScroll = OptionsIniHelper.readValue(forKey: "WASDMapScroll") == "yes"
+        commandAsControl = OptionsIniHelper.readValue(forKey: "CommandAsControl") == "yes"
+        genOnlineMenusOverMods = OptionsIniHelper.readValue(forKey: "GenOnlineMenusOverMods") == "yes"
         verboseLogging = OptionsIniHelper.readValue(forKey: "VerboseEngineLogging") == "yes"
         gameLanguage = OptionsIniHelper.readValue(forKey: "Language") ?? SettingsDefaults.gameLanguage
-
-        if !storesOnlineSettings {
-            cameraMaxHeightLocal = OptionsIniHelper.readValue(forKey: "MaxCameraHeight").flatMap(Double.init) ?? SettingsDefaults.cameraMaxHeightLocal
-        }
 
         loadOnlineSettings()
     }
 
     private func loadOnlineSettings() {
-        guard let json = SettingsJsonHelper.readSettings() else {
-            return
+        if let json = SettingsJsonHelper.readSettings() {
+            _applyOnlineSettings(json)
+        } else if let legacyJson = SettingsJsonHelper.readLegacySettings() {
+            _applyOnlineSettings(legacyJson)
+            _writeOnlineSettings()
         }
 
+        _syncAntiCheatPlugin()
+    }
+
+    private func _applyOnlineSettings(_ json: [String: Any]) {
         let camera = json["camera"] as? [String: Any]
         cameraMinHeight = camera?["min_height"] as? Double ?? SettingsDefaults.cameraMinHeight
         cameraMaxHeight = camera?["max_height_only_when_lobby_host"] as? Double ?? SettingsDefaults.cameraMaxHeight
         cameraMaxHeightLocal = camera?["max_height_local"] as? Double ?? SettingsDefaults.cameraMaxHeightLocal
-        cameraMoveSpeed = camera?["move_speed_ratio"] as? Double ?? SettingsDefaults.cameraMoveSpeed
 
         let render = json["render"] as? [String: Any]
         limitFramerate = render?["limit_framerate"] as? Bool ?? SettingsDefaults.limitFramerate
@@ -334,10 +426,27 @@ class LauncherViewModel: ObservableObject {
         } else {
             fpsLimit = SettingsDefaults.fpsLimit
         }
-        statsOverlay = render?["stats_overlay"] as? Bool ?? SettingsDefaults.statsOverlay
+    }
 
-        let network = json["network"] as? [String: Any]
-        useAlternativeEndpoint = network?["use_alternative_endpoint"] as? Bool ?? SettingsDefaults.useAlternativeEndpoint
+    // A build that ships no bootstrapper keeps the plugin off, since the plugin alone stops online play.
+    private var _isAntiCheatActive: Bool {
+        easyAntiCheat && GameProfile.current.supports(.easyAntiCheat)
+    }
+
+    private var _isAntiCheatPluginInSync: Bool {
+        guard let json = SettingsJsonHelper.readSettings(), SettingsJsonHelper.hasAntiCheatPluginEntry(in: json) else {
+            return false
+        }
+
+        return SettingsJsonHelper.isAntiCheatPluginEnabled(in: json) == _isAntiCheatActive
+    }
+
+    private func _syncAntiCheatPlugin() {
+        guard !_isAntiCheatPluginInSync else {
+            return
+        }
+
+        _writeOnlineSettings()
     }
 
     func selectGame(_ id: GameID) {
@@ -356,6 +465,46 @@ class LauncherViewModel: ObservableObject {
         Analytics.logSettingsSnapshot(self)
     }
 
+    func openGuide(article id: String? = nil, source: String) {
+        if let id {
+            guideArticleID = id
+        }
+
+        returnsToGuide = false
+        route = .guide
+        Analytics.logGuideOpened(source: source)
+    }
+
+    func leavePage() {
+        route = returnsToGuide ? .guide : .home
+        returnsToGuide = false
+    }
+
+    func follow(_ link: LauncherLink) {
+        switch link {
+        case .guide(let id):
+            guideArticleID = id
+            route = .guide
+        case .settings(let key):
+            highlightedSetting = key
+            leaveGuide(to: .settings)
+        case .hotkeys:
+            leaveGuide(to: .hotkeys)
+        case .folders:
+            openFolders()
+        case .tab(let tab):
+            activeTab = tab
+            leaveGuide(to: .home)
+        case .support:
+            activeSheet = .support
+        }
+    }
+
+    private func leaveGuide(to destination: Route) {
+        returnsToGuide = route == .guide && destination != .home
+        route = destination
+    }
+
     func revealStoredPassword() {
         guard let account = storedPasswordAccount, account == steamUsername else { return }
 
@@ -367,13 +516,26 @@ class LauncherViewModel: ObservableObject {
         storedPasswordAccount = nil
     }
 
-    func saveCredentials() {
-        guard !steamUsername.isEmpty, !steamPassword.isEmpty else { return }
-        KeychainHelper.save(account: steamUsername, password: steamPassword)
+    private func rememberSteamLogin(_ outcome: SteamLoginOutcome) {
+        switch outcome {
+        case .accepted(let credentials):
+            KeychainHelper.save(account: credentials.username, password: credentials.password)
+        case .rejected(let credentials):
+            forgetRejectedPassword(credentials)
+        }
+    }
+
+    private func forgetRejectedPassword(_ credentials: SteamCredentials) {
+        guard KeychainHelper.load(account: credentials.username) == credentials.password else { return }
+
+        KeychainHelper.delete(account: credentials.username)
+
+        guard storedPasswordAccount == credentials.username else { return }
+        storedPasswordAccount = nil
     }
 
     private func reportDiskAccessDenied() {
-        alertMessage = String(format: L10n.alerts.diskAccess, ApiCache.folderURL?.path ?? "")
+        alertMessage = String(format: L10n.alerts.diskAccess, ApiCache.folderURL.path)
     }
 
     private func reportSettingChange(_ key: String, _ value: Any) {
@@ -381,34 +543,19 @@ class LauncherViewModel: ObservableObject {
         Analytics.logSettingChanged(key, value: value)
     }
 
-    private var storesOnlineSettings: Bool {
-        GameProfile.current.onlineSettingsRelativePath != nil
-    }
-
-    private func saveCameraMaxHeightLocal() {
-        if storesOnlineSettings {
-            saveSettings()
-            return
-        }
-
-        guard !isInitializing else { return }
-        OptionsIniHelper.writeValue(
-            value: String(format: SettingsDefaults.cameraMaxHeightLocalFormat, cameraMaxHeightLocal),
-            forKey: "MaxCameraHeight"
-        )
-    }
-
     private func saveSettings() {
         guard !isInitializing else { return }
+        _writeOnlineSettings()
+    }
+
+    private func _writeOnlineSettings() {
         SettingsJsonHelper.writeSettings(
             cameraMinHeight: cameraMinHeight,
             cameraMaxHeight: cameraMaxHeight,
             cameraMaxHeightLocal: cameraMaxHeightLocal,
-            cameraMoveSpeed: cameraMoveSpeed,
             limitFramerate: limitFramerate,
             fpsLimit: Int(fpsLimit),
-            statsOverlay: statsOverlay,
-            useAlternativeEndpoint: useAlternativeEndpoint
+            easyAntiCheat: _isAntiCheatActive
         )
     }
 
@@ -416,6 +563,9 @@ class LauncherViewModel: ObservableObject {
         isWindowedEdgeScrollEnabled = SettingsDefaults.isWindowedEdgeScrollEnabled
         showHotkeyLabels = SettingsDefaults.showHotkeyLabels
         wasdMapScroll = SettingsDefaults.wasdMapScroll
+        commandAsControl = SettingsDefaults.commandAsControl
+        genOnlineMenusOverMods = SettingsDefaults.genOnlineMenusOverMods
+        genOnlineCommunityPatch = SettingsDefaults.genOnlineCommunityPatch
         gameLanguage = SettingsDefaults.gameLanguage
         cameraMinHeight = SettingsDefaults.cameraMinHeight
         cameraMaxHeight = SettingsDefaults.cameraMaxHeight
@@ -425,6 +575,7 @@ class LauncherViewModel: ObservableObject {
         fpsLimit = SettingsDefaults.fpsLimit
         statsOverlay = SettingsDefaults.statsOverlay
         useAlternativeEndpoint = SettingsDefaults.useAlternativeEndpoint
+        easyAntiCheat = SettingsDefaults.easyAntiCheat
         verboseLogging = SettingsDefaults.verboseLogging
     }
 
@@ -451,10 +602,21 @@ class LauncherViewModel: ObservableObject {
         return valid
     }
 
+    var isInstallReadOnly: Bool {
+        guard activeTab == .local, isPathValid, let root = installRootURL else { return false }
+        if let cached = readOnlyInstallCache { return cached }
+
+        let directories = [root] + patchTargets.map(\.directory)
+        let readOnly = directories.contains { !FileManager.default.isWritableFile(atPath: $0.path) }
+        readOnlyInstallCache = readOnly
+        return readOnly
+    }
+
     // MARK: - Validation cache
 
     private func invalidateValidation() {
         validationEpoch += 1
+        ownMod.revalidate()
     }
 
     private func syncValidationCache() {
@@ -466,12 +628,13 @@ class LauncherViewModel: ObservableObject {
         baseReadyCache.removeAll()
         modStatusCache.removeAll()
         pathValidCache = nil
+        readOnlyInstallCache = nil
         steamAssetsValidCache = nil
     }
 
     var selectedProfile: GameProfile {
         let profile = GameProfile.profile(for: selectedGameID)
-        guard profile.isMod, !isBaseReady(for: profile) else { return profile }
+        guard profile.extendsBaseGame, !isBaseReady(for: profile) else { return profile }
         return profile.baseProfile
     }
 
@@ -523,6 +686,10 @@ class LauncherViewModel: ObservableObject {
 
     var availableMods: [GameProfile] {
         GameProfile.mods.filter { isBaseReady(for: $0) }
+    }
+
+    var isOwnModAvailable: Bool {
+        isBaseReady(for: OwnModProfile.profile)
     }
 
     var installingMod: GameProfile? {
@@ -697,6 +864,15 @@ class LauncherViewModel: ObservableObject {
         }
     }
 
+    var needsResourceCopy: Bool {
+        needsPatching && isInstallReadOnly
+    }
+
+    var manualCopyHint: String {
+        let folderNames = patchTargets.map(\.directory.lastPathComponent).joined(separator: ", ")
+        return String(format: L10n.local.copyManually, folderNames, installPath)
+    }
+
     var canLaunch: Bool {
         guard !modInstaller.isBusy, !localeInstaller.isBusy else { return false }
 
@@ -704,11 +880,49 @@ class LauncherViewModel: ObservableObject {
             guard isModInstalled(selectedProfile), !isModDamaged(selectedProfile) else { return false }
         }
 
+        if selectedProfile.isOwnMod {
+            guard ownMod.state.isLaunchable else { return false }
+        }
+
         switch activeTab {
         case .steam: return areSteamAssetsValid && isPatchReady
             && !steamCMD.state.isRunning && !assetPatcher.state.isRunning
         case .local: return isPathValid && isPatchReady && !assetPatcher.state.isRunning
         }
+    }
+
+    var hasRunningJobs: Bool {
+        modInstaller.isBusy || localeInstaller.isBusy || assetPatcher.state.isRunning || steamCMD.state.isRunning
+            || resourceCopier.state.isRunning || discInstaller.state.isRunning || folderManager.isBusy
+    }
+
+    func canInstallInPlace(_ update: AppUpdate) -> Bool {
+        guard launcherUpdater.state.acceptsInstall else { return false }
+        return launcherUpdater.canInstall(update)
+    }
+
+    var canRequestUpdateAccessAgain: Bool {
+        launcherUpdater.state == .accessDenied && LauncherBundle.canRequestAccessAgain
+    }
+
+    func installUpdate(_ update: AppUpdate) {
+        guard isReadyToReplaceBundle() else { return }
+        launcherUpdater.install(update)
+    }
+
+    func requestUpdateAccessAgain(_ update: AppUpdate) {
+        guard isReadyToReplaceBundle() else { return }
+        launcherUpdater.requestAccessAgain(update)
+    }
+
+    private func isReadyToReplaceBundle() -> Bool {
+        guard !hasRunningJobs else { return false }
+        guard !LauncherBundle.hasRunningSiblings else {
+            alertMessage = L10n.update.gameRunning
+            return false
+        }
+
+        return true
     }
 
     var effectiveInstallPath: String {
@@ -719,7 +933,8 @@ class LauncherViewModel: ObservableObject {
     }
 
     func chooseFolder() {
-        guard !modInstaller.isBusy, !localeInstaller.isBusy else { return }
+        guard !modInstaller.isBusy, !localeInstaller.isBusy, !resourceCopier.state.isRunning,
+              !discInstaller.state.isRunning, !folderManager.isBusy else { return }
 
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
@@ -729,6 +944,8 @@ class LauncherViewModel: ObservableObject {
 
         if panel.runModal() == .OK, let url = panel.url {
             Analytics.logFolderChosen(isValid: _validateGameFolder(at: url))
+            resourceCopier.reset()
+            discInstaller.reset()
 
             DispatchQueue.main.async {
                 self.installPath = url.path
@@ -739,7 +956,7 @@ class LauncherViewModel: ObservableObject {
     }
 
     func requestPatching() {
-        guard !modInstaller.isBusy, !localeInstaller.isBusy else { return }
+        guard !modInstaller.isBusy, !localeInstaller.isBusy, !needsResourceCopy else { return }
 
         switch activeTab {
         case .steam:
@@ -763,6 +980,147 @@ class LauncherViewModel: ObservableObject {
         assetPatcher.startPatching(rootDir: rootDir, targets: patchTargets)
     }
 
+    func copyGameResources() {
+        guard needsResourceCopy, !hasRunningJobs else { return }
+
+        let destination = folderManager.location(of: .resourceCopy)
+        if _validateGameFolder(at: destination) {
+            useInstallPath(destination)
+            return
+        }
+
+        resourceCopier.copy(patchTargets.map(\.directory), to: destination) { [weak self] copied in
+            self?.useInstallPath(copied)
+        }
+    }
+
+    func openDiscInstall() {
+        guard !hasRunningJobs, activeSheet == nil else { return }
+
+        discSelection = DiscSelection()
+        activeSheet = .discInstall
+    }
+
+    func startDiscInstall() {
+        guard discSelection.isComplete, !hasRunningJobs else { return }
+
+        resourceCopier.reset()
+        discInstaller.install(discSelection.productSources, into: folderManager.location(of: .discInstall)) { [weak self] root in
+            self?.switchToDiscInstall(root)
+        }
+    }
+
+    private func switchToDiscInstall(_ root: URL) {
+        guard _validateGameFolder(at: root) else { return }
+
+        useInstallPath(root)
+        guard needsPatching else { return }
+        requestPatching()
+    }
+
+    private func useInstallPath(_ url: URL) {
+        storeInstallPath(url.path)
+    }
+
+    private func storeInstallPath(_ path: String) {
+        installPath = path
+        UserDefaults.standard.set(installPath, forKey: "GENERALS_INSTALL_PATH")
+    }
+
+    // MARK: - Folders
+
+    func shareLogs() {
+        LogsSharer.share { [weak self] problem in
+            self?.logsShareProblem = problem
+        }
+    }
+
+    func openFolders() {
+        folderManager.dismissProblem()
+        folderManager.measureSizes()
+        leaveGuide(to: .folders)
+    }
+
+    func closeFolders() {
+        guard !folderManager.isBusy else { return }
+        leavePage()
+    }
+
+    func moveFolder(_ anchor: FolderAnchor, into parent: URL) {
+        guard isFolderChangeAllowed() else { return }
+
+        folderManager.move(anchor, into: parent) { [weak self] relocation in
+            self?.followMovedFolders(relocation.transfers)
+        }
+    }
+
+    func requestFolderClear(_ anchor: FolderAnchor, scope: FolderClearScope) {
+        folderConfirmation = .clear(anchor, scope)
+    }
+
+    func requestFolderModRemoval(_ profile: GameProfile, under root: URL) {
+        folderConfirmation = .removeMod(profile, root)
+    }
+
+    func cancelFolderConfirmation() {
+        folderConfirmation = nil
+    }
+
+    func confirmFolderAction(_ confirmation: FolderConfirmation) {
+        folderConfirmation = nil
+
+        switch confirmation {
+        case .clear(let anchor, let scope): clearFolder(anchor, scope: scope)
+        case .removeMod(let profile, let root): removeMod(profile, under: root)
+        }
+    }
+
+    private func clearFolder(_ anchor: FolderAnchor, scope: FolderClearScope) {
+        guard isFolderChangeAllowed() else { return }
+
+        let location = folderManager.location(of: anchor)
+        folderManager.clear(scope, of: anchor) { [weak self] in
+            self?.forgetClearedInstall(at: location, of: anchor, scope: scope)
+        }
+    }
+
+    private func removeMod(_ profile: GameProfile, under root: URL) {
+        guard isFolderChangeAllowed() else { return }
+        modInstaller.remove(profile, installRoot: root)
+    }
+
+    private func isFolderChangeAllowed() -> Bool {
+        if hasRunningJobs {
+            folderManager.report(L10n.folders.busy)
+            return false
+        }
+
+        if LauncherBundle.hasRunningSiblings {
+            folderManager.report(L10n.folders.gameRunning)
+            return false
+        }
+
+        return true
+    }
+
+    private func followMovedFolders(_ transfers: [FolderTransfer]) {
+        invalidateValidation()
+        guard !installPath.isEmpty else { return }
+
+        let installURL = URL(fileURLWithPath: installPath)
+        guard let transfer = transfers.first(where: { installURL.isInside($0.source) }) else { return }
+
+        storeInstallPath(installURL.rebased(from: transfer.source, to: transfer.target).path)
+    }
+
+    private func forgetClearedInstall(at location: URL, of anchor: FolderAnchor, scope: FolderClearScope) {
+        invalidateValidation()
+        guard scope == .everything, anchor.holdsGameInstall, !installPath.isEmpty else { return }
+        guard URL(fileURLWithPath: installPath).isInside(location) else { return }
+
+        storeInstallPath("")
+    }
+
     func launchGame() {
         guard canLaunch else { return }
         isLaunching = true
@@ -783,37 +1141,23 @@ class LauncherViewModel: ObservableObject {
             return
         }
 
-        var arguments: [String] = []
-        if profile.isMod {
-            guard let root = installRootURL,
-                  let modDir = profile.modDirectory(installRoot: root) else {
-                Analytics.logLaunchFailed(reason: "mod_folder_missing")
-                alertMessage = L10n.alerts.modFolderMissing
-                isLaunching = false
-                return
-            }
-
-            let configURL = modDir.appendingPathComponent(ModSpec.configFileName)
-            guard FileManager.default.fileExists(atPath: configURL.path) else {
-                Analytics.logLaunchFailed(reason: "mod_config_missing")
-                alertMessage = String(format: L10n.alerts.modConfigMissing, profile.displayName, ModSpec.configFileName)
-                isLaunching = false
-                return
-            }
-
-            arguments = ["-mod", configURL.path]
+        let arguments: [String]
+        switch _launchArguments(for: profile) {
+        case .success(let modArguments):
+            arguments = modArguments + _dataPackArguments(for: profile)
+        case .failure(let error):
+            Analytics.logLaunchFailed(reason: error.analyticsReason)
+            alertMessage = error.alertMessage(for: profile)
+            isLaunching = false
+            return
         }
 
+        let launch = _launchCommand(for: profile, gameURL: executableURL, arguments: arguments)
         let task = Process()
-        task.executableURL = executableURL
+        task.executableURL = launch.executableURL
         task.currentDirectoryURL = executableURL.deletingLastPathComponent()
-        task.arguments = arguments
-
-        var env = ProcessInfo.processInfo.environment
-        env["GENERALS_INSTALL_PATH"] = effectiveInstallPath
-        env[LauncherSession.startedAtEnvironmentKey] = String(Int(LauncherSession.startedAt.timeIntervalSince1970))
-        env[SupportIdentity.environmentKey] = SupportIdentity.current
-        task.environment = env
+        task.arguments = launch.arguments
+        task.environment = _launchEnvironment(for: profile)
 
         do {
             try task.run()
@@ -832,6 +1176,189 @@ class LauncherViewModel: ObservableObject {
             alertMessage = String(format: L10n.alerts.launchFailed, error.localizedDescription)
             isLaunching = false
         }
+    }
+
+    var worldBuilderURL: URL? {
+        guard let name = selectedProfile.worldBuilderExecutableName,
+              let url = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent(name),
+              FileManager.default.fileExists(atPath: url.path) else {
+            return nil
+        }
+
+        return url
+    }
+
+    func launchWorldBuilder() {
+        guard canLaunch, let executableURL = worldBuilderURL else { return }
+
+        let profile = selectedProfile
+        let arguments: [String]
+        switch _launchArguments(for: profile) {
+        case .success(let modArguments):
+            arguments = modArguments
+        case .failure(let error):
+            alertMessage = error.alertMessage(for: profile)
+            return
+        }
+
+        let task = Process()
+        task.executableURL = executableURL
+        task.currentDirectoryURL = executableURL.deletingLastPathComponent()
+        task.arguments = arguments
+        task.environment = _worldBuilderEnvironment(for: profile)
+
+        do {
+            try task.run()
+        } catch {
+            alertMessage = String(format: L10n.alerts.launchFailed, error.localizedDescription)
+            return
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            NSRunningApplication(processIdentifier: task.processIdentifier)?.activate(options: .activateIgnoringOtherApps)
+        }
+    }
+
+    private func _launchEnvironment(for profile: GameProfile) -> [String: String] {
+        var env = ProcessInfo.processInfo.environment
+        env["GENERALS_INSTALL_PATH"] = effectiveInstallPath
+        env[FolderLocations.engineDocumentsEnvironmentKey] = folderManager.location(of: .playerData).path
+        env[FolderLocations.genOnlineRootEnvironmentKey] = profile.onlineDataDirURL.path
+        env[LauncherSession.startedAtEnvironmentKey] = String(Int(LauncherSession.startedAt.timeIntervalSince1970))
+        env[SupportIdentity.environmentKey] = SupportIdentity.current
+        return env
+    }
+
+    // The bootstrapper consumes -anticheat_settings and forwards the other arguments to the game.
+    private func _launchCommand(for profile: GameProfile, gameURL: URL, arguments: [String]) -> (executableURL: URL, arguments: [String]) {
+        guard profile.supports(.easyAntiCheat), easyAntiCheat, let bootstrapperURL = profile.easyAntiCheatBootstrapperURL else {
+            return (gameURL, arguments)
+        }
+
+        return (bootstrapperURL, ["-anticheat_settings=\(profile.easyAntiCheatSettingsFileName)"] + arguments)
+    }
+
+    private func _worldBuilderEnvironment(for profile: GameProfile) -> [String: String] {
+        var env = _launchEnvironment(for: profile)
+        guard let mod = profile.mod else { return env }
+
+        env[ModArtwork.worldBuilderMedallionEnvironmentKey] = ModArtwork.shared.medallionFilePath(for: mod)
+        return env
+    }
+
+    private enum ModLaunchError: Error {
+        case folderMissing
+        case configMissing
+        case ownMod(OwnModLaunchFailure)
+
+        var analyticsReason: String {
+            switch self {
+            case .folderMissing: return "mod_folder_missing"
+            case .configMissing: return "mod_config_missing"
+            case .ownMod(let failure): return failure.analyticsReason
+            }
+        }
+
+        func alertMessage(for profile: GameProfile) -> String {
+            switch self {
+            case .folderMissing: return L10n.alerts.modFolderMissing
+            case .configMissing: return String(format: L10n.alerts.modConfigMissing, profile.displayName, ModSpec.configFileName)
+            case .ownMod(let failure): return failure.message
+            }
+        }
+    }
+
+    private func _launchArguments(for profile: GameProfile) -> Result<[String], ModLaunchError> {
+        guard profile.isOwnMod else { return _modArguments(for: profile) }
+        return ownMod.launchArguments().mapError(ModLaunchError.ownMod)
+    }
+
+    private func _modArguments(for profile: GameProfile) -> Result<[String], ModLaunchError> {
+        guard profile.isMod else { return .success([]) }
+
+        guard let root = installRootURL,
+              let modDir = profile.modDirectory(installRoot: root) else {
+            return .failure(.folderMissing)
+        }
+
+        let configURL = modDir.appendingPathComponent(ModSpec.configFileName)
+        guard FileManager.default.fileExists(atPath: configURL.path) else {
+            return .failure(.configMissing)
+        }
+
+        return .success(["-mod", configURL.path])
+    }
+
+    private func _dataPackArguments(for profile: GameProfile) -> [String] {
+        guard genOnlineCommunityPatch, profile.supports(.genOnlineCommunityPatch) else { return [] }
+        guard let directory = installDirectory(for: profile) else { return [] }
+
+        return GenOnlineDataPacks.communityPatchArguments(installDirectory: directory)
+    }
+
+    func hotkeyFiles(for profile: GameProfile) -> HotkeyFiles? {
+        guard _hotkeyProfileRoot(for: profile) != nil else { return nil }
+        return HotkeyFiles(directory: profile.hotkeyWorkDirURL(language: gameLanguage))
+    }
+
+    func syncHotkeyPresets(_ package: HotkeyPresetPackage?) {
+        hotkeyPresetInstaller.syncIfNeeded(package, targets: patchTargets)
+    }
+
+    func hotkeyInstallRoot(for profile: GameProfile) -> URL? {
+        _hotkeyProfileRoot(for: profile)?.resolvingSymlinksInPath()
+    }
+
+    func syncHotkeyPresetsToInstall() {
+        guard !isInitializing else { return }
+
+        let profiles = GameProfile.baseGames + GameProfile.mods
+        hotkeyPresetReapplier.sync(profiles.compactMap(_hotkeyReapplyJob(for:)))
+    }
+
+    private func _hotkeyReapplyJob(for profile: GameProfile) -> HotkeyReapplyJob? {
+        guard let installRoot = hotkeyInstallRoot(for: profile),
+              FileManager.default.fileExists(atPath: installRoot.path),
+              let files = hotkeyFiles(for: profile),
+              let launch = hotkeyEngineLaunch(for: profile) else {
+            return nil
+        }
+
+        return HotkeyReapplyJob(profile: profile, files: files, launch: launch, installRoot: installRoot)
+    }
+
+    func hotkeyEngineLaunch(for profile: GameProfile) -> HotkeyEngineLaunch? {
+        guard let executableURL = Bundle.main.executableURL?
+            .deletingLastPathComponent()
+            .appendingPathComponent(profile.executableName),
+              FileManager.default.fileExists(atPath: executableURL.path),
+              case .success(let modArguments) = _modArguments(for: profile) else {
+            return nil
+        }
+
+        return HotkeyEngineLaunch(
+            executable: executableURL,
+            arguments: ["-headless"] + modArguments,
+            environment: _launchEnvironment(for: profile)
+        )
+    }
+
+    private func _hotkeyProfileRoot(for profile: GameProfile) -> URL? {
+        guard profile.isMod else { return installDirectory(for: profile) }
+        guard let installRoot = installRootURL else { return nil }
+
+        return profile.modDirectory(installRoot: installRoot)
+    }
+
+    private func _removeLegacyHotkeyFiles() {
+        guard !HotkeyLegacyFiles.isRemoved, let installRoot = installRootURL else { return }
+
+        let baseDataDirs = patchTargets.map { $0.directory.appendingPathComponent($0.profile.localeDirName) }
+        let modsRoot = installRoot.appendingPathComponent(ModSpec.modsDirName)
+        let modDirs = (try? FileManager.default.contentsOfDirectory(at: modsRoot, includingPropertiesForKeys: nil)) ?? []
+        let modDataDirs = modDirs.map { $0.appendingPathComponent(GameProfile.zeroHour.localeDirName) }
+
+        HotkeyLegacyFiles.remove(fromDataDirectories: baseDataDirs + modDataDirs)
     }
 
     func checkForCrash() {

@@ -882,6 +882,7 @@ static RadarColorLookup radarColorLookupTable[] =
 	{ RADAR_EVENT_FAKE,									{   0,	 0,   0,	 0 },	 {    0,	 0,   0,   0 } },
 	{ RADAR_EVENT_INVALID,							{   0,   0,   0,   0 },  {    0,   0,   0,   0 } }
 };
+static_assert(ARRAY_SIZE(radarColorLookupTable) == RADAR_EVENT_NUM_EVENTS, "Incorrect array size");
 
 //-------------------------------------------------------------------------------------------------
 /** Create a new radar event */
@@ -1186,12 +1187,7 @@ Bool Radar::tryEvent( RadarEventType event, const Coord3D *pos )
 		{
 
 			// get distance from our new event location to this event location in 2D
-#if defined(PRESERVE_RETAIL_BEHAVIOR)
-            Real distSquared = m_event[i].worldLoc.x - pos->x * m_event[i].worldLoc.x - pos->x +
-                -m_event[i].worldLoc.y - pos->y * m_event[i].worldLoc.y - pos->y;
-#else
 			const Real distSquared = sqr(m_event[ i ].worldLoc.x - pos->x) + sqr(m_event[ i ].worldLoc.y - pos->y);
-#endif
 
 			Bool isClose = distSquared <= closeEnoughDistanceSq;
 			#if PRESERVE_RADAR_WARNING_SUPPRESSION

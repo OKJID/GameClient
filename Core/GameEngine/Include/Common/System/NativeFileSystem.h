@@ -17,6 +17,8 @@ public:
     static bool exists(const char* path);
 
     static std::string get_safe_path(const std::string& path);
+    static std::filesystem::path native_path(const std::string& path);
+    static std::filesystem::path native_path(const std::wstring& path);
     static std::string get_engine_path(const std::string& path);
     static std::string normalize_path(const std::string& path);
     static void remove_all_in_directory(const std::string& path);
@@ -26,6 +28,7 @@ public:
 
     static bool create_directories(const std::string& path);
     static bool create_directories(const AsciiString& path);
+    static bool create_directories(const std::wstring& path);
 
     static bool is_directory(const std::string& path);
     static bool is_regular_file(const std::string& path);

@@ -24,13 +24,18 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
-#define WIN32_LEAN_AND_MEAN  // only bare bones windows stuff wanted
-
 #include "Common/crc.h"
 #include "Common/GameState.h"
 #include "Common/Registry.h"
 #include "GameNetwork/LANAPI.h"
+#ifdef __APPLE__
+#include "GameNetwork/IPEnumeration.h"
+#endif
+#include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/networkutil.h"
+#if defined(GENONLINE)
+#include "GameNetwork/UDPTransport.h"
+#endif
 #include "Common/GlobalData.h"
 #include "Common/RandomValue.h"
 #include "GameClient/GameText.h"
@@ -65,10 +70,19 @@ LANGame::LANGame()
 
 
 
+#if defined(GENONLINE)
 LANAPI::LANAPI(void) : m_transport(nullptr)
+#else
+LANAPI::LANAPI() : m_transport(nullptr)
+#endif
 {
+#if defined(GENONLINE)
 	DEBUG_LOG(("LANAPI::LANAPI() - max game option size is %d, sizeof(LANMessage)=%d, MAX_PACKET_SIZE=%d",
 		m_lanMaxOptionsLength, sizeof(LANMessage), MAX_LANAPI_PACKET_SIZE));
+#else
+	DEBUG_LOG(("LANAPI::LANAPI() - max game option size is %d, sizeof(LANMessage)=%d, MAX_LANAPI_PACKET_SIZE=%d",
+		m_lanMaxOptionsLength, sizeof(LANMessage), MAX_LANAPI_PACKET_SIZE));
+#endif
 
 	m_lastResendTime = 0;
 	//
@@ -85,7 +99,11 @@ LANAPI::LANAPI(void) : m_transport(nullptr)
 	m_directConnectRemoteIP = 0;
 	m_actionTimeout = 5000; // ms
 	m_lastUpdate = 0;
+#if defined(GENONLINE)
 	m_transport = new UDPTransport;
+#else
+	m_transport = new Transport;
+#endif
 	m_isActive = TRUE;
 }
 
@@ -100,12 +118,13 @@ void LANAPI::init()
 	m_gameStartTime = 0;
 	m_gameStartSeconds = 0;
 	m_transport->reset();
-#ifdef _WIN32
+#ifndef __APPLE__
 	m_transport->init(m_localIP, lobbyPort);
 #else
 	m_transport->init((UnsignedInt)0, lobbyPort);
 #endif
 	m_transport->allowBroadcasts(true);
+
 
 	m_pendingAction = ACT_NONE;
 	m_expiration = 0;
@@ -146,14 +165,14 @@ void LANAPI::reset()
 	if (m_inLobby)
 	{
 		LANMessage msg;
-		fillInLANMessage(&msg);
+		fillInLANMessage( &msg );
 		msg.messageType = LANMessage::MSG_REQUEST_LOBBY_LEAVE;
 		sendMessage(&msg);
 	}
 	m_transport->update();
 
-	LANGameInfo* theGame = m_games;
-	LANGameInfo* deletableGame = nullptr;
+	LANGameInfo *theGame = m_games;
+	LANGameInfo *deletableGame = nullptr;
 
 	while (theGame)
 	{
@@ -162,8 +181,8 @@ void LANAPI::reset()
 		delete deletableGame;
 	}
 
-	LANPlayer* thePlayer = m_lobbyPlayers;
-	LANPlayer* deletablePlayer = nullptr;
+	LANPlayer *thePlayer = m_lobbyPlayers;
+	LANPlayer *deletablePlayer = nullptr;
 
 	while (thePlayer)
 	{
@@ -183,14 +202,11 @@ void LANAPI::reset()
 
 }
 
-void LANAPI::sendMessage(LANMessage* msg, UnsignedInt ip /* = 0 */)
+void LANAPI::sendMessage(LANMessage *msg, UnsignedInt ip /* = 0 */)
 {
-	unsigned char* payload = (unsigned char*)msg;
-	int payloadSize = (int)sizeof(LANMessage);
-
 	if (ip != 0)
 	{
-		m_transport->queueSend(ip, lobbyPort, payload, payloadSize /*, 0, 0 */);
+		m_transport->queueSend(ip, lobbyPort, (unsigned char *)msg, sizeof(LANMessage) /*, 0, 0 */);
 	}
 	else if ((m_currentGame != nullptr) && (m_currentGame->getIsDirectConnect()))
 	{
@@ -198,16 +214,16 @@ void LANAPI::sendMessage(LANMessage* msg, UnsignedInt ip /* = 0 */)
 		for (Int i = 0; i < MAX_SLOTS; ++i)
 		{
 			if (i != localSlot) {
-				GameSlot* slot = m_currentGame->getSlot(i);
+				GameSlot *slot = m_currentGame->getSlot(i);
 				if ((slot != nullptr) && (slot->isHuman())) {
-					m_transport->queueSend(slot->getIP(), lobbyPort, payload, payloadSize /*, 0, 0 */);
+					m_transport->queueSend(slot->getIP(), lobbyPort, (unsigned char *)msg, sizeof(LANMessage) /*, 0, 0 */);
 				}
 			}
 		}
 	}
 	else
 	{
-		m_transport->queueSend(m_broadcastAddr, lobbyPort, payload, payloadSize /*, 0, 0 */);
+		m_transport->queueSend(m_broadcastAddr, lobbyPort, (unsigned char *)msg, sizeof(LANMessage) /*, 0, 0 */);
 	}
 }
 
@@ -218,53 +234,53 @@ AsciiString GetMessageTypeString(UnsignedInt type)
 
 	switch (type)
 	{
-	case LANMessage::MSG_REQUEST_LOCATIONS:
-		returnString.format("Request Locations (%d)", type);
-		break;
-	case LANMessage::MSG_GAME_ANNOUNCE:
-		returnString.format("Game Announce (%d)", type);
-		break;
-	case LANMessage::MSG_LOBBY_ANNOUNCE:
-		returnString.format("Lobby Announce (%d)", type);
-		break;
-	case LANMessage::MSG_REQUEST_JOIN:
-		returnString.format("Request Join (%d)", type);
-		break;
-	case LANMessage::MSG_JOIN_ACCEPT:
-		returnString.format("Join Accept (%d)", type);
-		break;
-	case LANMessage::MSG_JOIN_DENY:
-		returnString.format("Join Deny (%d)", type);
-		break;
-	case LANMessage::MSG_REQUEST_GAME_LEAVE:
-		returnString.format("Request Game Leave (%d)", type);
-		break;
-	case LANMessage::MSG_REQUEST_LOBBY_LEAVE:
-		returnString.format("Request Lobby Leave (%d)", type);
-		break;
-	case LANMessage::MSG_SET_ACCEPT:
-		returnString.format("Set Accept(%d)", type);
-		break;
-	case LANMessage::MSG_CHAT:
-		returnString.format("Chat (%d)", type);
-		break;
-	case LANMessage::MSG_GAME_START:
-		returnString.format("Game Start (%d)", type);
-		break;
-	case LANMessage::MSG_GAME_START_TIMER:
-		returnString.format("Game Start Timer (%d)", type);
-		break;
-	case LANMessage::MSG_GAME_OPTIONS:
-		returnString.format("Game Options (%d)", type);
-		break;
-	case LANMessage::MSG_REQUEST_GAME_INFO:
-		returnString.format("Request GameInfo (%d)", type);
-		break;
-	case LANMessage::MSG_INACTIVE:
-		returnString.format("Inactive (%d)", type);
-		break;
-	default:
-		returnString.format("Unknown Message (%d)", type);
+		case LANMessage::MSG_REQUEST_LOCATIONS:
+			returnString.format( "Request Locations (%d)",type);
+			break;
+		case LANMessage::MSG_GAME_ANNOUNCE:
+			returnString.format("Game Announce (%d)",type);
+			break;
+		case LANMessage::MSG_LOBBY_ANNOUNCE:
+			returnString.format("Lobby Announce (%d)",type);
+			break;
+		case LANMessage::MSG_REQUEST_JOIN:
+			returnString.format("Request Join (%d)",type);
+			break;
+		case LANMessage::MSG_JOIN_ACCEPT:
+			returnString.format("Join Accept (%d)",type);
+			break;
+		case LANMessage::MSG_JOIN_DENY:
+			returnString.format("Join Deny (%d)",type);
+			break;
+		case LANMessage::MSG_REQUEST_GAME_LEAVE:
+			returnString.format("Request Game Leave (%d)",type);
+			break;
+		case LANMessage::MSG_REQUEST_LOBBY_LEAVE:
+			returnString.format("Request Lobby Leave (%d)",type);
+			break;
+		case LANMessage::MSG_SET_ACCEPT:
+			returnString.format("Set Accept(%d)",type);
+			break;
+		case LANMessage::MSG_CHAT:
+			returnString.format("Chat (%d)",type);
+			break;
+		case LANMessage::MSG_GAME_START:
+			returnString.format("Game Start (%d)",type);
+			break;
+		case LANMessage::MSG_GAME_START_TIMER:
+			returnString.format("Game Start Timer (%d)",type);
+			break;
+		case LANMessage::MSG_GAME_OPTIONS:
+			returnString.format("Game Options (%d)",type);
+			break;
+		case LANMessage::MSG_REQUEST_GAME_INFO:
+			returnString.format("Request GameInfo (%d)", type);
+			break;
+		case LANMessage::MSG_INACTIVE:
+			returnString.format("Inactive (%d)", type);
+			break;
+		default:
+			returnString.format("Unknown Message (%d)",type);
 	}
 	return returnString;
 }
@@ -283,11 +299,11 @@ void LANAPI::checkMOTD()
 		UnsignedInt newMOTDCRC = 0;
 		AsciiString asciiMOTD;
 		char buf[4096];
-		FILE* fp = fopen(TheGlobalData->m_MOTDPath.str(), "r");
+		FILE *fp = fopen(TheGlobalData->m_MOTDPath.str(), "r");
 		Int len;
 		if (fp)
 		{
-			while ((len = fread(buf, 1, 4096, fp)) > 0)
+			while( (len = fread(buf, 1, 4096, fp)) > 0 )
 			{
 				buf[len] = 0;
 				asciiMOTD.concat(buf);
@@ -305,7 +321,7 @@ void LANAPI::checkMOTD()
 			AsciiString line;
 			while (asciiMOTD.nextToken(&line, "\n"))
 			{
-				if (line.getCharAt(line.getLength() - 1) == '\r')
+				if (line.getCharAt(line.getLength()-1) == '\r')
 					line.removeLastChar();	// there is a trailing '\r'
 
 				if (line.isEmpty())
@@ -315,7 +331,7 @@ void LANAPI::checkMOTD()
 
 				UnicodeString uniLine;
 				uniLine.translate(line);
-				OnChat(L"MOTD", 0, uniLine, LANCHAT_SYSTEM);
+				OnChat( L"MOTD", 0, uniLine, LANCHAT_SYSTEM );
 			}
 		}
 	}
@@ -326,12 +342,12 @@ extern Bool LANbuttonPushed;
 extern Bool LANSocketErrorDetected;
 void LANAPI::update()
 {
-	if (LANbuttonPushed)
+	if(LANbuttonPushed)
 		return;
 	static const UnsignedInt LANAPIUpdateDelay = 200;
 	UnsignedInt now = timeGetTime();
 
-	if (now > m_lastUpdate + LANAPIUpdateDelay)
+	if( now > m_lastUpdate + LANAPIUpdateDelay)
 	{
 		m_lastUpdate = now;
 	}
@@ -360,79 +376,79 @@ void LANAPI::update()
 				continue;
 			}
 
+#ifdef __APPLE__
 			LANMessage msgBuffer;
 			memcpy(&msgBuffer, m_transport->m_inBuffer[i].data, sizeof(LANMessage));
-			LANMessage* msg = &msgBuffer;
-
-			DEBUG_LOG(("LANAPI::update - recv %d bytes from %d.%d.%d.%d:%d type=%d",
-				m_transport->m_inBuffer[i].length, PRINTF_IP_AS_4_INTS(senderIP),
-				(int)m_transport->m_inBuffer[i].port, (int)msg->messageType));
+			LANMessage *msg = &msgBuffer;
+#else
+			LANMessage *msg = (LANMessage *)(m_transport->m_inBuffer[i].data);
+#endif
 			switch (msg->messageType)
 			{
 				// Location specification
 			case LANMessage::MSG_REQUEST_LOCATIONS:		// Hey, where is everybody?
 				DEBUG_LOG(("LANAPI::update - got a MSG_REQUEST_LOCATIONS from %d.%d.%d.%d", PRINTF_IP_AS_4_INTS(senderIP)));
-				handleRequestLocations(msg, senderIP);
+				handleRequestLocations( msg, senderIP );
 				break;
 			case LANMessage::MSG_GAME_ANNOUNCE:				// Here someone is, and here's his game info!
 				DEBUG_LOG(("LANAPI::update - got a MSG_GAME_ANNOUNCE from %d.%d.%d.%d", PRINTF_IP_AS_4_INTS(senderIP)));
-				handleGameAnnounce(msg, senderIP);
+				handleGameAnnounce( msg, senderIP );
 				break;
 			case LANMessage::MSG_LOBBY_ANNOUNCE:			// Hey, I'm in the lobby!
 				DEBUG_LOG(("LANAPI::update - got a MSG_LOBBY_ANNOUNCE from %d.%d.%d.%d", PRINTF_IP_AS_4_INTS(senderIP)));
-				handleLobbyAnnounce(msg, senderIP);
+				handleLobbyAnnounce( msg, senderIP );
 				break;
 			case LANMessage::MSG_REQUEST_GAME_INFO:
 				DEBUG_LOG(("LANAPI::update - got a MSG_REQUEST_GAME_INFO from %d.%d.%d.%d", PRINTF_IP_AS_4_INTS(senderIP)));
-				handleRequestGameInfo(msg, senderIP);
+				handleRequestGameInfo( msg, senderIP );
 				break;
 
 				// Joining games
 			case LANMessage::MSG_REQUEST_JOIN:				// Let me in!  Let me in!
 				DEBUG_LOG(("LANAPI::update - got a MSG_REQUEST_JOIN from %d.%d.%d.%d", PRINTF_IP_AS_4_INTS(senderIP)));
-				handleRequestJoin(msg, senderIP);
+				handleRequestJoin( msg, senderIP );
 				break;
 			case LANMessage::MSG_JOIN_ACCEPT:					// Okay, you can join.
 				DEBUG_LOG(("LANAPI::update - got a MSG_JOIN_ACCEPT from %d.%d.%d.%d", PRINTF_IP_AS_4_INTS(senderIP)));
-				handleJoinAccept(msg, senderIP);
+				handleJoinAccept( msg, senderIP );
 				break;
 			case LANMessage::MSG_JOIN_DENY:						// Go away!  We don't want any!
 				DEBUG_LOG(("LANAPI::update - got a MSG_JOIN_DENY from %d.%d.%d.%d", PRINTF_IP_AS_4_INTS(senderIP)));
-				handleJoinDeny(msg, senderIP);
+				handleJoinDeny( msg, senderIP );
 				break;
 
 				// Leaving games, lobby
 			case LANMessage::MSG_REQUEST_GAME_LEAVE:				// I'm outa here!
 				DEBUG_LOG(("LANAPI::update - got a MSG_REQUEST_GAME_LEAVE from %d.%d.%d.%d", PRINTF_IP_AS_4_INTS(senderIP)));
-				handleRequestGameLeave(msg, senderIP);
+				handleRequestGameLeave( msg, senderIP );
 				break;
 			case LANMessage::MSG_REQUEST_LOBBY_LEAVE:				// I'm outa here!
 				DEBUG_LOG(("LANAPI::update - got a MSG_REQUEST_LOBBY_LEAVE from %d.%d.%d.%d", PRINTF_IP_AS_4_INTS(senderIP)));
-				handleRequestLobbyLeave(msg, senderIP);
+				handleRequestLobbyLeave( msg, senderIP );
 				break;
 
 				// Game options, chat, etc
 			case LANMessage::MSG_SET_ACCEPT:					// I'm cool with everything as is.
-				handleSetAccept(msg, senderIP);
+				handleSetAccept( msg, senderIP );
 				break;
 			case LANMessage::MSG_MAP_AVAILABILITY:		// Map status
-				handleHasMap(msg, senderIP);
+				handleHasMap( msg, senderIP );
 				break;
 			case LANMessage::MSG_CHAT:								// Just spouting my mouth off.
-				handleChat(msg, senderIP);
+				handleChat( msg, senderIP );
 				break;
 			case LANMessage::MSG_GAME_START:					// Hold on; we're starting!
-				handleGameStart(msg, senderIP);
+				handleGameStart( msg, senderIP );
 				break;
 			case LANMessage::MSG_GAME_START_TIMER:
-				handleGameStartTimer(msg, senderIP);
+				handleGameStartTimer( msg, senderIP );
 				break;
 			case LANMessage::MSG_GAME_OPTIONS:				// Here's some info about the game.
 				DEBUG_LOG(("LANAPI::update - got a MSG_GAME_OPTIONS from %d.%d.%d.%d", PRINTF_IP_AS_4_INTS(senderIP)));
-				handleGameOptions(msg, senderIP);
+				handleGameOptions( msg, senderIP );
 				break;
 			case LANMessage::MSG_INACTIVE:		// someone is telling us that we're inactive.
-				handleInActive(msg, senderIP);
+				handleInActive( msg, senderIP );
 				break;
 
 			default:
@@ -447,7 +463,7 @@ void LANAPI::update()
 			break;
 		}
 	}
-	if (LANbuttonPushed)
+	if(LANbuttonPushed)
 		return;
 	// Send out periodic I'm Here messages
 	if (now > s_resendDelta + m_lastResendTime)
@@ -470,11 +486,11 @@ void LANAPI::update()
 #if TELL_COMPUTER_IDENTITY_IN_LAN_LOBBY
 				AsciiString text;
 				text.format("User=%s", m_userName.str());
-				RequestGameOptions(text, true);
+				RequestGameOptions( text, true );
 				text.format("Host=%s", m_hostName.str());
-				RequestGameOptions(text, true);
+				RequestGameOptions( text, true );
 #endif
-				RequestGameOptions("HELLO", false);
+				RequestGameOptions( "HELLO", false );
 			}
 		}
 		else if (m_currentGame)
@@ -488,14 +504,14 @@ void LANAPI::update()
 	Bool gameListChanged = false;
 
 	// Weed out people we haven't heard from in a while
-	LANPlayer* player = m_lobbyPlayers;
+	LANPlayer *player = m_lobbyPlayers;
 	while (player)
 	{
-		if (player->getLastHeard() + s_resendDelta * 2 < now)
+		if (player->getLastHeard() + s_resendDelta*2 < now)
 		{
 			// He's gone!
 			removePlayer(player);
-			LANPlayer* nextPlayer = player->getNext();
+			LANPlayer *nextPlayer = player->getNext();
 			delete player;
 			player = nextPlayer;
 			playerListChanged = true;
@@ -507,14 +523,14 @@ void LANAPI::update()
 	}
 
 	// Weed out people we haven't heard from in a while
-	LANGameInfo* game = m_games;
+	LANGameInfo *game = m_games;
 	while (game)
 	{
-		if (game != m_currentGame && game->getLastHeard() + s_resendDelta * 2 < now)
+		if (game != m_currentGame && game->getLastHeard() + s_resendDelta*2 < now)
 		{
 			// He's gone!
 			removeGame(game);
-			LANGameInfo* nextGame = game->getNext();
+			LANGameInfo *nextGame = game->getNext();
 			delete game;
 			game = nextGame;
 			gameListChanged = true;
@@ -524,14 +540,14 @@ void LANAPI::update()
 			game = game->getNext();
 		}
 	}
-	if (m_currentGame && !m_currentGame->isGameInProgress())
+	if ( m_currentGame && !m_currentGame->isGameInProgress() )
 	{
-		if (!AmIHost() && (m_currentGame->getLastHeard() + s_resendDelta * 16 < now))
+		if ( !AmIHost() && (m_currentGame->getLastHeard() + s_resendDelta*16 < now) )
 		{
 			// We haven't heard from the host in a while.  Bail.
 			// Actually, fake a host leaving message. :)
 			LANMessage msg;
-			fillInLANMessage(&msg);
+			fillInLANMessage( &msg );
 			msg.messageType = LANMessage::MSG_REQUEST_GAME_LEAVE;
 			lanWideStrCopy(msg.name, m_currentGame->getPlayerName(0).str(), ARRAY_SIZE(msg.name));
 			handleRequestGameLeave(&msg, m_currentGame->getIP(0));
@@ -539,15 +555,15 @@ void LANAPI::update()
 			text = TheGameText->fetch("LAN:HostNotResponding");
 			OnChat(UnicodeString::TheEmptyString, m_localIP, text, LANCHAT_SYSTEM);
 		}
-		else if (AmIHost())
+		else if ( AmIHost() )
 		{
 			// Check each player for timeouts
-			for (int p = 1; p < MAX_SLOTS; ++p)
+			for (int p=1; p<MAX_SLOTS; ++p)
 			{
-				if (m_currentGame->getIP(p) && m_currentGame->getPlayerLastHeard(p) + s_resendDelta * 8 < now)
+				if (m_currentGame->getIP(p) && m_currentGame->getPlayerLastHeard(p) + s_resendDelta*8 < now)
 				{
 					LANMessage msg;
-					fillInLANMessage(&msg);
+					fillInLANMessage( &msg );
 					UnicodeString theStr;
 					theStr.format(TheGameText->fetch("LAN:PlayerDropped"), m_currentGame->getPlayerName(p).str());
 					msg.messageType = LANMessage::MSG_REQUEST_GAME_LEAVE;
@@ -598,16 +614,16 @@ void LANAPI::update()
 	}
 
 	// send out "game starting" messages
-	if (m_gameStartTime && m_gameStartSeconds && m_gameStartTime <= now)
+	if ( m_gameStartTime && m_gameStartSeconds && m_gameStartTime <= now )
 	{
 		// m_gameStartTime is when the next message goes out
 		// m_gameStartSeconds is how many seconds remain in the message
 
-		RequestGameStartTimer(m_gameStartSeconds);
+		RequestGameStartTimer( m_gameStartSeconds );
 	}
 	else if (m_gameStartTime && m_gameStartTime <= now)
 	{
-		//		DEBUG_LOG(("m_gameStartTime=%d, now=%d, m_gameStartSeconds=%d", m_gameStartTime, now, m_gameStartSeconds));
+//		DEBUG_LOG(("m_gameStartTime=%d, now=%d, m_gameStartSeconds=%d", m_gameStartTime, now, m_gameStartSeconds));
 		ResetGameStartTimer();
 		RequestGameStart();
 	}
@@ -627,27 +643,27 @@ void LANAPI::RequestLocations()
 {
 	LANMessage msg;
 	msg.messageType = LANMessage::MSG_REQUEST_LOCATIONS;
-	fillInLANMessage(&msg);
+	fillInLANMessage( &msg );
 	sendMessage(&msg);
 }
 
-void LANAPI::RequestGameJoin(LANGameInfo* game, UnsignedInt ip /* = 0 */)
+void LANAPI::RequestGameJoin( LANGameInfo *game, UnsignedInt ip /* = 0 */ )
 {
 	if ((m_pendingAction != ACT_NONE) && (m_pendingAction != ACT_JOINDIRECTCONNECT))
 	{
-		OnGameJoin(RET_BUSY, nullptr);
+		OnGameJoin( RET_BUSY, nullptr );
 		return;
 	}
 
 	if (!game)
 	{
-		OnGameJoin(RET_GAME_GONE, nullptr);
+		OnGameJoin( RET_GAME_GONE, nullptr );
 		return;
 	}
 
 	LANMessage msg;
 	msg.messageType = LANMessage::MSG_REQUEST_JOIN;
-	fillInLANMessage(&msg);
+	fillInLANMessage( &msg );
 	msg.GameToJoin.gameIP = game->getSlot(0)->getIP();
 	msg.GameToJoin.exeCRC = TheGlobalData->m_exeCRC;
 	msg.GameToJoin.iniCRC = TheGlobalData->m_iniCRC;
@@ -666,13 +682,13 @@ void LANAPI::RequestGameJoinDirectConnect(UnsignedInt ipaddress)
 {
 	if (m_pendingAction != ACT_NONE)
 	{
-		OnGameJoin(RET_BUSY, nullptr);
+		OnGameJoin( RET_BUSY, nullptr );
 		return;
 	}
 
 	if (ipaddress == 0)
 	{
-		OnGameJoin(RET_GAME_GONE, nullptr);
+		OnGameJoin( RET_GAME_GONE, nullptr );
 		return;
 	}
 
@@ -690,11 +706,49 @@ void LANAPI::RequestGameJoinDirectConnect(UnsignedInt ipaddress)
 	m_expiration = timeGetTime() + m_actionTimeout;
 }
 
+#if defined(GENONLINE)
+void LANAPI::KeepOut( UnsignedInt ip )
+{
+	if (AmIHost() && ip != m_localIP)
+		m_keptOut.push_back(ip);
+}
+
+// The host is whoever holds slot 0, to every client old and new, so the hand-over is a trade of slots sent as the last options of the old host.
+void LANAPI::MakeHost( Int slot )
+{
+	if (!AmIHost() || m_currentGame->isGameInProgress() || slot <= 0 || slot >= MAX_SLOTS || !m_currentGame->getLANSlot(slot)->isHuman())
+		return;
+
+	const LANGameSlot mine = *m_currentGame->getLANSlot(0);
+	m_currentGame->setSlot(0, *m_currentGame->getLANSlot(slot));
+	m_currentGame->setSlot(slot, mine);
+	m_currentGame->resetAccepted();
+	m_currentGame->setLastHeard(timeGetTime());
+	m_keptOut.clear();
+	// shortcut: sent twice because a client that misses it waits out the old host, make it an acknowledged message if that shows
+	RequestGameOptions(GenerateGameOptionsString(), true);
+	RequestGameOptions(GenerateGameOptionsString(), true);
+	m_transport->update();
+	lanApplyRole();
+}
+#endif
+
 void LANAPI::RequestGameLeave()
 {
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 11/12/2026 A host who leaves hands the game to the next player instead of ending it.
+	for (Int next = 1; AmIHost() && !m_currentGame->isGameInProgress() && next < MAX_SLOTS; ++next)
+	{
+		if (m_currentGame->getLANSlot(next)->isHuman())
+		{
+			MakeHost(next);
+			break;
+		}
+	}
+#endif
 	LANMessage msg;
 	msg.messageType = LANMessage::MSG_REQUEST_GAME_LEAVE;
-	fillInLANMessage(&msg);
+	fillInLANMessage( &msg );
 	lanWideStrCopy(msg.PlayerInfo.playerName, m_name.str(), ARRAY_SIZE(msg.PlayerInfo.playerName));
 	sendMessage(&msg);
 	m_transport->update();  // Send immediately, before OnPlayerLeave below resets everything.
@@ -704,6 +758,7 @@ void LANAPI::RequestGameLeave()
 		// Exit out immediately if we're hosting
 		OnPlayerLeave(m_name);
 		removeGame(m_currentGame);
+		delete m_currentGame;
 		m_currentGame = nullptr;
 		m_inLobby = true;
 	}
@@ -721,12 +776,17 @@ void LANAPI::RequestGameAnnounce()
 	{
 		if (m_currentGame->getIP(0) == m_localIP || (m_currentGame->isGameInProgress() && TheNetwork && TheNetwork->isPacketRouter())) // if we're in game we should reply if we're the packet router
 		{
+			AsciiString gameOpts = GameInfoToAsciiString(m_currentGame);
+			if (gameOpts.isEmpty())
+			{
+				return;
+			}
+
 			LANMessage reply;
-			fillInLANMessage(&reply);
+			fillInLANMessage( &reply );
 			reply.messageType = LANMessage::MSG_GAME_ANNOUNCE;
 
-			AsciiString gameOpts = GameInfoToAsciiString(m_currentGame);
-			strlcpy(reply.GameInfo.options, gameOpts.str(), ARRAY_SIZE(reply.GameInfo.options));
+			strlcpy(reply.GameInfo.options,gameOpts.str(), ARRAY_SIZE(reply.GameInfo.options));
 			lanWideStrCopy(reply.GameInfo.gameName, m_currentGame->getName().str(), ARRAY_SIZE(reply.GameInfo.gameName));
 			reply.GameInfo.inProgress = m_currentGame->isGameInProgress();
 			reply.GameInfo.isDirectConnect = m_currentGame->getIsDirectConnect();
@@ -742,9 +802,15 @@ void LANAPI::RequestAccept()
 		return;
 
 	LANMessage msg;
-	fillInLANMessage(&msg);
+	fillInLANMessage( &msg );
 	msg.messageType = LANMessage::MSG_SET_ACCEPT;
 	msg.Accept.isAccepted = true;
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 11/12/2026 A player who accepted takes it back with the same button, to change the slot again.
+	const Int localSlot = m_currentGame->getLocalSlotNum();
+	if (!AmIHost() && localSlot >= 0)
+		msg.Accept.isAccepted = !m_currentGame->getLANSlot(localSlot)->isAccepted();
+#endif
 	lanWideStrCopy(msg.Accept.gameName, m_currentGame->getName().str(), ARRAY_SIZE(msg.Accept.gameName));
 	sendMessage(&msg);
 }
@@ -755,12 +821,12 @@ void LANAPI::RequestHasMap()
 		return;
 
 	LANMessage msg;
-	fillInLANMessage(&msg);
+	fillInLANMessage( &msg );
 	msg.messageType = LANMessage::MSG_MAP_AVAILABILITY;
 	msg.MapStatus.hasMap = m_currentGame->getSlot(m_currentGame->getLocalSlotNum())->hasMap();
 	lanWideStrCopy(msg.MapStatus.gameName, m_currentGame->getName().str(), ARRAY_SIZE(msg.MapStatus.gameName));
 	CRC mapNameCRC;
-	//mapNameCRC.computeCRC(m_currentGame->getMap().str(), m_currentGame->getMap().getLength());
+//mapNameCRC.computeCRC(m_currentGame->getMap().str(), m_currentGame->getMap().getLength());
 	AsciiString portableMapName = TheGameState->realMapPathToPortableMapPath(m_currentGame->getMap());
 	mapNameCRC.computeCRC(portableMapName.str(), portableMapName.getLength());
 	msg.MapStatus.mapCRC = mapNameCRC.get();
@@ -770,7 +836,7 @@ void LANAPI::RequestHasMap()
 	{
 		UnicodeString text;
 		UnicodeString mapDisplayName;
-		const MapMetaData* mapData = TheMapCache->findMap(m_currentGame->getMap());
+		const MapMetaData *mapData = TheMapCache->findMap( m_currentGame->getMap() );
 		Bool willTransfer = TRUE;
 		if (mapData)
 		{
@@ -780,7 +846,12 @@ void LANAPI::RequestHasMap()
 		}
 		else
 		{
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 09/11/2026 The map name hides the folders of the user.
+			mapDisplayName = getMapNameFromPath(m_currentGame->getMap());
+#else
 			mapDisplayName.format(L"%hs", TheGameState->getMapLeafName(m_currentGame->getMap()).str());
+#endif
 			willTransfer = WouldMapTransfer(m_currentGame->getMap());
 		}
 		if (willTransfer)
@@ -791,10 +862,10 @@ void LANAPI::RequestHasMap()
 	}
 }
 
-void LANAPI::RequestChat(UnicodeString message, ChatType format)
+void LANAPI::RequestChat( UnicodeString message, ChatType format )
 {
 	LANMessage msg;
-	fillInLANMessage(&msg);
+	fillInLANMessage( &msg );
 	lanWideStrCopy(msg.Chat.gameName, (m_currentGame) ? m_currentGame->getName().str() : L"", ARRAY_SIZE(msg.Chat.gameName));
 	msg.messageType = LANMessage::MSG_CHAT;
 	msg.Chat.chatType = format;
@@ -811,7 +882,7 @@ void LANAPI::RequestGameStart()
 
 	LANMessage msg;
 	msg.messageType = LANMessage::MSG_GAME_START;
-	fillInLANMessage(&msg);
+	fillInLANMessage( &msg );
 	sendMessage(&msg);
 	m_transport->update(); // force a send
 
@@ -824,7 +895,7 @@ void LANAPI::ResetGameStartTimer()
 	m_gameStartSeconds = 0;
 }
 
-void LANAPI::RequestGameStartTimer(Int seconds)
+void LANAPI::RequestGameStartTimer( Int seconds )
 {
 	if (m_inLobby || !m_currentGame || m_currentGame->getIP(0) != m_localIP)
 		return;
@@ -836,22 +907,24 @@ void LANAPI::RequestGameStartTimer(Int seconds)
 	LANMessage msg;
 	msg.messageType = LANMessage::MSG_GAME_START_TIMER;
 	msg.StartTimer.seconds = seconds;
-	fillInLANMessage(&msg);
+	fillInLANMessage( &msg );
 	sendMessage(&msg);
 	m_transport->update(); // force a send
 
 	OnGameStartTimer(seconds);
 }
 
-void LANAPI::RequestGameOptions(AsciiString gameOptions, Bool isPublic, UnsignedInt ip /* = 0 */)
+void LANAPI::RequestGameOptions( AsciiString gameOptions, Bool isPublic, UnsignedInt ip /* = 0 */ )
 {
-	DEBUG_ASSERTCRASH(gameOptions.getLength() < m_lanMaxOptionsLength, ("Game options string is too long!"));
+	DEBUG_ASSERTCRASH(gameOptions.getLength() <= m_lanMaxOptionsLength, ("Game options string is too long!"));
 
-	if (!m_currentGame)
+	if (!m_currentGame || gameOptions.isEmpty())
+	{
 		return;
+	}
 
 	LANMessage msg;
-	fillInLANMessage(&msg);
+	fillInLANMessage( &msg );
 	msg.messageType = LANMessage::MSG_GAME_OPTIONS;
 	strlcpy(msg.GameOptions.options, gameOptions.str(), ARRAY_SIZE(msg.GameOptions.options));
 	sendMessage(&msg, ip);
@@ -859,7 +932,7 @@ void LANAPI::RequestGameOptions(AsciiString gameOptions, Bool isPublic, Unsigned
 	m_lastGameopt = gameOptions;
 
 	int player;
-	for (player = 0; player < MAX_SLOTS; ++player)
+	for (player = 0; player<MAX_SLOTS; ++player)
 	{
 		if (m_currentGame->getIP(player) == m_localIP)
 		{
@@ -873,11 +946,14 @@ void LANAPI::RequestGameOptions(AsciiString gameOptions, Bool isPublic, Unsigned
 	//DEBUG_ASSERTCRASH(player != MAX_SLOTS, ("Requested game options, but we're not in slot list!");
 }
 
-void LANAPI::RequestGameCreate(UnicodeString gameName, Bool isDirectConnect)
+void LANAPI::RequestGameCreate( UnicodeString gameName, Bool isDirectConnect )
 {
 	// No games of the same name should exist...  Ignore that for now.
 	/// @todo: make sure LAN games with identical names don't crash things like in RA2.
 
+#if defined(GENONLINE)
+	m_keptOut.clear();
+#endif
 	if ((!m_inLobby || m_currentGame) && !isDirectConnect)
 	{
 		DEBUG_ASSERTCRASH(m_inLobby && m_currentGame, ("Can't create a game while in one!"));
@@ -893,11 +969,15 @@ void LANAPI::RequestGameCreate(UnicodeString gameName, Bool isDirectConnect)
 
 	// Create the local game object
 	m_inLobby = false;
-	LANGameInfo* myGame = NEW LANGameInfo;
+	LANGameInfo *myGame = NEW LANGameInfo;
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 11/12/2026 A host with the 12 slot permission hosts a 12 slot game.
+	myGame->setSlotCount(GenOnlineHostSlotCount());
+#endif
 
 	myGame->setSeed(GetTickCount());
 
-	//	myGame->setInProgress(false);
+//	myGame->setInProgress(false);
 	myGame->enterGame();
 	UnicodeString s;
 	s.format(L"%8.8X%8.8X", m_localIP, myGame->getSeed());
@@ -920,7 +1000,7 @@ void LANAPI::RequestGameCreate(UnicodeString gameName, Bool isDirectConnect)
 	newSlot.setLogin(m_userName);
 	newSlot.setHost(m_hostName);
 
-	myGame->setSlot(0, newSlot);
+	myGame->setSlot(0,newSlot);
 	myGame->setNext(nullptr);
 	LANPreferences pref;
 
@@ -932,15 +1012,15 @@ void LANAPI::RequestGameCreate(UnicodeString gameName, Bool isDirectConnect)
 	myGame->setLastHeard(timeGetTime());
 	m_currentGame = myGame;
 
-	/// @todo: Need to initialize the players elsewere.
-	/*	for (int player = 1; player < MAX_SLOTS; ++player)
-		{
-			myGame->setPlayerName(player, L"");
-			myGame->setIP(player, 0);
-			myGame->setAccepted(player, false);
-		}*/
+/// @todo: Need to initialize the players elsewere.
+/*	for (int player = 1; player < MAX_SLOTS; ++player)
+	{
+		myGame->setPlayerName(player, L"");
+		myGame->setIP(player, 0);
+		myGame->setAccepted(player, false);
+	}*/
 
-		// Add the game to the local game list
+	// Add the game to the local game list
 	addGame(myGame);
 
 	// Send an announcement
@@ -1034,7 +1114,7 @@ void LANAPI::RequestSlotList()
 	OnSlotList(LANAPIInterface::RET_OK, m_currentGame);
 }
 */
-void LANAPI::RequestSetName(UnicodeString newName)
+void LANAPI::RequestSetName( UnicodeString newName )
 {
 	newName.trim();
 	if (m_pendingAction != ACT_NONE)
@@ -1051,12 +1131,12 @@ void LANAPI::RequestSetName(UnicodeString newName)
 	{
 		m_name = newName;
 		LANMessage msg;
-		fillInLANMessage(&msg);
+		fillInLANMessage( &msg );
 		msg.messageType = LANMessage::MSG_LOBBY_ANNOUNCE;
 		sendMessage(&msg);
 
 		// Update the interface
-		LANPlayer* player = LookupPlayer(m_localIP);
+		LANPlayer *player = LookupPlayer(m_localIP);
 		if (!player)
 		{
 			player = NEW LANPlayer;
@@ -1077,7 +1157,7 @@ void LANAPI::RequestSetName(UnicodeString newName)
 	}
 }
 
-void LANAPI::fillInLANMessage(LANMessage* msg)
+void LANAPI::fillInLANMessage( LANMessage *msg )
 {
 	if (!msg)
 		return;
@@ -1087,11 +1167,11 @@ void LANAPI::fillInLANMessage(LANMessage* msg)
 	strlcpy(msg->hostName, m_hostName.str(), ARRAY_SIZE(msg->hostName));
 }
 
-void LANAPI::RequestLobbyLeave(Bool forced)
+void LANAPI::RequestLobbyLeave( Bool forced )
 {
 	LANMessage msg;
 	msg.messageType = LANMessage::MSG_REQUEST_LOBBY_LEAVE;
-	fillInLANMessage(&msg);
+	fillInLANMessage( &msg );
 	sendMessage(&msg);
 
 	if (forced)
@@ -1099,9 +1179,9 @@ void LANAPI::RequestLobbyLeave(Bool forced)
 }
 
 // Misc utility functions
-LANGameInfo* LANAPI::LookupGame(UnicodeString gameName)
+LANGameInfo * LANAPI::LookupGame( UnicodeString gameName )
 {
-	LANGameInfo* theGame = m_games;
+	LANGameInfo *theGame = m_games;
 
 	while (theGame && theGame->getName() != gameName)
 	{
@@ -1111,9 +1191,9 @@ LANGameInfo* LANAPI::LookupGame(UnicodeString gameName)
 	return theGame; // null means we didn't find anything.
 }
 
-LANGameInfo* LANAPI::LookupGameByListOffset(Int offset)
+LANGameInfo * LANAPI::LookupGameByListOffset( Int offset )
 {
-	LANGameInfo* theGame = m_games;
+	LANGameInfo *theGame = m_games;
 
 	if (offset < 0)
 		return nullptr;
@@ -1143,38 +1223,38 @@ LANGameInfo* LANAPI::LookupGameByHost(UnsignedInt hostIP)
 	return lastGame;
 }
 
-void LANAPI::removeGame(LANGameInfo* game)
+void LANAPI::removeGame( LANGameInfo *game )
 {
-    LANGameInfo* g = m_games;
-    if (!game)
-    {
-        return;
-    }
-    else if (m_games == game)
-    {
-        m_games = m_games->getNext();
-    }
-    else
-    {
-        while (g->getNext() && g->getNext() != game)
-        {
-            g = g->getNext();
-        }
-        if (g->getNext() == game)
-        {
-            g->setNext(game->getNext());
-        }
-        else
-        {
-            // Odd.  We went the whole way without finding it in the list.
-            DEBUG_CRASH(("LANGameInfo wasn't in the list"));
-        }
-    }
+	LANGameInfo *g = m_games;
+	if (!game)
+	{
+		return;
+	}
+	else if (m_games == game)
+	{
+		m_games = m_games->getNext();
+	}
+	else
+	{
+		while (g->getNext() && g->getNext() != game)
+		{
+			g = g->getNext();
+		}
+		if (g->getNext() == game)
+		{
+			g->setNext(game->getNext());
+		}
+		else
+		{
+			// Odd.  We went the whole way without finding it in the list.
+			DEBUG_CRASH(("LANGameInfo wasn't in the list"));
+		}
+	}
 }
 
-LANPlayer* LANAPI::LookupPlayer(UnsignedInt playerIP)
+LANPlayer * LANAPI::LookupPlayer( UnsignedInt playerIP )
 {
-	LANPlayer* thePlayer = m_lobbyPlayers;
+	LANPlayer *thePlayer = m_lobbyPlayers;
 
 	while (thePlayer && thePlayer->getIP() != playerIP)
 	{
@@ -1184,9 +1264,9 @@ LANPlayer* LANAPI::LookupPlayer(UnsignedInt playerIP)
 	return thePlayer; // null means we didn't find anything.
 }
 
-void LANAPI::removePlayer(LANPlayer* player)
+void LANAPI::removePlayer( LANPlayer *player )
 {
-	LANPlayer* p = m_lobbyPlayers;
+	LANPlayer *p = m_lobbyPlayers;
 	if (!player)
 	{
 		return;
@@ -1213,7 +1293,7 @@ void LANAPI::removePlayer(LANPlayer* player)
 	}
 }
 
-void LANAPI::addGame(LANGameInfo* game)
+void LANAPI::addGame( LANGameInfo *game )
 {
 	if (!m_games)
 	{
@@ -1231,7 +1311,7 @@ void LANAPI::addGame(LANGameInfo* game)
 		}
 		else
 		{
-			LANGameInfo* g = m_games;
+			LANGameInfo *g = m_games;
 			while (g->getNext() && g->getNext()->getName().compareNoCase(game->getName()) > 0)
 			{
 				g = g->getNext();
@@ -1243,7 +1323,7 @@ void LANAPI::addGame(LANGameInfo* game)
 	}
 }
 
-void LANAPI::addPlayer(LANPlayer* player)
+void LANAPI::addPlayer( LANPlayer *player )
 {
 	if (!m_lobbyPlayers)
 	{
@@ -1261,7 +1341,7 @@ void LANAPI::addPlayer(LANPlayer* player)
 		}
 		else
 		{
-			LANPlayer* p = m_lobbyPlayers;
+			LANPlayer *p = m_lobbyPlayers;
 			while (p->getNext() && p->getNext()->getName().compareNoCase(player->getName()) > 0)
 			{
 				p = p->getNext();
@@ -1273,13 +1353,18 @@ void LANAPI::addPlayer(LANPlayer* player)
 	}
 }
 
-Bool LANAPI::SetLocalIP(UnsignedInt localIP)
+Bool LANAPI::SetLocalIP( UnsignedInt localIP )
 {
 	Bool retval = TRUE;
 	m_localIP = localIP;
+#ifdef __APPLE__
+	m_broadcastAddr = IPEnumeration::getSubnetBroadcastAddress(m_localIP);
+	DEBUG_NETWORK_MAC(("LAN: local IP %d.%d.%d.%d, broadcast %d.%d.%d.%d",
+		PRINTF_IP_AS_4_INTS(m_localIP), PRINTF_IP_AS_4_INTS(m_broadcastAddr)));
+#endif
 
 	m_transport->reset();
-#ifdef _WIN32
+#ifndef __APPLE__
 	retval = m_transport->init(m_localIP, lobbyPort);
 #else
 	retval = m_transport->init((UnsignedInt)0, lobbyPort);
@@ -1289,7 +1374,7 @@ Bool LANAPI::SetLocalIP(UnsignedInt localIP)
 	return retval;
 }
 
-void LANAPI::SetLocalIP(AsciiString localIP)
+void LANAPI::SetLocalIP( AsciiString localIP )
 {
 	UnsignedInt resolvedIP = ResolveIP(localIP);
 	SetLocalIP(resolvedIP);
@@ -1307,7 +1392,7 @@ void LANAPI::setIsActive(Bool isActive) {
 		if (isActive == FALSE) {
 			if ((m_inLobby == FALSE) && (m_currentGame != nullptr)) {
 				LANMessage msg;
-				fillInLANMessage(&msg);
+				fillInLANMessage( &msg );
 				msg.messageType = LANMessage::MSG_INACTIVE;
 				sendMessage(&msg);
 				DEBUG_LOG(("LANAPI::setIsActive - sent an IsActive message"));
@@ -1316,4 +1401,3 @@ void LANAPI::setIsActive(Bool isActive) {
 	}
 	m_isActive = isActive;
 }
-

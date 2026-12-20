@@ -45,6 +45,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "Common/CriticalSection.h"
+#include "ICU/utf8.h"
 
 
 // -----------------------------------------------------
@@ -102,9 +103,6 @@ void UnicodeString::ensureUniqueBufferOfSize(int numCharsNeeded, Bool preserveDa
 	UnicodeStringData* newData = (UnicodeStringData*)TheDynamicMemoryAllocator->allocateBytesDoNotZero(actualBytes, "STR_UnicodeString::ensureUniqueBufferOfSize");
 	newData->m_refCount = 1;
 	newData->m_numCharsAllocated = (actualBytes - sizeof(UnicodeStringData))/sizeof(WideChar);
-#if defined(RTS_DEBUG)
-	newData->m_debugptr = newData->peek();	// just makes it easier to read in the debugger
-#endif
 
 	if (m_data && preserveData)
 		wcscpy(newData->peek(), m_data->peek());
@@ -221,11 +219,34 @@ WideChar* UnicodeString::getBufferForRead(Int len)
 void UnicodeString::translate(const AsciiString& stringSrc)
 {
 	validate();
-	/// @todo srj put in a real translation here; this will only work for 7-bit ascii
-	clear();
-	Int len = stringSrc.getLength();
-	for (Int i = 0; i < len; i++)
-		concat((WideChar)stringSrc.getCharAt(i));
+	// TheSuperHackers @fix bobtista 02/04/2026 Convert UTF-8 to wide, replacing the 7-bit ASCII only
+	// implementation. Data that is not valid UTF-8 (e.g. legacy CP1252) falls back to a 1:1 byte cast
+	// to preserve the original characters instead of producing replacement characters.
+	const char* src = stringSrc.str();
+	const size_t srcLen = strlen(src);
+	const size_t dstLen = Utf8_To_Wide_Len(src, srcLen);
+	if (dstLen != UTF8_INVALID)
+	{
+		if (dstLen == 0)
+		{
+			clear();
+		}
+		else
+		{
+			ensureUniqueBufferOfSize((Int)dstLen + 1, false, nullptr, nullptr);
+			Utf8_To_Wide(peek(), dstLen + 1, src, srcLen);
+		}
+	}
+	else
+	{
+		ensureUniqueBufferOfSize((Int)srcLen + 1, false, nullptr, nullptr);
+		WideChar* buf = peek();
+		for (size_t i = 0; i < srcLen; ++i)
+		{
+			buf[i] = (WideChar)(unsigned char)src[i];
+		}
+		buf[srcLen] = 0;
+	}
 	validate();
 }
 
@@ -362,6 +383,167 @@ void UnicodeString::truncateTo(const Int maxLength)
 }
 
 // -----------------------------------------------------
+#ifndef _WIN32
+static Bool isFlagWidthPrecChar(WideChar c)
+{
+	return c == L'-' || c == L'+' || c == L' ' || c == L'#'
+		|| (c >= L'0' && c <= L'9') || c == L'.' || c == L'*';
+}
+
+static Bool isLengthModChar(WideChar c)
+{
+	return c == L'h' || c == L'l' || c == L'L' || c == L'w'
+		|| c == L'j' || c == L'z' || c == L't' || c == L'q';
+}
+
+// Rewrite an MSVC-semantics wide format string into one that standard libc vswprintf reads
+// the same way. MSVC: %s/%c are wide, %S/%C narrow, %hs/%hc narrow, %ls/%lc/%ws/%wc wide.
+// libc: %s/%c are narrow, %ls/%lc wide, %S/%C wide. So bare %s/%c gain an 'l' (become wide),
+// %ws/%wc map to %ls/%lc, and %S/%C become narrow %s/%c.
+static void translateWideFormat(const WideChar* in, WideChar* out, size_t outCap)
+{
+	size_t o = 0;
+	for (const WideChar* p = in; *p != 0; )
+	{
+		if (*p != L'%')
+		{
+			if (o + 1 < outCap)
+			{
+				out[o++] = *p;
+			}
+			++p;
+			continue;
+		}
+		if (o + 1 < outCap)
+		{
+			out[o++] = *p;
+		}
+		++p;
+		if (*p == L'%')
+		{
+			if (o + 1 < outCap)
+			{
+				out[o++] = *p;
+			}
+			++p;
+			continue;
+		}
+		while (*p != 0 && isFlagWidthPrecChar(*p))
+		{
+			if (o + 1 < outCap)
+			{
+				out[o++] = *p;
+			}
+			++p;
+		}
+		// GenOnline @bugfix mirelle7 29/07/2026 Hold the length modifiers back until
+		// the conversion character is known, because an 'h' on s/c has to be dropped rather
+		// than passed through. MSVC spells a narrow argument %hs/%hc, but musl (Emscripten)
+		// rejects that outright: vswprintf returns -1 and the whole string comes out empty.
+		// GameText formats its missing-label placeholder that way ("MISSING: '%hs'"), so any
+		// INI naming a label the string table lacks - retail CommandMap.ini asks for
+		// GUI:SaveView5, which generals.csf does not define - fetched an empty string and
+		// INI::parseAndTranslateLabel threw, killing the engine during startup. Modifiers on
+		// other conversions (%hd, %zu) still pass through untouched.
+		WideChar lengthMods[8];
+		size_t lengthModCount = 0;
+		Bool wideLen = FALSE;
+		Bool narrowLen = FALSE;
+		while (*p != 0 && isLengthModChar(*p))
+		{
+			WideChar emit = *p;
+			if (*p == L'h')
+			{
+				narrowLen = TRUE;
+			}
+			else if (*p == L'w')
+			{
+				wideLen = TRUE;
+				emit = L'l';
+			}
+			else if (*p == L'l' || *p == L'L')
+			{
+				wideLen = TRUE;
+			}
+			if (lengthModCount < sizeof(lengthMods) / sizeof(lengthMods[0]))
+			{
+				lengthMods[lengthModCount++] = emit;
+			}
+			++p;
+		}
+		WideChar c = *p;
+		if (c == 0)
+		{
+			break;
+		}
+		if (c == L's' || c == L'c')
+		{
+			// %hs/%hc mean narrow, which is exactly what a bare %s/%c already means to libc,
+			// so the modifier is dropped entirely. Anything else wide keeps its 'l'.
+			if (!narrowLen)
+			{
+				for (size_t i = 0; i < lengthModCount; ++i)
+				{
+					if (o + 1 < outCap)
+					{
+						out[o++] = lengthMods[i];
+					}
+				}
+				if (!wideLen && o + 1 < outCap)
+				{
+					out[o++] = L'l';
+				}
+			}
+			if (o + 1 < outCap)
+			{
+				out[o++] = c;
+			}
+			++p;
+		}
+		else if (c == L'S' || c == L'C')
+		{
+			if (o + 1 < outCap)
+			{
+				out[o++] = (c == L'S') ? L's' : L'c';
+			}
+			++p;
+		}
+		else
+		{
+			for (size_t i = 0; i < lengthModCount; ++i)
+			{
+				if (o + 1 < outCap)
+				{
+					out[o++] = lengthMods[i];
+				}
+			}
+			if (o + 1 < outCap)
+			{
+				out[o++] = c;
+			}
+			++p;
+		}
+	}
+	if (outCap > 0)
+	{
+		out[(o < outCap) ? o : (outCap - 1)] = 0;
+	}
+}
+#endif
+
+// -----------------------------------------------------
+Int formatStringW(WideChar* buf, size_t bufCount, const WideChar* format, va_list args)
+{
+#ifdef _WIN32
+	return vswprintf(buf, bufCount, format, args);
+#else
+	WideChar translated[UnicodeString::MAX_FORMAT_BUF_LEN];
+	translateWideFormat(format, translated, sizeof(translated) / sizeof(WideChar));
+	return vswprintf(buf, bufCount, translated, args);
+#endif
+}
+
+// -----------------------------------------------------
 void UnicodeString::format(UnicodeString format, ...)
 {
 	validate();
@@ -394,52 +576,7 @@ void UnicodeString::format_va(const WideChar* format, va_list args)
 {
 	validate();
 	WideChar buf[MAX_FORMAT_BUF_LEN];
-
-#ifdef __APPLE__
-	WideChar fixedFmt[MAX_FORMAT_BUF_LEN];
-	size_t di = 0;
-	for (size_t si = 0; format[si] != 0 && di < MAX_FORMAT_BUF_LEN - 2; ) {
-		if (format[si] == L'%') {
-			if (format[si+1] == L'%') {
-				fixedFmt[di++] = format[si++];
-				fixedFmt[di++] = format[si++];
-				continue;
-			}
-			fixedFmt[di++] = format[si++];
-			while (format[si] == L'-' || format[si] == L'+' || format[si] == L'0' ||
-				   format[si] == L' ' || format[si] == L'#') {
-				fixedFmt[di++] = format[si++];
-			}
-			while ((format[si] >= L'0' && format[si] <= L'9') || format[si] == L'*') {
-				fixedFmt[di++] = format[si++];
-			}
-			if (format[si] == L'.') {
-				fixedFmt[di++] = format[si++];
-				while ((format[si] >= L'0' && format[si] <= L'9') || format[si] == L'*') {
-					fixedFmt[di++] = format[si++];
-				}
-			}
-			if (format[si] == L'h' || format[si] == L'l') {
-				fixedFmt[di++] = format[si++];
-				if (format[si] == L'h' || format[si] == L'l') fixedFmt[di++] = format[si++];
-				fixedFmt[di++] = format[si++];
-				continue;
-			}
-			if (format[si] == L's') {
-				fixedFmt[di++] = L'l';
-				fixedFmt[di++] = format[si++];
-			} else {
-				fixedFmt[di++] = format[si++];
-			}
-		} else {
-			fixedFmt[di++] = format[si++];
-		}
-	}
-	fixedFmt[di] = 0;
-	const int result = vswprintf(buf, sizeof(buf)/sizeof(WideChar), fixedFmt, args);
-#else
-	const int result = vswprintf(buf, sizeof(buf)/sizeof(WideChar), format, args);
-#endif
+	const int result = formatStringW(buf, sizeof(buf)/sizeof(WideChar), format, args);
 	if (result >= 0)
 	{
 		set(buf);
@@ -476,20 +613,25 @@ Bool UnicodeString::endsWithNoCase(const WideChar* p) const
 }
 
 //-----------------------------------------------------------------------------
-Bool UnicodeString::nextToken(UnicodeString* tok, UnicodeString delimiters)
+Bool UnicodeString::nextToken(UnicodeString* tok, const WideChar* separators)
 {
-	if (this->isEmpty() || tok == this)
-		return false;
+	DEBUG_ASSERTCRASH(tok != this, ("Tokenizer and Token cannot be the same object"));
 
-	if (delimiters.isEmpty())
-		delimiters = L" \t\n\r";
+	if (this->isEmpty())
+	{
+		tok->clear();
+		return false;
+	}
+
+	if (separators == nullptr)
+		separators = L" \t\n\r";
 
 	Int offset;
 
-	offset = wcsspn(peek(), delimiters.str());
+	offset = wcsspn(peek(), separators);
 	WideChar* start = peek() + offset;
 
-	offset = wcscspn(start, delimiters.str());
+	offset = wcscspn(start, separators);
 	WideChar* end = start + offset;
 
 	if (end > start)

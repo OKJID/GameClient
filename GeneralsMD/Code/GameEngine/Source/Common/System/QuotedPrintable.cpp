@@ -35,12 +35,12 @@
 // takes an integer and returns an ASCII representation
 static char intToHexDigit(int num)
 {
-	if (num < 0 || num >15) return '\0';
-	if (num < 10)
+	if (num<0 || num >15) return '\0';
+	if (num<10)
 	{
 		return '0' + num;
 	}
-	return 'A' + (num - 10);
+	return 'A' + (num-10);
 }
 
 // convert an ASCII representation of a hex digit into the digit itself
@@ -84,35 +84,34 @@ AsciiString UnicodeStringToQuotedPrintable(UnicodeString original)
 }
 #else
 // Convert unicode strings into ascii quoted-printable strings
+// GenOnline @bugfix bobtista 09/06/2026 Encode each WideChar as two
+// little-endian bytes (the retail UTF-16 format) instead of walking the raw
+// wchar_t buffer two bytes at a time. wchar_t is 4 bytes on macOS/Linux, so the
+// old code saw the 0x0000 upper half of the first character as a string
+// terminator and truncated every name to its first letter (e.g. "Macbook" -> "M_00").
 AsciiString UnicodeStringToQuotedPrintable(UnicodeString original)
 {
-	static char dest[1024];
-	const unsigned char* src = reinterpret_cast<const unsigned char*>(original.str());
-	int i = 0;
-	while (!(src[0] == '\0' && src[1] == '\0') && i < 1021)
+	// GenOnline @fix bobtista 06/12/2026 The retail bound of 1021 can write 6 bytes and a terminator past it, so the buffer has room for them.
+	static char dest[1028];
+	const WideChar *src = original.str();
+	int i=0;
+	while ( *src != 0 && i<1021 )
 	{
-		if (!isalnum(*src))
+		const unsigned char bytes[2] = { (unsigned char)((*src)&0xff), (unsigned char)(((*src)>>8)&0xff) };
+		for (int b=0; b<2; ++b)
 		{
-			dest[i++] = MAGIC_CHAR;
-			dest[i++] = intToHexDigit((*src) >> 4);
-			dest[i++] = intToHexDigit((*src) & 0xf);
+			if (!isalnum(bytes[b]))
+			{
+				dest[i++] = MAGIC_CHAR;
+				dest[i++] = intToHexDigit(bytes[b]>>4);
+				dest[i++] = intToHexDigit(bytes[b]&0xf);
+			}
+			else
+			{
+				dest[i++] = bytes[b];
+			}
 		}
-		else
-		{
-			dest[i++] = *src;
-		}
-		src++;
-		if (!isalnum(*src))
-		{
-			dest[i++] = MAGIC_CHAR;
-			dest[i++] = intToHexDigit((*src) >> 4);
-			dest[i++] = intToHexDigit((*src) & 0xf);
-		}
-		else
-		{
-			dest[i++] = *src;
-		}
-		src++;
+		src ++;
 	}
 	dest[i] = '\0';
 
@@ -124,21 +123,21 @@ AsciiString UnicodeStringToQuotedPrintable(UnicodeString original)
 AsciiString AsciiStringToQuotedPrintable(AsciiString original)
 {
 	static char dest[1024];
-	const unsigned char* src = reinterpret_cast<const unsigned char*>(original.str());
-	int i = 0;
-	while (src[0] != '\0' && i < 1021)
+	const unsigned char *src = reinterpret_cast<const unsigned char *>(original.str());
+	int i=0;
+	while ( src[0]!='\0' && i<1021 )
 	{
 		if (!isalnum(*src))
 		{
 			dest[i++] = MAGIC_CHAR;
-			dest[i++] = intToHexDigit((*src) >> 4);
-			dest[i++] = intToHexDigit((*src) & 0xf);
+			dest[i++] = intToHexDigit((*src)>>4);
+			dest[i++] = intToHexDigit((*src)&0xf);
 		}
 		else
 		{
 			dest[i++] = *src;
 		}
-		src++;
+		src ++;
 	}
 	dest[i] = '\0';
 
@@ -191,16 +190,22 @@ UnicodeString QuotedPrintableToUnicodeString(AsciiString original)
 }
 #else
 // Convert ascii quoted-printable strings into unicode strings
+// GenOnline @bugfix bobtista 09/06/2026 Reassemble decoded bytes into
+// little-endian 16-bit code units before storing them as WideChar. wchar_t is
+// 4 bytes on macOS/Linux, so writing decoded bytes straight into the wchar_t
+// buffer (as the old code did) produced garbage on those platforms.
 UnicodeString QuotedPrintableToUnicodeString(AsciiString original)
 {
 	static WideChar dest[1024];
-	int i = 0;
+	int di=0;
 
-	unsigned char* c = (unsigned char*)dest;
-	const unsigned char* src = (const unsigned char*)original.str();
+	const unsigned char *src = reinterpret_cast<const unsigned char *>(original.str());
 
-	while (*src && i < 1023)
+	unsigned char lowByte=0;
+	Bool haveLow=FALSE;
+	while (*src && di<1023)
 	{
+		unsigned char value;
 		if (*src == MAGIC_CHAR)
 		{
 			if (src[1] == '\0')
@@ -208,51 +213,53 @@ UnicodeString QuotedPrintableToUnicodeString(AsciiString original)
 				// string ends with MAGIC_CHAR
 				break;
 			}
-			*c = hexDigitToInt(src[1]);
+			value = hexDigitToInt(src[1]);
 			src++;
 			if (src[1] != '\0')
 			{
-				*c = *c << 4;
-				*c = *c | hexDigitToInt(src[1]);
+				value = (value<<4) | hexDigitToInt(src[1]);
 				src++;
 			}
 		}
 		else
 		{
-			*c = *src;
+			value = *src;
 		}
 		src++;
-		c++;
+
+		if (!haveLow)
+		{
+			lowByte = value;
+			haveLow = TRUE;
+		}
+		else
+		{
+			dest[di++] = (WideChar)(lowByte | (value << 8));
+			haveLow = FALSE;
+		}
 	}
 
-	// Fixup odd-length strings
-	if ((c - (unsigned char*)dest) % 2)
+	if (haveLow && di<1023)
 	{
-		// OK
-	}
-	else
-	{
-		*c = '\0';
-		c++;
+		dest[di++] = (WideChar)lowByte;
 	}
 
-	*c = 0;
+	dest[di] = 0;
 
-	UnicodeString out(dest);
-	return out;
+	return dest;
 }
 #endif
 
 // Convert ascii quoted-printable strings into ascii strings
 AsciiString QuotedPrintableToAsciiString(AsciiString original)
 {
-	static unsigned char dest[1024];
-	int i = 0;
+	static char dest[1024];
+	int i=0;
 
-	unsigned char* c = (unsigned char*)dest;
-	const unsigned char* src = (const unsigned char*)original.str();
+	unsigned char *c = reinterpret_cast<unsigned char *>(dest);
+	const unsigned char *src = reinterpret_cast<const unsigned char *>(original.str());
 
-	while (*src && i < 1023)
+	while (*src && i<1023)
 	{
 		if (*src == MAGIC_CHAR)
 		{
@@ -265,7 +272,7 @@ AsciiString QuotedPrintableToAsciiString(AsciiString original)
 			src++;
 			if (src[1] != '\0')
 			{
-				*c = *c << 4;
+				*c = *c<<4;
 				*c = *c | hexDigitToInt(src[1]);
 				src++;
 			}
@@ -280,5 +287,6 @@ AsciiString QuotedPrintableToAsciiString(AsciiString original)
 
 	*c = 0;
 
-	return AsciiString((const char*)dest);
+	return dest;
 }
+

@@ -68,15 +68,10 @@
 //-----------------------------------------------------------------------------
 // DEFINES ////////////////////////////////////////////////////////////////////
 //-----------------------------------------------------------------------------
-enum { MAX_BUTTONS = 8};
-static NameKeyType buttonPlayerID[MAX_BUTTONS] = { NAMEKEY_INVALID,NAMEKEY_INVALID,
-																										NAMEKEY_INVALID,NAMEKEY_INVALID,
-																										NAMEKEY_INVALID,NAMEKEY_INVALID,
-																										NAMEKEY_INVALID,NAMEKEY_INVALID };
-static NameKeyType staticTextPlayerID[MAX_BUTTONS] = { NAMEKEY_INVALID,NAMEKEY_INVALID,
-																										NAMEKEY_INVALID,NAMEKEY_INVALID,
-																										NAMEKEY_INVALID,NAMEKEY_INVALID,
-																										NAMEKEY_INVALID,NAMEKEY_INVALID };
+// GenOnline @bugfix arcticdolphin 28/11/2026 The observer list has one button per slot, and a layout with fewer buttons leaves the rest unused.
+enum { MAX_BUTTONS = MAX_SLOTS};
+static NameKeyType buttonPlayerID[MAX_BUTTONS] = { NAMEKEY_INVALID };
+static NameKeyType staticTextPlayerID[MAX_BUTTONS] = { NAMEKEY_INVALID };
 static GameWindow *ObserverPlayerInfoWindow = nullptr;
 static GameWindow *ObserverPlayerListWindow = nullptr;
 
@@ -255,14 +250,15 @@ void ControlBar::populateObserverList()
 
 		for (i = 0; i < MAX_SLOTS; ++i)
 		{
-			AsciiString name;
-			name.format("player%d", i);
-			Player *p = ThePlayerList->findPlayerWithNameKey(TheNameKeyGenerator->nameToKey(name));
+			Player *p = ThePlayerList->getPlayerFromSlotIndex(i);
 			if(p)
 			{
 				if(p->isPlayerObserver())
 					continue;
 				DEBUG_ASSERTCRASH(currentButton < MAX_BUTTONS, ("ControlBar::populateObserverList trying to populate more buttons then we have"));
+				// GenOnline @bugfix arcticdolphin 28/11/2026 The list stops at the last button the layout has.
+				if (currentButton >= MAX_BUTTONS || buttonPlayer[currentButton] == nullptr || staticTextPlayer[currentButton] == nullptr)
+					break;
 				GadgetButtonSetData(buttonPlayer[currentButton], (void *)p);
 				GadgetButtonSetEnabledImage( buttonPlayer[currentButton], p->getPlayerTemplate()->getEnabledImage() );
 				//GadgetButtonSetHiliteImage( buttonPlayer[currentButton], p->getPlayerTemplate()->getHiliteImage() );
@@ -284,7 +280,12 @@ void ControlBar::populateObserverList()
 
 				UnicodeString text;
 				text.format(TheGameText->fetch("CONTROLBAR:ObsPlayerLabel"), p->getPlayerDisplayName().str(),
+#if defined(GENONLINE)
+					// GenOnline @feature arcticdolphin 08/12/2026 Retail strings stop at Team:4, so teams 5 and 6 of 12 slot games show the bare number.
+					TheGameText->fetchOrSubstituteFormat(teamStr.str(), L"%d", slot->getTeamNumber() + 1).str());
+#else
 					TheGameText->fetch(teamStr).str());
+#endif
 
 				GadgetStaticTextSetText(staticTextPlayer[currentButton], text );
 
@@ -293,8 +294,10 @@ void ControlBar::populateObserverList()
 		}
 		for(currentButton; currentButton<MAX_BUTTONS; ++currentButton)
 		{
-			buttonPlayer[currentButton]->winHide(TRUE);
-			staticTextPlayer[currentButton]->winHide(TRUE);
+			if (buttonPlayer[currentButton] != nullptr)
+				buttonPlayer[currentButton]->winHide(TRUE);
+			if (staticTextPlayer[currentButton] != nullptr)
+				staticTextPlayer[currentButton]->winHide(TRUE);
 		}
 	}
 	else
@@ -305,6 +308,9 @@ void ControlBar::populateObserverList()
 			if(p && !p->isPlayerObserver() && p->getPlayerType() == PLAYER_HUMAN)
 			{
 				DEBUG_ASSERTCRASH(currentButton < MAX_BUTTONS, ("ControlBar::populateObserverList trying to populate more buttons then we have"));
+				// GenOnline @bugfix arcticdolphin 28/11/2026 The list stops at the last button the layout has.
+				if (currentButton >= MAX_BUTTONS || buttonPlayer[currentButton] == nullptr || staticTextPlayer[currentButton] == nullptr)
+					break;
 				GadgetButtonSetData(buttonPlayer[currentButton], (void *)p);
 				GadgetButtonSetEnabledImage( buttonPlayer[currentButton], p->getPlayerTemplate()->getEnabledImage() );
 				//GadgetButtonSetHiliteImage( buttonPlayer[currentButton], p->getPlayerTemplate()->getHiliteImage() );
@@ -326,8 +332,10 @@ void ControlBar::populateObserverList()
 		}
 		for(currentButton; currentButton<MAX_BUTTONS; ++currentButton)
 		{
-			buttonPlayer[currentButton]->winHide(TRUE);
-			staticTextPlayer[currentButton]->winHide(TRUE);
+			if (buttonPlayer[currentButton] != nullptr)
+				buttonPlayer[currentButton]->winHide(TRUE);
+			if (staticTextPlayer[currentButton] != nullptr)
+				staticTextPlayer[currentButton]->winHide(TRUE);
 		}
 	}
 }

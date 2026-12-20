@@ -45,7 +45,6 @@
 
 #pragma once
 
-#include "Lib/BaseType.h"
 #include "Common/Debug.h"
 #include "Common/Snapshot.h"
 #include "Common/UnicodeString.h"
@@ -126,6 +125,7 @@ public:
 
 	Bool calculateAcademyAdvice( AcademyAdviceInfo *info );
 
+#if defined(GENONLINE)
 	UnsignedInt getSupplyCentersBuilt() const { return m_supplyCentersBuilt; }
 	UnsignedInt getPeonsBuilt() const { return m_peonsBuilt; }
 	UnsignedInt getStructuresCaptured() const { return m_structuresCaptured; }
@@ -145,6 +145,7 @@ public:
 	UnsignedInt getVehiclesDisguised() const { return m_vehiclesDisguised; }
 	UnsignedInt getFirestormsCreated() const { return m_firestormsCreated; }
 
+#endif
 protected:
 	// snapshot methods
 	virtual void crc( Xfer *xfer ) override;

@@ -1,3 +1,4 @@
+#if !defined(GENONLINE)
 /*
 **	Command & Conquer Generals Zero Hour(tm)
 **	Copyright 2025 Electronic Arts Inc.
@@ -26,7 +27,12 @@
 // Generals ladder definitions
 // Author: Matthew D. Campbell, August 2002
 
+#endif
 #pragma once
+#if defined(GENONLINE)
+#include "GameNetwork/Online/IOnlineLadder.h"
+typedef IOnlineLadder LadderList;
+#else
 
 #include "Common/UnicodeString.h"
 #include "Common/AsciiString.h"
@@ -81,3 +87,4 @@ private:
 };
 
 extern LadderList *TheLadderList;
+#endif

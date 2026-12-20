@@ -46,9 +46,10 @@
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/AIUpdate.h"
 
+#include <Utility/algorithm_adapter.h>
+
 
 static const Real DONUT_TIME_DELAY_SECONDS=2.5f;
-
 static const Real DONUT_DISTANCE=4.0*PATHFIND_CELL_SIZE_F;
 
 
@@ -68,7 +69,7 @@ static const char *const TheLocomotorPriorityNames[] =
 
 	nullptr
 };
-static_assert(ARRAY_SIZE(TheLocomotorPriorityNames) == LOCOMOTOR_PRIORITY_COUNT + 1, "Array size");
+static_assert(ARRAY_SIZE(TheLocomotorPriorityNames) == LOCOMOTOR_PRIORITY_COUNT + 1, "Incorrect array size");
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
@@ -77,6 +78,41 @@ static_assert(ARRAY_SIZE(TheLocomotorPriorityNames) == LOCOMOTOR_PRIORITY_COUNT 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 // PRIVATE FUNCTIONS //////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
+
+#if USE_RETAIL_PHYSICS_FORWARD_SPEED_AVERAGE()
+
+// TheSuperHackers @bugfix xezon 30/07/2026 The compensation that equalizes straight and diagonal
+// movement speeds at their harmonic mean.
+//
+// Retail measured forward speed as sqrt(sum of (vi * di)^2) rather than the true projection of the
+// velocity onto the heading, sum of (vi * di). For a unit heading d that understates the speed by
+// sqrt(sum of di^4), which is 1 on an axis aligned heading and falls to 1/sqrt(2) on a 2d diagonal
+// and 1/sqrt(3) on a 3d body diagonal. The 2d movers compare that measurement directly against
+// their goal speed, so they kept accelerating until the real speed was between 1x and sqrt(2)x the
+// authored speed, decided by nothing but which way the object happened to face.
+//
+// getForwardSpeed2D and getForwardSpeed3D now report the true projection, so the real speed equals
+// the commanded speed on every heading. The speeds commanded by the 2d movers are scaled by a single
+// constant, which picks where inside the old range that now uniform speed sits.
+//
+// The constant is the harmonic mean of the two ends of the old range, 1 and sqrt(2). Axis aligned
+// headings become exactly as much faster as diagonal headings become slower, 17.16% each, so no
+// heading changes its speed by more than that, whatever mix of headings a map produces.
+//
+// Averaging the old factor over all headings instead would preserve the average pace of the game,
+// but only for an even mix of headings, and the result depends on whether that mix is even over
+// distance travelled (harmonic mean, 1.1630) or over time spent (arithmetic mean, 1.1803). The
+// constant sits between the two, within 0.75% of both. The midpoint of the old range, 1.2071, lies
+// above all of them and would quietly speed the whole game up.
+//
+// THRUST, the only mover that measures itself with getForwardSpeed3D, is deliberately not scaled.
+// Its thrust is damped by the velocity times acceleration over max speed, which cancels the thrust
+// at exactly the max speed on every heading, so the understated measurement never raised its speed.
+// Scaling it would make missiles faster than retail.
+
+constexpr const Real DiagonalCompensation2D = 1.17157288f; // 2*sqrt(2) / (1 + sqrt(2)) = 4 - 2*sqrt(2)
+
+#endif
 
 //-------------------------------------------------------------------------------------------------
 static Real calcSlowDownDist(Real curSpeed, Real desiredSpeed, Real maxBraking)
@@ -228,7 +264,13 @@ static void calcDirectionToApplyThrust(
 	Vector3 curVel(physics->getVelocity()->x, physics->getVelocity()->y, physics->getVelocity()->z);
 
 	// add gravity to our vel so that we account for it in our calcs
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The solver weighs speed against one base frame of gravity and thrust, so the thrust direction matches the base rate.
+	curVel.Z += TheGlobalData->m_gravity * (Real)LOGICFRAMES_PER_BASEFRAME;
+	maxAccel *= (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 	curVel.Z += TheGlobalData->m_gravity;
+#endif
 
 	Bool foundSolution = false;
 	Real distToGoalSqr = vecToGoal.Length2();
@@ -290,6 +332,9 @@ LocomotorTemplate::LocomotorTemplate()
 	m_braking = BIGNUM;
 	m_minSpeed = 0.0f;
 	m_minTurnSpeed = BIGNUM;
+#if USE_RETAIL_PHYSICS_FORWARD_SPEED_AVERAGE()
+	m_speedScale = DiagonalCompensation2D;
+#endif
 	m_behaviorZ = Z_NO_Z_MOTIVE_FORCE;
 	m_appearance = LOCO_OTHER;
 	m_movePriority = LOCO_MOVES_MIDDLE;
@@ -423,6 +468,52 @@ void LocomotorTemplate::validate()
 			m_minSpeed = 0.01f;
 		}
 	}
+
+#if RTS_GENERALS
+	// TheSuperHackers @info DecelerationPitchLimit was just added in Zero Hour and is therefore defaulted to
+	// AccelerationPitchLimit when zero to preserve the original behavior of Generals.
+	if (m_decelPitchLimit == 0.0f)
+		m_decelPitchLimit = m_accelPitchLimit;
+#endif
+
+#if USE_RETAIL_PHYSICS_FORWARD_SPEED_AVERAGE()
+	// TheSuperHackers @info THRUST is not scaled, see DiagonalCompensation2D.
+	m_speedScale = (m_appearance == LOCO_THRUST) ? 1.0f : DiagonalCompensation2D;
+#endif
+}
+
+//-------------------------------------------------------------------------------------------------
+Real LocomotorTemplate::getActualMaxSpeed() const
+{
+	return scaleSpeed(m_maxSpeed);
+}
+
+//-------------------------------------------------------------------------------------------------
+Real LocomotorTemplate::getActualMaxSpeedDamaged() const
+{
+	return scaleSpeed(m_maxSpeedDamaged);
+}
+
+//-------------------------------------------------------------------------------------------------
+Real LocomotorTemplate::getActualMinSpeed() const
+{
+	return scaleSpeed(m_minSpeed);
+}
+
+//-------------------------------------------------------------------------------------------------
+Real LocomotorTemplate::getActualMinTurnSpeed() const
+{
+	return scaleSpeed(m_minTurnSpeed);
+}
+
+//-------------------------------------------------------------------------------------------------
+Real LocomotorTemplate::scaleSpeed(Real speed) const
+{
+#if USE_RETAIL_PHYSICS_FORWARD_SPEED_AVERAGE()
+	if (!PhysicsBehavior::useLegacyForwardSpeed())
+		return speed * m_speedScale;
+#endif
+	return speed;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -461,7 +552,7 @@ const FieldParse* LocomotorTemplate::getFieldParse() const
 		{ "GroupMovementPriority", INI::parseIndexList, TheLocomotorPriorityNames, offsetof(LocomotorTemplate, m_movePriority) },		\
 
 		{ "AccelerationPitchLimit", INI::parseAngleReal, nullptr, offsetof(LocomotorTemplate, m_accelPitchLimit) },
-		{ "DecelerationPitchLimit", INI::parseAngleReal, nullptr, offsetof(LocomotorTemplate, m_decelPitchLimit) },
+		{ "DecelerationPitchLimit", INI::parseAngleReal, nullptr, offsetof(LocomotorTemplate, m_decelPitchLimit) }, // Added in Zero Hour
 		{ "BounceAmount", INI::parseAngularVelocityReal, nullptr, offsetof(LocomotorTemplate, m_bounceKick) },
 		{ "PitchStiffness", INI::parseReal, nullptr, offsetof(LocomotorTemplate, m_pitchStiffness) },
 		{ "RollStiffness", INI::parseReal, nullptr, offsetof(LocomotorTemplate, m_rollStiffness) },
@@ -497,10 +588,10 @@ const FieldParse* LocomotorTemplate::getFieldParse() const
 		{ "WanderLengthFactor",				 INI::parseReal, nullptr, offsetof(LocomotorTemplate, m_wanderLengthFactor) },
 		{ "WanderAboutPointRadius",				 INI::parseReal, nullptr, offsetof(LocomotorTemplate, m_wanderAboutPointRadius) },
 
-		{ "RudderCorrectionDegree",		 INI::parseReal, nullptr, offsetof(LocomotorTemplate, m_rudderCorrectionDegree) },
-		{ "RudderCorrectionRate",			 INI::parseReal, nullptr, offsetof(LocomotorTemplate, m_rudderCorrectionRate) },
-		{ "ElevatorCorrectionDegree",	 INI::parseReal, nullptr, offsetof(LocomotorTemplate, m_elevatorCorrectionDegree) },
-		{ "ElevatorCorrectionRate",		 INI::parseReal, nullptr, offsetof(LocomotorTemplate, m_elevatorCorrectionRate) },
+		{ "RudderCorrectionDegree",		 INI::parseReal, nullptr, offsetof(LocomotorTemplate, m_rudderCorrectionDegree) }, // Added in Zero Hour
+		{ "RudderCorrectionRate",			 INI::parseReal, nullptr, offsetof(LocomotorTemplate, m_rudderCorrectionRate) }, // Added in Zero Hour
+		{ "ElevatorCorrectionDegree",	 INI::parseReal, nullptr, offsetof(LocomotorTemplate, m_elevatorCorrectionDegree) }, // Added in Zero Hour
+		{ "ElevatorCorrectionRate",		 INI::parseReal, nullptr, offsetof(LocomotorTemplate, m_elevatorCorrectionRate) }, // Added in Zero Hour
 		{ nullptr, nullptr, nullptr, 0 }
 
 	};
@@ -570,7 +661,8 @@ void LocomotorStore::reset()
 		Overridable *locoTemp = it->second->deleteOverrides();
 		if (!locoTemp)
 		{
-			m_locomotorTemplates.erase(it);
+			DEBUG_INFO_MAC(("LOCOMOTOR_RESET: erasing override-only template '%s'", TheNameKeyGenerator->keyToName(it->first).str()));
+			m_locomotorTemplates.erase(it++);
 		}
 		else
 		{
@@ -620,6 +712,7 @@ LocomotorTemplate *LocomotorStore::newOverride( LocomotorTemplate *locoTemplate 
 		loco = newInstance(LocomotorTemplate);
 		if (ini->getLoadType() == INI_LOAD_CREATE_OVERRIDES) {
 			loco->markAsOverride();
+			DEBUG_INFO_MAC(("LOCOMOTOR_INI: '%s' from '%s' is new, stored as an override-only template", token, ini->getFilename().str()));
 		}
 	}
 
@@ -785,14 +878,33 @@ Real Locomotor::getMaxSpeedForCondition(BodyDamageType condition) const
 	Real speed;
 
 	if( IS_CONDITION_BETTER( condition, TheGlobalData->m_movementPenaltyDamageState ) )
-		speed = m_template->m_maxSpeed;
+		speed = m_template->getActualMaxSpeed();
 	else
-		speed = m_template->m_maxSpeedDamaged;
+		speed = m_template->getActualMaxSpeedDamaged();
 
-	if (speed > m_maxSpeed)
-		speed = m_maxSpeed;
+	Real maxSpeed = getMaxSpeedOverride();
+	if (speed > maxSpeed)
+		speed = maxSpeed;
 
 	return speed;
+}
+
+//-------------------------------------------------------------------------------------------------
+Real Locomotor::getMaxSpeedOverride() const
+{
+	return m_template->scaleSpeed(m_maxSpeed);
+}
+
+//-------------------------------------------------------------------------------------------------
+Real Locomotor::getMinSpeed() const
+{
+	return m_template->getActualMinSpeed();
+}
+
+//-------------------------------------------------------------------------------------------------
+Real Locomotor::getMinTurnSpeed() const
+{
+	return m_template->getActualMinTurnSpeed();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -933,7 +1045,12 @@ void Locomotor::setPhysicsOptions(Object* obj)
 	}
 
 	// crank up the friction in ultra-accurate mode to increase movement precision.
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The extra friction is a fraction per base frame.
+	const Real EXTRA_FRIC = 0.5f / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 	const Real EXTRA_FRIC = 0.5f;
+#endif
 	Real extraExtraFriction = getFlag(ULTRA_ACCURATE) ? EXTRA_FRIC : 0.0f;
 	physics->setExtraFriction(m_template->m_extra2DFriction + extraExtraFriction);
 	physics->setAllowAirborneFriction(getApply2DFrictionWhenAirborne());	// you'd think we wouldn't want friction in the air, but it's needed for realistic behavior.
@@ -1017,7 +1134,13 @@ void Locomotor::locoUpdate_moveTowardsPosition(Object* obj, const Coord3D& goalP
 		heightAboveSurface -= obj->getCarrierDeckHeight();
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The airborne height covers three base frames of falling.
+	const Real AIRBORNE_FRAMES = 3.0f * (Real)LOGICFRAMES_PER_BASEFRAME;
+	if (heightAboveSurface > -(AIRBORNE_FRAMES*AIRBORNE_FRAMES)*TheGlobalData->m_gravity)
+#else
 	if (heightAboveSurface > -(3*3)*TheGlobalData->m_gravity)
+#endif
 	{
 		// If we get high enough to stay up for 3 frames, then we left the ground.
 		treatAsAirborne = true;
@@ -1079,7 +1202,7 @@ void Locomotor::locoUpdate_moveTowardsPosition(Object* obj, const Coord3D& goalP
 					break;
 			case LOCO_WHEELS_FOUR:
 			case LOCO_MOTORCYCLE:
-					moveTowardsPositionWheels( obj, physics, goalPos, onPathDistToGoal, desiredSpeed );
+					moveTowardsPositionWheels(obj, physics, goalPos, onPathDistToGoal, desiredSpeed);
 					break;
 			case LOCO_TREADS:
 					moveTowardsPositionTreads(obj, physics, goalPos, onPathDistToGoal, desiredSpeed);
@@ -1152,6 +1275,7 @@ void Locomotor::locoUpdate_moveTowardsPosition(Object* obj, const Coord3D& goalP
 		}
 		obj->setPosition(&pos);
 	}
+
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1202,7 +1326,12 @@ void Locomotor::moveTowardsPositionTreads(Object* obj, PhysicsBehavior *physics,
 	Real slowDownDist = (actualSpeed/1.50f) * slowDownTime;
 
 	if (sqr(dx)+sqr(dy)<sqr(2*PATHFIND_CELL_SIZE_F) && angleCoeff > 0.05) {
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The speed cut applies once per base frame.
+		goalSpeed = actualSpeed*ConvertBaseFrameFactorToFrameFactor(0.6f);
+#else
 		goalSpeed = actualSpeed*0.6f;
+#endif
 	}
 
  	if (onPathDistToGoal < slowDownDist && !getFlag(IS_BRAKING) && !getFlag(NO_SLOW_DOWN_AS_APPROACHING_DEST))
@@ -1284,13 +1413,11 @@ void Locomotor::moveTowardsPositionWheels(Object* obj, PhysicsBehavior *physics,
 	//
 	// See if we are turning.  If so, use the min turn speed.
 	//
-	Real turnSpeed = m_template->m_minTurnSpeed;
+	Real turnSpeed = getMinTurnSpeed();
 	Real angle = obj->getOrientation();
 //	Real relAngle = ThePartitionManager->getRelativeAngle2D( obj, &goalPos );
 //	Real desiredAngle = angle + relAngle;
-	Real whl_dy = goalPos.y - obj->getPosition()->y;
-	Real whl_dx = goalPos.x - obj->getPosition()->x;
-	Real desiredAngle = WWMath::Atan2(whl_dy, whl_dx);
+	Real desiredAngle = WWMath::Atan2(goalPos.y - obj->getPosition()->y, goalPos.x - obj->getPosition()->x);
 	Real relAngle = stdAngleDiff(desiredAngle, angle);
 
 	Bool moveBackwards = false;
@@ -1345,8 +1472,18 @@ void Locomotor::moveTowardsPositionWheels(Object* obj, PhysicsBehavior *physics,
 
 
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The braking lookahead adds one base frame.
+	Real slowDownTime = actualSpeed / getBraking() + (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 	Real slowDownTime = actualSpeed / getBraking() + 1.0f;
+#endif
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The braking lookahead adds one base frame of travel.
+	Real slowDownDist = (actualSpeed/1.5f) * slowDownTime + actualSpeed * (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 	Real slowDownDist = (actualSpeed/1.5f) * slowDownTime + actualSpeed;
+#endif
 	Real effectiveSlowDownDist = slowDownDist;
 	if (effectiveSlowDownDist < 1*PATHFIND_CELL_SIZE) {
 		effectiveSlowDownDist = 1*PATHFIND_CELL_SIZE;
@@ -1544,8 +1681,15 @@ Bool Locomotor::fixInvalidPosition(Object* obj, PhysicsBehavior *physics)
 	if (dx || dy) {
 
 		Coord3D correction;
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 16/12/2026 The push out of an invalid position is an acceleration per base frame squared.
+		const Real perBaseFrameSquared = 1.0f / (Real)(LOGICFRAMES_PER_BASEFRAME * LOGICFRAMES_PER_BASEFRAME);
+		correction.x = dx*physics->getMass()/5 * perBaseFrameSquared;
+		correction.y = dy*physics->getMass()/5 * perBaseFrameSquared;
+#else
 		correction.x = dx*physics->getMass()/5;
 		correction.y = dy*physics->getMass()/5;
+#endif
 		correction.z = 0;
 
 		Coord3D correctionNormalized = correction;
@@ -1555,7 +1699,12 @@ Bool Locomotor::fixInvalidPosition(Object* obj, PhysicsBehavior *physics)
 		// Kill current velocity	in the direction of the correction.
 		velocity = *physics->getVelocity();
 		Real dot = (velocity.x*correctionNormalized.x) + (velocity.y*correctionNormalized.y);
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 16/12/2026 The leaving speed is a speed per base frame.
+		if (dot>.25f / (Real)LOGICFRAMES_PER_BASEFRAME) {
+#else
 		if (dot>.25f) {
+#endif
 			// It was already leaving.
 			return false;
 		}
@@ -1565,7 +1714,12 @@ Bool Locomotor::fixInvalidPosition(Object* obj, PhysicsBehavior *physics)
 		//physics->clearAcceleration();
 
 		if (dot<0) {
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 16/12/2026 The counter force is the root of the speed per base frame as an acceleration per base frame squared.
+			dot = WWMath::Sqrt(-dot * (Real)LOGICFRAMES_PER_BASEFRAME) / (Real)(LOGICFRAMES_PER_BASEFRAME * LOGICFRAMES_PER_BASEFRAME);
+#else
 			dot = WWMath::Sqrt(-dot);
+#endif
 			correctionNormalized.x *= dot*physics->getMass();
 			correctionNormalized.y *= dot*physics->getMass();
 			physics->applyMotiveForce(&correctionNormalized);
@@ -1662,10 +1816,10 @@ void Locomotor::moveTowardsPositionLegs(Object* obj, PhysicsBehavior *physics, c
 	Real goalSpeed = (1.0f - angleCoeff) * desiredSpeed;
 
 	//Real slowDownDist = (actualSpeed - m_template->m_minSpeed) / getBraking();
-	Real slowDownDist = calcSlowDownDist(actualSpeed, m_template->m_minSpeed, getBraking());
+	Real slowDownDist = calcSlowDownDist(actualSpeed, getMinSpeed(), getBraking());
 	if (onPathDistToGoal < slowDownDist && !getFlag(NO_SLOW_DOWN_AS_APPROACHING_DEST))
 	{
-		goalSpeed = m_template->m_minSpeed;
+		goalSpeed = getMinSpeed();
 	}
 
 
@@ -1789,10 +1943,10 @@ void Locomotor::moveTowardsPositionClimb(Object* obj, PhysicsBehavior *physics, 
 	}
 
 	//Real slowDownDist = (actualSpeed - m_template->m_minSpeed) / getBraking();
-	Real slowDownDist = calcSlowDownDist(actualSpeed, m_template->m_minSpeed, getBraking());
+	Real slowDownDist = calcSlowDownDist(actualSpeed, getMinSpeed(), getBraking());
 	if (onPathDistToGoal < slowDownDist && !getFlag(NO_SLOW_DOWN_AS_APPROACHING_DEST))
 	{
-		goalSpeed = m_template->m_minSpeed;
+		goalSpeed = getMinSpeed();
 	}
 
 	//
@@ -1909,15 +2063,15 @@ void Locomotor::moveTowardsPositionThrust(Object* obj, PhysicsBehavior *physics,
 	BodyDamageType bdt = obj->getBodyModule()->getDamageState();
 
 	Real maxForwardSpeed = getMaxSpeedForCondition(bdt);
-	desiredSpeed = clamp(m_template->m_minSpeed, desiredSpeed, maxForwardSpeed);
+	desiredSpeed = clamp(getMinSpeed(), desiredSpeed, maxForwardSpeed);
 	Real actualForwardSpeed = physics->getForwardSpeed3D();
 
 	if (getBraking() > 0)
 	{
 		//Real slowDownDist = (actualForwardSpeed - m_template->m_minSpeed) / getBraking();
-		Real slowDownDist = calcSlowDownDist(actualForwardSpeed, m_template->m_minSpeed, getBraking());
+		Real slowDownDist = calcSlowDownDist(actualForwardSpeed, getMinSpeed(), getBraking());
 		if (onPathDistToGoal < slowDownDist && !getFlag(NO_SLOW_DOWN_AS_APPROACHING_DEST))
-			desiredSpeed = m_template->m_minSpeed;
+			desiredSpeed = getMinSpeed();
 	}
 
 	Coord3D localGoalPos = goalPos;
@@ -2001,10 +2155,24 @@ void Locomotor::moveTowardsPositionThrust(Object* obj, PhysicsBehavior *physics,
 		{
 			maxForwardSpeed = 0.01f; // In some cases, this is 0, hack for now.  jba.
 		}
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The damping and the thrust compound over one base frame to the retail values and keep the same top speed.
+		const Real damping = 1.0f - ConvertBaseFrameFactorToFrameFactor(1.0f - clamp(0.0f, maxAccel / maxForwardSpeed * (Real)LOGICFRAMES_PER_BASEFRAME, 1.0f));
+		const Real thrustAccel = damping * maxForwardSpeed;
+		Vector3 curVel(physics->getVelocity()->x, physics->getVelocity()->y, physics->getVelocity()->z);
+
+		Vector3 accelVec = thrustDir * thrustAccel - curVel * damping;
+		// GenOnline @bugfix arcticdolphin 16/12/2026 Braking has no damping, so the brake acceleration applies as it is.
+		if (maxAccel <= 0.0f)
+		{
+			accelVec = thrustDir * maxAccel;
+		}
+#else
 		Real damping = clamp(0.0f, maxAccel / maxForwardSpeed, 1.0f);
 		Vector3 curVel(physics->getVelocity()->x, physics->getVelocity()->y, physics->getVelocity()->z);
 
 		Vector3 accelVec = thrustDir * maxAccel - curVel * damping;
+#endif
 		//DEBUG_LOG(("accel %f (max %f) vel %f (max %f) damping %f",accelVec.Length(),maxAccel,curVel.Length(),maxForwardSpeed,damping));
 
 		Real mass = physics->getMass();
@@ -2058,7 +2226,12 @@ Real Locomotor::calcLiftToUseAtPt(Object* obj, PhysicsBehavior *physics, Real cu
 		maxAccel = (curVelZ < 0) ? maxNetLift : TheGlobalData->m_gravity;
 	// see how far we need to slow to dead stop, given max braking
 	Real desiredAccel;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The threshold is an acceleration per base frame squared.
+	const Real TINY_ACCEL = 0.001f / (Real)(LOGICFRAMES_PER_BASEFRAME * LOGICFRAMES_PER_BASEFRAME);
+#else
 	const Real TINY_ACCEL = 0.001f;
+#endif
 	if (WWMath::Fabs(maxAccel) > TINY_ACCEL)
 	{
 		Real deltaZ = preferredHeight - curZ;
@@ -2077,7 +2250,12 @@ Real Locomotor::calcLiftToUseAtPt(Object* obj, PhysicsBehavior *physics, Real cu
 		else if (WWMath::Fabs(curVelZ) > m_template->m_speedLimitZ)
 		{
 			// or, if we're going too fast, limit it here.
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 16/12/2026 The correction to the vertical speed limit spreads over one base frame, as the lift plan below.
+			desiredAccel = (m_template->m_speedLimitZ - curVelZ) / (Real)LOGICFRAMES_PER_BASEFRAME;
+#else
 			desiredAccel = m_template->m_speedLimitZ - curVelZ;
+#endif
 		}
 		else
 		{
@@ -2092,7 +2270,13 @@ Real Locomotor::calcLiftToUseAtPt(Object* obj, PhysicsBehavior *physics, Real cu
 			// but if we assume t=1, then
 			//	a=2(dz-v)
 			// then, plug it back in and see if t is really 1...
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 09/12/2026 The lift plan reaches the target height over one base frame.
+			const Real horizon = (Real)LOGICFRAMES_PER_BASEFRAME;
+			desiredAccel = 2.0f * (deltaZ - curVelZ * horizon) / (horizon * horizon);
+#else
 			desiredAccel = 2.0f * (deltaZ - curVelZ);
+#endif
 		}
 	}
 	else
@@ -2183,14 +2367,11 @@ PhysicsTurningType Locomotor::rotateObjAroundLocoPivot(Object* obj, const Coord3
 
 		mtx.mul(tmp, *obj->getTransformMatrix());
 
-
 		obj->setTransformMatrix(&mtx);
 	}
 	else
 	{
-		Real rot_dy = goalPos.y - obj->getPosition()->y;
-		Real rot_dx = goalPos.x - obj->getPosition()->x;
-		Real desiredAngle = WWMath::Atan2(rot_dy, rot_dx);
+		Real desiredAngle = WWMath::Atan2(goalPos.y - obj->getPosition()->y, goalPos.x - obj->getPosition()->x);
 		Real amount = stdAngleDiff(desiredAngle, angle);
 		if (relAngle) *relAngle = amount;
 		if (amount>maxTurnRate) {
@@ -2202,8 +2383,7 @@ PhysicsTurningType Locomotor::rotateObjAroundLocoPivot(Object* obj, const Coord3
 		} else {
 			turn = TURN_NONE;
 		}
-		Real newAngle = normalizeAngle(angle + amount);
-		obj->setOrientation( newAngle );
+		obj->setOrientation( normalizeAngle(angle + amount) );
 	}
 	return turn;
 }
@@ -2387,10 +2567,10 @@ void Locomotor::moveTowardsPositionOther(Object* obj, PhysicsBehavior *physics, 
 
 	if (!getFlag(NO_SLOW_DOWN_AS_APPROACHING_DEST))
 	{
-		Real slowDownDist = calcSlowDownDist(actualSpeed, m_template->m_minSpeed, getBraking());
+		Real slowDownDist = calcSlowDownDist(actualSpeed, getMinSpeed(), getBraking());
 		if (onPathDistToGoal < slowDownDist)
 		{
-			goalSpeed = m_template->m_minSpeed;
+			goalSpeed = getMinSpeed();
 		}
 	}
 
@@ -2539,7 +2719,7 @@ void Locomotor::maintainCurrentPositionWings(Object* obj, PhysicsBehavior *physi
 		Coord3D desiredPos = m_maintainPos;
 		desiredPos.x += Cos(angleTowardMaintainPos) * turnRadius;
 		desiredPos.y += Sin(angleTowardMaintainPos) * turnRadius;
-		moveTowardsPositionWings(obj, physics, desiredPos, 0, m_template->m_minSpeed);
+		moveTowardsPositionWings(obj, physics, desiredPos, 0, getMinSpeed());
 	}
 }
 
@@ -2557,7 +2737,7 @@ void Locomotor::maintainCurrentPositionHover(Object* obj, PhysicsBehavior *physi
 		//
 		// Stop
 		//
-		Real minSpeed = max( 1.0E-10f, m_template->m_minSpeed );
+		Real minSpeed = std::max( getMinSpeed(), 1.0E-10f );
 		Real speedDelta = minSpeed - actualSpeed;
 		if (WWMath::Fabs(speedDelta) > minSpeed)
 		{
@@ -2579,14 +2759,6 @@ void Locomotor::maintainCurrentPositionHover(Object* obj, PhysicsBehavior *physi
 			force.x = accelForce * dir->x;
 			force.y = accelForce * dir->y;
 			force.z = 0.0f;
-
-
-      // Apply a random kick (if applicable) to dirty-up visually.
-      // The idea is that chopper pilots have to do course corrections all the time
-      // Because of changes in wind, pressure, etc.
-      // Those changes are added here, then the
-
-
 
 			// apply forces to object
 			physics->applyMotiveForce( &force );
@@ -2761,7 +2933,7 @@ void LocomotorSet::clear()
 {
 	for (size_t i = 0; i < m_locomotors.size(); ++i)
 	{
-			deleteInstance(m_locomotors[i]);
+		deleteInstance(m_locomotors[i]);
 	}
 	m_locomotors.clear();
 	m_validLocomotorSurfaces = 0;

@@ -28,6 +28,7 @@
 #pragma once
 
 #include "Common/SubsystemInterface.h"
+#include "GameClient/KeyDefs.h"
 #include "GameClient/InGameUI.h"
 
 
@@ -57,6 +58,7 @@ static const LookupListRec CategoryListName[] =
 	{"DEBUG",							CATEGORY_DEBUG},
 	{ nullptr, 0}
 };
+static_assert(ARRAY_SIZE(CategoryListName) == CATEGORY_NUM_CATEGORIES + 1, "Incorrect array size");
 
 
 // -------------------------------------------------------------------------------
@@ -159,6 +161,10 @@ enum MappableKeyType CPP_11(: Int)
 	MK_PGDN					= KEY_PGDN,
 	MK_INS					= KEY_INS,
 	MK_DEL					= KEY_DEL,
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 16/12/2026 Caps Lock can hold a command, the ping wheel by default.
+	MK_CAPS					= KEY_CAPS,
+#endif
 	MK_NONE					= KEY_NONE
 
 };
@@ -257,6 +263,9 @@ static const LookupListRec KeyNames[] =
 	{ "KEY_PGDN", MK_PGDN },
 	{ "KEY_INS", MK_INS },
 	{ "KEY_DEL", MK_DEL },
+#if defined(GENONLINE)
+	{ "KEY_CAPS", MK_CAPS },
+#endif
 	{ "KEY_NONE", MK_NONE },
 	{ nullptr, 0	}
 };
@@ -319,6 +328,8 @@ enum CommandUsableInType CPP_11(: Int)
 	COMMANDUSABLE_GAME				= (1 << 1), // Command is usable when not in Shell
 	COMMANDUSABLE_OBSERVER		= (1 << 2), // TheSuperHackers @feature Command is usable when observing
 
+	COMMAND_USABLE_IN_TYPE_END, // keep after the last named flag
+
 	COMMANDUSABLE_EVERYWHERE = ~0,
 };
 
@@ -330,6 +341,7 @@ static const char* const TheCommandUsableInNames[] =
 
 	nullptr
 };
+static_assert(equalsEnumBitFlagsCount(ARRAY_SIZE(TheCommandUsableInNames) - 1, COMMAND_USABLE_IN_TYPE_END), "Incorrect array size");
 
 // -------------------------------------------------------------------------------
 class MetaMapRec : public MemoryPoolObject
@@ -346,6 +358,9 @@ public:
 	MappableKeyCategories		m_category;				///< This is the category the key falls under
 	UnicodeString						m_description;		///< The description string for the keys
 	UnicodeString						m_displayName;		///< The display name of our command
+#ifdef __APPLE__
+	AsciiString							m_sourceFile;
+#endif
 };
 EMPTY_DTOR(MetaMapRec)
 
@@ -447,10 +462,10 @@ private:
 
 	void onKeyEvent(const GameMessage *msg, GameMessageDisposition &disp);
 	void onKeyModStateRemoved(GameMessageDisposition &disp, MappableKeyModState keyModState);
-	void onKeyPressed(GameMessageDisposition &disp, Int systemKeyState, MappableKeyType keyType, MappableKeyModState keyModState);
+	void onKeyPressed(GameMessageDisposition &disp, KeyState systemKeyState, MappableKeyType keyType, MappableKeyModState keyModState);
 
 	static MappableKeyType getActionKeyType(Int systemKey); ///< CRTL, ALT, SHIFT will be treated as MK_NONE
-	static MappableKeyModState getKeyModState(Int systemKeyState); ///< Extract CTRL, ALT, SHIFT key mod state
+	static MappableKeyModState getKeyModState(KeyState systemKeyState); ///< Extract CTRL, ALT, SHIFT key mod state
 };
 
 //-----------------------------------------------------------------------------
@@ -475,6 +490,11 @@ public:
 	virtual void update() override { }
 
 	static void parseMetaMap(INI* ini);
+
+#ifdef __APPLE__
+	static const char* getMetaName(GameMessage::Type t);
+	MetaMapRec *findMetaMapRecByName(const char* name);
+#endif
 
 	// TheSuperHackers @feature Function to generate default key mappings
 	// for actions that were not found in a CommandMap.ini

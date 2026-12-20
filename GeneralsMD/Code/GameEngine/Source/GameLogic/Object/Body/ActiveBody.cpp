@@ -33,6 +33,9 @@
 #include "Common/CRCDebug.h"
 #include "Common/DamageFX.h"
 #include "Common/Player.h"
+#if defined(GENONLINE)
+#include "Common/LocalApiLive.h"
+#endif
 #include "Common/GameState.h"
 #include "Common/GlobalData.h"
 #include "Common/PlayerList.h"
@@ -60,9 +63,13 @@
 #include "GameLogic/Module/DamageModule.h"
 #include "GameLogic/Module/DieModule.h"
 
+#include <Utility/algorithm_adapter.h>
+
 
 
 #define YELLOW_DAMAGE_PERCENT (0.25f)
+
+constexpr const UnsignedInt InvalidBodyTimestamp = ~0u; ///< damage or healing timestamp that has not been recorded yet
 
 // FORWARD REFERENCES /////////////////////////////////////////////////////////////////////////////
 
@@ -160,8 +167,8 @@ ActiveBody::ActiveBody( Thing *thing, const ModuleData* moduleData ) :
 	m_curArmorSet(nullptr),
 	m_frontCrushed(false),
 	m_backCrushed(false),
-	m_lastDamageTimestamp(0xffffffff),// So we don't think we just got damaged on the first frame
-	m_lastHealingTimestamp(0xffffffff),// So we don't think we just got healed on the first frame
+	m_lastDamageTimestamp(InvalidBodyTimestamp),// So we don't think we just got damaged on the first frame
+	m_lastHealingTimestamp(InvalidBodyTimestamp),// So we don't think we just got healed on the first frame
 	m_curDamageState(BODY_PRISTINE),
 	m_nextDamageFXTime(0),
 	m_lastDamageFXDone((DamageType)-1),
@@ -252,7 +259,7 @@ void ActiveBody::setDamageState( BodyDamageType newState )
 		ratio = 0.0f;
 	}
 	Real desiredHealth = m_maxHealth * ratio - 1;// -1 because < not <= in calcState
-	desiredHealth = max( desiredHealth, 0.0f );
+	desiredHealth = std::max( 0.0f, desiredHealth );
 	internalChangeHealth( desiredHealth - m_currentHealth );
 	setCorrectDamageState();
 }
@@ -485,7 +492,11 @@ void ActiveBody::attemptDamage( DamageInfo *damageInfo )
 		{
 			// Damage amount is msec time we set the status given in damageStatusType
 			Real realFramesToStatusFor = ConvertDurationFromMsecsToFrames(amount);
+#if defined(GENONLINE)
+			obj->doStatusDamage( damageInfo->in.m_damageStatusType , ConvertBaseFramesToFrames(REAL_TO_INT_CEIL(ConvertFramesToBaseFramesReal(realFramesToStatusFor))) );
+#else
 			obj->doStatusDamage( damageInfo->in.m_damageStatusType , REAL_TO_INT_CEIL(realFramesToStatusFor) );
+#endif
 			alreadyHandled = TRUE;
 			allowModifier = FALSE;
 			break;
@@ -566,11 +577,24 @@ void ActiveBody::attemptDamage( DamageInfo *damageInfo )
 		damageInfo->out.m_actualDamageDealt = amount;
 		damageInfo->out.m_actualDamageClipped = m_prevHealth - m_currentHealth;
 
+#if defined(GENONLINE)
+		// read-only tap for the stats pipe: the health this hit actually took, not subdual or status damage
+		if (!alreadyHandled)
+		{
+			LocalApiLiveDamage(obj, damageInfo->in.m_sourceID, damageInfo->out.m_actualDamageClipped);
+		}
+
+#endif
 		// then copy the whole DamageInfo struct for easy lookup
 		// (object pointer loses scope as soon as atteptdamage's caller ends)
 		// m_lastDamageTimestamp is initialized to FFFFFFFFFF, so doing a < compare is problematic.
 		// jba.
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 Damage within the current or the previous base frame counts as one event.
+		if (TheGameLogic->getFrame() - m_lastDamageTimestamp >= (UnsignedInt)(2 * LOGICFRAMES_PER_BASEFRAME)) {
+#else
 		if (m_lastDamageTimestamp!=TheGameLogic->getFrame() && m_lastDamageTimestamp != TheGameLogic->getFrame()-1) {
+#endif
 			m_lastDamageInfo = *damageInfo;
 			m_lastDamageCleared = false;
 			m_lastDamageTimestamp = TheGameLogic->getFrame();
@@ -1264,7 +1288,7 @@ void ActiveBody::internalAddSubdualDamage( Real delta )
 
 	m_currentSubdualDamage += delta;
 #if RETAIL_COMPATIBLE_CRC
-	m_currentSubdualDamage = min(m_currentSubdualDamage, data->m_subdualDamageCap);
+	m_currentSubdualDamage = std::min(data->m_subdualDamageCap, m_currentSubdualDamage);
 #else
 	// TheSuperHackers @bugfix Stubbjax 25/01/2026 Subdual damage can no longer go negative, which
 	// stops weak subdual damage + rapid healing from negatively stacking subdual damage over time.
@@ -1335,6 +1359,30 @@ Bool ActiveBody::isSubdued() const
 		return m_maxHealth <= m_currentSubdualDamage;
 
 	return getObject()->isDisabledByType(DISABLED_SUBDUED);
+#endif
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+const UnsignedInt *ActiveBody::getLastDamageTimestamp() const
+{
+#if RETAIL_COMPATIBLE_CRC
+	return &m_lastDamageTimestamp;
+#else
+	// TheSuperHackers @fix WebbontheWeb 03/10/2026 Avoid treating never-damaged sentinels as an attack timestamp.
+	return m_lastDamageTimestamp != InvalidBodyTimestamp ? &m_lastDamageTimestamp : nullptr;
+#endif
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+const UnsignedInt *ActiveBody::getLastHealingTimestamp() const
+{
+#if RETAIL_COMPATIBLE_CRC
+	return &m_lastHealingTimestamp;
+#else
+	// TheSuperHackers @fix WebbontheWeb 04/10/2026 Avoid treating never-healed sentinels as a healing timestamp.
+	return m_lastHealingTimestamp != InvalidBodyTimestamp ? &m_lastHealingTimestamp : nullptr;
 #endif
 }
 

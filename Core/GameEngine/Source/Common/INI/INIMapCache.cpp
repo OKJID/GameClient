@@ -30,8 +30,8 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
-#include "Lib/BaseType.h"
 #include "Common/INI.h"
+#include "Common/FileSystem.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/GameText.h"
 #include "GameNetwork/NetworkDefs.h"
@@ -107,6 +107,13 @@ const FieldParse MapMetaDataReader::m_mapFieldParseTable[] =
 	{ "Player_6_Start",					INI::parseCoord3D,	nullptr,	offsetof( MapMetaDataReader, m_waypoints ) + sizeof(Coord3D) * 5 },
 	{ "Player_7_Start",					INI::parseCoord3D,	nullptr,	offsetof( MapMetaDataReader, m_waypoints ) + sizeof(Coord3D) * 6 },
 	{ "Player_8_Start",					INI::parseCoord3D,	nullptr,	offsetof( MapMetaDataReader, m_waypoints ) + sizeof(Coord3D) * 7 },
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 The map caches of the GenOnline data pack list the starts of 12 player maps.
+	{ "Player_9_Start",					INI::parseCoord3D,	nullptr,	offsetof( MapMetaDataReader, m_waypoints ) + sizeof(Coord3D) * 8 },
+	{ "Player_10_Start",				INI::parseCoord3D,	nullptr,	offsetof( MapMetaDataReader, m_waypoints ) + sizeof(Coord3D) * 9 },
+	{ "Player_11_Start",				INI::parseCoord3D,	nullptr,	offsetof( MapMetaDataReader, m_waypoints ) + sizeof(Coord3D) * 10 },
+	{ "Player_12_Start",				INI::parseCoord3D,	nullptr,	offsetof( MapMetaDataReader, m_waypoints ) + sizeof(Coord3D) * 11 },
+#endif
 
 	{ "InitialCameraPosition",	INI::parseCoord3D,	nullptr,	offsetof( MapMetaDataReader, m_initialCameraPosition ) },
 
@@ -149,8 +156,7 @@ void INI::parseMapCacheDefinition( INI* ini )
 	{
 		// maps without localized name tags
 		AsciiString tempdisplayname;
-		const char *lastBackslash = name.reverseFind('\\');
-		tempdisplayname = lastBackslash ? lastBackslash + 1 : name.str();
+		tempdisplayname = getFileName(name.str());
 		md.m_displayName.translate(tempdisplayname);
 		if (md.m_numPlayers >= 2)
 		{
@@ -173,6 +179,9 @@ void INI::parseMapCacheDefinition( INI* ini )
 #endif
 
 	AsciiString startingCamName;
+	// GenOnline @bugfix arcticdolphin 27/11/2026 A cache written by a build with more slots lists more players than m_waypoints holds.
+	if (md.m_numPlayers > MAX_SLOTS)
+		md.m_numPlayers = MAX_SLOTS;
 	for (Int i=0; i<md.m_numPlayers; ++i)
 	{
 		startingCamName.format("Player_%d_Start", i+1); // start pos waypoints are 1-based
@@ -193,20 +202,28 @@ void INI::parseMapCacheDefinition( INI* ini )
 		it++;
 	}
 
-	if(TheMapCache)
+	if(TheMapCache && !md.m_displayName.isEmpty())
 	{
-		AsciiString lowerName = name;
+		AsciiString lowerName = FileSystem::normalizePathSeparators(name);
 		lowerName.toLower();
-
-		if (!md.m_displayName.isEmpty())
+#if !defined(_WIN32) && !defined(__APPLE__)
 		{
-			md.m_fileName = lowerName;
-			(*TheMapCache)[lowerName] = md;
+			std::string normalized(lowerName.str());
+			std::replace(normalized.begin(), normalized.end(), '\\', '/');
+			normalized.erase(std::unique(normalized.begin(), normalized.end(), [](char a, char b) { return a == '/' && b == '/'; }), normalized.end());
+			lowerName.set(normalized.c_str());
 		}
-		else
-		{
-			printf("!!! INIMapCache REJECTED %s due to empty displayName! nameLookupTag=%s\n", lowerName.str(), md.m_nameLookupTag.str()); fflush(stdout);
-		}
+#endif
+		md.m_fileName = lowerName;
+#if defined(GENONLINE)
+		// GenOnline @performance arcticdolphin 07/12/2026 The entry keeps the typed objects mapcache.json gave the same map file, so the map cache holds no second copy of them.
+		MapCache::iterator existing = TheMapCache->find(lowerName);
+		if (existing != TheMapCache->end() && md.m_CRC != 0
+			&& existing->second.m_filesize == md.m_filesize && existing->second.m_CRC == md.m_CRC)
+			md.m_typedObjects = std::move(existing->second.m_typedObjects);
+#endif
+//		DEBUG_LOG(("INI::parseMapCacheDefinition - adding %s to map cache", lowerName.str()));
+		(*TheMapCache)[lowerName] = md;
 	}
 }
 

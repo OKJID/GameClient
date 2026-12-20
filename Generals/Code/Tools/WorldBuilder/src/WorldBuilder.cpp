@@ -32,6 +32,7 @@
 
 //#include <wsys/StdFileSystem.h>
 #include "W3DDevice/GameClient/W3DFileSystem.h"
+#include "Common/CommandLine.h"
 #include "Common/FramePacer.h"
 #include "Common/GlobalData.h"
 #include "WHeightMapEdit.h"
@@ -65,6 +66,7 @@
 #include "GameLogic/ScriptActions.h"
 #include "GameClient/Anim2D.h"
 #include "GameClient/GameText.h"
+#include "GameClient/MapUtil.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/Water.h"
 #include "GameClient/TerrainRoads.h"
@@ -74,12 +76,7 @@
 
 #include "W3DDevice/Common/W3DModuleFactory.h"
 #include "W3DDevice/GameClient/W3DParticleSys.h"
-#include "MilesAudioDevice/MilesAudioManager.h"
-
-#include <io.h>
-#include "Win32Device/GameClient/Win32Mouse.h"
-#include "Win32Device/Common/Win32LocalFileSystem.h"
-#include "Win32Device/Common/Win32BIGFileSystem.h"
+#include "WorldBuilderPlatform.h"
 
 
 static SubsystemInterfaceList TheSubsystemListRecord;
@@ -95,7 +92,6 @@ void initSubsystem(SUBSYSTEM*& sysref, SUBSYSTEM* sys, const char* path1 = nullp
 #define APP_SECTION "WorldbuilderApp"
 #define OPEN_FILE_DIR "OpenDirectory"
 
-Win32Mouse *TheWin32Mouse = nullptr;
 const char *gAppPrefix = "wb_"; /// So WB can have a different debug log file name.
 const Char *g_strFile = "data\\Generals.str";
 const Char *g_csfFile = "data\\%s\\Generals.csf";
@@ -151,8 +147,31 @@ FileClass * WB_W3DFileSystem::Get_File( char const *filename )
 	return pFile;
 }
 
+/////////////////////////////////////////////////////////////////////////////
+// MFC parses the command line again to select a document to open. Skip the
+// arguments already handled by the startup parser so option values are not
+// mistaken for map filenames.
 
+class WBCommandLineInfo : public CCommandLineInfo
+{
+public:
+	WBCommandLineInfo() : m_argIndex(0) {}
 
+	virtual void ParseParam(const TCHAR* pszParam, BOOL bFlag, BOOL bLast) override
+	{
+		if (CommandLine::wasCommandLineArgumentParsed(m_argIndex++))
+		{
+			// MFC uses bLast to finalize its shell command, even when the final argument is skipped.
+			ParseLast(bLast);
+			return;
+		}
+
+		CCommandLineInfo::ParseParam(pszParam, bFlag, bLast);
+	}
+
+private:
+	int m_argIndex;
+};
 
 /////////////////////////////////////////////////////////////////////////////
 // The one and only CWorldBuilderApp object
@@ -197,6 +216,7 @@ CWorldBuilderApp::CWorldBuilderApp() :
 	m_curTool(nullptr),
 	m_selTool(nullptr),
 	m_lockCurTool(0),
+	m_openingSystemMapCopy(false),
 	m_3dtemplate(nullptr),
 	m_pasteMapObjList(nullptr)
 {
@@ -258,24 +278,18 @@ CWorldBuilderApp::~CWorldBuilderApp()
 }
 
 /////////////////////////////////////////////////////////////////////////////
-// Handler for unhandled win32 exceptions.
-
-static LONG WINAPI UnHandledExceptionFilter(struct _EXCEPTION_POINTERS* e_info)
-{
-	DumpExceptionInfo(e_info->ExceptionRecord->ExceptionCode, e_info);
-	return EXCEPTION_EXECUTE_HANDLER;
-}
-
-/////////////////////////////////////////////////////////////////////////////
 // CWorldBuilderApp initialization
 
 BOOL CWorldBuilderApp::InitInstance()
 {
 	// initialization
-	SetUnhandledExceptionFilter(UnHandledExceptionFilter);
+	WorldBuilderInstallCrashHandler();
 
 	// initialize the memory manager early
 	initMemoryManager();
+
+	WorldBuilderPrepareWorkingDirectory();
+	CommandLine::parseCommandLineForStartup();
 
 	DEBUG_LOG(("starting Worldbuilder."));
 #ifdef RTS_DEBUG
@@ -305,18 +319,10 @@ BOOL CWorldBuilderApp::InitInstance()
 	Enable3dControlsStatic();	// Call this when linking to MFC statically
 #endif
 
-	// Set the current directory to the app directory.
-	char buf[_MAX_PATH];
-	GetModuleFileName(nullptr, buf, sizeof(buf));
-	if (char *pEnd = strrchr(buf, '\\')) {
-		*pEnd = 0;
-	}
-	::SetCurrentDirectory(buf);
-
 	TheFileSystem = new FileSystem;
 
-	initSubsystem(TheLocalFileSystem, (LocalFileSystem*)new Win32LocalFileSystem);
-	initSubsystem(TheArchiveFileSystem, (ArchiveFileSystem*)new Win32BIGFileSystem);
+	initSubsystem(TheLocalFileSystem, WorldBuilderCreateLocalFileSystem());
+	initSubsystem(TheArchiveFileSystem, WorldBuilderCreateArchiveFileSystem());
 
 	// Just for kicks, get the HINSTANCE that WOL would need
 	// if we were going to use it, which we aren't.
@@ -324,7 +330,8 @@ BOOL CWorldBuilderApp::InitInstance()
 
 	INI ini;
 
-	initSubsystem(TheWritableGlobalData, new GlobalData(), "Data\\INI\\Default\\GameData", "Data\\INI\\GameData");
+	DEBUG_ASSERTCRASH(TheWritableGlobalData, ("TheWritableGlobalData expected to be created"));
+	initSubsystem(TheWritableGlobalData, TheWritableGlobalData, "Data\\INI\\Default\\GameData", "Data\\INI\\GameData");
 
 	TheFramePacer = new FramePacer();
 
@@ -336,6 +343,7 @@ BOOL CWorldBuilderApp::InitInstance()
 	TheWritableGlobalData->m_debugIgnoreAsserts = true;
 #endif
 
+	char buf[_MAX_PATH];
 #if 1
 	// srj sez: put INI into our user data folder, not the ap dir
 	free((void*)m_pszProfileName);
@@ -366,8 +374,8 @@ BOOL CWorldBuilderApp::InitInstance()
 	WorldHeightMapEdit::init();
 
 	initSubsystem(TheScriptEngine, (ScriptEngine*)(new ScriptEngine()));
-	initSubsystem(TheAudio, (AudioManager*)new MilesAudioManager());
-	initSubsystem(TheVideoPlayer, (VideoPlayerInterface*)(new VideoPlayer()));
+	initSubsystem(TheAudio, WorldBuilderCreateAudioManager());
+	initSubsystem(TheVideoPlayer, (VideoPlayerInterface*)(new NullVideoPlayer()));
 	initSubsystem(TheModuleFactory, (ModuleFactory*)(new W3DModuleFactory()));
 	initSubsystem(TheSidesList, new SidesList());
 	initSubsystem(TheCaveSystem, new CaveSystem());
@@ -401,6 +409,10 @@ BOOL CWorldBuilderApp::InitInstance()
 
 	TheWritableGlobalData->m_isWorldBuilder = TRUE;
 
+	// TheSuperHackers @feature Okladnoj 25/10/2026 Know the official maps the way the game lists them, so saving can warn about a map name that hides a map.
+	TheMapCache = new MapCache;
+	TheMapCache->updateCache();
+
 	// Change the registry key under which our settings are stored.
 	// TODO: You should modify this string to be something appropriate
 	// such as the name of your company or organization.
@@ -427,7 +439,7 @@ BOOL CWorldBuilderApp::InitInstance()
 #endif
 
 	// Parse command line for standard shell commands, DDE, file open
-	CCommandLineInfo cmdInfo;
+	WBCommandLineInfo cmdInfo;
 	ParseCommandLine(cmdInfo);
 
 	// Dispatch commands specified on the command line
@@ -532,7 +544,8 @@ void CWorldBuilderApp::updateCurTool(Bool forceHand)
 {
 	Tool *curTool = m_curTool;
 	DEBUG_ASSERTCRASH((m_lockCurTool>=0),("oops"));
-	if (!m_lockCurTool) {	 // don't change tools that are doing something.
+	if (!m_lockCurTool) {
+		// don't change tools that are doing something.
 		if (forceHand || (0x8000 & ::GetAsyncKeyState(VK_SPACE))) {
 			// Space bar gives scroll hand.
 			m_curTool = &m_handScrollTool;
@@ -620,6 +633,9 @@ int CWorldBuilderApp::ExitInstance()
 
 	WorldHeightMapEdit::shutdown();
 
+	delete TheMapCache;
+	TheMapCache = nullptr;
+
 	delete TheFramePacer;
 	TheFramePacer = nullptr;
 
@@ -658,7 +674,9 @@ void CWorldBuilderApp::OnFileOpen()
 	OpenMap mapDlg(&info);
 	if (mapDlg.DoModal() == IDOK) {
 		if (!info.browse) {
+			m_openingSystemMapCopy = info.systemMapCopy;
 			OpenDocumentFile(info.filename);
+			m_openingSystemMapCopy = false;
 			return;
 		}
 	}	else {

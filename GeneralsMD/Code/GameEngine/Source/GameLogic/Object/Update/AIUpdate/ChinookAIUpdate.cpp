@@ -169,7 +169,7 @@ public:
 
 		Region3D mapRegion;
 		TheTerrainLogic->getExtentIncludingBorder( &mapRegion );
-		if( !mapRegion.isInRegionNoZ( *owner->getPosition() ) )
+		if( !mapRegion.containsWithin( owner->getPosition()->asCoord2D() ) )
 		{
 			TheGameLogic->destroyObject(owner);
 			return STATE_SUCCESS;
@@ -538,7 +538,11 @@ public:
 				initRopeParms(info.ropeDrawable, info.ropeLenMax, d->m_ropeWidth, d->m_ropeColor, d->m_ropeWobbleLen, d->m_ropeWobbleAmp, d->m_ropeWobbleRate);
 			}
 
+#if defined(GENONLINE)
+			info.nextDropTime = now + GameLogicRandomFramesInBaseFrames(d->m_perRopeDelayMin, d->m_perRopeDelayMax) - d->m_perRopeDelayMin;
+#else
 			info.nextDropTime = now + GameLogicRandomValue(d->m_perRopeDelayMin, d->m_perRopeDelayMax) - d->m_perRopeDelayMin;
+#endif
 			info.rappellerIDs.clear();
 
 			m_ropes.push_back(info);
@@ -620,7 +624,11 @@ public:
 
 					it->rappellerIDs.push_back(rappeller->getID());
 
+#if defined(GENONLINE)
+					it->nextDropTime = now + GameLogicRandomFramesInBaseFrames(d->m_perRopeDelayMin, d->m_perRopeDelayMax);
+#else
 					it->nextDropTime = now + GameLogicRandomValue(d->m_perRopeDelayMin, d->m_perRopeDelayMax);
+#endif
 				}
 			}
 
@@ -672,7 +680,12 @@ public:
 			if (m_ropes[i].ropeDrawable)
 			{
 				const UnsignedInt ROPE_EXPIRATION_TIME = LOGICFRAMES_PER_SECOND * 5;
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 09/12/2026 The kick is one second of gravity.
+				const Real initialSpeed = TheGlobalData->m_gravity * (Real)LOGICFRAMES_PER_SECOND;
+#else
 				const Real initialSpeed = TheGlobalData->m_gravity * 30;	// give it a little kick
+#endif
 				setRopeSpeed(m_ropes[i].ropeDrawable, initialSpeed, d->m_ropeDropSpeed, TheGlobalData->m_gravity);
 				m_ropes[i].ropeDrawable->setExpirationDate(now + ROPE_EXPIRATION_TIME);
 				m_ropes[i].ropeDrawable = nullptr; // we're done with it, so null it so we won't save it
@@ -923,7 +936,7 @@ ChinookAIUpdateModuleData::ChinookAIUpdateModuleData()
 		{ "RotorWashParticleSystem", INI::parseAsciiString,	nullptr, offsetof( ChinookAIUpdateModuleData, m_rotorWashParticleSystem ) },
 		{ "UpgradedSupplyBoost", INI::parseInt, nullptr, offsetof( ChinookAIUpdateModuleData, m_upgradedSupplyBoost) },
 
-		{ 0, 0, 0, 0 }
+		{ nullptr, nullptr, nullptr, 0 }
 	};
   p.add(dataFieldParse);
 }
@@ -1056,8 +1069,8 @@ ObjectID ChinookAIUpdate::getBuildingToNotPathAround() const
 AIFreeToExitType ChinookAIUpdate::getAiFreeToExit(const Object* exiter) const
 {
 #if RETAIL_COMPATIBLE_CRC
-	 if (m_flightStatus == CHINOOK_LANDED
-				|| (m_flightStatus == CHINOOK_DOING_COMBAT_DROP && exiter->isKindOf(KINDOF_CAN_RAPPEL)))
+	 if (m_flightStatus == CHINOOK_LANDED ||
+				(m_flightStatus == CHINOOK_DOING_COMBAT_DROP && exiter->isKindOf(KINDOF_CAN_RAPPEL)))
 #else
 	if (m_flightStatus == CHINOOK_LANDED)
 #endif
@@ -1145,7 +1158,11 @@ UpdateSleepTime ChinookAIUpdate::update()
 		}
 
 
+#if defined(GENONLINE)
+    if ( TheGameLogic->getFrame()%ConvertBaseFramesToFrames(10) == 1 )
+#else
     if ( TheGameLogic->getFrame()%10 == 1 )
+#endif
     {
 	    Object *victim = getCurrentVictim();
       if ( victim )
@@ -1519,10 +1536,10 @@ void ChinookAIUpdate::privateAttackObject( Object *victim, Int maxShotsToFire, C
 				  // If I am an overlord with a gattling upgrade, I do not tell it to fire if it is disabled
 				  if ( passenger->isKindOf( KINDOF_PORTABLE_STRUCTURE ) )
 				  {
-					  if( passenger->isDisabledByType( DISABLED_HACKED )
-						  || passenger->isDisabledByType( DISABLED_EMP )
-						  || passenger->isDisabledByType( DISABLED_SUBDUED )
-						  || passenger->isDisabledByType( DISABLED_PARALYZED) )
+					  if( passenger->isDisabledByType( DISABLED_HACKED ) ||
+						  passenger->isDisabledByType( DISABLED_EMP ) ||
+						  passenger->isDisabledByType( DISABLED_SUBDUED ) ||
+						  passenger->isDisabledByType( DISABLED_PARALYZED) )
 						  continue;
 				  }
 
@@ -1552,12 +1569,12 @@ void ChinookAIUpdate::private___TellPortableStructureToAttackWithMe( Object *vic
 	{
     //--------- THE GATTLING UPGRADE OR THE GUYS IN THE BUNKER_NOT_A_BUNKER-------------
     Object *rider = (Object*)contain->friend_getRider();
-		if ( rider
-      && rider->isKindOf( KINDOF_PORTABLE_STRUCTURE )
-      && !rider->isDisabledByType( DISABLED_HACKED )
-			&& !rider->isDisabledByType( DISABLED_EMP )
-			&& !rider->isDisabledByType( DISABLED_SUBDUED )
-			&& !rider->isDisabledByType( DISABLED_PARALYZED) )
+		if ( rider &&
+      rider->isKindOf( KINDOF_PORTABLE_STRUCTURE ) &&
+      !rider->isDisabledByType( DISABLED_HACKED ) &&
+			!rider->isDisabledByType( DISABLED_EMP ) &&
+			!rider->isDisabledByType( DISABLED_SUBDUED ) &&
+			!rider->isDisabledByType( DISABLED_PARALYZED) )
     {
 			AIUpdateInterface *riderAI = rider->getAIUpdateInterface();
 			if( riderAI )
@@ -1607,10 +1624,10 @@ void ChinookAIUpdate::privateForceAttackObject( Object *victim, Int maxShotsToFi
 				  // If I am an overlord with a gattling upgrade, I do not tell it to fire if it is disabled
 				  if ( passenger->isKindOf( KINDOF_PORTABLE_STRUCTURE ) )
 				  {
-					  if( passenger->isDisabledByType( DISABLED_HACKED )
-						  || passenger->isDisabledByType( DISABLED_EMP )
-						  || passenger->isDisabledByType( DISABLED_SUBDUED )
-						  || passenger->isDisabledByType( DISABLED_PARALYZED) )
+					  if( passenger->isDisabledByType( DISABLED_HACKED ) ||
+						  passenger->isDisabledByType( DISABLED_EMP ) ||
+						  passenger->isDisabledByType( DISABLED_SUBDUED ) ||
+						  passenger->isDisabledByType( DISABLED_PARALYZED) )
 						  continue;
 				  }
 
@@ -1626,12 +1643,12 @@ void ChinookAIUpdate::privateForceAttackObject( Object *victim, Int maxShotsToFi
 
       //--------- THE GATTLING UPGRADE OR THE GUYS IN THE BUNKER_NOT_A_BUNKER-------------
       Object *rider = (Object*)contain->friend_getRider();
-			if ( rider
-        && rider->isKindOf( KINDOF_PORTABLE_STRUCTURE )
-        && !rider->isDisabledByType( DISABLED_HACKED )
-				&& !rider->isDisabledByType( DISABLED_EMP )
-				&& !rider->isDisabledByType( DISABLED_SUBDUED )
-				&& !rider->isDisabledByType( DISABLED_PARALYZED) )
+			if ( rider &&
+        rider->isKindOf( KINDOF_PORTABLE_STRUCTURE ) &&
+        !rider->isDisabledByType( DISABLED_HACKED ) &&
+				!rider->isDisabledByType( DISABLED_EMP ) &&
+				!rider->isDisabledByType( DISABLED_SUBDUED ) &&
+				!rider->isDisabledByType( DISABLED_PARALYZED) )
       {
 				AIUpdateInterface *riderAI = rider->getAIUpdateInterface();
 				if( riderAI )
@@ -1685,10 +1702,10 @@ void ChinookAIUpdate::privateAttackPosition( const Coord3D *pos, Int maxShotsToF
           // If I am an overlord with a gattling upgrade, I do not tell it ti fire if it is disabled
 				  if ( passenger->isKindOf( KINDOF_PORTABLE_STRUCTURE ) )
 				  {
-					  if( passenger->isDisabledByType( DISABLED_HACKED )
-						  || passenger->isDisabledByType( DISABLED_EMP)
-						  || passenger->isDisabledByType( DISABLED_SUBDUED)
-						  || passenger->isDisabledByType( DISABLED_PARALYZED) )
+					  if( passenger->isDisabledByType( DISABLED_HACKED ) ||
+						  passenger->isDisabledByType( DISABLED_EMP) ||
+						  passenger->isDisabledByType( DISABLED_SUBDUED) ||
+						  passenger->isDisabledByType( DISABLED_PARALYZED) )
 						  continue;
 				  }
 
@@ -1703,12 +1720,12 @@ void ChinookAIUpdate::privateAttackPosition( const Coord3D *pos, Int maxShotsToF
 
       //--------- THE GATTLING UPGRADE OR THE GUYS IN THE BUNKER_NOT_A_BUNKER-------------
       Object *rider = (Object*)contain->friend_getRider();
-			if ( rider
-        && rider->isKindOf( KINDOF_PORTABLE_STRUCTURE )
-        && !rider->isDisabledByType( DISABLED_HACKED )
-				&& !rider->isDisabledByType( DISABLED_EMP )
-				&& !rider->isDisabledByType( DISABLED_SUBDUED )
-				&& !rider->isDisabledByType( DISABLED_PARALYZED) )
+			if ( rider &&
+        rider->isKindOf( KINDOF_PORTABLE_STRUCTURE ) &&
+        !rider->isDisabledByType( DISABLED_HACKED ) &&
+				!rider->isDisabledByType( DISABLED_EMP ) &&
+				!rider->isDisabledByType( DISABLED_SUBDUED ) &&
+				!rider->isDisabledByType( DISABLED_PARALYZED) )
       {
 				AIUpdateInterface *riderAI = rider->getAIUpdateInterface();
 				if( riderAI )

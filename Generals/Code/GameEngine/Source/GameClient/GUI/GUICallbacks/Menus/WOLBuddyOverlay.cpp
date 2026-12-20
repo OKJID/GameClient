@@ -216,7 +216,7 @@ WindowMsgHandledType BuddyControlSystem( GameWindow *window, UnsignedInt msg,
 						break;
 
 					GPProfile profileID = (GPProfile)(intptr_t)GadgetListBoxGetItemData(control, rc->pos, 0);
-					RCItemType itemType = (RCItemType)(Int)(intptr_t)GadgetListBoxGetItemData(control, rc->pos, 1);
+					RCItemType itemType = (RCItemType)(intptr_t)GadgetListBoxGetItemData(control, rc->pos, 1);
 					UnicodeString nick = GadgetListBoxGetText(control, rc->pos);
 
 					GadgetListBoxSetSelected(control, rc->pos);
@@ -686,6 +686,17 @@ void showNotificationBox( AsciiString nick, UnicodeString message)
 
 }
 
+#if defined(GENONLINE)
+// GenOnline @bugfix arcticdolphin 07/11/2026 The shell raises the notification again after every screen change so the next screen does not draw over it.
+void raiseNotificationBox()
+{
+	if (noticeLayout != nullptr && !noticeLayout->isHidden())
+	{
+		noticeLayout->bringForward();
+	}
+}
+
+#endif
 void deleteNotificationBox()
 {
 	lastNotificationWasStatus = FALSE;
@@ -1375,13 +1386,7 @@ WindowMsgHandledType WOLBuddyOverlayRCMenuSystem( GameWindow *window, UnsignedIn
 				{
 					DEBUG_LOG(("buttonStatsID was pushed"));
 					GameSpyCloseOverlay(GSOVERLAY_PLAYERINFO);
-#ifdef __APPLE__
-					UnicodeString uniNick;
-					uniNick.translate(nick);
-					SetLookAtPlayer(profileID, uniNick);
-#else
 					SetLookAtPlayer(profileID,nick );
-#endif
 					GameSpyOpenOverlay(GSOVERLAY_PLAYERINFO);
 					PSRequest req;
 					req.requestType = PSRequest::PSREQUEST_READPLAYERSTATS;

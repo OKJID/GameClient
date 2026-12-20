@@ -30,7 +30,6 @@
 #pragma once
 
 #include "Common/SubsystemInterface.h"
-#include "Lib/BaseType.h"
 #include "Common/AsciiString.h"
 #include "Common/GameMemory.h"
 
@@ -47,6 +46,11 @@ public:
 	Int						height;				///< pixel height of font
 	void*					fontData;  ///< font data to be filled out for device specific font
 	Bool					bold;				 ///< is this font bold
+#if defined(GENONLINE)
+	// GenOnline @tweak arcticdolphin 02/12/2026 Where the capitals sit in a text line, 0 height when the device does not know.
+	Int						capTop = 0;
+	Int						capHeight = 0;
+#endif
 };
 EMPTY_DTOR(GameFont)
 
@@ -89,6 +93,14 @@ protected:
 	GameFont *m_fontList;  ///< list of fonts we have loaded
 	Int m_count;  ///< number of unique fonts loaded in this lib
 
+};
+
+// TheSuperHackers @performance CryoTheRenegade 14/10/2026
+// FontLibrary that creates no device fonts. Used for Headless Mode.
+class FontLibraryDummy : public FontLibrary
+{
+protected:
+	virtual Bool loadFontData( GameFont *font ) override { font->height = font->pointSize; return TRUE; }
 };
 
 // INLINING ///////////////////////////////////////////////////////////////////////////////////////

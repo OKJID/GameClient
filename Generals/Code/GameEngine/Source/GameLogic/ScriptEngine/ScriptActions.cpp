@@ -33,6 +33,7 @@
 #include "Common/AudioHandleSpecialValues.h"
 #include "Common/FramePacer.h"
 #include "Common/GameAudio.h"
+#include "Common/GameUtility.h"
 #include "Common/MapObject.h"							// For MAP_XY_FACTOR
 #include "Common/PartitionSolver.h"
 #include "Common/Player.h"
@@ -961,6 +962,8 @@ void ScriptActions::doCreateObject(const AsciiString& objectName, const AsciiStr
 	// triggered the condition.  jba. :)
 	if (theTeam==nullptr) {
 		// We may need to create the team.
+		DEBUG_INFO_MAC(("[TEAM_SCRIPT] doCreateObject object='%s' type='%s': team '%s' not found by name, creating it",
+			objectName.str(), thingName.str(), teamName.str()));
 		theTeam = TheTeamFactory->createTeam( teamName );
 	}
 	if (!theTeam) {
@@ -1131,6 +1134,8 @@ void ScriptActions::createUnitOnTeamAt(const AsciiString& unitName, const AsciiS
 	// triggered the condition.  jba. :)
 	if (theTeam==nullptr) {
 		// We may need to create the team.
+		DEBUG_INFO_MAC(("[TEAM_SCRIPT] createUnitOnTeamAt unit='%s' type='%s' waypoint='%s': team '%s' not found by name, creating it",
+			unitName.str(), objType.str(), waypoint.str(), teamName.str()));
 		theTeam = TheTeamFactory->createTeam( teamName );
 	}
 	if (!theTeam) {
@@ -2600,14 +2605,13 @@ void ScriptActions::doCameoFlash(const AsciiString& name, Int timeInSeconds)
 	}
 
 	Int frames = LOGICFRAMES_PER_SECOND * timeInSeconds;
-	// every time the framecount % 20 == 0,  controlbar:: update will do Cameo Flash
+	// every time the framecount % DRAWABLE_FRAMES_PER_FLASH == 0, ControlBar::update will do a Cameo Flash
 	Int count = frames / DRAWABLE_FRAMES_PER_FLASH;
 	// make sure count is even, so the cameo will return to its original state
 	if( count % 2 == 1 )
 		count++;
 
 	button->setFlashCount(count);
-	TheControlBar->setFlash( TRUE );
 
 }
 
@@ -2653,7 +2657,7 @@ void ScriptActions::doNamedFlash(const AsciiString& unitName, Int timeInSeconds,
 		/* The designer specifies how long he wants the unit to flash for.  We will
 		convert this number into a count of how many times to call the doNamedFlash method */
 		Int frames = LOGICFRAMES_PER_SECOND * timeInSeconds;
-		// every time the framecount % 20 == 0, drawable::update will call doNamedFlash
+		// every time the framecount % DRAWABLE_FRAMES_PER_FLASH == 0, Drawable::updateDrawable will do a Flash
 		Int count = frames / DRAWABLE_FRAMES_PER_FLASH;
 		Color flashy = (color == nullptr) ? obj->getIndicatorColor() : color->getAsInt();
 		drawable->setFlashColor( flashy );
@@ -2892,13 +2896,15 @@ void ScriptActions::doCameraMotionBlurJump(const AsciiString& waypointName, Bool
 		passed = TRUE;
 		if (saturate) {
 			if (!TheTacticalView->setViewFilterMode(FM_VIEW_MB_IN_AND_OUT_SATURATE))
-			{	//failed to set filter so restore default state
+			{
+				//failed to set filter so restore default state
 				TheTacticalView->setViewFilter(FT_NULL_FILTER);
 				passed = FALSE;
 			}
 		} else {
 			if (!TheTacticalView->setViewFilterMode(FM_VIEW_MB_IN_AND_OUT_ALPHA))
-			{	//failed to set filter so restore default state
+			{
+				//failed to set filter so restore default state
 				TheTacticalView->setViewFilter(FT_NULL_FILTER);
 				passed = FALSE;
 			};
@@ -2940,7 +2946,8 @@ void ScriptActions::doCameraMotionBlur(Bool zoomIn, Bool saturate)
 			}
 		}
 		if (!TheTacticalView->setViewFilterMode(mode))
-		{	//failed to set the filter so restore everything to normal
+		{
+			//failed to set the filter so restore everything to normal
 			TheTacticalView->setViewFilter(FT_NULL_FILTER);
 		}
 	}
@@ -3580,16 +3587,8 @@ void ScriptActions::doPlayerExitAllBuildings(const AsciiString& playerName)
 //-------------------------------------------------------------------------------------------------
 void ScriptActions::doLetterBoxMode(Bool startLetterbox)
 {
-	if (startLetterbox)
-	{
-		HideControlBar(TRUE);
-		TheDisplay->enableLetterBox(TRUE);
-	}
-	else
-	{
-		ShowControlBar(FALSE);
-		TheDisplay->enableLetterBox(FALSE);
-	}
+	TheScriptEngine->friend_notifyLetterBoxActive(startLetterbox);
+	rts::enableLetterBox(startLetterbox);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -3606,7 +3605,8 @@ void ScriptActions::doBlackWhiteMode(Bool startBWMode, Int frames)
 	else
 	{
 		if ((TheTacticalView->getViewFilterType()) == FT_VIEW_BW_FILTER)
-		{	//mode already set, turn it off
+		{
+			//mode already set, turn it off
 			TheTacticalView->setFadeParameters(frames, -1);
 		}
 	}
@@ -4280,7 +4280,11 @@ void ScriptActions::doCameraSetDefault(Real pitch, Real angle, Real maxHeight)
 	angle = angle + ViewDefaultYawRadians;
 #endif
 
+#if defined(GENONLINE) && defined(__APPLE__)
+	TheTacticalView->setDefaultView(pitch, angle, maxHeight, false);
+#else
 	TheTacticalView->setDefaultView(pitch, angle, maxHeight);
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -4734,7 +4738,8 @@ void ScriptActions::doForceObjectSelection(const AsciiString& teamName, const As
 		}
 
 		if (obj->getTemplate() && obj->getTemplate()->getName() == objectType) {
-			if (bestGuess == nullptr || obj->getID() < bestGuess->getID()) { // lower ID means its newer
+			if (bestGuess == nullptr || obj->getID() < bestGuess->getID()) {
+				// lower ID means its newer
 				bestGuess = obj;
 			}
 		}
@@ -5727,7 +5732,11 @@ void ScriptActions::doOverrideHulkLifetime( Real seconds )
 	else
 	{
 		// Convert real seconds into frames.
+#if defined(GENONLINE)
+		Int frames = ConvertBaseFramesToFrames((Int)ConvertFramesToBaseFramesReal(ConvertDurationFromSecsToFrames(seconds)));
+#else
 		Int frames = (Int)(seconds * LOGICFRAMES_PER_SECOND);
+#endif
 		TheGameLogic->setHulkMaxLifetimeOverride(frames);
 	}
 }

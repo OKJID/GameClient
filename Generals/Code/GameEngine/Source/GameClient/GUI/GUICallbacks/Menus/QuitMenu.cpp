@@ -53,6 +53,9 @@
 #include "GameClient/GameWindowTransitions.h"
 #include "GameClient/DisconnectMenu.h"
 #include "GameLogic/ScriptEngine.h"
+#if defined(GENONLINE)
+#include "GameClient/GenOnlineFeedbackDialog.h"
+#endif
 
 
 
@@ -172,7 +175,7 @@ static void restartMissionMenu()
 	// destroy the quit menu
 	destroyQuitMenu();
 
-	Int gameMode = TheGameLogic->getGameMode();
+	GameMode gameMode = TheGameLogic->getGameMode();
 	AsciiString mapName = TheGlobalData->m_mapName;
 
 	// TheSuperHackers @bugfix Caball009 07/02/2026 Reuse the previous seed value for the new skirmish match to prevent mismatches.
@@ -210,11 +213,11 @@ static void restartMissionMenu()
 		// send a message to the logic for a new game
 		TheWritableGlobalData->m_pendingFile = mapName;
 		GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_NEW_GAME );
-		msg->appendIntegerArgument(gameMode);
+		msg->appendIntegerArgument((Int)gameMode);
 		msg->appendIntegerArgument(diff);
 		msg->appendIntegerArgument(rankPointsStartedWith);
 		msg->appendIntegerArgument(fps);
-		DEBUG_LOG(("Restarting game mode %d, Diff=%d, RankPoints=%d", gameMode,
+		DEBUG_LOG(("Restarting game mode %d, Diff=%d, RankPoints=%d", (Int)gameMode,
 																																		TheScriptEngine->getGlobalDifficulty(),
 																																		rankPointsStartedWith)
 							);
@@ -253,13 +256,13 @@ void HideQuitMenu()
 
 Bool canOpenQuitMenu()
 {
-	return (TheGameEngine != nullptr && TheGameEngine->isActive() 
-		&& TheGameLogic != nullptr
-		&& (!TheInGameUI || !TheInGameUI->isQuitMenuVisible()) 
-		&& !TheGameLogic->isLoadingMap() 
-		&& !TheGameLogic->isLoadingSave() 
-		&& !TheGameLogic->isIntroMoviePlaying() 
-		&& (TheScriptEngine == nullptr || !TheScriptEngine->isGameEnding()));
+	return (TheGameEngine != nullptr && TheGameEngine->isActive() &&
+		TheGameLogic != nullptr &&
+		(!TheInGameUI || !TheInGameUI->isQuitMenuVisible()) &&
+		!TheGameLogic->isLoadingMap() &&
+		!TheGameLogic->isLoadingSave() &&
+		!TheGameLogic->isIntroMoviePlaying() &&
+		(TheScriptEngine == nullptr || !TheScriptEngine->isGameEnding()));
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -280,7 +283,7 @@ void ToggleQuitMenu()
 	// BGC- this is kind of hackish, but its the safest way to do it I think.
 	// Basically we're seeing if either the save/load window or the options window is up
 	// and if one of them is, we quit out of them rather than toggle the quit menu.
-	if (TheShell->getOptionsLayout(FALSE) != FALSE) {
+	if (TheShell->getOptionsLayout(FALSE) != nullptr) {
 		WindowLayout *optLayout = TheShell->getOptionsLayout(FALSE);
 		GameWindow *optionsParent = optLayout->getFirstWindow();
 		DEBUG_ASSERTCRASH(optionsParent != nullptr, ("Not able to get the options layout parent window"));
@@ -343,6 +346,10 @@ void ToggleQuitMenu()
 				noSaveLoadQuitMenuLayout = TheWindowManager->winCreateLayout( "Menus/QuitNoSave.wnd" );
 			quitMenuLayout = noSaveLoadQuitMenuLayout;
 			initGadgetsNoSaveQuit();
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 16/12/2026 The feedback button and the taller menu exist before the transition starts, so they flash in with the other buttons the first time too.
+			GenOnlineShowEscMenuFeedbackButton(buttonOptionsWin);
+#endif
 			TheTransitionHandler->remove("QuitNoSave");
 			TheTransitionHandler->setGroup("QuitNoSave");
 		}
@@ -352,6 +359,10 @@ void ToggleQuitMenu()
 				fullQuitMenuLayout= TheWindowManager->winCreateLayout( "Menus/QuitMenu.wnd" );
 			quitMenuLayout = fullQuitMenuLayout;
 			initGadgetsFullQuit();
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 16/12/2026 The feedback button and the taller menu exist before the transition starts, so they flash in with the other buttons the first time too.
+			GenOnlineShowEscMenuFeedbackButton(buttonOptionsWin);
+#endif
 			TheTransitionHandler->remove("QuitFull");
 			TheTransitionHandler->setGroup("QuitFull");
 		}
@@ -456,6 +467,15 @@ WindowMsgHandledType QuitMenuSystem( GameWindow *window, UnsignedInt msg,
 		{
 			GameWindow *control = (GameWindow *)mData1;
 			Int controlID = control->winGetWindowId();
+#if defined(GENONLINE)
+			// GenOnline @feature arcticdolphin 15/12/2026 The feedback button of the Esc menu closes the menu and opens the feedback screen.
+			if (GenOnlineIsEscMenuFeedbackButton(control))
+			{
+				ToggleQuitMenu();
+				GenOnlineOpenFeedbackDialog();
+				break;
+			}
+#endif
 
       if( controlID == buttonSaveLoad )
       {

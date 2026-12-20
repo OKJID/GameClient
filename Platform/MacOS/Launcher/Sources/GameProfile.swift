@@ -43,6 +43,9 @@ enum SettingKey: String, CaseIterable, Identifiable {
     case windowedEdgeScroll
     case showHotkeyLabels
     case wasdMapScroll
+    case commandAsControl
+    case genOnlineMenusOverMods
+    case genOnlineCommunityPatch
     case cameraMaxHeight
     case cameraMaxHeightLocal
     case cameraMinHeight
@@ -51,6 +54,7 @@ enum SettingKey: String, CaseIterable, Identifiable {
     case fpsLimit
     case statsOverlay
     case altEndpoint
+    case easyAntiCheat
     case verboseLogging
 
     var id: String { rawValue }
@@ -67,6 +71,12 @@ struct GameID: RawRepresentable, Hashable, Identifiable {
     static let generals = GameID(rawValue: "g_generals")
 
     var id: String { rawValue }
+}
+
+enum GameKind {
+    case base
+    case mod
+    case ownMod
 }
 
 struct ModSpec {
@@ -112,19 +122,26 @@ struct GameProfile: Identifiable {
     let forbiddenArchive: String?
     let bundleName: String
     let executableName: String
+    let worldBuilderExecutableName: String?
     let patchAssetsDirName: String
     let patchMarkers: [String]
     let localeLanguages: [String]
     let localeRequiredFiles: [String]
     let localeDirName: String
     let localeFileName: String
-    let onlineSettingsRelativePath: String?
     let supportedSettings: Set<SettingKey>
+    let kind: GameKind
     let mod: ModSpec?
 
     var isMod: Bool { mod != nil }
+    var isOwnMod: Bool { kind == .ownMod }
+    var extendsBaseGame: Bool { kind != .base }
 
     var baseProfile: GameProfile {
+        if isOwnMod {
+            return GameProfile.profile(for: OwnModProfile.baseGameID)
+        }
+
         guard let mod else { return self }
         return GameProfile.profile(for: mod.baseGameID)
     }
@@ -139,16 +156,47 @@ struct GameProfile: Identifiable {
         userDataDirURL.appendingPathComponent("Options.ini")
     }
 
-    var onlineSettingsFileURL: URL? {
-        guard let relativePath = onlineSettingsRelativePath else {
+    var replaysRelativePath: String {
+        if isOwnMod {
+            return OwnModProfile.replaysRelativePath
+        }
+
+        guard let mod else { return "Replays" }
+        return "Replays/\(mod.dirName)"
+    }
+
+    var onlineSettingsFileURL: URL {
+        onlineDataDirURL.appendingPathComponent(GameProfile.onlineSettingsFileName)
+    }
+
+    var easyAntiCheatSettingsFileName: String {
+        "Settings_\(executableName).json"
+    }
+
+    var easyAntiCheatBootstrapperURL: URL? {
+        let contentsURL = Bundle.main.bundleURL.appendingPathComponent("Contents")
+        let bootstrapperURL = contentsURL.appendingPathComponent("start_protected_game.app/Contents/MacOS/start_protected_game")
+        let settingsURL = contentsURL
+            .appendingPathComponent("EasyAntiCheat")
+            .appendingPathComponent(easyAntiCheatSettingsFileName)
+        guard FileManager.default.fileExists(atPath: bootstrapperURL.path),
+              FileManager.default.fileExists(atPath: settingsURL.path) else {
             return nil
         }
 
-        return userDataDirURL.appendingPathComponent(relativePath)
+        return bootstrapperURL
     }
 
     func supports(_ key: SettingKey) -> Bool {
-        supportedSettings.contains(key)
+        guard supportedSettings.contains(key) else {
+            return false
+        }
+
+        guard key == .easyAntiCheat else {
+            return true
+        }
+
+        return easyAntiCheatBootstrapperURL != nil
     }
 
     func supportsAny(_ keys: [SettingKey]) -> Bool {
@@ -156,7 +204,11 @@ struct GameProfile: Identifiable {
     }
 
     var userDataDirURL: URL {
-        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(userDataDirName)
+        FolderLocations.shared.location(of: .playerData).appendingPathComponent(userDataDirName)
+    }
+
+    var onlineDataDirURL: URL {
+        userDataDirURL.appendingPathComponent(GameProfile.onlineDataDirName, isDirectory: true)
     }
 
     func matchesInstall(at directory: URL) -> Bool {
@@ -253,6 +305,9 @@ struct GameProfile: Identifiable {
 }
 
 extension GameProfile {
+    static let onlineDataDirName = "GeneralsOnlineData"
+    static let onlineSettingsFileName = "settings.client.json"
+
     static let patchLanguages = [
         "English", "German", "French", "Spanish", "Italian",
         "Korean", "Chinese", "Polish", "Brazilian",
@@ -293,8 +348,9 @@ extension GameProfile {
         userDataDirName: "Command and Conquer Generals Zero Hour Data",
         requiredArchive: "INIZH.big",
         forbiddenArchive: nil,
-        bundleName: "GeneralsOnlineZH.app",
-        executableName: "GeneralsOnlineZH",
+        bundleName: "genonline_zerohour.app",
+        executableName: "genonline_zerohour",
+        worldBuilderExecutableName: "WorldBuilderZH",
         patchAssetsDirName: "Assets",
         patchMarkers: [
             "310_ExpandedLANLobbyMenu.big",
@@ -310,22 +366,22 @@ extension GameProfile {
         localeRequiredFiles: GameProfile.localeFilesRequiredToBoot,
         localeDirName: "Data",
         localeFileName: "generals.csf",
-        onlineSettingsRelativePath: "GeneralsOnlineData/settings.json",
         supportedSettings: [
             .gameLanguage,
             .windowedEdgeScroll,
             .showHotkeyLabels,
             .wasdMapScroll,
+            .commandAsControl,
             .cameraMaxHeight,
             .cameraMaxHeightLocal,
             .cameraMinHeight,
-            .cameraSpeed,
             .limitFramerate,
             .fpsLimit,
-            .statsOverlay,
-            .altEndpoint,
+            .genOnlineCommunityPatch,
+            .easyAntiCheat,
             .verboseLogging
         ],
+        kind: .base,
         mod: nil
     )
 
@@ -338,8 +394,9 @@ extension GameProfile {
         userDataDirName: "Command and Conquer Generals Data",
         requiredArchive: "INI.big",
         forbiddenArchive: "INIZH.big",
-        bundleName: "GeneralsVanilla.app",
-        executableName: "GeneralsVanilla",
+        bundleName: "genonline_generals.app",
+        executableName: "genonline_generals",
+        worldBuilderExecutableName: "WorldBuilderV",
         patchAssetsDirName: "AssetsGenerals",
         patchMarkers: [
             "GenTool/fullviewport.dat",
@@ -350,15 +407,17 @@ extension GameProfile {
         localeRequiredFiles: GameProfile.localeFilesRequiredToBoot,
         localeDirName: "Data",
         localeFileName: "generals.csf",
-        onlineSettingsRelativePath: nil,
         supportedSettings: [
             .gameLanguage,
             .windowedEdgeScroll,
             .showHotkeyLabels,
             .wasdMapScroll,
+            .commandAsControl,
             .cameraMaxHeightLocal,
+            .cameraMinHeight,
             .verboseLogging
         ],
+        kind: .base,
         mod: nil
     )
 
@@ -369,30 +428,50 @@ extension GameProfile {
         theme: LauncherTheme,
         mod: ModSpec
     ) -> GameProfile {
-        let base = GameProfile.zeroHour
-
-        return GameProfile(
+        GameProfile.zeroHour.derived(
             id: id,
             displayName: displayName,
             shortName: shortName,
-            logsArchivePrefix: base.logsArchivePrefix,
             theme: theme,
-            userDataDirName: base.userDataDirName,
-            requiredArchive: base.requiredArchive,
-            forbiddenArchive: base.forbiddenArchive,
-            bundleName: base.bundleName,
-            executableName: base.executableName,
-            patchAssetsDirName: base.patchAssetsDirName,
-            patchMarkers: base.patchMarkers,
-            localeLanguages: base.localeLanguages,
-            localeRequiredFiles: base.localeRequiredFiles,
-            localeDirName: base.localeDirName,
-            localeFileName: base.localeFileName,
-            onlineSettingsRelativePath: base.onlineSettingsRelativePath,
-            supportedSettings: base.supportedSettings,
+            kind: .mod,
             mod: mod
         )
     }
+
+    func derived(
+        id: GameID,
+        displayName: String,
+        shortName: String,
+        theme: LauncherTheme,
+        kind: GameKind,
+        mod: ModSpec?
+    ) -> GameProfile {
+        GameProfile(
+            id: id,
+            displayName: displayName,
+            shortName: shortName,
+            logsArchivePrefix: logsArchivePrefix,
+            theme: theme,
+            userDataDirName: userDataDirName,
+            requiredArchive: requiredArchive,
+            forbiddenArchive: forbiddenArchive,
+            bundleName: bundleName,
+            executableName: executableName,
+            worldBuilderExecutableName: worldBuilderExecutableName,
+            patchAssetsDirName: patchAssetsDirName,
+            patchMarkers: patchMarkers,
+            localeLanguages: localeLanguages,
+            localeRequiredFiles: localeRequiredFiles,
+            localeDirName: localeDirName,
+            localeFileName: localeFileName,
+            supportedSettings: kind == .base ? supportedSettings : supportedSettings.subtracting(GameProfile.baseOnlySettings).union(GameProfile.modOnlySettings),
+            kind: kind,
+            mod: mod
+        )
+    }
+
+    static let modOnlySettings: [SettingKey] = [.genOnlineMenusOverMods]
+    static let baseOnlySettings: [SettingKey] = [.genOnlineCommunityPatch]
 
     static let baseGames: [GameProfile] = [.generals, .zeroHour]
 
@@ -424,7 +503,11 @@ extension GameProfile {
     }
 
     static func profile(for id: GameID) -> GameProfile {
-        all.first { $0.id == id } ?? .zeroHour
+        if id == .ownMod {
+            return OwnModProfile.profile
+        }
+
+        return all.first { $0.id == id } ?? .zeroHour
     }
 
     static func installDirectory(for id: GameID, under root: URL) -> URL? {

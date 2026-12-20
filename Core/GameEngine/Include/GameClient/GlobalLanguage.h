@@ -74,6 +74,7 @@ public:
 		ResolutionFontSizeMethod_Strict, // Uses a strict scaling method. Width and height are strictly bounded on upscales. Works well for accurate UI layouts and with large resolutions.
 		ResolutionFontSizeMethod_Balanced, // Uses a balanced scaling method. Width and height are evenly weighted for upscales. Works well for the original Game UI and with large resolutions.
 
+		ResolutionFontSizeMethod_Count,
 		ResolutionFontSizeMethod_Default = ResolutionFontSizeMethod_ClassicNoCeiling,
 	};
 
@@ -93,6 +94,11 @@ public:
 
 	void parseCustomDefinition();
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 08/11/2026 TRUE when the GO UI font is registered and the retail UI faces draw with it.
+	Bool isUIFontRegistered() const { return m_uiFontRegistered; }
+
+#endif
 	// Get current resolution font size scale for the given method and scaler, based on the base game resolution of 800 x 600.
 	// Defaults to a scaler of 1 for a uniform resolution scale.
 	static Real getResolutionFontSizeScale(ResolutionFontSizeMethod method, Real scaler = 1.0f);
@@ -126,6 +132,16 @@ public:
 	Real			m_userResolutionFontSizeAdjustment;
 	ResolutionFontSizeMethod m_resolutionFontSizeMethod;
 	StringList m_localFonts; // List of the font filenames that are in our local directory
+#if defined(GENONLINE)
+
+private:
+
+	void registerUIFonts();
+	void unregisterUIFonts();
+
+	std::vector<void *> m_uiFontHandles; // Process private font handles from AddFontMemResourceEx
+	Bool m_uiFontRegistered;
+#endif
 };
 
 //-----------------------------------------------------------------------------
@@ -135,4 +151,4 @@ public:
 //-----------------------------------------------------------------------------
 // EXTERNALS //////////////////////////////////////////////////////////////////
 //-----------------------------------------------------------------------------
-extern GlobalLanguage* TheGlobalLanguageData;
+extern GlobalLanguage *TheGlobalLanguageData;

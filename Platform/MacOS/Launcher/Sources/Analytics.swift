@@ -100,10 +100,14 @@ enum Analytics {
             (.windowedEdgeScroll, "windowed_edge_scroll", vm.isWindowedEdgeScrollEnabled.gaFlag),
             (.showHotkeyLabels, "hotkey_labels", vm.showHotkeyLabels.gaFlag),
             (.wasdMapScroll, "wasd_map_scroll", vm.wasdMapScroll.gaFlag),
+            (.commandAsControl, "command_as_control", vm.commandAsControl.gaFlag),
+            (.genOnlineMenusOverMods, "genonline_menus_over_mods", vm.genOnlineMenusOverMods.gaFlag),
+            (.genOnlineCommunityPatch, "genonline_community_patch", vm.genOnlineCommunityPatch.gaFlag),
             (.limitFramerate, "limit_framerate", vm.limitFramerate.gaFlag),
             (.fpsLimit, "fps_limit", Int(vm.fpsLimit)),
             (.statsOverlay, "stats_overlay", vm.statsOverlay.gaFlag),
             (.altEndpoint, "alternative_endpoint", vm.useAlternativeEndpoint.gaFlag),
+            (.easyAntiCheat, "easy_anti_cheat", vm.easyAntiCheat.gaFlag),
             (.verboseLogging, "verbose_logging", vm.verboseLogging.gaFlag),
             (.cameraSpeed, "camera_move_speed", vm.cameraMoveSpeed),
             (.cameraMaxHeightLocal, "camera_max_height_local", Int(vm.cameraMaxHeightLocal))
@@ -130,6 +134,10 @@ enum Analytics {
     }
 
     static func logGameLaunched(then finish: @escaping () -> Void) {
+        logBeforeExit("game_launched", then: finish)
+    }
+
+    private static func logBeforeExit(_ name: String, _ params: [String: Any] = [:], then finish: @escaping () -> Void) {
         var isFinished = false
         let finishOnce = {
             guard !isFinished else { return }
@@ -137,7 +145,7 @@ enum Analytics {
             finish()
         }
 
-        log("game_launched", onDelivery: finishOnce)
+        log(name, params, onDelivery: finishOnce)
         DispatchQueue.main.asyncAfter(deadline: .now() + deliveryTimeout, execute: finishOnce)
     }
 
@@ -205,6 +213,21 @@ enum Analytics {
         log("update_opened", ["update_version": version])
     }
 
+    static func logUpdateInstallStarted(version: String) {
+        log("update_install_started", ["update_version": version])
+    }
+
+    static func logUpdateInstallFailed(version: String, stage: String, reason: String) {
+        log("update_install_failed", ["update_version": version, "stage": stage, "reason": shortReason(reason)])
+    }
+
+    static func logUpdateInstallReady(version: String, seconds: Double, then finish: @escaping () -> Void) {
+        logBeforeExit("update_install_ready", [
+            "update_version": version,
+            "duration_sec": Int(seconds.rounded())
+        ], then: finish)
+    }
+
     static func logAnnouncementShown(id: String) {
         guard !reportedAnnouncements.contains(id) else { return }
 
@@ -216,6 +239,25 @@ enum Analytics {
         log("announcement_clicked", [
             "announcement_id": id,
             "link_host": url.host ?? url.scheme ?? "unknown"
+        ])
+    }
+
+    static func logGuideOpened(source: String) {
+        log("guide_opened", ["guide_source": source])
+    }
+
+    static func logGuideHintOpened(anchor: String) {
+        log("guide_hint_opened", ["guide_anchor": anchor])
+    }
+
+    static func logGuideArticleShown(id: String) {
+        log("guide_article_shown", ["guide_article_id": id])
+    }
+
+    static func logGuideLinkFollowed(articleID: String, url: URL) {
+        log("guide_link_followed", [
+            "guide_article_id": articleID,
+            "link_target": shortReason((url.host ?? url.scheme ?? "unknown") + url.path)
         ])
     }
 

@@ -65,10 +65,11 @@ protected:
 	DisconnectManager *m_disconnectManager;		///< For retrieving status updates from the disconnect manager.
 	DisconnectMenuStateType m_menuState;			///< The current state of the menu screen.
 
-	static const char *const m_playerNameTextControlNames[MAX_SLOTS];	///< names of the player name controls in the window.
-	static const char *const m_playerTimeoutTextControlNames[MAX_SLOTS]; ///< names of the timeout controls in the window.
-	static const char *const m_playerVoteButtonControlNames[MAX_SLOTS];	///< names of the vote button controls in the window.
-	static const char *const m_playerVoteCountControlNames[MAX_SLOTS];	///< names of the vote count static text controls in the window.
+	// GenOnline @bugfix arcticdolphin 28/11/2026 Row names are built per slot so the layout decides how many rows exist.
+	static const char *const m_playerNameTextControlFormat;	///< name format of the player name controls in the window.
+	static const char *const m_playerTimeoutTextControlFormat; ///< name format of the timeout controls in the window.
+	static const char *const m_playerVoteButtonControlFormat;	///< name format of the vote button controls in the window.
+	static const char *const m_playerVoteCountControlFormat;	///< name format of the vote count static text controls in the window.
 	static const char *const m_packetRouterTimeoutControlName;	///< name of the packet router timeout control window.
 	static const char *const m_packetRouterTimeoutLabelControlName; ///< name of the packet router timeout label control window.
 	static const char *const m_textDisplayControlName;	///< name of the text display listbox control window.

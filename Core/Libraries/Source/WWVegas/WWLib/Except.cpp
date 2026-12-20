@@ -37,14 +37,6 @@
  *                                                                                             *
  *                                                                                             *
  *                                                                                             *
- *---------------------------------------------------------------------------------------------*
- * Functions:                                                                                  *
- *                                                                                             *
- * Exception_Proc -- Windows dialog callback for the exception dialog                          *
- * Exception_Dialog -- Brings up the exception options dialog.                                 *
- * Add_Txt -- Add the given text to the machine state dump buffer.                             *
- * Dump_Exception_Info -- Dump machine state information into a buffer                         *
- * Exception_Handler -- Exception handler filter function                                      *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
  #if defined(_WIN32)
@@ -60,7 +52,9 @@
 #include "thread.h"
 #include "WWDebug/wwdebug.h"
 #include "WWDebug/wwmemlog.h"
+#if defined(GENONLINE)
 #include "mutex.h"
+#endif
 
 #include	<conio.h>
 #include	<imagehlp.h>
@@ -113,6 +107,7 @@ int ExceptionRecursions = -1;
 */
 DynamicVectorClass<ThreadInfoType*> ThreadList;
 
+#if defined(GENONLINE) && defined(_WIN32)
 /*
 ** Returns the CRITICAL_SECTION used to protect ThreadList.
 **
@@ -181,6 +176,41 @@ private:
 };
 
 /*
+** Set once ThreadList has been destroyed during CRT shutdown. Threads that exit after
+** that point must not touch the list.
+*/
+static bool ThreadListDestroyed = false;
+
+/*
+** Defined after ThreadList, so it is destroyed first and marks the list as gone
+** before the list's own destructor runs.
+*/
+static struct ThreadListShutdownGuard
+{
+	~ThreadListShutdownGuard()
+	{
+		ScopedThreadListLock lock(GetThreadListCS());
+		ThreadListDestroyed = true;
+	}
+} ThreadListShutdownGuardInstance;
+
+#else
+// GenOnline @bugfix bobtista 12/07/2026 Static-destruction sentinel for
+// ThreadList. Constructed after the list, so it destructs first and flips the
+// flag before the list's own destructor runs; late-exiting threads that
+// unregister during atexit are then skipped instead of walking freed memory.
+static bool ThreadListAlive = true;
+namespace
+{
+struct ThreadListLifetimeSentinel
+{
+	~ThreadListLifetimeSentinel() { ThreadListAlive = false; }
+};
+static ThreadListLifetimeSentinel TheThreadListLifetimeSentinel;
+}
+
+#endif
+/*
 ** Definitions to allow run-time linking to the Imagehlp.dll functions.
 **
 */
@@ -221,20 +251,7 @@ static char const *const ImagehelpFunctionNames[] =
 
 
 
-/***********************************************************************************************
- * _purecall -- This function overrides the C library Pure Virtual Function Call error         *
- *                                                                                             *
- *                                                                                             *
- *                                                                                             *
- * INPUT:    Nothing                                                                           *
- *                                                                                             *
- * OUTPUT:   0 = no error                                                                      *
- *                                                                                             *
- * WARNINGS: None                                                                              *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   8/22/00 11:42AM ST : Created                                                              *
- *=============================================================================================*/
+// This function overrides the C library Pure Virtual Function Call error.
 int __cdecl _purecall()
 {
 	int return_code = 0;
@@ -245,27 +262,14 @@ int __cdecl _purecall()
 	*/
 	WWDEBUG_SAY(("Pure Virtual Function call. Oh No!"));
 	WWDEBUG_BREAK
-#endif	//_DEBUG_ASSERT
+#endif
 
 	return(return_code);
 }
 
 
 
-/***********************************************************************************************
- * Last_Error_Text -- Get the system error text for GetLastError                                *
- *                                                                                             *
- *                                                                                             *
- *                                                                                             *
- * INPUT:    Nothing                                                                           *
- *                                                                                             *
- * OUTPUT:   Ptr to error string                                                               *
- *                                                                                             *
- * WARNINGS: None                                                                              *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   8/14/98 11:11AM ST : Created                                                              *
- *=============================================================================================*/
+// Get the system error text for GetLastError.
 char const * Last_Error_Text()
 {
 	static char message_buffer[256];
@@ -275,20 +279,7 @@ char const * Last_Error_Text()
 
 
 
-/***********************************************************************************************
- * Add_Txt -- Add the given text to the machine state dump buffer.                             *
- *                                                                                             *
- *                                                                                             *
- *                                                                                             *
- * INPUT:    Text                                                                              *
- *                                                                                             *
- * OUTPUT:   Nothing                                                                           *
- *                                                                                             *
- * WARNINGS: None                                                                              *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *    7/22/97 12:21PM ST : Created                                                             *
- *=============================================================================================*/
+// Add the given text to the machine state dump buffer.
 static void Add_Txt (char const *txt)
 {
 	if (strlen(ExceptionText) + strlen(txt) < ARRAY_SIZE(ExceptionText) - 1) {
@@ -332,20 +323,7 @@ static void Add_Txt (char const *txt)
 
 
 
-/***********************************************************************************************
- * Dump_Exception_Info -- Dump machine state information into a buffer                         *
- *                                                                                             *
- *                                                                                             *
- *                                                                                             *
- * INPUT:    ptr to exception information                                                      *
- *                                                                                             *
- * OUTPUT:   Nothing                                                                           *
- *                                                                                             *
- * WARNINGS: None                                                                              *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *    7/22/97 12:21PM ST : Created                                                             *
- *=============================================================================================*/
+// Dump machine state information into a buffer.
 void Dump_Exception_Info(EXCEPTION_POINTERS *e_info)
 {
 	/*
@@ -407,7 +385,11 @@ void Dump_Exception_Info(EXCEPTION_POINTERS *e_info)
 	/*
 	** Scrap buffer for constructing dump strings
 	*/
+#if defined(GENONLINE)
 	char scrap [256] = {};
+#else
+	char scrap [256];
+#endif
 
 	/*
 	** Clear out the dump buffer
@@ -423,13 +405,13 @@ void Dump_Exception_Info(EXCEPTION_POINTERS *e_info)
 	if (imagehelp != nullptr) {
 		DebugString ("Exception Handler: Found IMAGEHLP.DLL - linking to required functions\n");
 		char const *function_name = nullptr;
-		unsigned long *fptr = (unsigned long*) &_SymCleanup;
+		uintptr_t *fptr = (uintptr_t*) &_SymCleanup;
 		int count = 0;
 
 		do {
 			function_name = ImagehelpFunctionNames[count];
 			if (function_name) {
-				*fptr = (unsigned long) GetProcAddress(imagehelp, function_name);
+				*fptr = (uintptr_t) GetProcAddress(imagehelp, function_name);
 				fptr++;
 				count++;
 			}
@@ -533,8 +515,9 @@ void Dump_Exception_Info(EXCEPTION_POINTERS *e_info)
 	symptr->SizeOfStruct = sizeof (IMAGEHLP_SYMBOL);
 	symptr->MaxNameLength = 256-sizeof (IMAGEHLP_SYMBOL);
 	symptr->Size = 0;
-	symptr->Address = context->Eip;
 
+#if defined(_M_IX86)
+	symptr->Address = context->Eip;
 	if (!IsBadCodePtr((FARPROC)context->Eip)) {
 		if (_SymGetSymFromAddr != nullptr && _SymGetSymFromAddr (GetCurrentProcess(), context->Eip, &displacement, symptr)) {
 			snprintf(scrap, ARRAY_SIZE(scrap), "Exception occurred at %08X - %s + %08X\r\n",
@@ -549,6 +532,12 @@ void Dump_Exception_Info(EXCEPTION_POINTERS *e_info)
 	} else {
 		DebugString ("Exception Handler: context->Eip is bad code pointer\n");
 	}
+#else
+	// TODO: Symbolize the faulting address on x64 by wiring
+	// SymGetSymFromAddr64 into Load_Image_Helper. Build+verify on a Windows x64 machine. The raw
+	// faulting address is still recorded here.
+	sprintf (scrap, "Exception occurred at %p\r\n", (void*)context->Rip);
+#endif
 
 	Add_Txt (scrap);
 
@@ -648,6 +637,7 @@ void Dump_Exception_Info(EXCEPTION_POINTERS *e_info)
 
 	Add_Txt("\r\nDetails:\r\n");
 
+#if defined(_M_IX86)
 	DebugString("Register dump...\n");
 
 	/*
@@ -712,7 +702,11 @@ void Dump_Exception_Info(EXCEPTION_POINTERS *e_info)
 	** Dump the bytes at EIP. This will make it easier to match the crash address with later versions of the game.
 	*/
 	DebugString("EIP bytes dump...\n");
+#if defined(GENONLINE)
 	snprintf(scrap, ARRAY_SIZE(scrap), "\r\nBytes at CS:EIP (%08X)  : ", context->Eip);
+#else
+	sprintf(scrap, "\r\nBytes at CS:EIP (%08X)  : ", context->Eip);
+#endif
 
 	unsigned char *eip_ptr = (unsigned char *) (context->Eip);
 	char bytestr[32];
@@ -774,6 +768,15 @@ void Dump_Exception_Info(EXCEPTION_POINTERS *e_info)
 		Add_Txt(scrap);
 		stackptr++;
 	}
+#else
+	// TODO: Implement the x64 register/FP context dump: print
+	// Rax..R15/Rip/RFlags + segment registers, the XMM register state (the x64 CONTEXT has no x87
+	// FloatSave / 80387 ST registers), the bytes at RIP, and an Rsp-based stack dump symbolized
+	// via SymGetSymFromAddr64. Build+verify on a Windows x64 machine. The faulting address above
+	// and the call stack from StackDump.cpp's StackWalk64 path still land in the crash log.
+	Add_Txt("\r\nRegister/FP context dump is not yet implemented on x64.\r\n");
+	Add_Txt("See the StackDump.cpp call stack above for the crash location.\r\n");
+#endif
 
 	/*
 	** Unload the symbols.
@@ -802,23 +805,7 @@ void Dump_Exception_Info(EXCEPTION_POINTERS *e_info)
 
 
 
-/***********************************************************************************************
- * Exception_Handler -- Exception handler filter function                                      *
- *                                                                                             *
- *                                                                                             *
- *                                                                                             *
- * INPUT:    exception code                                                                    *
- *           pointer to exception information pointers                                         *
- *                                                                                             *
- * OUTPUT:   EXCEPTION_EXECUTE_HANDLER -- Excecute the body of the __except construct          *
- *        or EXCEPTION_CONTINUE_SEARCH -- Pass this exception down to the debugger             *
- *        or EXCEPTION_CONTINUE_EXECUTION -- Continue to execute at the fault address          *
- *                                                                                             *
- * WARNINGS: None                                                                              *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *    7/22/97 12:29PM ST : Created                                                              *
- *=============================================================================================*/
+// Exception handler filter function.
 int Exception_Handler(int exception_code, EXCEPTION_POINTERS *e_info)
 {
 	DebugString("Exception!\n");
@@ -938,26 +925,17 @@ int Exception_Handler(int exception_code, EXCEPTION_POINTERS *e_info)
 
 
 
-/***********************************************************************************************
- * Register_Thread_ID -- Let the exception handler know about a thread                         *
- *                                                                                             *
- *                                                                                             *
- *                                                                                             *
- * INPUT:    Thread ID                                                                         *
- *           Thread name                                                                       *
- *                                                                                             *
- * OUTPUT:   Nothing                                                                           *
- *                                                                                             *
- * WARNINGS: None                                                                              *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   8/30/2001 3:04PM ST : Created                                                             *
- *=============================================================================================*/
+// Let the exception handler know about a thread.
 void Register_Thread_ID(unsigned long thread_id, char *thread_name, bool main_thread)
 {
 	WWMEMLOG(MEM_GAMEDATA);
 	if (thread_name) {
+#if defined(GENONLINE)
 		ScopedThreadListLock lock(GetThreadListCS());
+		if (ThreadListDestroyed) {
+			return;
+		}
+#endif
 
 		/*
 		** See if we already know about this thread. Maybe just the thread_id changed.
@@ -980,21 +958,6 @@ void Register_Thread_ID(unsigned long thread_id, char *thread_name, bool main_th
 
 
 #if (0)
-/***********************************************************************************************
- * Register_Thread_Handle -- Keep a copy of the thread handle that matches this thread ID      *
- *                                                                                             *
- *                                                                                             *
- *                                                                                             *
- * INPUT:    Thread ID                                                                         *
- *           Thread handle                                                                     *
- *                                                                                             *
- * OUTPUT:   True if thread ID was matched                                                     *
- *                                                                                             *
- * WARNINGS:                                                                                   *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   2/6/2002 9:40PM ST : Created                                                              *
- *=============================================================================================*/
 bool Register_Thread_Handle(unsigned long thread_id, HANDLE thread_handle)
 {
 	for (int i=0 ; i<ThreadList.Count() ; i++) {
@@ -1009,40 +972,12 @@ bool Register_Thread_Handle(unsigned long thread_id, HANDLE thread_handle)
 
 
 
-/***********************************************************************************************
- * Get_Num_Threads -- Get the number of threads being tracked.                                 *
- *                                                                                             *
- *                                                                                             *
- *                                                                                             *
- * INPUT:    Nothing                                                                           *
- *                                                                                             *
- * OUTPUT:   Number of threads we know about                                                   *
- *                                                                                             *
- * WARNINGS: None                                                                              *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   2/6/2002 9:43PM ST : Created                                                              *
- *=============================================================================================*/
 int Get_Num_Threads()
 {
 	return(ThreadList.Count());
 }
 
 
-/***********************************************************************************************
- * Get_Thread_Handle -- Get the handle for the given thread index                              *
- *                                                                                             *
- *                                                                                             *
- *                                                                                             *
- * INPUT:    Thread index                                                                      *
- *                                                                                             *
- * OUTPUT:   Thread handle                                                                     *
- *                                                                                             *
- * WARNINGS: None                                                                              *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   2/6/2002 9:46PM ST : Created                                                              *
- *=============================================================================================*/
 HANDLE Get_Thread_Handle(int thread_index)
 {
 	if (thread_index < ThreadList.Count()) {
@@ -1051,25 +986,23 @@ HANDLE Get_Thread_Handle(int thread_index)
 }
 #endif //(0)
 
-/***********************************************************************************************
- * Unregister_Thread_ID -- Remove a thread entry from the thread list                          *
- *                                                                                             *
- *                                                                                             *
- *                                                                                             *
- * INPUT:    Thread ID                                                                         *
- *           Thread name                                                                       *
- *                                                                                             *
- * OUTPUT:   Nothing                                                                           *
- *                                                                                             *
- * WARNINGS: None                                                                              *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   8/30/2001 3:10PM ST : Created                                                             *
- *=============================================================================================*/
 void Unregister_Thread_ID(unsigned long thread_id, char *thread_name)
 {
+#if defined(GENONLINE) && defined(_WIN32)
 	ScopedThreadListLock lock(GetThreadListCS());
+	if (ThreadListDestroyed) {
+		return;
+	}
 	
+#else
+	// GenOnline @bugfix bobtista 12/07/2026 A thread that outlives engine
+	// shutdown (the texture loader when process exit bypasses it) unregisters
+	// here during atexit, after the static ThreadList was destructed — walking
+	// it then reads freed memory (0xC0000005 on win64 harness exits).
+	if (!ThreadListAlive) {
+		return;
+	}
+#endif
 	for (int i=0 ; i<ThreadList.Count() ; i++) {
 		if (strcmp(thread_name, ThreadList[i]->ThreadName) == 0) {
 			assert(ThreadList[i]->ThreadID == thread_id);
@@ -1082,24 +1015,15 @@ void Unregister_Thread_ID(unsigned long thread_id, char *thread_name)
 
 
 
-/***********************************************************************************************
- * Get_Main_Thread_ID -- Get the ID of the processes main thread                               *
- *                                                                                             *
- *                                                                                             *
- *                                                                                             *
- * INPUT:    Nothing                                                                           *
- *                                                                                             *
- * OUTPUT:   Thread ID                                                                         *
- *                                                                                             *
- * WARNINGS: None                                                                              *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   12/6/2001 12:20PM ST : Created                                                            *
- *=============================================================================================*/
 unsigned long Get_Main_Thread_ID()
 {
+#if defined(GENONLINE)
 	ScopedThreadListLock lock(GetThreadListCS());
+	if (ThreadListDestroyed) {
+		return(0);
+	}
 	
+#endif
 	for (int i=0 ; i<ThreadList.Count() ; i++) {
 		if (ThreadList[i]->Main) {
 			return(ThreadList[i]->ThreadID);
@@ -1113,20 +1037,7 @@ unsigned long Get_Main_Thread_ID()
 
 
 
-/***********************************************************************************************
- * Load_Image_Helper -- Load imagehlp.dll and retrieve the programs symbols                    *
- *                                                                                             *
- *                                                                                             *
- *                                                                                             *
- * INPUT:    Nothing                                                                           *
- *                                                                                             *
- * OUTPUT:   Nothing                                                                           *
- *                                                                                             *
- * WARNINGS: None                                                                              *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   6/12/2001 4:27PM ST : Created                                                             *
- *=============================================================================================*/
+// Load imagehlp.dll and retrieve the programs symbols.
 void Load_Image_Helper()
 {
 	/*
@@ -1138,13 +1049,13 @@ void Load_Image_Helper()
 
 		if (ImageHelp != nullptr) {
 			char const *function_name = nullptr;
-			unsigned long *fptr = (unsigned long *) &_SymCleanup;
+			uintptr_t *fptr = (uintptr_t *) &_SymCleanup;
 			int count = 0;
 
 			do {
 				function_name = ImagehelpFunctionNames[count];
 				if (function_name) {
-					*fptr = (unsigned long) GetProcAddress(ImageHelp, function_name);
+					*fptr = (uintptr_t) GetProcAddress(ImageHelp, function_name);
 					fptr++;
 					count++;
 				}
@@ -1190,22 +1101,6 @@ void Load_Image_Helper()
 
 
 
-/***********************************************************************************************
- * Lookup_Symbol -- Get the symbol for a given code address                                    *
- *                                                                                             *
- *                                                                                             *
- *                                                                                             *
- * INPUT:    Address of code to get symbol for                                                 *
- *           Ptr to buffer to return symbol in                                                 *
- *           Reference to int to return displacement                                           *
- *                                                                                             *
- * OUTPUT:   True if symbol found                                                              *
- *                                                                                             *
- * WARNINGS: None                                                                              *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   6/12/2001 4:47PM ST : Created                                                             *
- *=============================================================================================*/
 bool Lookup_Symbol(void *code_ptr, char *symbol, int &displacement)
 {
 	/*
@@ -1261,22 +1156,7 @@ bool Lookup_Symbol(void *code_ptr, char *symbol, int &displacement)
 
 
 
-/***********************************************************************************************
- * Stack_Walk -- Walk the stack and get the last n return addresses                            *
- *                                                                                             *
- *                                                                                             *
- *                                                                                             *
- * INPUT:    Ptr to return address list                                                        *
- *           Number of return addresses to fetch                                               *
- *           Ptr to optional context. null means use current                                   *
- *                                                                                             *
- * OUTPUT:   Number of return addresses found                                                  *
- *                                                                                             *
- * WARNINGS: None                                                                              *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   6/12/2001 11:57AM ST : Created                                                            *
- *=============================================================================================*/
+// A null context means the current context is used.
 int Stack_Walk(unsigned long *return_addresses, int num_addresses, CONTEXT *context)
 {
 	static HINSTANCE _imagehelp = (HINSTANCE) -1;
@@ -1299,6 +1179,7 @@ int Stack_Walk(unsigned long *return_addresses, int num_addresses, CONTEXT *cont
 	/*
 	** Set up the stack frame structure for the start point of the stack walk (i.e. here).
 	*/
+#if defined(_M_IX86)
 	STACKFRAME stack_frame;
 	memset(&stack_frame, 0, sizeof(stack_frame));
 
@@ -1362,6 +1243,18 @@ here:
 	}
 
 	return(pointer_index);
+#else
+	// TODO: Port this legacy stack walk to the 64-bit DbgHelp
+	// API: capture an x64 CONTEXT (Rip/Rsp/Rbp), build a STACKFRAME64, call StackWalk64 with
+	// IMAGE_FILE_MACHINE_AMD64, and load SymFunctionTableAccess64/SymGetModuleBase64 in
+	// Load_Image_Helper. Must be built and verified on a Windows x64 machine. The primary crash
+	// call stack is already produced by StackDump.cpp's StackWalk64 path, so this legacy
+	// duplicate reports no frames for now rather than walking with the wrong (32-bit) unwinder.
+	(void)return_addresses;
+	(void)num_addresses;
+	(void)context;
+	return(0);
+#endif
 }
 
 

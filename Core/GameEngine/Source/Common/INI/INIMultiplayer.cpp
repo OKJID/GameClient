@@ -68,11 +68,21 @@ void INI::parseMultiplayerColorDefinition( INI* ini )
 
 	// find existing item if present, but this type does not allow overrides,
 	//so if it exists just overwrite it.
+#if defined(GENONLINE)
+	// GenOnline @fix arcticdolphin 10/12/2026 The lookup compares tooltip names, so a block replaces the loaded colour with its tooltip name and keeps that colour's slot.
+	MultiplayerColorDefinition parsed;
+	ini->initFromINI( &parsed, parsed.getFieldParse() );
+	multiplayerColorDefinition = TheMultiplayerSettings->findMultiplayerColorDefinitionByName( parsed.getTooltipName() );
+	if( multiplayerColorDefinition == nullptr )
+		multiplayerColorDefinition = TheMultiplayerSettings->newMultiplayerColorDefinition( name );
+	*multiplayerColorDefinition = parsed;
+#else
 	multiplayerColorDefinition = TheMultiplayerSettings->findMultiplayerColorDefinitionByName( name );
 	if( multiplayerColorDefinition == nullptr )
 		multiplayerColorDefinition = TheMultiplayerSettings->newMultiplayerColorDefinition( name );
 
 	ini->initFromINI( multiplayerColorDefinition, multiplayerColorDefinition->getFieldParse() );
+#endif
 
 	multiplayerColorDefinition->setColor(multiplayerColorDefinition->getRGBValue());
 	multiplayerColorDefinition->setNightColor(multiplayerColorDefinition->getRGBNightValue());

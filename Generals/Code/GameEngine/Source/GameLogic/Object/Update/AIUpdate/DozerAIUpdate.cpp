@@ -55,6 +55,8 @@
 #include "GameLogic/Module/DozerAIUpdate.h"
 #include "GameClient/InGameUI.h"
 
+#include <Utility/algorithm_adapter.h>
+
 
 // FORWARD DECLARATIONS ///////////////////////////////////////////////////////////////////////////
 class DozerPrimaryStateMachine;
@@ -338,7 +340,7 @@ StateReturnType DozerActionMoveToActionPosState::update()
 	const Coord3D *goalPos = getMachine()->getGoalPosition();
 	Real distSqr = ThePartitionManager->getDistanceSquared( dozer, goalPos, FROM_BOUNDINGSPHERE_2D );
 	const Real SLOP = 15.0f;
-	Real allowableDistanceSqr = sqr(max( MIN_ACTION_TOLERANCE, dozer->getGeometryInfo().getBoundingSphereRadius() + SLOP ));
+	Real allowableDistanceSqr = sqr(std::max( dozer->getGeometryInfo().getBoundingSphereRadius() + SLOP, MIN_ACTION_TOLERANCE ));
 
 
 	if( distSqr <= allowableDistanceSqr )
@@ -708,7 +710,12 @@ StateReturnType DozerActionDoActionState::update()
 												LOGICFRAMES_PER_SECOND;
 
 					// try to give it a little bit-o-health
+#if defined(GENONLINE)
+					// GenOnline @bugfix arcticdolphin 09/12/2026 The repair lock covers two base frames.
+					if ( ! goalObject->attemptHealingFromSoleBenefactor(health, dozer, ConvertBaseFramesToFrames(2)) )
+#else
 					if ( ! goalObject->attemptHealingFromSoleBenefactor(health, dozer, 2) )//this frame and the next
+#endif
 					{
 						// goalObject->setStatus( OBJECT_STATUS_UNDERGOING_REPAIR );
 						// This bit used to be set way back in DozerAIUpdate::privateRepair(), but it has been outmoded
@@ -1486,8 +1493,7 @@ DozerAIUpdate::~DozerAIUpdate()
 {
 
 	// delete our behavior state machine
-	if( m_dozerMachine )
-		deleteInstance(m_dozerMachine);
+	deleteInstance(m_dozerMachine);
 
 	// no orders
 	for( Int i = 0; i < DOZER_NUM_TASKS; i++ )
@@ -2111,8 +2117,8 @@ void DozerAIUpdate::resumePreviousTask()
 
 void DozerAIUpdate::clearPreviousTask()
 {
-  m_previousTask = DOZER_TASK_INVALID;
-  m_previousTaskInfo = DozerTaskInfo();
+	m_previousTask = DOZER_TASK_INVALID;
+	m_previousTaskInfo = DozerTaskInfo();
 }
 
 //-------------------------------------------------------------------------------------------------

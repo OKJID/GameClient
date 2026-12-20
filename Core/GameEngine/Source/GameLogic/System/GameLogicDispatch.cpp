@@ -52,6 +52,10 @@
 
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/GameLogic.h"
+#if defined(GENONLINE)
+#include "Common/LocalApiLive.h"
+#include "GameNetwork/GenOnline/GenOnlineModeration.h"
+#endif
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/ObjectCreationList.h"
@@ -257,6 +261,13 @@ void GameLogic::clearGameData( Bool showScoreScreen )
 		return;
 	}
 
+#if defined(GENONLINE)
+	// Every way a match ends (quit, replay left early, disconnect) passes here. A no-op if ENDED already went out.
+	LocalApiLiveGameDataCleared();
+#endif
+#if defined(GENONLINE)
+
+#endif
 	setClearingGameData( TRUE );
 
 //	m_background = TheWindowManager->winCreateLayout("Menus/BlankWindow.wnd");
@@ -274,7 +285,12 @@ void GameLogic::clearGameData( Bool showScoreScreen )
 	{
 		shellGame = TRUE;
 		TheTransitionHandler->setGroup("FadeWholeScreen");
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 28/11/2026 A 12 slot game shows the 12 row layout.
+		TheShell->push(GenOnlineLayoutForGame("Menus/ScoreScreen.wnd", TheGameInfo));
+#else
 		TheShell->push("Menus/ScoreScreen.wnd");
+#endif
 		TheShell->showShell(FALSE); // by passing in false, we don't want to run the Init on the shell screen we just pushed on
 		TheTransitionHandler->reverse("FadeWholeScreen");
 
@@ -283,6 +299,13 @@ void GameLogic::clearGameData( Bool showScoreScreen )
 
 		destroyQuitMenu();
 	}
+#if defined(GENONLINE)
+
+#endif
+#if defined(GENONLINE)
+	// The menus and the next game start from the logic time scale of the player.
+	TheFramePacer->endGameSpeed();
+#endif
 
 	TheGameEngine->reset();
 	setGameMode(GAME_NONE);
@@ -401,6 +424,12 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 
 				if(TheStatsCollector)
 					TheStatsCollector->collectMsgStats(msg);
+#if defined(GENONLINE)
+
+#endif
+#if defined(GENONLINE)
+				LocalApiLiveCommand(msgPlayer->getPlayerIndex(), msg->getType());
+#endif
 			}
 		}
 	}
@@ -418,7 +447,7 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 		commandName = " (CRC message!)";
 	}
 #if 0
-	if (commandName.isNotEmpty() /*&& msg->getType() != GameMessage::MSG_FRAME_TICK*/)
+	if (commandName.isNotEmpty())
 	{
 		DEBUG_LOG(("Frame %d: GameLogic::logicMessageDispatcher() saw a %s from player %d (%ls)", getFrame(), commandName.str(),
 			msgPlayer->getPlayerIndex(), msgPlayer->getPlayerDisplayName().str()));
@@ -430,14 +459,19 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 	GameMessage::Type msgType = msg->getType();
 	switch( msgType )
 	{
+		case GameMessage::MSG_CLEAR_GAME_DATA:
+		{
+			onClearGameData(msg, currentlySelectedGroup);
+			break;
+		}
 		case GameMessage::MSG_NEW_GAME:
 		{
 			onNewGame(msg);
 			break;
 		}
-		case GameMessage::MSG_CLEAR_GAME_DATA:
+		case GameMessage::MSG_LOGIC_CRC_PLAYBACK:
 		{
-			onClearGameData(msg, currentlySelectedGroup);
+			onLogicCrcForPlayback(msg);
 			break;
 		}
 		case GameMessage::MSG_META_BEGIN_PATH_BUILD:
@@ -753,6 +787,13 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 			onSetBeaconText(msg, currentlySelectedGroup);
 			break;
 		}
+#if defined(GENONLINE)
+		case GameMessage::MSG_PING_LOCATION:
+		{
+			onPingLocation(msg);
+			break;
+		}
+#endif
 		case GameMessage::MSG_SELF_DESTRUCT:
 		{
 			onSelfDestruct(msg);
@@ -879,14 +920,28 @@ bool GameLogic::onNewGame(MAYBE_UNUSED GameMessage *msg)
 
 	if ( msg->getArgumentCount() >= 4 )
 	{
+#if !defined(GENONLINE)
 		Int maxFPS = msg->getArgument( 3 )->integer;
 		if (maxFPS < 1 || maxFPS > 1000)
 			maxFPS = TheGlobalData->m_framesPerSecondLimit;
 		DEBUG_LOG(("Setting max FPS limit to %d FPS", maxFPS));
 		TheFramePacer->setFramesPerSecondLimit(maxFPS);
+#endif
 		TheWritableGlobalData->m_useFpsLimit = true;
 	}
 
+#if defined(GENONLINE)
+	// The engine sets the render limit every frame, so the skirmish game speed runs through the logic time scale.
+	// Only the skirmish menu and the restart of its game keep the game speed, every other game plays at normal speed.
+	if ( msg->getArgumentCount() < 4 || (gameMode != GAME_SKIRMISH && gameMode != GAME_SINGLE_PLAYER) )
+	{
+		TheFramePacer->resetGameSpeed();
+	}
+	TheFramePacer->beginGameSpeed();
+#endif
+#if defined(GENONLINE)
+
+#endif
 	// prepare for new game
 	prepareNewGame( gameMode, diff, rankPoints );
 
@@ -895,6 +950,23 @@ bool GameLogic::onNewGame(MAYBE_UNUSED GameMessage *msg)
 
 	return true;
 }
+#if defined(GENONLINE)
+
+#endif
+#if defined(GENONLINE)
+void GameLogic::processPendingGameExit()
+{
+	for (GameMessage* msg = TheCommandList->getFirstMessage(); msg != nullptr; msg = msg->next()) {
+		if (msg->getType() == GameMessage::MSG_CLEAR_GAME_DATA) {
+			TheCommandList->removeMessage(msg);
+			deleteInstance(msg);
+			AIGroupPtr selectedGroup = nullptr;
+			onClearGameData(nullptr, selectedGroup);
+			return;
+		}
+	}
+}
+#endif
 
 bool GameLogic::onClearGameData(MAYBE_UNUSED GameMessage *msg, AIGroupPtr &currentlySelectedGroup)
 {
@@ -913,6 +985,17 @@ bool GameLogic::onClearGameData(MAYBE_UNUSED GameMessage *msg, AIGroupPtr &curre
 	}
 	currentlySelectedGroup = nullptr;
 	clearGameData();
+
+	return true;
+}
+
+bool GameLogic::onLogicCrcForPlayback(MAYBE_UNUSED GameMessage *msg)
+{
+	const UnsignedInt newCRC = msg->getArgument(0)->integer;
+	//DEBUG_LOG(("Saw CRC of %X from playback. Our CRC is %X. Arg count is %d",
+		//newCRC, getCRC(), msg->getArgumentCount()));
+
+	TheRecorder->handleCRCMessage(newCRC, -1, true);
 
 	return true;
 }
@@ -2069,7 +2152,7 @@ bool GameLogic::onPlaceBeacon(MAYBE_UNUSED GameMessage *msg)
 	Coord3D pos = msg->getArgument( 0 )->location;
 	Region3D r;
 	TheTerrainLogic->getExtent(&r);
-	if (!r.isInRegionNoZ(pos))
+	if (!r.containsWithin(pos.asCoord2D()))
 		pos = TheTerrainLogic->findClosestEdgePoint(&pos);
 	const ThingTemplate *thing = TheThingFactory->findTemplate( msgPlayer->getPlayerTemplate()->getBeaconTemplate() );
 
@@ -2098,6 +2181,9 @@ bool GameLogic::onPlaceBeacon(MAYBE_UNUSED GameMessage *msg)
 		Object *object = TheThingFactory->newObject( thing, msgPlayer->getDefaultTeam() );
 		object->setPosition( &pos );
 		object->setProducer(nullptr);
+#if defined(GENONLINE)
+		LocalApiLiveBeacon(msgPlayer->getPlayerIndex(), &pos);
+#endif
 
 		if (msgPlayer->getRelationship( ThePlayerList->getLocalPlayer()->getDefaultTeam() ) == ALLIES || ThePlayerList->getLocalPlayer()->isPlayerObserver())
 		{
@@ -2243,6 +2329,10 @@ bool GameLogic::onSetBeaconText(MAYBE_UNUSED GameMessage *msg, AIGroupPtr &curre
 						s.concat( msg->getArgument(i)->wChar );
 					}
 
+#if defined(GENONLINE)
+					// GenOnline @feature arcticdolphin 28/11/2026 Beacon text of another player follows the chat filter option and the own beacon stays as written.
+					FilterInboundChat(s, ThePlayerList->getNthPlayer(msg->getPlayerIndex()) == ThePlayerList->getLocalPlayer());
+#endif
 					if (s.isEmpty())
 						beaconDrawable->clearCaptionText();
 					else
@@ -2255,9 +2345,89 @@ bool GameLogic::onSetBeaconText(MAYBE_UNUSED GameMessage *msg, AIGroupPtr &curre
 	return true;
 }
 
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 16/12/2026 Map pings. This handler runs on every client but only produces
+// client side feedback, so it must never touch logic state.
+bool GameLogic::onPingLocation(MAYBE_UNUSED GameMessage *msg)
+{
+	if (msg == nullptr
+		|| msg->getArgumentCount() != 2
+		|| msg->getArgumentDataType(0) != ARGUMENTDATATYPE_LOCATION
+		|| msg->getArgumentDataType(1) != ARGUMENTDATATYPE_INTEGER)
+	{
+		return false;
+	}
+
+	Player *msgPlayer = getMessagePlayer(msg);
+	Player *localPlayer = ThePlayerList->getLocalPlayer();
+	if (msgPlayer == nullptr
+		|| localPlayer == nullptr
+		|| msgPlayer->isPlayerObserver()
+		|| msgPlayer->isPlayerDead())
+		return false;
+
+	const Bool isSelf = (msgPlayer == localPlayer);
+	const Bool isObserverRecipient = localPlayer->isPlayerObserver();
+	if (!isSelf && !isObserverRecipient)
+	{
+		Team *senderTeam = msgPlayer->getDefaultTeam();
+		Team *localTeam = localPlayer->getDefaultTeam();
+		if (senderTeam == nullptr
+			|| localTeam == nullptr
+			|| msgPlayer->getRelationship(localTeam) != ALLIES
+			|| localPlayer->getRelationship(senderTeam) != ALLIES)
+		{
+			return false;
+		}
+	}
+
+	Coord3D pos = msg->getArgument(0)->location;
+	Region3D extent;
+	TheTerrainLogic->getExtent(&extent);
+	if (pos.x < extent.lo.x || pos.x > extent.hi.x || pos.y < extent.lo.y || pos.y > extent.hi.y)
+		pos = TheTerrainLogic->findClosestEdgePoint(&pos);
+	pos.z = TheTerrainLogic->getGroundHeight(pos.x, pos.y);
+
+	Int typeArg = msg->getArgument(1)->integer;
+	if (typeArg < 0 || typeArg >= UI_PING_COUNT)
+		typeArg = UI_PING_ENEMY_MISSING;
+	const UiPingType pingType = (UiPingType)typeArg;
+
+	if (!TheInGameUI->addPing(&pos, pingType, msgPlayer->getPlayerIndex()))
+		return true;
+
+	TheRadar->createPlayerEvent(msgPlayer, &pos, RADAR_EVENT_INFORMATION);
+
+	UnicodeString message;
+	message.format(L"%ls: %ls", msgPlayer->getPlayerDisplayName().str(), TheInGameUI->getPingText(pingType).str());
+	// player names are untrusted, so never let them reach a format string
+	TheInGameUI->messageNoFormat(message);
+
+	// Each ping has its own sound, so allies tell them apart without looking. The sounds of GenOnlinePings.ini pan towards the
+	// pinged spot and stay audible anywhere on the map, and the receiving player owns them, so every ally and observer hears it.
+	const char *pingSoundName = "GenOnlinePingOnMyWay";
+	switch (pingType)
+	{
+		case UI_PING_DANGER:				pingSoundName = "GenOnlinePingDanger"; break;
+		case UI_PING_ENEMY_MISSING:	pingSoundName = "GenOnlinePingEnemyMissing"; break;
+		case UI_PING_ASSIST:				pingSoundName = "GenOnlinePingAssist"; break;
+		default:										break;
+	}
+	AudioEventRTS pingSound(pingSoundName);
+	pingSound.setPlayerIndex(localPlayer->getPlayerIndex());
+	pingSound.setPosition(&pos);
+	TheAudio->addAudioEvent(&pingSound);
+
+	return true;
+}
+#endif
+
 bool GameLogic::onSelfDestruct(MAYBE_UNUSED GameMessage *msg)
 {
 	Player *msgPlayer = getMessagePlayer(msg);
+#if defined(GENONLINE)
+	LocalApiLivePlayerLeft(msgPlayer->getPlayerIndex(), "self_destruct");
+#endif
 
 	if (msg->getArgument(0)->boolean)
 	{
@@ -2312,6 +2482,9 @@ bool GameLogic::onSetReplayCamera(MAYBE_UNUSED GameMessage *msg)
 			const Real zoom = msg->getArgument( 3 )->real;
 			const Mouse::MouseCursor mouseCursor = static_cast<Mouse::MouseCursor>(msg->getArgument( 4 )->integer);
 			const ICoord2D mousePos = msg->getArgument( 5 )->pixel;
+#if defined(GENONLINE)
+			const UnsignedInt userActionCount = TheTacticalView->getUserActionCount();
+#endif
 
 			// TheSuperHackers @info Definitely call in user mode to ensure the camera operates with auto-zoom
 			// over terrain elevations, because the Replay Camera does not store the absolute camera location,
@@ -2339,6 +2512,11 @@ bool GameLogic::onSetReplayCamera(MAYBE_UNUSED GameMessage *msg)
 				TheTacticalView->set3DCameraLookAt(camPos, camDir, 0.0f);
 			}
 
+#if defined(GENONLINE)
+			// The recorded camera is not the user at this PC: tools that watch for user camera input do not count it.
+			TheTacticalView->restoreUserActionCount( userActionCount );
+
+#endif
 			// TheSuperHackers @fix Lock the new location to avoid user input from changing the camera in this frame.
 			TheTacticalView->lockUserControlUntilFrame( getFrame() + 1 );
 
@@ -2383,18 +2561,16 @@ bool GameLogic::onLogicCrc(MAYBE_UNUSED GameMessage *msg)
 	Player *msgPlayer = getMessagePlayer(msg);
 	if (TheNetwork)
 	{
-		Int slotIndex = -1;
-		for (Int i=0; i<MAX_SLOTS; ++i)
+		if (msgPlayer->getPlayerType() != PLAYER_HUMAN)
 		{
-			if (msgPlayer->getPlayerType() == PLAYER_HUMAN && TheNetwork->getPlayerName(i) == msgPlayer->getPlayerDisplayName())
-			{
-				slotIndex = i;
-				break;
-			}
+			return false;
 		}
 
+		const Int slotIndex = ThePlayerList->getSlotIndex(msgPlayer->getPlayerIndex());
 		if (slotIndex < 0 || !TheNetwork->isPlayerConnected(slotIndex))
+		{
 			return false;
+		}
 
 		if (msgPlayer->isLocalPlayer())
 		{
@@ -2422,7 +2598,7 @@ bool GameLogic::onLogicCrc(MAYBE_UNUSED GameMessage *msg)
 			//newCRC, msgPlayer->getPlayerIndex(), getCRC(), msg->getArgumentCount()));
 
 		DEBUG_INFO_MAC(("[CRC_MESSAGE] Replay Saw CRC=0x%08X from playerIndex=%d. Our local generated CRC=0x%08X. frame=%d", newCRC, msgPlayer->getPlayerIndex(), getCRC(), m_frame));
-		TheRecorder->handleCRCMessage(newCRC, msgPlayer->getPlayerIndex(), (msg->getArgument(1)->boolean));
+		TheRecorder->handleCRCMessage(newCRC, msgPlayer->getPlayerIndex(), false);
 	}
 
 	return true;

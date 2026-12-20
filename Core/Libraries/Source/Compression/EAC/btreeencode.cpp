@@ -88,28 +88,11 @@ static void BTREE_writebits(struct BTreeEncodeContext *EC,
 static void BTREE_adjcount(unsigned char *s, unsigned char *bend, BTREEWORD *count)
 {
 
-#ifdef __WATCOMC__
-
-    union
-    {
-        unsigned char           b[4];
-        int                     w;
-    } i;
-
-    #define	COUNTADJ(j)	i.b[1] = i.b[0]; i.b[0] = *(s+j); ++count[i.w];
-
-    i.w = 0;
-	i.b[0] = (unsigned BTREEWORD) *s++;
-
-#else
-
 	unsigned BTREEWORD		i;
 
     #define COUNTADJ(j)	i = (BTREEWORD)(((i<<8) | *(s+j)));	++*(count+(int)i);
 
 	i = (unsigned BTREEWORD) *s++;
-
-#endif
 
 	bend -= 16;
 
@@ -367,11 +350,18 @@ static void BTREE_treepack(struct BTreeEncodeContext *EC,
 
 	EC->buf1 =	(unsigned char *) galloc(buf1size);
 	if (!EC->buf1)
-        return; /* failure Insufficient memory for work buffer */
+	{
+		gfree(treebuf);
+		return; /* failure Insufficient memory for work buffer */
+	}
 
 	EC->buf2 =	(unsigned char *) galloc(buf2size);
 	if (!EC->buf2)
-        return; /* failure Insufficient memory for work buffer */
+	{
+		gfree(treebuf);
+		gfree(EC->buf1);
+		return; /* failure Insufficient memory for work buffer */
+	}
 
     memcpy(EC->buf1, EC->buffer, EC->ulen); /* copy to scratch buffer */
 

@@ -44,6 +44,23 @@ Keyboard *TheKeyboard = nullptr;
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
 //-------------------------------------------------------------------------------------------------
+static Bool isCtrlShiftAltKey(KeyDefType key)
+{
+	switch (key)
+	{
+		case KEY_LCTRL:
+		case KEY_RCTRL:
+		case KEY_LSHIFT:
+		case KEY_RSHIFT:
+		case KEY_LALT:
+		case KEY_RALT:
+			return TRUE;
+		default:
+			return FALSE;
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Given the state of the device, create messages from the input and
 	* place them on the message stream */
 //-------------------------------------------------------------------------------------------------
@@ -54,11 +71,30 @@ void Keyboard::createStreamMessages()
 	if( TheMessageStream == nullptr )
 		return;
 
-	KeyboardIO *key = getFirstKey();
 	GameMessage *msg = nullptr;
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 15/12/2026 Keys held through a load screen reach the game first, in the order they came.
+	for( const KeyboardIO &held : m_heldKeys )
+	{
+		if( BitIsSet( held.state, KEY_STATE_DOWN ) )
+			msg = TheMessageStream->appendMessage( GameMessage::MSG_RAW_KEY_DOWN );
+		else if( BitIsSet( held.state, KEY_STATE_UP ) )
+			msg = TheMessageStream->appendMessage( GameMessage::MSG_RAW_KEY_UP );
+		else
+			continue;
+		if( msg )
+		{
+			msg->appendIntegerArgument( held.key );
+			msg->appendIntegerArgument( held.state );
+		}
+	}
+	m_heldKeys.clear();
+#endif
+	KeyboardIO *key = getFirstKey();
 	while( key->key != KEY_NONE )
 	{
 
+#if defined(GENONLINE)
 		// Skip keys suppressed by updateKeys() (e.g. OS-level repeat duplicates)
 		if( key->status == KeyboardIO::STATUS_USED )
 		{
@@ -66,6 +102,7 @@ void Keyboard::createStreamMessages()
 			continue;
 		}
 
+#endif
 		// add message to stream
 		if( BitIsSet( key->state, KEY_STATE_DOWN ) )
 		{
@@ -145,7 +182,10 @@ void Keyboard::updateKeys()
 		/** @todo -- if we don't have focus, we could destroy all the keys retrieved
 		here so that we don't process anything */
 
-		// GO_CHANGE:
+#if defined(GENONLINE)
+		const KeyDefType key = (KeyDefType)m_keys[ index ].key;
+
+		// GenOnline:
 		// Suppress OS-level key repeat events: DirectInput buffers every OS repeat as a
 		// fresh DOWN, which would fire multiple deletions per physical keypress. Discard
 		// any DOWN event for a key already tracked as down and let checkKeyRepeat() handle
@@ -156,19 +196,32 @@ void Keyboard::updateKeys()
 			m_keys[ index ].status = KeyboardIO::STATUS_USED;
 		}
 		else
+#else
+		const KeyDefType key = (KeyDefType)m_keys[ index ].key;
+
+		m_keyStatus[ key ].state = m_keys[ index ].state;
+		m_keyStatus[ key ].status = m_keys[ index ].status;
+
+		// Update repeat time for new key presses
+		if( BitIsSet( m_keys[ index ].state, KEY_STATE_DOWN ) )
+#endif
 		{
+#if defined(GENONLINE)
 			m_keyStatus[ m_keys[ index ].key ].state = m_keys[ index ].state;
 			m_keyStatus[ m_keys[ index ].key ].status = m_keys[ index ].status;
 
-			// Update key down time for new key presses
+			// Update repeat time for new key presses
 			if( BitIsSet( m_keys[ index ].state, KEY_STATE_DOWN ) )
 			{
-				m_keyStatus[ m_keys[ index ].key ].keyDownTimeMsec = m_keys[ index ].keyDownTimeMsec;
+				m_keyRepeatTimeMsec[ m_keys[ index ].key ] = timeGetTime() + Keyboard::KEY_REPEAT_DELAY_MSEC;
 			}
+#else
+			m_keyRepeatTimeMsec[ key ] = timeGetTime() + Keyboard::KEY_REPEAT_DELAY_MSEC;
+#endif
 		}
 
 		// prevent ALT-TAB from causing a TAB event
-		if( m_keys[ index ].key == KEY_TAB )
+		if( key == KEY_TAB )
 		{
 			if( BitIsSet( m_keyStatus[ KEY_LALT ].state, KEY_STATE_DOWN ) ||
 					BitIsSet( m_keyStatus[ KEY_RALT ].state, KEY_STATE_DOWN ) )
@@ -176,13 +229,7 @@ void Keyboard::updateKeys()
 				m_keys[index].status = KeyboardIO::STATUS_USED;
 			}
 		}
-		else if( m_keys[ index ].key == KEY_CAPS	 ||
-						 m_keys[ index ].key == KEY_LCTRL  ||
-						 m_keys[ index ].key == KEY_RCTRL	 ||
-						 m_keys[ index ].key == KEY_LSHIFT ||
-						 m_keys[ index ].key == KEY_RSHIFT ||
-						 m_keys[ index ].key == KEY_LALT	 ||
-						 m_keys[ index ].key == KEY_RALT )
+		else if( key == KEY_CAPS || isCtrlShiftAltKey(key) )
 
 		{
 
@@ -190,7 +237,7 @@ void Keyboard::updateKeys()
 			// this keeps our internal key state accurate event though we don't
 			// use the returned translation ... kinda weird I think
 			//
-			translateKey( m_keys[ index ].key );
+			translateKey( key );
 
 		}
 
@@ -246,10 +293,10 @@ Bool Keyboard::checkKeyRepeat()
 		{
 
 			const UnsignedInt now = timeGetTime();
-			const UnsignedInt keyDownTime = m_keyStatus[ key ].keyDownTimeMsec;
-			const UnsignedInt elapsedMsec = now - keyDownTime;
+			// TheSuperHackers @info The repeat time is usually ahead of now, so the difference is signed.
+			const Int msecUntilRepeat = (Int)(m_keyRepeatTimeMsec[ key ] - now);
 
-			if( elapsedMsec > Keyboard::KEY_REPEAT_DELAY_MSEC )
+			if( msecUntilRepeat <= 0 )
 			{
 				// Add key to this frame
 				m_keys[ index ].key = (UnsignedByte)key;
@@ -259,12 +306,13 @@ Bool Keyboard::checkKeyRepeat()
 				// Set End Flag
 				m_keys[ ++index ].key = KEY_NONE;
 
-				// Set all keys as new to prevent multiple keys repeating
-				for( index = 0; index< NUM_KEYS; index++ )
-					m_keyStatus[ index ].keyDownTimeMsec = now;
+				// Delay all other keys to prevent multiple keys repeating
+				for( index = 0; index < ARRAY_SIZE(m_keyRepeatTimeMsec); index++ )
+				{
+					m_keyRepeatTimeMsec[ index ] = now + Keyboard::KEY_REPEAT_DELAY_MSEC;
+				}
 
-				// Set repeated key so it will repeat again after the interval
-				m_keyStatus[ key ].keyDownTimeMsec = now - (Keyboard::KEY_REPEAT_DELAY_MSEC - Keyboard::KEY_REPEAT_INTERVAL_MSEC);
+				m_keyRepeatTimeMsec[ key ] = now + Keyboard::KEY_REPEAT_INTERVAL_MSEC;
 
 				retVal = TRUE;
 				break;  // exit for key
@@ -364,14 +412,14 @@ void Keyboard::initKeyNames()
 #else
 	HKL kLayout = GetKeyboardLayout(0);
 
-	Int low = (UnsignedInt)kLayout & 0xFFFF;
+	Int low = (Int)(uintptr_t)kLayout & 0xFFFF;
 #endif
 	LanguageID currentLanguage = OurLanguage;
-	if(low == 0x040c
-		 || low == 0x080c
-		 || low == 0x0c0c
-		 || low == 0x100c
-		 || low == 0x140c)
+	if(low == 0x040c ||
+		 low == 0x080c ||
+		 low == 0x0c0c ||
+		 low == 0x100c ||
+		 low == 0x140c)
 		currentLanguage = LANGUAGE_ID_FRENCH;
 
 	switch( currentLanguage )
@@ -723,6 +771,7 @@ Keyboard::Keyboard()
 
 	memset( m_keys, 0, sizeof( m_keys ) );
 	memset( m_keyStatus, 0, sizeof( m_keyStatus ) );
+	memset( m_keyRepeatTimeMsec, 0, sizeof( m_keyRepeatTimeMsec ) );
 	m_modifiers = KEY_STATE_NONE;
 	m_shift2Key = KEY_NONE;
 
@@ -773,13 +822,13 @@ void Keyboard::update()
 //-------------------------------------------------------------------------------------------------
 void Keyboard::resetKeys()
 {
-
 	// TheSuperHackers @fix Caball009 13/12/2025 Fix bug where game remains in waypoint mode
 	// because the key up state for the alt key is not detected after alt tab.
-	refreshAltKeys();
+	emitModifierKeyUps();
 
 	memset( m_keys, 0, sizeof( m_keys ) );
 	memset( m_keyStatus, 0, sizeof( m_keyStatus ) );
+	memset( m_keyRepeatTimeMsec, 0, sizeof( m_keyRepeatTimeMsec ) );
 	m_modifiers = KEY_STATE_NONE;
 	if( getCapsState() )
 	{
@@ -789,27 +838,45 @@ void Keyboard::resetKeys()
 }
 
 //-------------------------------------------------------------------------------------------------
-// Refresh the state of the alt keys, necessary after alt tab
-//-------------------------------------------------------------------------------------------------
-void Keyboard::refreshAltKeys() const
+static void emitRawKeyUpIfDown(const KeyboardIO *keyStatus, KeyDefType key)
 {
-	if (BitIsSet(m_keyStatus[KEY_LALT].state, KEY_STATE_DOWN))
+	if (BitIsSet(keyStatus[key].state, KEY_STATE_DOWN))
 	{
 		GameMessage* msg = TheMessageStream->appendMessage(GameMessage::MSG_RAW_KEY_UP);
-		msg->appendIntegerArgument(KEY_LALT);
-		msg->appendIntegerArgument(KEY_STATE_UP);
-	}
-	if (BitIsSet(m_keyStatus[KEY_RALT].state, KEY_STATE_DOWN))
-	{
-		GameMessage* msg = TheMessageStream->appendMessage(GameMessage::MSG_RAW_KEY_UP);
-		msg->appendIntegerArgument(KEY_RALT);
+		msg->appendIntegerArgument(key);
 		msg->appendIntegerArgument(KEY_STATE_UP);
 	}
 }
 
 //-------------------------------------------------------------------------------------------------
+void Keyboard::emitModifierKeyUps() const
+{
+	emitRawKeyUpIfDown(m_keyStatus, KEY_LCTRL);
+	emitRawKeyUpIfDown(m_keyStatus, KEY_RCTRL);
+	emitRawKeyUpIfDown(m_keyStatus, KEY_LSHIFT);
+	emitRawKeyUpIfDown(m_keyStatus, KEY_RSHIFT);
+	emitRawKeyUpIfDown(m_keyStatus, KEY_LALT);
+	emitRawKeyUpIfDown(m_keyStatus, KEY_RALT);
+}
+
+//-------------------------------------------------------------------------------------------------
 /** get the first key in our current state of the keyboard */
 //-------------------------------------------------------------------------------------------------
+#if defined(GENONLINE)
+void Keyboard::holdUnusedKeys()
+{
+	for( KeyboardIO *key = getFirstKey(); key->key != KEY_NONE; ++key )
+	{
+		if( key->status == KeyboardIO::STATUS_USED )
+			continue;
+		// the device buffer the keys came from holds this many, so a held list never needs more
+		if( m_heldKeys.size() < NUM_KEYS )
+			m_heldKeys.push_back( *key );
+		key->setUsed();
+	}
+}
+
+#endif
 KeyboardIO *Keyboard::getFirstKey()
 {
 	return &m_keys[ 0 ];
@@ -840,7 +907,7 @@ UnsignedByte Keyboard::getKeyStatusData( KeyDefType key )
 //-------------------------------------------------------------------------------------------------
 /** Get the key state data as a Bool for the specified key */
 //-------------------------------------------------------------------------------------------------
-Bool Keyboard::getKeyStateBit( KeyDefType key, Int bit )
+Bool Keyboard::getKeyStateBit( KeyDefType key, KeyState bit )
 {
 	return (m_keyStatus[ key ].state & bit) ? 1 : 0;
 }
@@ -856,7 +923,7 @@ void Keyboard::setKeyStatusData( KeyDefType key, KeyboardIO::StatusType data )
 //-------------------------------------------------------------------------------------------------
 /** set the key state data */
 //-------------------------------------------------------------------------------------------------
-void Keyboard::setKeyStateData( KeyDefType key, UnsignedByte data )
+void Keyboard::setKeyStateData( KeyDefType key, KeyState data )
 {
 	m_keyStatus[ key ].state = data;
 }

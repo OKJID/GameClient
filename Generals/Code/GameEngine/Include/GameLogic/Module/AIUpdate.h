@@ -117,6 +117,8 @@ enum AutoAcquireStates CPP_11(: Int)
 	AAS_Idle_No										= 0x04,
 	AAS_Idle_Not_While_Attacking	= 0x08,
 	AAS_Idle_Attack_Buildings			= 0x10,
+
+	AUTO_ACQUIRE_STATES_END // keep after the last named flag
 };
 
 #ifdef DEFINE_AUTOACQUIRE_NAMES
@@ -130,6 +132,7 @@ static const char *const TheAutoAcquireEnemiesNames[] =
 
 	nullptr
 };
+static_assert(equalsEnumBitFlagsCount(ARRAY_SIZE(TheAutoAcquireEnemiesNames) - 1, AUTO_ACQUIRE_STATES_END), "Incorrect array size");
 #endif
 
 
@@ -720,6 +723,12 @@ private:
 		NEVER EVER EVER set this directly. you must call setQueueForPathTime() in ALL CASES.
 	*/
 	UnsignedInt	m_queueForPathFrame;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 A new order from a player takes its path without the repath delay.
+	UnsignedInt	m_playerCommandFrame;				///< frame of the last order from a player
+	Bool				m_playerCommandWaitsForPath;	///< that order has not asked for its path yet
+	Bool genOnlineRepathTooSoon();
+#endif
 	Coord3D			m_finalPosition;						///< Final position for the moveto states.
 	ObjectID		m_repulsor1;								///< First object we are running away from.
 	ObjectID		m_repulsor2;								///< Second object we are running away from.

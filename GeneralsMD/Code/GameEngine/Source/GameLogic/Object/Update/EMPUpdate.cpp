@@ -34,7 +34,6 @@
 #include "Common/ThingTemplate.h"
 #include "Common/INI.h"
 #include "Common/RandomValue.h"
-#include "GameClient/ClientRandomValue.h"
 #include "Common/Player.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Module/EMPUpdate.h"
@@ -137,11 +136,11 @@ UpdateSleepTime EMPUpdate::update()
 	Drawable *dr = obj->getDrawable();
 	UnsignedInt now = TheGameLogic->getFrame();
 
-	// TODO_NGMP: We should actually use a frame time delta here, not assume we're hitting 60
-#if defined(GENERALS_ONLINE)
-	m_currentScale += ( m_targetScale - m_currentScale ) * (0.05f / GENERALS_ONLINE_HIGH_FPS_FRAME_MULTIPLIER);
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The gap to the target scale shrinks to 0.95 of itself per base frame.
+	m_currentScale += ( m_targetScale - m_currentScale ) * (1.0f - ConvertBaseFrameFactorToFrameFactor(0.95f));
 #else
-	m_currentScale += (m_targetScale - m_currentScale) * 0.05f;
+	m_currentScale += ( m_targetScale - m_currentScale ) * 0.05f;
 #endif
 	dr->setInstanceScale( m_currentScale );
 
@@ -343,12 +342,12 @@ void EMPUpdate::doDisableAttack()
 
 							sys->attachToObject(curVictim);
 							sys->setPosition( &offs );
-							#if defined(GENERALS_ONLINE) && defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-							sys->setSystemLifetime(MAX(0, (data->m_disabledDuration/ GENERALS_ONLINE_HIGH_FPS_FRAME_MULTIPLIER) - 240));
-							sys->setInitialDelay(GameClientRandomValue(1, 100) / GENERALS_ONLINE_HIGH_FPS_FRAME_MULTIPLIER);
+							#if defined(GENONLINE)
+							sys->setSystemLifetime(MAX(0, ConvertFramesToBaseFrames(data->m_disabledDuration) - 30));
+							sys->setInitialDelay(GameClientRandomValue(1,100));
 							#else
 							sys->setSystemLifetime(MAX(0, data->m_disabledDuration - 30));
-							sys->setInitialDelay(GameClientRandomValue(1, 100));
+							sys->setInitialDelay(GameClientRandomValue(1,100));
 							#endif
 						}
 					}

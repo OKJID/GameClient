@@ -22,6 +22,7 @@
 #include "StdAfx.h"
 #include "WorldBuilder.h"
 #include "WorldBuilderDoc.h"
+#include "WorldBuilderPlatform.h"
 #include "CUndoable.h"
 #include "ScriptDialog.h"
 #include "GameLogic/ScriptEngine.h"
@@ -418,7 +419,8 @@ void ScriptDialog::patchScriptParametersForGC(Script *pScript)
 				warning = EditParameter::getWarningText(pParm, FALSE);
 				if (!warning.isEmpty()) {
 					if (pParm->getParameterType() == Parameter::OBJECT_TYPE)
-					{	//see if removing the GC prefix fixes this warning:
+					{
+						//see if removing the GC prefix fixes this warning:
 						AsciiString uiString = pParm->getString();
 						if (uiString.isEmpty())
 							uiString = "???";
@@ -427,7 +429,8 @@ void ScriptDialog::patchScriptParametersForGC(Script *pScript)
 							pParm->friend_setString(swapString);
 							warning = EditParameter::getWarningText(pParm, FALSE);
 							if (!warning.isEmpty())
-							{	//Removing GC prefix didn't help, so restore original
+							{
+								//Removing GC prefix didn't help, so restore original
 								pParm->friend_setString(uiString);
 							}
 							else
@@ -450,7 +453,8 @@ void ScriptDialog::patchScriptParametersForGC(Script *pScript)
 			warning = EditParameter::getWarningText(pParm, TRUE);
 			if (!warning.isEmpty()) {
 				if (pParm->getParameterType() == Parameter::OBJECT_TYPE)
-				{	//see if removing the GC prefix fixes this warning:
+				{
+					//see if removing the GC prefix fixes this warning:
 					AsciiString uiString = pParm->getString();
 					if (uiString.isEmpty())
 						uiString = "???";
@@ -459,7 +463,8 @@ void ScriptDialog::patchScriptParametersForGC(Script *pScript)
 						pParm->friend_setString(swapString);
 						warning = EditParameter::getWarningText(pParm, FALSE);
 						if (!warning.isEmpty())
-						{	//Removing GC prefix didn't help, so restore original
+						{
+							//Removing GC prefix didn't help, so restore original
 							pParm->friend_setString(uiString);
 						}
 						else
@@ -485,7 +490,8 @@ void ScriptDialog::checkParametersForGC()
 		for (pScr = pSL->getScript(); pScr; pScr=pScr->getNext()) {
 			updateScriptWarning(pScr);
 			if (pScr->hasWarnings())
-			{	//check if this is using invalid GC parameters
+			{
+				//check if this is using invalid GC parameters
 				patchScriptParametersForGC(pScr);
 			}
 		}
@@ -1156,7 +1162,7 @@ void ScriptDialog::markWaypoint(MapObject *pObj)
 void ScriptDialog::scanParmForWaypointsAndTeams(Parameter *pParm, Bool doUnits, Bool doWaypoints, Bool doTriggers)
 {
 	if (pParm->getParameterType() == Parameter::WAYPOINT && doWaypoints) {
-		AsciiString waypointName  = pParm->getString();
+		const AsciiString &waypointName  = pParm->getString();
 		MapObject *pObj;
 		for (pObj = MapObject::getFirstMapObject(); pObj; pObj = pObj->getNext()) {
 			if (pObj->isWaypoint() && pObj->getWaypointName()==waypointName) {
@@ -1165,7 +1171,7 @@ void ScriptDialog::scanParmForWaypointsAndTeams(Parameter *pParm, Bool doUnits, 
 		}
 	}
 	if (pParm->getParameterType() == Parameter::WAYPOINT_PATH && doWaypoints) {
-		AsciiString waypointPathLabel = pParm->getString();
+		const AsciiString &waypointPathLabel = pParm->getString();
 		MapObject *pObj;
 		for (pObj = MapObject::getFirstMapObject(); pObj; pObj = pObj->getNext()) {
 			if (pObj->isWaypoint() ) {
@@ -1183,7 +1189,7 @@ void ScriptDialog::scanParmForWaypointsAndTeams(Parameter *pParm, Bool doUnits, 
 		}
 	}
 	if (pParm->getParameterType() == Parameter::TEAM) {
-		AsciiString teamName  = pParm->getString();
+		const AsciiString &teamName  = pParm->getString();
 		TeamsInfo * pInfo = m_sides.findTeamInfo(teamName);
 		if (pInfo) {
 			pInfo->getDict()->setBool(TheKey_exportWithScript, true);
@@ -1200,7 +1206,7 @@ void ScriptDialog::scanParmForWaypointsAndTeams(Parameter *pParm, Bool doUnits, 
 		}
 	}
 	if (pParm->getParameterType() == Parameter::UNIT) {
-		AsciiString unitName  = pParm->getString();
+		const AsciiString &unitName  = pParm->getString();
 		if (doUnits) {
 			MapObject *pObj;
 			for (pObj = MapObject::getFirstMapObject(); pObj; pObj = pObj->getNext()) {
@@ -1289,12 +1295,7 @@ void ScriptDialog::OnSave()
 
 	// Open document dialog may change working directory,
 	// change it back.
-	char buf[_MAX_PATH];
-	::GetModuleFileName(nullptr, buf, sizeof(buf));
-	if (char *pEnd = strrchr(buf, '\\')) {
-		*pEnd = 0;
-	}
-	::SetCurrentDirectory(buf);
+	WorldBuilderRestoreWorkingDirectory();
 	if (IDCANCEL==result) {
 		return;
 	}
@@ -1508,13 +1509,8 @@ void ScriptDialog::OnLoad()
 
 	// Open document dialog may change working directory,
 	// change it back.
-	char buf[_MAX_PATH];
-	::GetModuleFileName(nullptr, buf, sizeof(buf));
-	if (char *pEnd = strrchr(buf, '\\')) {
-		*pEnd = 0;
-	}
 	CWorldBuilderDoc* pDoc = CWorldBuilderDoc::GetActiveDoc();
-	::SetCurrentDirectory(buf);
+	WorldBuilderRestoreWorkingDirectory();
 	if (IDCANCEL==result) {
 		return;
 	}

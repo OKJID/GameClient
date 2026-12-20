@@ -54,6 +54,9 @@
 
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/ScriptEngine.h"
+#if defined(GENONLINE)
+#include "GameClient/GenOnlineInGamePanel.h"
+#endif
 
 //external declarations of the Gadgets the callbacks can use
 WindowLayout *popupCommunicatorLayout = nullptr;
@@ -100,9 +103,9 @@ WindowMsgHandledType LeftHUDInput( GameWindow *window, UnsignedInt msg,
 			//
 			Bool targeting = FALSE;
 			const CommandButton *command = TheInGameUI->getGUICommand();
-			if( command
-					&& (command->getCommandType() == GUI_COMMAND_SPECIAL_POWER || command->getCommandType() == GUI_COMMAND_SPECIAL_POWER_FROM_SHORTCUT)
-					&& BitIsSet( command->getOptions(), NEED_TARGET_POS ) )
+			if( command &&
+					(command->getCommandType() == GUI_COMMAND_SPECIAL_POWER || command->getCommandType() == GUI_COMMAND_SPECIAL_POWER_FROM_SHORTCUT) &&
+					BitIsSet( command->getOptions(), NEED_TARGET_POS ) )
 				targeting = TRUE;
 
 			if( targeting == FALSE )
@@ -172,9 +175,9 @@ WindowMsgHandledType LeftHUDInput( GameWindow *window, UnsignedInt msg,
 
 				// keep the cursor for any context commands
 				const CommandButton *command = TheInGameUI->getGUICommand();
-				if( command
-						&& (command->getCommandType() == GUI_COMMAND_SPECIAL_POWER || command->getCommandType() == GUI_COMMAND_SPECIAL_POWER_FROM_SHORTCUT)
-						&& BitIsSet( command->getOptions(), NEED_TARGET_POS ) )
+				if( command &&
+						(command->getCommandType() == GUI_COMMAND_SPECIAL_POWER || command->getCommandType() == GUI_COMMAND_SPECIAL_POWER_FROM_SHORTCUT) &&
+						BitIsSet( command->getOptions(), NEED_TARGET_POS ) )
 				{
 					Int index = TheMouse->getCursorIndex( command->getCursorName() );
 
@@ -259,9 +262,9 @@ WindowMsgHandledType LeftHUDInput( GameWindow *window, UnsignedInt msg,
 				const DrawableList *drawableList = TheInGameUI->getAllSelectedLocalDrawables(); // locally-owned only
 
 				// see if the user wants to move the tactical view
-				if (	drawableList->empty()
-					||	(! TheGlobalData->m_useAlternateMouse && msg == GWM_RIGHT_DOWN)
-					||	(TheGlobalData->m_useAlternateMouse && msg == GWM_LEFT_DOWN)	)
+				if (	drawableList->empty() ||
+					(! TheGlobalData->m_useAlternateMouse && msg == GWM_RIGHT_DOWN) ||
+					(TheGlobalData->m_useAlternateMouse && msg == GWM_LEFT_DOWN)	)
 				{
 					TheTacticalView->userLookAt( &world );
 					break;
@@ -269,9 +272,9 @@ WindowMsgHandledType LeftHUDInput( GameWindow *window, UnsignedInt msg,
 
 				// evaluate any special powers that can be executed from the radar
 				const CommandButton *command = TheInGameUI->getGUICommand();
-				if( command
-					&& (command->getCommandType() == GUI_COMMAND_SPECIAL_POWER || command->getCommandType() == GUI_COMMAND_SPECIAL_POWER_FROM_SHORTCUT)
-					&& BitIsSet( command->getOptions(), NEED_TARGET_POS )
+				if( command &&
+					(command->getCommandType() == GUI_COMMAND_SPECIAL_POWER || command->getCommandType() == GUI_COMMAND_SPECIAL_POWER_FROM_SHORTCUT) &&
+					BitIsSet( command->getOptions(), NEED_TARGET_POS )
 					)
 				{
 
@@ -391,6 +394,12 @@ WindowMsgHandledType ControlBarSystem( GameWindow *window, UnsignedInt msg,
 			Int controlID = control->winGetWindowId();
 			if( controlID == buttonCommunicator )
 			{
+#if defined(GENONLINE)
+				// GenOnline @feature arcticdolphin 01/12/2026 The button opens the Diplomacy tab of the in-game panel outside the campaign.
+				if (GenOnlineInGamePanelIsAvailable())
+					GenOnlineInGamePanelToggle(GENONLINE_PANEL_DIPLOMACY);
+				else
+#endif
 				ToggleDiplomacy(FALSE);
 			}
 			else if( controlID == beaconPlacementButtonID && TheGameLogic->isInMultiplayerGame() &&
@@ -464,7 +473,11 @@ WindowMsgHandledType ControlBarSystem( GameWindow *window, UnsignedInt msg,
 				{
 					GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_SET_BEACON_TEXT );
 					UnicodeString newText = GadgetTextEntryGetText( control );
+#if !defined(GENONLINE)
 					TheLanguageFilter->filterLine(newText);
+#else
+					// GenOnline @feature arcticdolphin 28/11/2026 Beacon text goes out as written and each receiver decides the filter.
+#endif
 					const WideChar * c = newText.str();
 					while ( c && *c )
 					{
@@ -486,9 +499,29 @@ WindowMsgHandledType ControlBarSystem( GameWindow *window, UnsignedInt msg,
 
 }
 
-extern void showReplayControls();
-extern void hideReplayControls();
-extern void toggleReplayControls();
+// ------------------------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------------------------
+void showReplayControls()
+{
+	if (TheInGameUI != nullptr)
+		TheInGameUI->showReplayControls();
+}
+
+// ------------------------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------------------------
+void hideReplayControls()
+{
+	if (TheInGameUI != nullptr)
+		TheInGameUI->hideReplayControls();
+}
+
+// ------------------------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------------------------
+void toggleReplayControls()
+{
+	if (TheInGameUI != nullptr)
+		TheInGameUI->toggleReplayControls();
+}
 
 //-------------------------------------------------------------------------------------------------
 /** Force the control bar to be shown */

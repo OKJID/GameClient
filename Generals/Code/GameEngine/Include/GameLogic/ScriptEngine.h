@@ -47,10 +47,6 @@ class Player;
 class PolygonTrigger;
 class ObjectTypes;
 
-#ifdef RTS_PROFILE_LEGACY
-#define SPECIAL_SCRIPT_PROFILING
-#endif
-
 // Slightly odd place to put breeze info, but the breeze info is
 // set by script, so it's as good a place as any.  john a.
 struct BreezeInfo
@@ -235,15 +231,13 @@ public:
 	void removeAllSequentialScripts(Object *obj);
 	void removeAllSequentialScripts(Team *team);
 
-	AsciiString getStats(Real *curTime, Real *script1Time, Real *script2Time);
-
 	virtual void newMap(  );	///< reset script engine for new map
 	virtual const ActionTemplate *getActionTemplate( Int ndx); ///< Get the template for a script action.
 	virtual const ConditionTemplate *getConditionTemplate( Int ndx); ///< Get the template for a script Condition.
-#if defined(GENERALS_ONLINE)
+#if defined(GENONLINE)
 	virtual void startEndGameTimer(bool bExtendForErrorMsg = false); ///< Starts the end game timer after a mission is won or lost.
 #else
-	virtual void startEndGameTimer(void); ///< Starts the end game timer after a mission is won or lost.
+	virtual void startEndGameTimer(); ///< Starts the end game timer after a mission is won or lost.
 #endif
 	Bool isGameEnding() { return m_endGameTimer >= 0;	}
 	virtual void startQuickEndGameTimer(); ///< Starts the quick end game timer after a campaign is won or lost.
@@ -312,6 +306,9 @@ public:
 	Bool isTimeFrozenScript();		///< Ask whether a script has frozen time or not
 	void doFreezeTime();
 	void doUnfreezeTime();
+
+	void friend_notifyLetterBoxActive(Bool active);
+	Bool isLetterBoxActive() const; ///< Ask whether the letterbox has been activated by a script; indicates an active cinematic
 
 	/// The following functions are used to update and query the debug window
 	Bool isTimeFrozenDebug();		///< Ask whether the debug window has requested a pause.
@@ -433,6 +430,7 @@ protected:
 	Int								m_numAttackInfo;
 	Int								m_endGameTimer;
 	Int								m_closeWindowTimer;
+	Bool							m_letterBoxActive; ///< A scripted letterbox sequence is running
 	Team							*m_callingTeam;					///< Team that is calling script, used for THIS_TEAM
 	Object						*m_callingObject;					///< Object that is calling script, used for THIS_OBJECT
 	Team							*m_conditionTeam;				///< Team that is being used to evaluate conditions, used for THIS_TEAM
@@ -482,15 +480,6 @@ protected:
 	Bool							m_ChooseVictimAlwaysUsesNormal;
 
 	Bool							m_shownMPLocalDefeatWindow;
-
-#ifdef SPECIAL_SCRIPT_PROFILING
-#ifdef DEBUG_LOGGING
-	double						m_numFrames;
-	double						m_totalUpdateTime;
-	double						m_maxUpdateTime;
-	double						m_curUpdateTime;
-#endif
-#endif
 
 };
 

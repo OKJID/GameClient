@@ -44,6 +44,8 @@
 #include "W3DDevice/GameClient/W3DScene.h"
 #include "Common/GameState.h"
 
+#include <Utility/algorithm_adapter.h>
+
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 // PUBLIC FUNCTIONS ///////////////////////////////////////////////////////////////////////////////
@@ -139,11 +141,11 @@ void W3DRopeDraw::tossSegments()
 //-------------------------------------------------------------------------------------------------
 void W3DRopeDraw::initRopeParms(Real length, Real width, const RGBColor& color, Real wobbleLen, Real wobbleAmp, Real wobbleRate)
 {
-	m_maxLen = max(1.0f, length);
+	m_maxLen = std::max(length, 1.0f);
 	m_curLen = 0.0f;
 	m_width = width;
 	m_color = color;
-	m_wobbleLen = min(m_maxLen, wobbleLen);
+	m_wobbleLen = std::min(wobbleLen, m_maxLen);
 	m_wobbleAmp = wobbleAmp;
 	m_wobbleRate = wobbleRate;
 	m_curZOffset = 0.0f;
@@ -201,6 +203,11 @@ void W3DRopeDraw::doDrawModule(const Matrix3D* transformMtx)
 		}
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The rope rates are per logic frame, so the rope advances once per logic frame.
+	if (WW3D::Get_Sync_Frame_Time() == 0)
+		return;
+#endif
 	m_curWobblePhase += m_wobbleRate;
 	if (m_curWobblePhase > 2*PI)
 		m_curWobblePhase -= 2*PI;

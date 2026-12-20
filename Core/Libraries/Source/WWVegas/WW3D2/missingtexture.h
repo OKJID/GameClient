@@ -19,6 +19,10 @@
 #pragma once
 
 #include "WWLib/always.h"
+#if defined(GGC_RENDER_BACKEND_BGFX)
+#include "texture.h"
+#include <vector>
+#endif
 
 struct IDirect3DTexture8;
 struct IDirect3DSurface8;
@@ -31,4 +35,7 @@ public:
 
 	static IDirect3DTexture8* _Get_Missing_Texture();		// Return a reference to missing texture
 	static IDirect3DSurface8* _Create_Missing_Surface();	// Create new surface which contain missing texture image
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	static void Build_CPU_Texture_Mips(std::vector<TextureBaseClass::TextureMipSnapshot> &mips);
+#endif
 };

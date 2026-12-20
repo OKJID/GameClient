@@ -35,7 +35,6 @@
 #include <stdlib.h>
 
 // USER INCLUDES //////////////////////////////////////////////////////////////
-#include "Lib/BaseType.h"
 #include "Common/GameUtility.h"
 #include "Common/GlobalData.h"
 #include "Common/PerfTimer.h"
@@ -46,10 +45,12 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/Color.h"
+#include "GameClient/Display.h"
 #include "GameClient/View.h"
 #include "W3DDevice/GameClient/HeightMap.h"
 #include "W3DDevice/GameClient/W3DScene.h"
 #include "W3DDevice/GameClient/W3DDynamicLight.h"
+#include "W3DDevice/GameClient/W3DDisplay.h"
 #include "W3DDevice/GameClient/W3DShadow.h"
 #include "W3DDevice/GameClient/W3DStatusCircle.h"
 #include "W3DDevice/GameClient/W3DCustomScene.h"
@@ -58,6 +59,7 @@
 #include "WW3D2/dx8renderer.h"
 #include "WW3D2/sortingrenderer.h"
 #include "WW3D2/dx8wrapper.h"
+#include "WW3D2/Renderer.h"
 #include "WW3D2/light.h"
 #include "WW3D2/matpass.h"
 #include "WW3D2/shader.h"
@@ -74,6 +76,14 @@ extern void PrepareShadows();
 extern void DoTrees(RenderInfoClass & rinfo);
 extern void DoShadows(RenderInfoClass & rinfo, Bool stencilPass);
 extern void DoParticles(RenderInfoClass & rinfo);
+
+#if defined(GGC_RENDER_BACKEND_BGFX)
+// TheSuperHackers @feature bobtista 17/06/2026 Defined in BgfxBackend. Fills dir3 with the clamped
+// toward-sun direction (z > 0) and returns the armed flag. Used here to keep only off-camera
+// casters whose shadow actually reaches the camera view. (MeshClass::Render uses the companion
+// GGC_GetBgfxSunShadowCullBox so those kept meshes are not re-dropped by the per-mesh cull.)
+extern "C" int GGC_GetBgfxSunShadowCullBox(float * center3, float * radius);
+#endif
 
 // No texturing, no zbuffer reading/writing, primary gradient, no
 // blending, no fogging - mostly for use in solid-colored opaque objects.
@@ -111,6 +121,9 @@ RTS3DScene::RTS3DScene()
 #else
 	m_shroudMaterialPass = NEW_REF(W3DShroudMaterialPassClass,());
 #endif
+	m_objectShroudMaterialPass = NEW_REF(W3DShroudMaterialPassClass,());
+	m_objectShroudMaterialPass->enableTransparentObjectPass(TRUE);
+	m_objectShroudMaterialPass->Enable_On_Translucent_Meshes(true);
 
 	m_maskMaterialPass = NEW_REF(W3DMaskMaterialPassClass,());
 	m_customPassMode = SCENE_PASS_DEFAULT;
@@ -216,6 +229,7 @@ RTS3DScene::~RTS3DScene()
 	REF_PTR_RELEASE(m_scratchLight);
 
 	REF_PTR_RELEASE(m_shroudMaterialPass);
+	REF_PTR_RELEASE(m_objectShroudMaterialPass);
 
 	REF_PTR_RELEASE(m_maskMaterialPass);
 
@@ -787,6 +801,11 @@ void RTS3DScene::renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, I
 			  if (!pDyna->isEnabled()) {
 				  continue;
 			  }
+			  // TheSuperHackers @feature bobtista 15/07/2026 Lights that illuminate through the
+			  // dedicated shadowed point-light path skip the light environment (see W3DDynamicLight).
+			  if (pDyna->getExcludeFromLightEnv()) {
+				  continue;
+			  }
 			  SphereClass lSph = pDyna->Get_Bounding_Sphere();
 			  if (pDyna->Get_Type() == LightClass::POINT && !Spheres_Intersect(sph, lSph)) {
 				  continue;
@@ -810,6 +829,23 @@ void RTS3DScene::renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, I
 				if (ss <= OBJECTSHROUD_CLEAR)
 				{
 					robj->Render(rinfo);
+					if (draw && draw->isKindOf(KINDOF_STRUCTURE) && Renderer::Requires_Delayed_Object_Shroud_Pass())
+					{
+						rinfo.Push_Override_Flags(RenderInfoClass::RINFO_OVERRIDE_ADDITIONAL_PASSES_ONLY);
+						rinfo.Push_Material_Pass(m_objectShroudMaterialPass);
+						robj->Render(rinfo);
+						rinfo.Pop_Material_Pass();
+						rinfo.Pop_Override_Flags();
+					}
+				}
+				else if (Renderer::Requires_Delayed_Object_Shroud_Pass())
+				{
+					robj->Render(rinfo);
+					rinfo.Push_Override_Flags(RenderInfoClass::RINFO_OVERRIDE_ADDITIONAL_PASSES_ONLY);
+					rinfo.Push_Material_Pass(m_objectShroudMaterialPass);
+					robj->Render(rinfo);
+					rinfo.Pop_Material_Pass();
+					rinfo.Pop_Override_Flags();
 				}
 				else
 				{
@@ -859,7 +895,7 @@ void RTS3DScene::Flush(RenderInfoClass & rinfo)
 #ifdef USE_NON_STENCIL_OCCLUSION
 	flushOccludedObjects(rinfo);
 #else
-	if (DX8Wrapper::Has_Stencil())
+	if (Renderer::Has_Stencil())
 		flushOccludedObjectsIntoStencil(rinfo);
 #endif
 
@@ -972,10 +1008,10 @@ void RTS3DScene::updatePlayerColorPasses()
 void RTS3DScene::Render(RenderInfoClass & rinfo)
 {
 	//USE_PERF_TIMER(NonTerrainRender)
-	DX8Wrapper::Set_Fog(FogEnabled, FogColor, FogStart, FogEnd);
+	Renderer::Set_Fog(FogEnabled, FogColor, FogStart, FogEnd);
 
 	//Override the behind building selection if it's not available on current hardware (needs stencil).
-	TheWritableGlobalData->m_enableBehindBuildingMarkers = TheWritableGlobalData->m_enableBehindBuildingMarkers && DX8Wrapper::Has_Stencil();
+	TheWritableGlobalData->m_enableBehindBuildingMarkers = TheWritableGlobalData->m_enableBehindBuildingMarkers && Renderer::Has_Stencil();
 
 	if (Get_Extra_Pass_Polygon_Mode() == EXTRA_PASS_DISABLE)
 	{
@@ -992,8 +1028,8 @@ void RTS3DScene::Render(RenderInfoClass & rinfo)
 			//a projected alpha texture which will later be used to determine where
 			//wireframe should be visible.
 			///@todo: Clearing to black may not be needed if the scene already did the clear.
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE,D3DCOLORWRITEENABLE_ALPHA);
-			DX8Wrapper::Set_DX8_Render_State (D3DRS_ZBIAS, 0);
+			Renderer::Set_Color_Write_Mask(RenderColorWrite_Alpha);
+			Renderer::Set_Z_Bias(0);
 			//Since all objects will be rendered with same material, disable resetting until all are done.
 			m_maskMaterialPass->setAllowUninstall(FALSE);
 
@@ -1002,7 +1038,7 @@ void RTS3DScene::Render(RenderInfoClass & rinfo)
 			m_maskMaterialPass->setAllowUninstall(TRUE);
 			m_maskMaterialPass->UnInstall_Materials();
 
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE,D3DCOLORWRITEENABLE_BLUE|D3DCOLORWRITEENABLE_GREEN|D3DCOLORWRITEENABLE_RED);
+			Renderer::Set_Color_Write_Mask(RenderColorWrite_RGB);
 
 			ShaderClass::Invalidate();
 		}
@@ -1016,9 +1052,9 @@ void RTS3DScene::Render(RenderInfoClass & rinfo)
 			//a projected alpha texture which will later be used to determine where
 			//wireframe should be visible.
 			///@todo: Clearing to black may not be needed if the scene already did the clear.
-			DX8Wrapper::Clear(true, false, Vector3(0.0f,0.0f,0.0f),1.0f);	// Clear color but not z
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE,D3DCOLORWRITEENABLE_ALPHA);
-			DX8Wrapper::Set_DX8_Render_State (D3DRS_ZBIAS, 0);
+			Renderer::Clear(true, false, Vector3(0.0f,0.0f,0.0f),1.0f);	// Clear color but not z
+			Renderer::Set_Color_Write_Mask(RenderColorWrite_Alpha);
+			Renderer::Set_Z_Bias(0);
 
 			//We're only filling the z-buffer so ignore normal textures and state changes to speed things up.
 			m_customPassMode = SCENE_PASS_ALPHA_MASK;
@@ -1030,10 +1066,10 @@ void RTS3DScene::Render(RenderInfoClass & rinfo)
 			m_maskMaterialPass->setAllowUninstall(TRUE);
 			m_maskMaterialPass->UnInstall_Materials();
 
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE,D3DCOLORWRITEENABLE_BLUE|D3DCOLORWRITEENABLE_GREEN|D3DCOLORWRITEENABLE_RED);
+			Renderer::Set_Color_Write_Mask(RenderColorWrite_RGB);
 			WW3D::Enable_Coloring(0xff008000);
 			WW3D::Enable_Texturing(false);
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE,D3DFILL_WIREFRAME);
+			Renderer::Set_Fill_Mode(RenderFillMode_Wireframe);
 
 			//Move maximum z-buffer value in a little to shift all z-values closer
 			//and thus forcing line to appear on top of previous pass.
@@ -1045,7 +1081,7 @@ void RTS3DScene::Render(RenderInfoClass & rinfo)
 //			DX8Wrapper::Set_DX8_Render_State (D3DRS_ZBIAS, 4);
 			Customized_Render(rinfo);	//render wireframe where z-test passes
 			Flush(rinfo);
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE,D3DFILL_SOLID);
+			Renderer::Set_Fill_Mode(RenderFillMode_Solid);
 
 			rinfo.Camera.Set_Zbuffer_Range(nearZ, farZ);
 			rinfo.Camera.Apply();
@@ -1061,32 +1097,32 @@ void RTS3DScene::Render(RenderInfoClass & rinfo)
 			//old W3D custom rendering code.
 
 			//Disable writes to color buffer to save memory bandwidth - we only need Z.
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE,0);
-			DX8Wrapper::Set_DX8_Render_State (D3DRS_ZBIAS, 0);
+			Renderer::Set_Color_Write_Mask(RenderColorWrite_None);
+			Renderer::Set_Z_Bias(0);
 			Customized_Render(rinfo);
 			Flush(rinfo);
 			//Re-enable writes to color buffer.
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE,D3DCOLORWRITEENABLE_BLUE|D3DCOLORWRITEENABLE_GREEN|D3DCOLORWRITEENABLE_RED);
+			Renderer::Set_Color_Write_Mask(RenderColorWrite_RGB);
 
 			switch (Get_Extra_Pass_Polygon_Mode()) {
 			case EXTRA_PASS_LINE:
 				WW3D::Enable_Texturing(false);
-				DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE,D3DFILL_WIREFRAME);
-				DX8Wrapper::Set_DX8_Render_State (D3DRS_ZBIAS, 7);
+				Renderer::Set_Fill_Mode(RenderFillMode_Wireframe);
+				Renderer::Set_Z_Bias(7);
 				Customized_Render(rinfo);
 				break;
 			case EXTRA_PASS_CLEAR_LINE:
-				DX8Wrapper::Clear(true, false, Vector3(0.0f,0.0f,0.0f), 0.0f);	// Clear color but not z
+				Renderer::Clear(true, false, Vector3(0.0f,0.0f,0.0f), 0.0f);	// Clear color but not z
 				WW3D::Enable_Texturing(false);
 				WW3D::Enable_Coloring(0xff008000);
-				DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE,D3DFILL_WIREFRAME);
-				DX8Wrapper::Set_DX8_Render_State (D3DRS_ZBIAS, 7);
+				Renderer::Set_Fill_Mode(RenderFillMode_Wireframe);
+				Renderer::Set_Z_Bias(7);
 				Customized_Render(rinfo);
 				break;
 			}
 			Flush(rinfo);
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE,D3DFILL_SOLID);
-			DX8Wrapper::Set_DX8_Render_State (D3DRS_ZBIAS, 0);
+			Renderer::Set_Fill_Mode(RenderFillMode_Solid);
+			Renderer::Set_Z_Bias(0);
 			WW3D::Enable_Texturing(old_enable);
 			WW3D::Enable_Coloring(0);
 			ShaderClass::Invalidate();
@@ -1193,6 +1229,52 @@ void RTS3DScene::Customized_Render( RenderInfoClass &rinfo )
 		}
 	}
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// TheSuperHackers @feature bobtista 18/06/2026 Render off-camera sun-shadow casters here:
+	// the color view GPU-clips them (no visible pixels) but the shadow-map piggyback still
+	// fans them into the sun shadow map, so their ground shadows stay in the visible footprint.
+	if (!ShaderClass::Is_Backface_Culling_Inverted() &&
+		Get_Extra_Pass_Polygon_Mode() == EXTRA_PASS_DISABLE)
+	{
+		float shCullC[3] = { 0.0f, 0.0f, 0.0f };
+		float shCullR = 0.0f;
+		if (GGC_GetBgfxSunShadowCullBox(shCullC, &shCullR) != 0 && shCullR > 0.0f)
+		{
+			RefRenderObjListIterator castIt(&RenderList);
+			for (castIt.First(); !castIt.Is_Done(); castIt.Next())
+			{
+				RenderObjClass *crobj = castIt.Peek_Obj();
+				if (crobj->Class_ID() == RenderObjClass::CLASSID_TILEMAP)
+				{
+					continue;
+				}
+				DrawableInfo *cdi = (DrawableInfo *)crobj->Get_User_Data();
+				Drawable *cdraw = cdi ? cdi->m_drawable : nullptr;
+				if (cdraw == nullptr
+					|| cdraw->isDrawableEffectivelyHidden()
+					|| cdraw->getFullyObscuredByShroud())
+				{
+					continue;
+				}
+				const SphereClass &cbs = crobj->Get_Bounding_Sphere();
+				if (!rinfo.Camera.Cull_Sphere(cbs))
+				{
+					continue;
+				}
+				const float sdx = cbs.Center.X - shCullC[0];
+				const float sdy = cbs.Center.Y - shCullC[1];
+				const float sdz = cbs.Center.Z - shCullC[2];
+				const float sreach = shCullR + cbs.Radius;
+				if ((sdx * sdx + sdy * sdy + sdz * sdz) > sreach * sreach)
+				{
+					continue;
+				}
+				crobj->Render(rinfo);
+			}
+		}
+	}
+#endif
+
 	//Tell shadow manager to render shadows at the end of this frame
 	//Don't draw shadows if there is no terrain present.
 	if (TheW3DShadowManager && terrainObject && !ShaderClass::Is_Backface_Culling_Inverted() &&
@@ -1263,80 +1345,144 @@ void renderStenciledPlayerColor( UnsignedInt color, UnsignedInt stencilRef, Bool
     v[2].color = color;
     v[3].color = color;
 
-	DX8Wrapper::Set_Shader(PlayerColorShader);
+	Renderer::Set_Shader(PlayerColorShader);
 	VertexMaterialClass *vmat=VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
-	DX8Wrapper::Set_Material(vmat);
+	Renderer::Set_Material(vmat);
 	REF_PTR_RELEASE(vmat);
-	DX8Wrapper::Apply_Render_State_Changes();	//force update all render states
+	Renderer::Apply_Render_State_Changes();	//force update all render states
 
 	LPDIRECT3DDEVICE8 m_pDev=DX8Wrapper::_Get_D3D_Device8();
 
-	if (!m_pDev)
+	if (!m_pDev && !Renderer::Has_Shader_Pipeline())
 		return;	//need device to render anything.
 
 	//draw polygons like this is very inefficient but for only 2 triangles, it's
 	//not worth bothering with index/vertex buffers.
-	m_pDev->SetVertexShader(D3DFVF_XYZRHW | D3DFVF_DIFFUSE);
+	Renderer::Set_Vertex_Shader(D3DFVF_XYZRHW | D3DFVF_DIFFUSE);
 
 	// Set stencil states
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILENABLE, TRUE );
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZENABLE, TRUE );
+	Renderer::Set_Stencil_Enable(true);
+	Renderer::Set_Depth_Test_Enable(true);
 	DWORD	oldColorWriteEnable=0x12345678;
 	if (clear)
 	{
 		//we want to clear the stencil buffer to some known value wherever a player index is stored
 		Int occludedMask=TheW3DShadowManager->getStencilShadowMask();
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILREF,      0x80808080 );
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILMASK,     occludedMask );	//isolate bits containing occluder|playerIndex
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILWRITEMASK,0xffffffff );
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFUNC,  D3DCMP_LESS );	//only draw to pixels that match the reference value
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILZFAIL, D3DSTENCILOP_REPLACE );
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILPASS,  D3DSTENCILOP_REPLACE );	//pixels which had occluded player colors, get MSB set.
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFAIL,  D3DSTENCILOP_ZERO );	//pixels which had no occluded player colors are cleared.
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_NEVER  );	//fail all access to the frame buffer to improve memory bandwidth
+		Renderer::Set_Stencil_Ref(0x80808080);
+		Renderer::Set_Stencil_Mask(occludedMask);	//isolate bits containing occluder|playerIndex
+		Renderer::Set_Stencil_Write_Mask(0xffffffff);
+		Renderer::Set_Stencil_Compare(RenderCompare_Less);	//only draw to pixels that match the reference value
+		Renderer::Set_Stencil_ZFail_Op(RenderStencilOp_Replace);
+		Renderer::Set_Stencil_Pass_Op(RenderStencilOp_Replace);	//pixels which had occluded player colors, get MSB set.
+		Renderer::Set_Stencil_Fail_Op(RenderStencilOp_Zero);	//pixels which had no occluded player colors are cleared.
+		Renderer::Set_Depth_Compare(RenderCompare_Never);	//fail all access to the frame buffer to improve memory bandwidth
 
 		//disable writes to color buffer
-		if (DX8Wrapper::Get_Current_Caps()->Get_DX8_Caps().PrimitiveMiscCaps & D3DPMISCCAPS_COLORWRITEENABLE)
+		if (Renderer::Supports_Color_Write_Mask())
 		{
-			DX8Wrapper::_Get_D3D_Device8()->GetRenderState(D3DRS_COLORWRITEENABLE, &oldColorWriteEnable);
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE,0);
+			oldColorWriteEnable = Renderer::Get_Color_Write_Mask();
+			Renderer::Set_Color_Write_Mask(RenderColorWrite_None);
 		}
 		else
 		{
 			//device does not support disabling writes to color buffer so fake it through alpha blending
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHABLENDENABLE, TRUE);
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_ZERO );
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND, D3DBLEND_ONE );
+			Renderer::Set_Alpha_Blend_Enable(true);
+			Renderer::Set_Blend_Factors(RenderBlend_Zero, RenderBlend_One);
 		}
 	}
 	else
 	{
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILREF,      stencilRef );
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILMASK,     0xffffffff );
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILWRITEMASK,0xffffffff );
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFUNC,  D3DCMP_EQUAL );
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP );
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILPASS,  D3DSTENCILOP_KEEP );
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFAIL,  D3DSTENCILOP_KEEP );
+		Renderer::Set_Stencil_Ref(stencilRef);
+		Renderer::Set_Stencil_Mask(0xffffffff);
+		Renderer::Set_Stencil_Write_Mask(0xffffffff);
+		Renderer::Set_Stencil_Compare(RenderCompare_Equal);
+		Renderer::Set_Stencil_ZFail_Op(RenderStencilOp_Keep);
+		Renderer::Set_Stencil_Pass_Op(RenderStencilOp_Keep);
+		Renderer::Set_Stencil_Fail_Op(RenderStencilOp_Keep);
 
 		//Make occluded pixels transparent
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHABLENDENABLE, TRUE);
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA );
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA );
+		Renderer::Set_Alpha_Blend_Enable(true);
+		Renderer::Set_Blend_Factors(RenderBlend_SrcAlpha, RenderBlend_InvSrcAlpha);
 	}
 
-	if (DX8Wrapper::_Is_Triangle_Draw_Enabled())
-		m_pDev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, v, sizeof(_TRANSLITVERTEX));
+	if (Renderer::Is_Triangle_Draw_Enabled())
+	{
+		if (Renderer::Has_Shader_Pipeline())
+		{
+			Renderer::Begin_Effect_Overlay();
+
+			Matrix4x4 view,proj;
+			Matrix4x4 identity(true);
+
+			Renderer::Get_Transform(RenderTransform_View,view);
+			Renderer::Get_Transform(RenderTransform_Projection,proj);
+			Renderer::Set_World_Identity();
+			Renderer::Set_View_Identity();
+			Renderer::Set_Transform(RenderTransform_Projection,identity);
+
+			const Real displayHalfWidth = (Real)TheDisplay->getWidth() * 0.5f;
+			const Real displayHalfHeight = (Real)TheDisplay->getHeight() * -0.5f;
+
+			DynamicVBAccessClass vb(BUFFER_TYPE_DYNAMIC_DX8,dynamic_fvf_type,4);
+			{
+				DynamicVBAccessClass::WriteLockClass lock(&vb);
+				VertexFormatXYZNDUV2 *verts=lock.Get_Formatted_Vertex_Array();
+				if (verts != nullptr)
+				{
+					for (Int i=0; i<4; i++)
+					{
+						verts[i].x=(v[i].p.X / displayHalfWidth) - 1.0f;
+						verts[i].y=(v[i].p.Y / displayHalfHeight) + 1.0f;
+						verts[i].z=0.0f;
+						verts[i].nx=0.0f;
+						verts[i].ny=0.0f;
+						verts[i].nz=1.0f;
+						verts[i].diffuse=v[i].color;
+						verts[i].u1=0.0f;
+						verts[i].v1=0.0f;
+						verts[i].u2=0.0f;
+						verts[i].v2=0.0f;
+					}
+				}
+			}
+
+			DynamicIBAccessClass ib(BUFFER_TYPE_DYNAMIC_DX8,6);
+			{
+				DynamicIBAccessClass::WriteLockClass lock(&ib);
+				unsigned short *indices=lock.Get_Index_Array();
+				if (indices != nullptr)
+				{
+					indices[0]=0;
+					indices[1]=1;
+					indices[2]=2;
+					indices[3]=2;
+					indices[4]=1;
+					indices[5]=3;
+				}
+			}
+
+			Renderer::Set_Vertex_Buffer(vb);
+			Renderer::Set_Index_Buffer(ib,0);
+			Renderer::Draw_Triangles(0,2,0,4);
+			Renderer::Set_Transform(RenderTransform_View,view);
+			Renderer::Set_Transform(RenderTransform_Projection,proj);
+
+			Renderer::End_Effect_Overlay();
+		}
+		else
+		{
+			m_pDev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, v, sizeof(_TRANSLITVERTEX));
+		}
+	}
 
 	// turn off the stencil buffer
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILENABLE, FALSE );
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHABLENDENABLE, FALSE);	//restore shader state
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_ONE );
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND, D3DBLEND_ZERO );
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_ALWAYS);
+	Renderer::Set_Stencil_Enable(false);
+	Renderer::Set_Alpha_Blend_Enable(false);	//restore shader state
+	Renderer::Set_Blend_Factors(RenderBlend_One, RenderBlend_Zero);
+	Renderer::Set_Depth_Compare(RenderCompare_Always);
 
 	if (oldColorWriteEnable != 0x12345678)
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE,oldColorWriteEnable);
+		Renderer::Set_Color_Write_Mask(oldColorWriteEnable);
 
 }
 
@@ -1392,16 +1538,16 @@ void RTS3DScene::flushOccludedObjectsIntoStencil(RenderInfoClass & rinfo)
 			lastPlayerObject[index]++;	//increment to next object
 		}
 
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILENABLE, TRUE );
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_ZENABLE, TRUE );
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILMASK, 0xffffffff);
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILWRITEMASK, 0xffffffff);
+		Renderer::Set_Stencil_Enable(true);
+		Renderer::Set_Depth_Test_Enable(true);
+		Renderer::Set_Stencil_Mask(0xffffffff);
+		Renderer::Set_Stencil_Write_Mask(0xffffffff);
 		//Always store player index into stencil unless it is occluded by another
 		//player's potentially occluded objects.
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFUNC,  D3DCMP_ALWAYS );
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP );
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFAIL,  D3DSTENCILOP_KEEP );
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILPASS,  D3DSTENCILOP_REPLACE );
+		Renderer::Set_Stencil_Compare(RenderCompare_Always);
+		Renderer::Set_Stencil_ZFail_Op(RenderStencilOp_Keep);
+		Renderer::Set_Stencil_Fail_Op(RenderStencilOp_Keep);
+		Renderer::Set_Stencil_Pass_Op(RenderStencilOp_Replace);
 
 		//Find out which player indices are actually used and remap them to
 		//a color index.  Render all objects using the same color index at once.
@@ -1431,7 +1577,7 @@ void RTS3DScene::flushOccludedObjectsIntoStencil(RenderInfoClass & rinfo)
 				Int thisPlayerColorIndex=playerColorIndex[k];
 
 				//Store this object's color index into bits 3-6 of stencil buffer
-				DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILREF, thisPlayerColorIndex<<3);
+				Renderer::Set_Stencil_Ref(thisPlayerColorIndex<<3);
 
 				//Render all of this player's objects for which we care when they are occluded.
 				RenderObjClass **renderList=&playerObjects[k][0];
@@ -1444,13 +1590,13 @@ void RTS3DScene::flushOccludedObjectsIntoStencil(RenderInfoClass & rinfo)
 						TheDX8MeshRenderer.Flush();	//render all the submitted meshes using current stencil function
 						SHD_FLUSH;
 						//Disable writing to color buffer since translucent objects are rendered at end of frame.
-						DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFUNC,  D3DCMP_NEVER );	//never allow frame buffer writes.
-						DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFAIL,  D3DSTENCILOP_REPLACE );	//always replace existing stencil value
+						Renderer::Set_Stencil_Compare(RenderCompare_Never);	//never allow frame buffer writes.
+						Renderer::Set_Stencil_Fail_Op(RenderStencilOp_Replace);	//always replace existing stencil value
 						renderOneObject(rinfo, (*renderList), localPlayerIndex);
 						TheDX8MeshRenderer.Flush();	//render all the submitted meshes using current stencil function
 						SHD_FLUSH;
-						DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFAIL,  D3DSTENCILOP_KEEP );
-						DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFUNC,  D3DCMP_ALWAYS );
+						Renderer::Set_Stencil_Fail_Op(RenderStencilOp_Keep);
+						Renderer::Set_Stencil_Compare(RenderCompare_Always);
 					}
 					else
 					{
@@ -1465,7 +1611,7 @@ void RTS3DScene::flushOccludedObjectsIntoStencil(RenderInfoClass & rinfo)
 		//Stencil buffer is now filled with color indices of potentially occluded objects.  We now draw
 		//non-occluder or occludee objects such as small rocks, shrubs, etc. which we don't care about
 		//but need to render here so that they don't interfere with building occlusion.
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILENABLE, FALSE );	//these objects are not stored in stencil
+		Renderer::Set_Stencil_Enable(false);	//these objects are not stored in stencil
 		RenderObjClass **nonOccluderOrOccludeeList=m_nonOccludersOrOccludees;
 		for (k=0; k<m_numNonOccluderOrOccludee; k++)
 		{
@@ -1476,15 +1622,15 @@ void RTS3DScene::flushOccludedObjectsIntoStencil(RenderInfoClass & rinfo)
 
 		//Stencil buffer is now filled with color indices of potentially occluded objects.  We now draw
 		//occluder objects so they cover up and modify stencil MSB wherever they are in front of other objects.
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILENABLE, TRUE );
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_ZENABLE, TRUE );
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILREF, 0xffffffff);
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILMASK, 0xffffffff);	//isolate lowest player color
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILWRITEMASK, 0x80);	//only write to MSB
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFUNC,  D3DCMP_ALWAYS );	//check if player colors stored in pixel
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP );
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFAIL,  D3DSTENCILOP_KEEP );
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILPASS,  D3DSTENCILOP_REPLACE );
+		Renderer::Set_Stencil_Enable(true);
+		Renderer::Set_Depth_Test_Enable(true);
+		Renderer::Set_Stencil_Ref(0xffffffff);
+		Renderer::Set_Stencil_Mask(0xffffffff);	//isolate lowest player color
+		Renderer::Set_Stencil_Write_Mask(0x80);	//only write to MSB
+		Renderer::Set_Stencil_Compare(RenderCompare_Always);	//check if player colors stored in pixel
+		Renderer::Set_Stencil_ZFail_Op(RenderStencilOp_Keep);
+		Renderer::Set_Stencil_Fail_Op(RenderStencilOp_Keep);
+		Renderer::Set_Stencil_Pass_Op(RenderStencilOp_Replace);
 
 		//Render all potential occluders on top of already rendered potential occludees.
 		RenderObjClass **occluderList=m_potentialOccluders;
@@ -1519,7 +1665,7 @@ void RTS3DScene::flushOccludedObjectsIntoStencil(RenderInfoClass & rinfo)
 			TheW3DShadowManager->setStencilShadowMask(0x80808080);	//msb indicates occluded player pixels so ignore it when filling screen with shadow
 		}
 
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILENABLE, FALSE );
+		Renderer::Set_Stencil_Enable(false);
 	}
 	else
 	if (m_numNonOccluderOrOccludee || m_numPotentialOccluders || m_numPotentialOccludees)
@@ -1560,7 +1706,12 @@ void RTS3DScene::flushOccludedObjectsIntoStencil(RenderInfoClass & rinfo)
 	//Reset scene ambient because we sometimes mess around with it to make objects
 	//glow, etc. when processing drawables.  This is a good place to do it because this
 	//function gets called right after we flush regular render objects.
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// GenOnline @bugfix bobtista 13/12/2026 The legacy render state cache is never written on bgfx and would drop a black ambient.
+	Renderer::Set_Ambient(this->Get_Ambient_Light());
+#else
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_AMBIENT,DX8Wrapper::Convert_Color(this->Get_Ambient_Light(),0.0f));
+#endif
 }
 
 /*Version which does not require stencil buffer*/
@@ -1575,18 +1726,18 @@ void RTS3DScene::flushOccludedObjects(RenderInfoClass & rinfo)
 	{
 		const Int localPlayerIndex = rts::getObservedOrLocalPlayerIndex_Safe();
 
-		if (DX8Wrapper::Has_Stencil())	//just in case we have shadows, disable them over occluded pixels.
+		if (Renderer::Has_Stencil())	//just in case we have shadows, disable them over occluded pixels.
 		{
 			//Set all stencil pixels of potentially occluded objects to 128.
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILENABLE, TRUE );
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_ZENABLE, TRUE );
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILREF,      128 );
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILMASK,     0xffffffff );
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILWRITEMASK,0xffffffff );
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP );
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFAIL,  D3DSTENCILOP_KEEP );
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILPASS,  D3DSTENCILOP_REPLACE );
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFUNC,  D3DCMP_ALWAYS );
+			Renderer::Set_Stencil_Enable(true);
+			Renderer::Set_Depth_Test_Enable(true);
+			Renderer::Set_Stencil_Ref(128);
+			Renderer::Set_Stencil_Mask(0xffffffff);
+			Renderer::Set_Stencil_Write_Mask(0xffffffff);
+			Renderer::Set_Stencil_ZFail_Op(RenderStencilOp_Keep);
+			Renderer::Set_Stencil_Fail_Op(RenderStencilOp_Keep);
+			Renderer::Set_Stencil_Pass_Op(RenderStencilOp_Replace);
+			Renderer::Set_Stencil_Compare(RenderCompare_Always);
 		}
 
 		//First draw all the solid colored models
@@ -1614,8 +1765,8 @@ void RTS3DScene::flushOccludedObjects(RenderInfoClass & rinfo)
 		//Now draw the normal models so they cover up the colored models on any pixels that
 		//Normal models will clear stencil value from 128 back to 0 where the object pixels are
 		//not occluded but will leave  128 in stencil where still occluded.
-		if (DX8Wrapper::Has_Stencil())
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILREF,      0 );
+		if (Renderer::Has_Stencil())
+			Renderer::Set_Stencil_Ref(0);
 
 		for (i=0; i<m_occludedObjectsCount; i++)
 		{
@@ -1626,14 +1777,19 @@ void RTS3DScene::flushOccludedObjects(RenderInfoClass & rinfo)
 		//Flush all the submitted translucent objects.
 		TheDX8MeshRenderer.Flush();
 		m_occludedObjectsCount = 0;
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILENABLE, FALSE );
+		Renderer::Set_Stencil_Enable(false);
 		TheW3DShadowManager->setStencilShadowMask(0x80808080);	//upper MSB always contains flag indicating occluded player color.
 	}
 
 	//Reset scene ambient because we sometimes mess around with it to make objects
 	//glow, etc. when processing drawables.  This is a good place to do it because this
 	//function gets called right after we flush regular render objects.
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// GenOnline @bugfix bobtista 13/12/2026 The legacy render state cache is never written on bgfx and would drop a black ambient.
+	Renderer::Set_Ambient(this->Get_Ambient_Light());
+#else
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_AMBIENT,DX8Wrapper::Convert_Color(this->Get_Ambient_Light(),0.0f));
+#endif
 }
 
 void RTS3DScene::flushTranslucentObjects(RenderInfoClass & rinfo)
@@ -1665,31 +1821,13 @@ void RTS3DScene::flushTranslucentObjects(RenderInfoClass & rinfo)
 	//Reset scene ambient because we sometimes mess around with it to make objects
 	//glow, etc. when processing drawables.  This is a good place to do it because this
 	//function gets called right after we flush regular render objects.
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// GenOnline @bugfix bobtista 13/12/2026 The legacy render state cache is never written on bgfx and would drop a black ambient.
+	Renderer::Set_Ambient(this->Get_Ambient_Light());
+#else
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_AMBIENT,DX8Wrapper::Convert_Color(this->Get_Ambient_Light(),0.0f));
+#endif
 }
-
-//=============================================================================
-// RTS3DScene::createLightsIterator
-//=============================================================================
-/** Returns an iterator of the lights in the scene. */
-//=============================================================================
-RefRenderObjListIterator * RTS3DScene::createLightsIterator()
-{
-	RefRenderObjListIterator * it = NEW RefRenderObjListIterator(&LightList);	// poolify
-	return it;
-}
-
-
-//=============================================================================
-// RTS3DScene::destroyLightsIterator
-//=============================================================================
-/** Destroys the iterator returned by createLightsIterator. */
-//=============================================================================
-void RTS3DScene::destroyLightsIterator(RefRenderObjListIterator * it)
-{
-	delete it;
-}
-
 
 //=============================================================================
 // RTS3DScene::addDynamicLight
@@ -1715,6 +1853,14 @@ W3DDynamicLight * RTS3DScene::getADynamicLight()
 	{
 		pLight = (W3DDynamicLight*)dynaLightIt.Peek_Obj();
 		if (!pLight->isEnabled()) {
+			// TheSuperHackers @bugfix bobtista 17/07/2026 Reset the shadow-related fields on
+			// recycle. The nuke/beam shadow producers set them but other claimants (police
+			// coplight, searchlights) only fill color/position, so a recycled ex-shadow light
+			// stayed excluded from every light environment and competed for a shadow slot.
+			pLight->setCastsShadows(false);
+			pLight->setExcludeFromLightEnv(false);
+			pLight->setShadowBias(0.0f);
+			pLight->setShadowStrength(0.0f);
 			pLight->setEnabled(true);
 			return(pLight);
 		}
@@ -1725,6 +1871,184 @@ W3DDynamicLight * RTS3DScene::getADynamicLight()
 	pLight->setEnabled(true);
 	return(pLight);
 }
+
+//=============================================================================
+// RTS3DScene::getStrongestShadowCastingDynamicLight
+//=============================================================================
+// TheSuperHackers @feature bobtista 23/06/2026 Returns the brightest enabled CastsShadows
+// dynamic light (by current diffuse magnitude), or NULL. Drives the single point-shadow map.
+//=============================================================================
+W3DDynamicLight * RTS3DScene::getStrongestShadowCastingDynamicLight(const W3DDynamicLight *exclude)
+{
+	W3DDynamicLight *best = NULL;
+	Real bestMag = 0.0f;
+	RefRenderObjListIterator dynaLightIt(&m_dynamicLightList);
+	for (dynaLightIt.First(); !dynaLightIt.Is_Done(); dynaLightIt.Next())
+	{
+		W3DDynamicLight *light = (W3DDynamicLight *)dynaLightIt.Peek_Obj();
+		if (light == NULL || light == exclude || !light->isEnabled() || !light->getCastsShadows())
+		{
+			continue;
+		}
+		Vector3 diffuse;
+		light->Get_Diffuse(&diffuse);
+		const Real mag = diffuse.X + diffuse.Y + diffuse.Z;
+		if (mag > bestMag)
+		{
+			bestMag = mag;
+			best = light;
+		}
+	}
+	return best;
+}
+
+#if defined(GGC_RENDER_BACKEND_BGFX)
+// TheSuperHackers @feature bobtista 23/06/2026 Engine accessor mirroring the GGC_GetBgfx* family:
+// the bgfx backend (Core) calls this to find the strongest shadow-casting dynamic light in the live
+// scene so it can render a perspective shadow map from that light's POV. Fills outPosRange with the
+// light's world position (xyz) and far-attenuation range (w), and outDiffuseBias with its current
+// diffuse magnitude (x) and shadow bias (y). Returns 1 when an active caster light exists, 0 otherwise.
+// TheSuperHackers @bugfix bobtista 15/07/2026 The persistent tracking light (particle-cannon
+// beam) always owns the primary slot when it is an active caster. Picking purely by brightness
+// let a transient flash pulse steal the slot for its 8-frame life, flickering the beam's cast
+// shadows every flash.
+static W3DDynamicLight * ggcGetPrimaryPointShadowLight(RTS3DScene *scene)
+{
+	W3DDisplay *display = static_cast<W3DDisplay *>(TheDisplay);
+	if (display != NULL)
+	{
+		W3DDynamicLight *tracking = display->getTrackingLight();
+		if (tracking != NULL && tracking->isEnabled() && tracking->getCastsShadows())
+		{
+			return tracking;
+		}
+	}
+	return scene->getStrongestShadowCastingDynamicLight();
+}
+
+// TheSuperHackers @tweak bobtista 09/08/2026 outIsTrackingLight reports whether the light is the
+// persistent particle-cannon tracking light rather than a transient blast light, so the backend can
+// keep the beam's hand-tuned scene dim while scaling a nuke's dim to the size of its own light.
+extern "C" int GGC_GetBgfxPointShadowLight(float * outPosRange, float * outDiffuseBias, float * outShadowStrength,
+	int * outIsTrackingLight)
+{
+	if (outIsTrackingLight != NULL)
+	{
+		*outIsTrackingLight = 0;
+	}
+	RTS3DScene *scene = W3DDisplay::m_3DScene;
+	if (scene == NULL)
+	{
+		return 0;
+	}
+	W3DDynamicLight *light = ggcGetPrimaryPointShadowLight(scene);
+	if (light == NULL)
+	{
+		return 0;
+	}
+	if (outIsTrackingLight != NULL)
+	{
+		W3DDisplay *display = static_cast<W3DDisplay *>(TheDisplay);
+		*outIsTrackingLight = (display != NULL && display->isTrackingLight(light)) ? 1 : 0;
+	}
+
+	const Vector3 pos = light->Get_Position();
+	double farStart = 0.0;
+	double farEnd = 0.0;
+	light->Get_Far_Attenuation_Range(farStart, farEnd);
+	Vector3 diffuse;
+	light->Get_Diffuse(&diffuse);
+
+	if (outPosRange != NULL)
+	{
+		outPosRange[0] = pos.X;
+		outPosRange[1] = pos.Y;
+		outPosRange[2] = pos.Z;
+		outPosRange[3] = static_cast<float>(farEnd);
+	}
+	// outDiffuseBias: rgb = the light's current diffuse colour (drives the dedicated
+	// shadowed point-light term in fs_uber), w = shadow depth bias.
+	if (outDiffuseBias != NULL)
+	{
+		outDiffuseBias[0] = diffuse.X;
+		outDiffuseBias[1] = diffuse.Y;
+		outDiffuseBias[2] = diffuse.Z;
+		outDiffuseBias[3] = light->getShadowBias();
+	}
+	// Per-light shadow strength: 0 = glow only (no shadow map), >0 = casts a shadow that darkens
+	// occluded surfaces by that amount. Lets a nuke shadow and a particle-cannon glow coexist.
+	if (outShadowStrength != NULL)
+	{
+		*outShadowStrength = light->getShadowStrength();
+	}
+	return 1;
+}
+
+// TheSuperHackers @feature bobtista 14/07/2026 Second-strongest shadow-casting dynamic light for
+// the second point-shadow slot: transient lightning-flash pulses cast their own brief shadow
+// while the beam's primary shadow stays put. Same output layout as GGC_GetBgfxPointShadowLight.
+extern "C" int GGC_GetBgfxPointShadowLight2(float * outPosRange, float * outDiffuseBias, float * outShadowStrength)
+{
+	RTS3DScene *scene = W3DDisplay::m_3DScene;
+	if (scene == NULL)
+	{
+		return 0;
+	}
+	W3DDynamicLight *first = ggcGetPrimaryPointShadowLight(scene);
+	if (first == NULL)
+	{
+		return 0;
+	}
+	// TheSuperHackers @bugfix bobtista 16/07/2026 Reserve the two shadow slots for the persistent
+	// beam tracking lights so both cannons cast stable shadows simultaneously (no snap/promotion).
+	// A transient flash pulse only takes slot 2 when there is no second beam - otherwise a pulse
+	// brighter than the second beam would displace it for a frame, snapping that shadow's
+	// direction and reading as glitching.
+	W3DDisplay *display = static_cast<W3DDisplay *>(TheDisplay);
+	W3DDynamicLight *light = (display != NULL) ? display->getTrackingLight(first) : NULL;
+	if (light == NULL)
+	{
+		light = scene->getStrongestShadowCastingDynamicLight(first);
+	}
+	if (light == NULL)
+	{
+		return 0;
+	}
+
+	const Vector3 pos = light->Get_Position();
+	double farStart = 0.0;
+	double farEnd = 0.0;
+	light->Get_Far_Attenuation_Range(farStart, farEnd);
+	Vector3 diffuse;
+	light->Get_Diffuse(&diffuse);
+
+	if (outPosRange != NULL)
+	{
+		outPosRange[0] = pos.X;
+		outPosRange[1] = pos.Y;
+		outPosRange[2] = pos.Z;
+		outPosRange[3] = static_cast<float>(farEnd);
+	}
+	if (outDiffuseBias != NULL)
+	{
+		outDiffuseBias[0] = diffuse.X;
+		outDiffuseBias[1] = diffuse.Y;
+		outDiffuseBias[2] = diffuse.Z;
+		outDiffuseBias[3] = light->getShadowBias();
+	}
+	if (outShadowStrength != NULL)
+	{
+		// TheSuperHackers @bugfix bobtista 16/07/2026 Only persistent beam lights darken their
+		// occluded surfaces (matching the primary slot, so a second cannon's shadows exist from
+		// ignition instead of popping in on promotion). Transient flash pulses stay adds-only:
+		// their shadows read as the absence of the brightening, never active darkness.
+		W3DDisplay *display = static_cast<W3DDisplay *>(TheDisplay);
+		const Bool isBeam = (display != NULL && display->isTrackingLight(light));
+		*outShadowStrength = isBeam ? light->getShadowStrength() : 0.0f;
+	}
+	return 1;
+}
+#endif
 
 //=============================================================================
 // RTS3DScene::removeDynamicLight
@@ -1892,7 +2216,8 @@ void RTS3DScene::Visibility_Check(CameraClass * camera)
 
 
 	if (ShaderClass::Is_Backface_Culling_Inverted())
-	{	//we are rendering reflections
+	{
+		//we are rendering reflections
 		///@todo: Have better flag to detect reflection pass
 
 		// Loop over all top-level RenderObjects in this scene. If the bounding sphere is not in front
@@ -1915,7 +2240,8 @@ void RTS3DScene::Visibility_Check(CameraClass * camera)
 				}
 			}
 			else
-			{	//perform normal culling on non-drawables
+			{
+				//perform normal culling on non-drawables
 				if (robj->Is_Force_Visible()) {
 					robj->Set_Visible(true);
 				} else {
@@ -1949,7 +2275,8 @@ void RTS3DScene::Visibility_Check(CameraClass * camera)
 				robj->Set_VisibleWithCheatSpy(isVisible);
 				if (robj->Is_VisibleWithCheatSpy())//this will clear for the bit set above
 
-				{	//need to keep track of occluders and ocludees for subsequent code.
+				{
+					//need to keep track of occluders and ocludees for subsequent code.
 					drawInfo = (DrawableInfo *)robj->Get_User_Data();
 					if (drawInfo && (draw=drawInfo->m_drawable) != nullptr)
 					{
@@ -1971,7 +2298,8 @@ void RTS3DScene::Visibility_Check(CameraClass * camera)
 						{
 							//visible drawable. Check if it's either an occluder or occludee
 							if (draw->isKindOf(KINDOF_STRUCTURE) && m_numPotentialOccluders < TheGlobalData->m_maxVisibleOccluderObjects)
-							{	//object which could occlude other objects that need to be visible.
+							{
+								//object which could occlude other objects that need to be visible.
 								//Make sure this object is not translucent so it's not rendered twice (from m_potentialOccluders and m_translucentObjectsBuffer)
 								if (drawInfo->m_flags ^ DrawableInfo::ERF_IS_TRANSLUCENT)
 									m_potentialOccluders[m_numPotentialOccluders++]=robj;
@@ -1981,14 +2309,16 @@ void RTS3DScene::Visibility_Check(CameraClass * camera)
 							if (draw->getObject() &&
 									(draw->isKindOf(KINDOF_SCORE) || draw->isKindOf(KINDOF_SCORE_CREATE) || draw->isKindOf(KINDOF_SCORE_DESTROY) || draw->isKindOf(KINDOF_MP_COUNT_FOR_VICTORY)) &&
 									(draw->getObject()->getSafeOcclusionFrame()) <= currentFrame && m_numPotentialOccludees < TheGlobalData->m_maxVisibleOccludeeObjects)
-							{	//object which could be occluded but still needs to be visible.
+							{
+								//object which could be occluded but still needs to be visible.
 								//We process transucent units twice (also in m_translucentObjectsBuffer) because we need to see them when occluded.
 								m_potentialOccludees[m_numPotentialOccludees++]=robj;
 								drawInfo->m_flags |= DrawableInfo::ERF_POTENTIAL_OCCLUDEE;
 							}
 							else
 							if (drawInfo->m_flags == DrawableInfo::ERF_IS_NORMAL && m_numNonOccluderOrOccludee < TheGlobalData->m_maxVisibleNonOccluderOrOccludeeObjects)
-							{	//regular object with no custom effects but still needs to be delayed to get the occlusion feature to work correctly.
+							{
+								//regular object with no custom effects but still needs to be delayed to get the occlusion feature to work correctly.
 								//Make sure this object is not translucent so it's not rendered twice (from m_potentialOccluders and m_translucentObjectsBuffer)
 								if (drawInfo->m_flags ^ DrawableInfo::ERF_IS_TRANSLUCENT)	//make sure not translucent
 									m_nonOccludersOrOccludees[m_numNonOccluderOrOccludee++]=robj;

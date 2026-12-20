@@ -35,13 +35,12 @@
  * 06/26/02 KM Matrix name change to avoid MAX conflicts                                       *
  * 06/27/02 KM Render to shadow buffer texture support														*
  * 08/05/02 KM Texture class redesign
- *---------------------------------------------------------------------------------------------*
- * Functions:                                                                                  *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #pragma once
 
 #include "WWLib/always.h"
+#include <Utility/bit_adapter.h>
 #include "dllist.h"
 #ifdef __APPLE__
 #include <Utility/d3d8_compat.h>
@@ -56,6 +55,11 @@
 #include "WWMath/vector4.h"
 #include "WWLib/cpudetect.h"
 #include "dx8caps.h"
+#include "RenderTypes.h"
+#if defined(GGC_RENDER_BACKEND_BGFX)
+#include "FixedFunctionState.h"
+#include "Renderer.h"
+#endif
 
 #include "texture.h"
 #include "dx8vertexbuffer.h"
@@ -72,7 +76,6 @@
 #define	VALUE_NAME_RENDER_DEVICE_WINDOWED			"RenderDeviceWindowed"
 #define	VALUE_NAME_RENDER_DEVICE_TEXTURE_DEPTH		"RenderDeviceTextureDepth"
 
-const unsigned MAX_TEXTURE_STAGES=8;
 const unsigned MAX_VERTEX_STREAMS=2;
 const unsigned MAX_VERTEX_SHADER_CONSTANTS=96;
 const unsigned MAX_PIXEL_SHADER_CONSTANTS=8;
@@ -148,6 +151,9 @@ WWINLINE void DX8_ErrorCode(unsigned res)
 	Log_DX8_ErrorCode(res);
 }
 
+// Converts a FLOAT to a DWORD for use in SetRenderState() calls
+inline DWORD F2DW(FLOAT f) { return std::bit_cast<DWORD>(f); }
+
 #ifdef __APPLE__
 #define DX8CALL_HRES(x,res) res = DX8Wrapper::_Get_D3D_Device8()->x; DX8Wrapper::Increment_DX8_CallCount();
 #define DX8CALL(x) DX8Wrapper::_Get_D3D_Device8()->x; DX8Wrapper::Increment_DX8_CallCount();
@@ -166,6 +172,17 @@ WWINLINE void DX8_ErrorCode(unsigned res)
 #define DX8_THREAD_ASSERT() ;
 #endif
 #endif // !__APPLE__
+
+#if defined(GGC_RENDER_BACKEND_BGFX)
+#undef DX8CALL_HRES
+#undef DX8CALL
+#undef DX8CALL_D3D
+#undef DX8_THREAD_ASSERT
+#define DX8CALL_HRES(x,res) res = D3DERR_NOTAVAILABLE; (void)sizeof(DX8Wrapper::_Get_D3D_Device8()->x); DX8Wrapper::Increment_DX8_CallCount();
+#define DX8CALL(x) (void)sizeof(DX8Wrapper::_Get_D3D_Device8()->x); DX8Wrapper::Increment_DX8_CallCount();
+#define DX8CALL_D3D(x) (void)sizeof(DX8Wrapper::_Get_D3D8()->x); DX8Wrapper::Increment_DX8_CallCount();
+#define DX8_THREAD_ASSERT() ;
+#endif
 
 
 #define no_EXTENDED_STATS
@@ -221,6 +238,16 @@ struct RenderStateStruct
 	VertexBufferClass* vertex_buffers[MAX_VERTEX_STREAMS];
 	IndexBufferClass* index_buffer;
 	unsigned short index_base_offset;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	unsigned int sorted_draw_flags;
+	int sorted_array_page;
+	int sorted_array_layer;
+	float sorted_array_scale_u;
+	float sorted_array_scale_v;
+	unsigned int resolved_state_lo;
+	unsigned int resolved_state_hi;
+	bool resolved_state_valid;
+#endif
 
 	RenderStateStruct();
 	~RenderStateStruct();
@@ -283,6 +310,36 @@ public:
 
 	static bool Init(void * hwnd, bool lite = false);
 	static void Shutdown();
+
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 22/11/2026 Chooses the D3D9Ex backend and borderless fullscreen, read by Init and Set_Render_Device.
+	static void Set_GenOnline_Render_Backend(bool d3d9ex, bool borderless);
+	// GenOnline @feature arcticdolphin 01/12/2026 Fullscreen runs as a borderless window from the next device reset on.
+	static void Set_GenOnline_Borderless(bool borderless);
+	static bool Is_GenOnline_Borderless();
+	// GenOnline @bugfix arcticdolphin 07/12/2026 The D3D9Ex backend draws the brightness over the game picture and never changes the gamma of the desktop.
+	static bool Is_GenOnline_Shader_Gamma();
+	// GenOnline @feature arcticdolphin 03/12/2026 Presents wait for the vertical blank in every display mode, the next device reset applies it to a running device.
+	static void Set_GenOnline_VSync(bool vsync);
+	// GenOnline @feature arcticdolphin 09/12/2026 The antialiasing level reaches a running device through the next reset, an unsupported level turns it off.
+	static void Set_GenOnline_MSAA(D3DMULTISAMPLE_TYPE mode);
+
+	typedef void (*GenOnlineLogFunction)(const char *line);
+	// GenOnline @feature arcticdolphin 02/12/2026 Sends render lines to the release log of the engine, which WW3D2 cannot call itself.
+	static void Set_GenOnline_Log(GenOnlineLogFunction log);
+	static void GenOnline_Log(const char *format, ...);
+
+	// GenOnline @bugfix arcticdolphin 02/12/2026 A failed D3D9Ex device falls back to the system D3D8 for the rest of the session.
+	static bool Should_Fall_Back_To_D3D8(bool d3d9ex, long result);
+	static bool Is_GenOnline_D3D8_Fallback() { return GenOnlineD3D8Fallback; }
+
+	// GenOnline @bugfix arcticdolphin 02/12/2026 A removed or hung device cannot be reset, so the engine stops rendering and exits.
+	static bool Is_Device_Removed_Result(long result);
+	static bool Is_Device_Removed() { return DeviceRemoved; }
+
+	// GenOnline @bugfix arcticdolphin 02/12/2026 The rectangle of a fullscreen window. Borderless covers the monitor and exclusive starts at its corner.
+	static void Fullscreen_Window_Rect(const RECT &monitor, bool borderless, int width, int height, RECT &result);
+#endif
 
 	static void SetCleanupHook(DX8_CleanupHook *pCleanupHook) {m_pCleanupHook = pCleanupHook;};
 	/*
@@ -539,9 +596,26 @@ public:
 
 	static IDirect3DDevice8* _Get_D3D_Device8() { return D3DDevice; }
 	static IDirect3D8* _Get_D3D8() { return D3DInterface; }
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	static RenderStateStruct& _Bgfx_Render_State() { return render_state; }
+	static unsigned& _Bgfx_Render_State_Changed() { return render_state_changed; }
+	static unsigned* _Bgfx_Render_State_Values() { return RenderStates; }
+	static unsigned (*_Bgfx_Texture_Stage_State_Values())[32] { return TextureStageStates; }
+	static D3DMATRIX* _Bgfx_Transforms() { return DX8Transforms; }
+	static IDirect3DBaseTexture8** _Bgfx_Raw_Textures() { return Textures; }
+#endif
 	/// Returns the display format - added by TR for video playback - not part of W3D
 	static WW3DFormat	getBackBufferFormat();
+#if defined(GENONLINE)
+	/// Keeping the textures needs a device whose reset preserves them, which is the D3D9Ex one.
+	static bool Reset_Device(bool reload_assets=true, bool keep_textures=false);
+	/// Presents composed while the window is minimized, so the driver leaves its variable refresh mode, and through the flip model again afterwards. Only the D3D9Ex backend changes.
+	static void Set_GenOnline_Composed(bool composed);
+	/// True for a minimized window only. A window without focus keeps drawing, because the switch resets the device and stalls the game.
+	static bool Should_Present_Composed(bool minimized);
+#else
 	static bool Reset_Device(bool reload_assets=true);
+#endif
 
 	static const DX8Caps*	Get_Current_Caps() { WWASSERT(CurrentCaps); return CurrentCaps; }
 
@@ -583,6 +657,9 @@ protected:
 
 	static bool	Create_Device();
 	static void Release_Device();
+#if defined(GENONLINE)
+	static void Unbind_Device_Buffers();
+#endif
 
 	static void Reset_Statistics();
 	static void Enumerate_Devices();
@@ -645,6 +722,15 @@ protected:
 
 	static bool								IsInitted;
 	static bool								IsDeviceLost;
+#if defined(GENONLINE)
+	static bool								DeviceResetFailed;	///< Until a Reset() succeeds the device only takes TestCooperativeLevel, Reset and Release
+	static bool								DeviceRemoved;
+	static bool								GenOnlineD3D8Fallback;
+	static bool								GenOnlineVSync;
+	static void Apply_GenOnline_VSync();
+	static IDirect3D8 *GenOnlineCreateSystemD3D8();
+	static void GenOnline_Mark_Device_Removed(long result);
+#endif
 	static void *							Hwnd;
 	static unsigned						_MainThreadID;
 
@@ -714,6 +800,7 @@ protected:
 
 	friend void DX8_Assert();
 	friend class WW3D;
+	friend class Renderer;
 	friend class DX8IndexBufferClass;
 	friend class DX8VertexBufferClass;
 };
@@ -727,7 +814,11 @@ WWINLINE void DX8Wrapper::Set_Vertex_Shader(DWORD vertex_shader)
 #endif
 
 	Vertex_Shader=vertex_shader;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Vertex_Shader(Vertex_Shader);
+#else
 	DX8CALL(SetVertexShader(Vertex_Shader));
+#endif
 }
 
 WWINLINE void DX8Wrapper::Set_Pixel_Shader(DWORD pixel_shader)
@@ -736,7 +827,11 @@ WWINLINE void DX8Wrapper::Set_Pixel_Shader(DWORD pixel_shader)
 	if (Pixel_Shader==pixel_shader) return;
 
 	Pixel_Shader=pixel_shader;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Pixel_Shader(Pixel_Shader);
+#else
 	DX8CALL(SetPixelShader(Pixel_Shader));
+#endif
 }
 
 WWINLINE void DX8Wrapper::Set_Vertex_Shader_Constant(int reg, const void* data, int count)
@@ -747,7 +842,11 @@ WWINLINE void DX8Wrapper::Set_Vertex_Shader_Constant(int reg, const void* data, 
 	if (memcmp(data, &Vertex_Shader_Constants[reg],memsize)==0) return;
 
 	memcpy(&Vertex_Shader_Constants[reg],data,memsize);
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Vertex_Shader_Constant(reg,data,count);
+#else
 	DX8CALL(SetVertexShaderConstant(reg,data,count));
+#endif
 }
 
 WWINLINE void DX8Wrapper::Set_Pixel_Shader_Constant(int reg, const void* data, int count)
@@ -758,7 +857,11 @@ WWINLINE void DX8Wrapper::Set_Pixel_Shader_Constant(int reg, const void* data, i
 	if (memcmp(data, &Pixel_Shader_Constants[reg],memsize)==0) return;
 
 	memcpy(&Pixel_Shader_Constants[reg],data,memsize);
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Pixel_Shader_Constant(reg,data,count);
+#else
 	DX8CALL(SetPixelShaderConstant(reg,data,count));
+#endif
 }
 // shader system updates KJM ^
 
@@ -776,13 +879,21 @@ WWINLINE void DX8Wrapper::_Set_DX8_Transform(D3DTRANSFORMSTATETYPE transform, co
 			m.m[1][0],m.m[1][1],m.m[1][2],m.m[1][3],
 			m.m[2][0],m.m[2][1],m.m[2][2],m.m[2][3]));
 		DX8_RECORD_MATRIX_CHANGE();
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		Bgfx_Set_Legacy_Transform((unsigned)transform,m);
+#else
 		DX8CALL(SetTransform(transform,&m));
+#endif
 	}
 }
 
 WWINLINE void DX8Wrapper::_Get_DX8_Transform(D3DTRANSFORMSTATETYPE transform, D3DMATRIX& m)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	FixedFunctionState::Cached_Transform((unsigned)transform,m);
+#else
 	DX8CALL(GetTransform(transform,&m));
+#endif
 }
 
 // ----------------------------------------------------------------------------
@@ -817,8 +928,8 @@ WWINLINE void DX8Wrapper::Set_Fog(bool enable, const Vector3 &color, float start
 	ShaderClass::Invalidate();
 
 	// Set renderstates which are not affected by the shader
-	Set_DX8_Render_State(D3DRS_FOGSTART, *(DWORD *)(&start));
-	Set_DX8_Render_State(D3DRS_FOGEND,   *(DWORD *)(&end));
+	Set_DX8_Render_State(D3DRS_FOGSTART, std::bit_cast<DWORD>(start));
+	Set_DX8_Render_State(D3DRS_FOGEND,   std::bit_cast<DWORD>(end));
 }
 
 
@@ -866,7 +977,7 @@ WWINLINE void DX8Wrapper::Set_DX8_Render_State(D3DRENDERSTATETYPE state, unsigne
 	// Can't monitor state changes because setShader call to GERD may change the states!
 	if (RenderStates[state]==value) return;
 
-#ifdef MESH_RENDER_SNAPSHOT_ENABLED
+#ifdef DEBUG_LOGGING
 	if (WW3D::Is_Snapshot_Activated()) {
 		StringClass value_name(0,true);
 		Get_DX8_Render_State_Value_Name(value_name,state,value);
@@ -876,8 +987,12 @@ WWINLINE void DX8Wrapper::Set_DX8_Render_State(D3DRENDERSTATETYPE state, unsigne
 	}
 #endif
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Bgfx_Set_Legacy_Render_State((unsigned)state,value);
+#else
 	RenderStates[state]=value;
 	DX8CALL(SetRenderState( state, value ));
+#endif
 	DX8_RECORD_RENDER_STATE_CHANGE();
 }
 
@@ -895,7 +1010,8 @@ WWINLINE void DX8Wrapper::Set_DX8_Texture_Stage_State(unsigned stage, D3DTEXTURE
 
 	// Can't monitor state changes because setShader call to GERD may change the states!
 	if (TextureStageStates[stage][(unsigned int)state]==value) return;
-#ifdef MESH_RENDER_SNAPSHOT_ENABLED
+
+#ifdef DEBUG_LOGGING
 	if (WW3D::Is_Snapshot_Activated()) {
 		StringClass value_name(0,true);
 		Get_DX8_Texture_Stage_State_Value_Name(value_name,state,value);
@@ -906,8 +1022,12 @@ WWINLINE void DX8Wrapper::Set_DX8_Texture_Stage_State(unsigned stage, D3DTEXTURE
 	}
 #endif
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Bgfx_Set_Legacy_Texture_Stage_State(stage,(unsigned)state,value);
+#else
 	TextureStageStates[stage][(unsigned int)state]=value;
 	DX8CALL(SetTextureStageState( stage, state, value ));
+#endif
 	DX8_RECORD_TEXTURE_STAGE_STATE_CHANGE();
 }
 
@@ -918,6 +1038,9 @@ WWINLINE void DX8Wrapper::Set_DX8_Texture(unsigned int stage, IDirect3DBaseTextu
   		return;
   	}
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	FixedFunctionState::Set_Raw_Texture(stage,texture);
+#else
 	if (Textures[stage]==texture) return;
 
 	SNAPSHOT_SAY(("DX8 - SetTexture(%x) ",texture));
@@ -927,6 +1050,7 @@ WWINLINE void DX8Wrapper::Set_DX8_Texture(unsigned int stage, IDirect3DBaseTextu
 	if (Textures[stage]) Textures[stage]->AddRef();
 	DX8CALL(SetTexture(stage, texture));
 	DX8_RECORD_TEXTURE_CHANGE();
+#endif
 }
 
 WWINLINE void DX8Wrapper::_Copy_DX8_Rects(
@@ -1136,14 +1260,14 @@ WWINLINE void DX8Wrapper::Clamp_Color(Vector4& color)
 
 WWINLINE unsigned int DX8Wrapper::Convert_Color(const Vector4& color)
 {
-	return Convert_Color(reinterpret_cast<const Vector3&>(color),color[3]);
+	return Convert_Color(Vector3(color.X,color.Y,color.Z),color.W);
 }
 
 WWINLINE unsigned int DX8Wrapper::Convert_Color_Clamp(const Vector4& color)
 {
 	Vector4 clamped_color=color;
 	DX8Wrapper::Clamp_Color(clamped_color);
-	return Convert_Color(reinterpret_cast<const Vector3&>(clamped_color),clamped_color[3]);
+	return Convert_Color(clamped_color);
 }
 
 #endif
@@ -1197,10 +1321,8 @@ WWINLINE void DX8Wrapper::Set_Shader(const ShaderClass& shader)
 	}
 	render_state.shader=shader;
 	render_state_changed|=SHADER_CHANGED;
-#ifdef MESH_RENDER_SNAPSHOT_ENABLED
-	StringClass str;
-#endif
-	SNAPSHOT_SAY(("DX8Wrapper::Set_Shader(%s)",shader.Get_Description(str).str()));
+
+	SNAPSHOT_SAY(("DX8Wrapper::Set_Shader(%s)",shader.Get_Description().str()));
 }
 
 WWINLINE void DX8Wrapper::Set_Projection_Transform_With_Z_Bias(const Matrix4x4& matrix, float znear, float zfar)
@@ -1369,6 +1491,16 @@ WWINLINE RenderStateStruct::RenderStateStruct()
 	unsigned i;
 	for (i=0;i<MAX_VERTEX_STREAMS;++i) vertex_buffers[i]=0;
 	for (i=0;i<MAX_TEXTURE_STAGES;++i) Textures[i]=0;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	sorted_draw_flags=0;
+	sorted_array_page=-1;
+	sorted_array_layer=-1;
+	sorted_array_scale_u=1.0f;
+	sorted_array_scale_v=1.0f;
+	resolved_state_lo=0;
+	resolved_state_hi=0;
+	resolved_state_valid=false;
+#endif
 }
 
 WWINLINE RenderStateStruct::~RenderStateStruct()
@@ -1429,6 +1561,16 @@ WWINLINE RenderStateStruct& RenderStateStruct::operator= (const RenderStateStruc
 	vba_count=src.vba_count;
 	iba_offset=src.iba_offset;
 	index_base_offset=src.index_base_offset;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	sorted_draw_flags=src.sorted_draw_flags;
+	sorted_array_page=src.sorted_array_page;
+	sorted_array_layer=src.sorted_array_layer;
+	sorted_array_scale_u=src.sorted_array_scale_u;
+	sorted_array_scale_v=src.sorted_array_scale_v;
+	resolved_state_lo=src.resolved_state_lo;
+	resolved_state_hi=src.resolved_state_hi;
+	resolved_state_valid=src.resolved_state_valid;
+#endif
 
 	return *this;
 }

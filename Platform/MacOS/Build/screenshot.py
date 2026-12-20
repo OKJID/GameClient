@@ -14,7 +14,7 @@ import json
 
 OUTPUT_PATH = os.path.join(os.path.dirname(__file__), "Logs", "screenshot_game_window.png")
 
-PROCESS_NAME_PATTERNS = ["generalsonlinezh", "generalszh", "generals"]
+PROCESS_NAME_PATTERNS = ["genonline", "generals"]
 
 
 def find_window_by_pid(target_pid):

@@ -58,6 +58,18 @@ std::string NativeFileSystem::get_safe_path(const std::string& path) {
     return GetSafePath(path);
 }
 
+std::filesystem::path NativeFileSystem::native_path(const std::string& path) {
+    return std::filesystem::path(GetSafePath(path));
+}
+
+std::filesystem::path NativeFileSystem::native_path(const std::wstring& path) {
+    std::wstring safePath = path;
+#ifdef __APPLE__
+    std::replace(safePath.begin(), safePath.end(), L'\\', L'/');
+#endif
+    return std::filesystem::path(safePath);
+}
+
 std::string NativeFileSystem::get_engine_path(const std::string& path) {
     std::string safePath = path;
 #ifdef __APPLE__
@@ -102,6 +114,15 @@ bool NativeFileSystem::create_directories(const AsciiString& path) {
     if (path.isEmpty()) return false;
     std::error_code ec;
     return std::filesystem::create_directories(GetSafePath(path.str()), ec);
+}
+
+bool NativeFileSystem::create_directories(const std::wstring& path) {
+    std::wstring safePath = path;
+#ifdef __APPLE__
+    std::replace(safePath.begin(), safePath.end(), L'\\', L'/');
+#endif
+    std::error_code ec;
+    return std::filesystem::create_directories(safePath, ec);
 }
 
 bool NativeFileSystem::is_directory(const std::string& path) {

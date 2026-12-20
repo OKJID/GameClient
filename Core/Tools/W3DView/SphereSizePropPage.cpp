@@ -26,6 +26,8 @@
 #include "Utils.h"
 #include "ScaleDialog.h"
 
+#include <Utility/algorithm_adapter.h>
+
 #ifdef RTS_DEBUG
 #define new DEBUG_NEW
 #undef THIS_FILE
@@ -471,7 +473,6 @@ SphereSizePropPageClass::Update_Scale_Array ()
 	int x_index		= 0;
 	int y_index		= 0;
 	int z_index		= 0;
-	int list_index	= 0;
 	float x_val = x_values[0].Get_Value ();
 	float y_val = y_values[0].Get_Value ();
 	float z_val = z_values[0].Get_Value ();
@@ -500,9 +501,9 @@ SphereSizePropPageClass::Update_Scale_Array ()
 			z_time = z_values[z_index].Get_Time ();
 		}
 
-		time = min (x_time, time);
-		time = min (y_time, time);
-		time = min (z_time, time);
+		time = std::min (time, x_time);
+		time = std::min (time, y_time);
+		time = std::min (time, z_time);
 
 		if (x_time == time) {
 			x_index ++;

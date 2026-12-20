@@ -12,25 +12,25 @@ set(GAMEENGINE_SRC
 #    Include/Common/AudioRequest.h
 #    Include/Common/AudioSettings.h
     Include/Common/BattleHonors.h
-    Include/Common/BezFwdIterator.h
-    Include/Common/BezierSegment.h
+#    Include/Common/BezFwdIterator.h
+#    Include/Common/BezierSegment.h
     Include/Common/BitFlags.h
     Include/Common/BitFlagsIO.h
     Include/Common/BorderColors.h
     Include/Common/BuildAssistant.h
     Include/Common/ClientUpdateModule.h
-    Include/Common/CommandLine.h
+#    Include/Common/CommandLine.h
 #    Include/Common/crc.h
 #    Include/Common/CRCDebug.h
     Include/Common/CriticalSection.h
     Include/Common/CustomMatchPreferences.h
-    Include/Common/DamageFX.h
+#    Include/Common/DamageFX.h
     Include/Common/DataChunk.h
 #    Include/Common/Debug.h
-    Include/Common/Dict.h
+#    Include/Common/Dict.h
     Include/Common/Directory.h
     Include/Common/DisabledTypes.h
-    Include/Common/DiscreteCircle.h
+#    Include/Common/DiscreteCircle.h
     Include/Common/DrawModule.h
 #    Include/Common/DynamicAudioEventInfo.h
     Include/Common/encrypt.h
@@ -44,7 +44,7 @@ set(GAMEENGINE_SRC
 #    Include/Common/GameDefines.h
     Include/Common/GameEngine.h
     Include/Common/GameLOD.h
-    Include/Common/GameMemory.h
+#    Include/Common/GameMemory.h
 #    Include/Common/GameMusic.h
 #    Include/Common/GameSounds.h
     Include/Common/GameSpyMiscPreferences.h
@@ -59,15 +59,15 @@ set(GAMEENGINE_SRC
     Include/Common/INIException.h
     Include/Common/KindOf.h
     Include/Common/LadderPreferences.h
-    Include/Common/Language.h
+#    Include/Common/Language.h
     Include/Common/LatchRestore.h
     Include/Common/List.h
 #    Include/Common/LocalFile.h
 #    Include/Common/LocalFileSystem.h
 #    Include/Common/MapObject.h
-    Include/Common/MapReaderWriterInfo.h
-    Include/Common/MessageStream.h
-    Include/Common/MiniLog.h
+#    Include/Common/MapReaderWriterInfo.h
+#    Include/Common/MessageStream.h
+#    Include/Common/MiniLog.h
 #    Include/Common/MiscAudio.h
     Include/Common/MissionStats.h
     Include/Common/ModelState.h
@@ -82,7 +82,7 @@ set(GAMEENGINE_SRC
     Include/Common/Override.h
     Include/Common/PartitionSolver.h
     Include/Common/PerfMetrics.h
-    Include/Common/PerfTimer.h
+#    Include/Common/PerfTimer.h
     Include/Common/Player.h
     Include/Common/PlayerList.h
     Include/Common/PlayerTemplate.h
@@ -110,25 +110,23 @@ set(GAMEENGINE_SRC
     Include/Common/StackDump.h
     Include/Common/StateMachine.h
     Include/Common/StatsCollector.h
-    Include/Common/StatsExporter.h
-    Include/Common/StatsUploader.h
 #    Include/Common/STLTypedefs.h
 #    Include/Common/StreamingArchiveFile.h
 #    Include/Common/SubsystemInterface.h
     Include/Common/Team.h
     Include/Common/Terrain.h
-    Include/Common/TerrainTypes.h
+#    Include/Common/TerrainTypes.h
     Include/Common/Thing.h
     Include/Common/ThingFactory.h
     Include/Common/ThingSort.h
-    Include/Common/ThingTemplate.h
+#    Include/Common/ThingTemplate.h
     Include/Common/TunnelTracker.h
 #    Include/Common/UnicodeString.h
     Include/Common/UnitTimings.h
     Include/Common/Upgrade.h
 #    Include/Common/urllaunch.h
 #    Include/Common/UserPreferences.h
-    Include/Common/version.h
+#    Include/Common/version.h
     Include/Common/WellKnownKeys.h
 #    Include/Common/WorkerProcess.h
 #    Include/Common/Xfer.h
@@ -137,7 +135,7 @@ set(GAMEENGINE_SRC
 #    Include/Common/XferLoad.h
 #    Include/Common/XferSave.h
 #    Include/GameClient/Anim2D.h
-    Include/GameClient/AnimateWindowManager.h
+#    Include/GameClient/AnimateWindowManager.h
     Include/GameClient/CampaignManager.h
 #    Include/GameClient/ChallengeGenerals.h
 #    Include/GameClient/ClientInstance.h
@@ -149,7 +147,7 @@ set(GAMEENGINE_SRC
 #    Include/GameClient/ControlBarScheme.h
 #    Include/GameClient/Credits.h
 #    Include/GameClient/DebugDisplay.h
-    Include/GameClient/Diplomacy.h
+#    Include/GameClient/Diplomacy.h
     Include/GameClient/DisconnectMenu.h
 #    Include/GameClient/Display.h
 #    Include/GameClient/DisplayString.h
@@ -157,9 +155,9 @@ set(GAMEENGINE_SRC
     Include/GameClient/Drawable.h
     Include/GameClient/DrawableInfo.h
 #    Include/GameClient/DrawGroupInfo.h
-    Include/GameClient/EstablishConnectionsMenu.h
-    Include/GameClient/Eva.h
-    Include/GameClient/ExtendedMessageBox.h
+#    Include/GameClient/EstablishConnectionsMenu.h
+#    Include/GameClient/Eva.h
+#    Include/GameClient/ExtendedMessageBox.h
     Include/GameClient/FontDesc.h
 #    Include/GameClient/FXList.h
 #    Include/GameClient/Gadget.h
@@ -179,8 +177,8 @@ set(GAMEENGINE_SRC
 #    Include/GameClient/GameText.h
 #    Include/GameClient/GameWindow.h
 #    Include/GameClient/GameWindowGlobal.h
-    Include/GameClient/GameWindowID.h
-    Include/GameClient/GameWindowManager.h
+#    Include/GameClient/GameWindowID.h
+#    Include/GameClient/GameWindowManager.h
 #    Include/GameClient/GameWindowTransitions.h
 #    Include/GameClient/GlobalLanguage.h
 #    Include/GameClient/GraphDraw.h
@@ -199,7 +197,7 @@ set(GAMEENGINE_SRC
 #    Include/GameClient/LoadScreen.h
 #    Include/GameClient/LookAtXlat.h
 #    Include/GameClient/MapUtil.h
-    Include/GameClient/MessageBox.h
+#    Include/GameClient/MessageBox.h
 #    Include/GameClient/MetaEvent.h
 #    Include/GameClient/Module/AnimatedParticleSysBoneClientUpdate.h
 #    Include/GameClient/Module/BeaconClientUpdate.h
@@ -214,9 +212,9 @@ set(GAMEENGINE_SRC
 #    Include/GameClient/SelectionInfo.h
 #    Include/GameClient/SelectionXlat.h
     Include/GameClient/Shadow.h
-    Include/GameClient/Shell.h
-    Include/GameClient/ShellHooks.h
-    Include/GameClient/ShellMenuScheme.h
+#    Include/GameClient/Shell.h
+#    Include/GameClient/ShellHooks.h
+#    Include/GameClient/ShellMenuScheme.h
 #    Include/GameClient/Smudge.h
 #    Include/GameClient/Snow.h
 #    Include/GameClient/Statistics.h
@@ -247,6 +245,7 @@ set(GAMEENGINE_SRC
     Include/GameLogic/FiringTracker.h
     Include/GameLogic/FPUControl.h
     Include/GameLogic/GameLogic.h
+    Include/GameLogic/GenOnlineBotBridge.h
     Include/GameLogic/GhostObject.h
     Include/GameLogic/Locomotor.h
     Include/GameLogic/LocomotorSet.h
@@ -479,16 +478,16 @@ set(GAMEENGINE_SRC
     Include/GameLogic/ObjectScriptStatusBits.h
     Include/GameLogic/ObjectTypes.h
     Include/GameLogic/PartitionManager.h
-    Include/GameLogic/PolygonTrigger.h
+#    Include/GameLogic/PolygonTrigger.h
     Include/GameLogic/Powers.h
 #    Include/GameLogic/RankInfo.h
     Include/GameLogic/ScriptActions.h
     Include/GameLogic/ScriptConditions.h
     Include/GameLogic/ScriptEngine.h
     Include/GameLogic/Scripts.h
-    Include/GameLogic/SidesList.h
+#    Include/GameLogic/SidesList.h
     Include/GameLogic/Squad.h
-    Include/GameLogic/TerrainLogic.h
+#    Include/GameLogic/TerrainLogic.h
     Include/GameLogic/TurretAI.h
     Include/GameLogic/VictoryConditions.h
     Include/GameLogic/Weapon.h
@@ -547,9 +546,7 @@ set(GAMEENGINE_SRC
 #    Include/GameNetwork/Transport.h
 #    Include/GameNetwork/udp.h
 #    Include/GameNetwork/User.h
-#    Include/GameNetwork/WOLBrowser/FEBDispatch.h
-#    Include/GameNetwork/WOLBrowser/WebBrowser.h
-    Include/Precompiled/PreRTS.h
+#    Include/Precompiled/PreRTS.h
 #    Source/Common/Audio/AudioEventRTS.cpp
 #    Source/Common/Audio/AudioRequest.cpp
 #    Source/Common/Audio/DynamicAudioEventInfo.cpp
@@ -558,20 +555,19 @@ set(GAMEENGINE_SRC
 #    Source/Common/Audio/GameSounds.cpp
     #Source/Common/Audio/simpleplayer.cpp # unused
     #Source/Common/Audio/urllaunch.cpp # unused
-    Source/Common/Bezier/BezFwdIterator.cpp
-    Source/Common/Bezier/BezierSegment.cpp
+#    Source/Common/Bezier/BezFwdIterator.cpp
+#    Source/Common/Bezier/BezierSegment.cpp
     Source/Common/BitFlags.cpp
-    Source/Common/CommandLine.cpp
+#    Source/Common/CommandLine.cpp
 #    Source/Common/crc.cpp
 #    Source/Common/CRCDebug.cpp
-    Source/Common/DamageFX.cpp
-    Source/Common/Dict.cpp
-    Source/Common/DiscreteCircle.cpp
+#    Source/Common/DamageFX.cpp
+#    Source/Common/Dict.cpp
+#    Source/Common/DiscreteCircle.cpp
     Source/Common/GameEngine.cpp
     Source/Common/GameLOD.cpp
     Source/Common/GameMain.cpp
     Source/Common/GlobalData.cpp
-    Source/Common/ModManifest.cpp
 #    Source/Common/INI/INI.cpp
 #    Source/Common/INI/INIAiData.cpp
 #    Source/Common/INI/INIAnimation.cpp
@@ -599,14 +595,13 @@ set(GAMEENGINE_SRC
 #    Source/Common/INI/INIVideo.cpp
 #    Source/Common/INI/INIWater.cpp
 #    Source/Common/INI/INIWeapon.cpp
-#    Source/Common/INI/INIWebpageURL.cpp
-    Source/Common/Language.cpp
-    Source/Common/MessageStream.cpp
-    Source/Common/MiniLog.cpp
+#    Source/Common/Language.cpp
+#    Source/Common/MessageStream.cpp
+#    Source/Common/MiniLog.cpp
     Source/Common/MultiplayerSettings.cpp
     Source/Common/NameKeyGenerator.cpp
     Source/Common/PartitionSolver.cpp
-    Source/Common/PerfTimer.cpp
+#    Source/Common/PerfTimer.cpp
 #    Source/Common/RandomValue.cpp
     Source/Common/Recorder.cpp
 #    Source/Common/ReplaySimulation.cpp
@@ -629,8 +624,6 @@ set(GAMEENGINE_SRC
     Source/Common/SkirmishBattleHonors.cpp
     Source/Common/StateMachine.cpp
     Source/Common/StatsCollector.cpp
-    Source/Common/StatsExporter.cpp
-    Source/Common/StatsUploader.cpp
 #    Source/Common/System/ArchiveFile.cpp
 #    Source/Common/System/ArchiveFileSystem.cpp
 #    Source/Common/System/AsciiString.cpp
@@ -661,25 +654,23 @@ set(GAMEENGINE_SRC
     Source/Common/System/SaveGame/GameState.cpp
     Source/Common/System/SaveGame/GameStateMap.cpp
 #    Source/Common/System/Snapshot.cpp
-    Source/Common/System/StackDump.cpp
 #    Source/Common/System/StreamingArchiveFile.cpp
 #    Source/Common/System/SubsystemInterface.cpp
-    Source/Common/System/Trig.cpp
 #    Source/Common/System/UnicodeString.cpp
     Source/Common/System/Upgrade.cpp
 #    Source/Common/System/Xfer.cpp
 #    Source/Common/System/XferCRC.cpp
 #    Source/Common/System/XferLoad.cpp
 #    Source/Common/System/XferSave.cpp
-    Source/Common/TerrainTypes.cpp
+#    Source/Common/TerrainTypes.cpp
     Source/Common/Thing/DrawModule.cpp
     Source/Common/Thing/Module.cpp
     Source/Common/Thing/ModuleFactory.cpp
     Source/Common/Thing/Thing.cpp
     Source/Common/Thing/ThingFactory.cpp
-    Source/Common/Thing/ThingTemplate.cpp
+#    Source/Common/Thing/ThingTemplate.cpp
 #    Source/Common/UserPreferences.cpp
-    Source/Common/version.cpp
+#    Source/Common/version.cpp
 #    Source/Common/WorkerProcess.cpp
 #    Source/GameClient/ClientInstance.cpp
 #    Source/GameClient/Color.cpp
@@ -692,14 +683,14 @@ set(GAMEENGINE_SRC
 #    Source/GameClient/Drawable/Update/BeaconClientUpdate.cpp
 #    Source/GameClient/Drawable/Update/SwayClientUpdate.cpp
 #    Source/GameClient/DrawGroupInfo.cpp
-    Source/GameClient/Eva.cpp
+#    Source/GameClient/Eva.cpp
 #    Source/GameClient/FXList.cpp
     Source/GameClient/GameClient.cpp
 #    Source/GameClient/GameClientDispatch.cpp
 #    Source/GameClient/GameText.cpp
 #    Source/GameClient/GlobalLanguage.cpp
 #    Source/GameClient/GraphDraw.cpp
-    Source/GameClient/GUI/AnimateWindowManager.cpp
+#    Source/GameClient/GUI/AnimateWindowManager.cpp
 #    Source/GameClient/GUI/ChallengeGenerals.cpp
 #    Source/GameClient/GUI/ControlBar/ControlBar.cpp
 #    Source/GameClient/GUI/ControlBar/ControlBarBeacon.cpp
@@ -714,7 +705,7 @@ set(GAMEENGINE_SRC
 #    Source/GameClient/GUI/ControlBar/ControlBarStructureInventory.cpp
 #    Source/GameClient/GUI/ControlBar/ControlBarUnderConstruction.cpp
     Source/GameClient/GUI/DisconnectMenu/DisconnectMenu.cpp
-    Source/GameClient/GUI/EstablishConnectionsMenu/EstablishConnectionsMenu.cpp
+#    Source/GameClient/GUI/EstablishConnectionsMenu/EstablishConnectionsMenu.cpp
 #    Source/GameClient/GUI/Gadget/GadgetCheckBox.cpp
 #    Source/GameClient/GUI/Gadget/GadgetComboBox.cpp
 #    Source/GameClient/GUI/Gadget/GadgetHorizontalSlider.cpp
@@ -729,19 +720,19 @@ set(GAMEENGINE_SRC
 #    Source/GameClient/GUI/GameFont.cpp
 #    Source/GameClient/GUI/GameWindow.cpp
 #    Source/GameClient/GUI/GameWindowGlobal.cpp
-    Source/GameClient/GUI/GameWindowManager.cpp
-    Source/GameClient/GUI/GameWindowManagerScript.cpp
+#    Source/GameClient/GUI/GameWindowManager.cpp
+#    Source/GameClient/GUI/GameWindowManagerScript.cpp
 #    Source/GameClient/GUI/GameWindowTransitions.cpp
-    Source/GameClient/GUI/GameWindowTransitionsStyles.cpp
+#    Source/GameClient/GUI/GameWindowTransitionsStyles.cpp
 #    Source/GameClient/GUI/GUICallbacks/ControlBarCallback.cpp
 #    Source/GameClient/GUI/GUICallbacks/ControlBarPopupDescription.cpp
-    Source/GameClient/GUI/GUICallbacks/Diplomacy.cpp
-    Source/GameClient/GUI/GUICallbacks/ExtendedMessageBox.cpp
-    Source/GameClient/GUI/GUICallbacks/GeneralsExpPoints.cpp
-    Source/GameClient/GUI/GUICallbacks/IMECandidate.cpp
-    Source/GameClient/GUI/GUICallbacks/InGameChat.cpp
-    Source/GameClient/GUI/GUICallbacks/InGamePopupMessage.cpp
-    Source/GameClient/GUI/GUICallbacks/Menus/ChallengeMenu.cpp
+#    Source/GameClient/GUI/GUICallbacks/Diplomacy.cpp
+#    Source/GameClient/GUI/GUICallbacks/ExtendedMessageBox.cpp
+#    Source/GameClient/GUI/GUICallbacks/GeneralsExpPoints.cpp
+#    Source/GameClient/GUI/GUICallbacks/IMECandidate.cpp
+#    Source/GameClient/GUI/GUICallbacks/InGameChat.cpp
+#    Source/GameClient/GUI/GUICallbacks/InGamePopupMessage.cpp
+#    Source/GameClient/GUI/GUICallbacks/Menus/ChallengeMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/CreditsMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/DifficultySelect.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/DisconnectWindow.cpp
@@ -782,14 +773,14 @@ set(GAMEENGINE_SRC
     Source/GameClient/GUI/GUICallbacks/Menus/WOLQuickMatchMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/WOLStatusMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/WOLWelcomeMenu.cpp
-    Source/GameClient/GUI/GUICallbacks/MessageBox.cpp
-    Source/GameClient/GUI/GUICallbacks/ReplayControls.cpp
+#    Source/GameClient/GUI/GUICallbacks/MessageBox.cpp
+#    Source/GameClient/GUI/GUICallbacks/ReplayControls.cpp
 #    Source/GameClient/GUI/HeaderTemplate.cpp
 #    Source/GameClient/GUI/IMEManager.cpp
 #    Source/GameClient/GUI/LoadScreen.cpp
 #    Source/GameClient/GUI/ProcessAnimateWindow.cpp
-    Source/GameClient/GUI/Shell/Shell.cpp
-    Source/GameClient/GUI/Shell/ShellMenuScheme.cpp
+#    Source/GameClient/GUI/Shell/Shell.cpp
+#    Source/GameClient/GUI/Shell/ShellMenuScheme.cpp
 #    Source/GameClient/GUI/WindowLayout.cpp
 #    Source/GameClient/GUI/WindowVideoManager.cpp
 #    Source/GameClient/GUI/WinInstanceData.cpp
@@ -839,9 +830,9 @@ set(GAMEENGINE_SRC
     Source/GameLogic/AI/AITNGuard.cpp
     Source/GameLogic/AI/Squad.cpp
     Source/GameLogic/AI/TurretAI.cpp
-    Source/GameLogic/Map/PolygonTrigger.cpp
-    Source/GameLogic/Map/SidesList.cpp
-    Source/GameLogic/Map/TerrainLogic.cpp
+#    Source/GameLogic/Map/PolygonTrigger.cpp
+#    Source/GameLogic/Map/SidesList.cpp
+#    Source/GameLogic/Map/TerrainLogic.cpp
     Source/GameLogic/Object/Armor.cpp
     Source/GameLogic/Object/Behavior/AutoHealBehavior.cpp
     Source/GameLogic/Object/Behavior/BattleBusSlowDeathBehavior.cpp
@@ -1084,6 +1075,7 @@ set(GAMEENGINE_SRC
 #    Source/GameLogic/System/CrateSystem.cpp
 #    Source/GameLogic/System/Damage.cpp
     Source/GameLogic/System/GameLogic.cpp
+    Source/GameLogic/System/GenOnlineBotBridge.cpp
 #    Source/GameLogic/System/GameLogicDispatch.cpp
 #    Source/GameLogic/System/RankInfo.cpp
 #    Source/GameNetwork/Connection.cpp
@@ -1132,88 +1124,13 @@ set(GAMEENGINE_SRC
 #    Source/GameNetwork/Transport.cpp
 #    Source/GameNetwork/udp.cpp
 #    Source/GameNetwork/User.cpp
-#    Source/GameNetwork/WOLBrowser/WebBrowser.cpp
-    Source/Precompiled/PreRTS.cpp
-
-    Include/GameNetwork/GeneralsOnline/json.hpp
-    Include/GameNetwork/GeneralsOnline/DiscordRichPresence.h
-    Include/GameNetwork/GeneralsOnline/Vendor/DiscordRPC/discord_rpc.h
-    Include/GameNetwork/GeneralsOnline/NetworkBitstream.h
-    Include/GameNetwork/GeneralsOnline/NetworkMesh.h
-    Include/GameNetwork/GeneralsOnline/NetworkPacket.h
-    Include/GameNetwork/GeneralsOnline/NextGenMP_defines.h
-    Include/GameNetwork/GeneralsOnline/NGMPGame.h
-    Include/GameNetwork/GeneralsOnline/NGMP_include.h
-    Include/GameNetwork/GeneralsOnline/NGMP_interfaces.h
-    Include/GameNetwork/GeneralsOnline/NGMP_types.h
-    Include/GameNetwork/GeneralsOnline/OnlineServices_Auth.h
-    Include/GameNetwork/GeneralsOnline/OnlineServices_Init.h
-    Include/GameNetwork/GeneralsOnline/OnlineServices_LobbyInterface.h
-    Include/GameNetwork/GeneralsOnline/OnlineServices_Moderation.h
-    Include/GameNetwork/GeneralsOnline/OnlineServices_RoomsInterface.h
-    Include/GameNetwork/GeneralsOnline/OnlineServices_StatsInterface.h
-    Include/GameNetwork/GeneralsOnline/OnlineServices_SocialInterface.h
-    Include/GameNetwork/GeneralsOnline/OnlineServices_MatchmakingInterface.h
-    Include/GameNetwork/GeneralsOnline/GeneralsOnline_Settings.h
-    Include/GameNetwork/GeneralsOnline/HTTP/HTTPManager.h
-    Include/GameNetwork/GeneralsOnline/HTTP/HTTPRequest.h
-    Include/GameNetwork/GeneralsOnline/NextGenTransport.h
-    Include/GameNetwork/GeneralsOnline/PluginInterfaces.h
-    Include/GameNetwork/GeneralsOnline/Vendor/ValveNetworkingSockets/steam/isteamnetworkingmessages.h
-    Include/GameNetwork/GeneralsOnline/Vendor/ValveNetworkingSockets/steam/isteamnetworkingsockets.h
-    Include/GameNetwork/GeneralsOnline/Vendor/ValveNetworkingSockets/steam/isteamnetworkingutils.h
-    Include/GameNetwork/GeneralsOnline/Vendor/ValveNetworkingSockets/steam/steam_api_common.h
-    Include/GameNetwork/GeneralsOnline/Vendor/ValveNetworkingSockets/steam/steamclientpublic.h
-    Include/GameNetwork/GeneralsOnline/Vendor/ValveNetworkingSockets/steam/steamnetworkingcustomsignaling.h
-    Include/GameNetwork/GeneralsOnline/Vendor/ValveNetworkingSockets/steam/steamnetworkingsockets.h
-    Include/GameNetwork/GeneralsOnline/Vendor/ValveNetworkingSockets/steam/steamnetworkingsockets_flat.h
-    Include/GameNetwork/GeneralsOnline/Vendor/ValveNetworkingSockets/steam/steamnetworkingtypes.h
-    Include/GameNetwork/GeneralsOnline/Vendor/ValveNetworkingSockets/steam/steamtypes.h
-    Include/GameNetwork/GeneralsOnline/Vendor/ValveNetworkingSockets/steam/steamuniverse.h
-    Include/GameNetwork/GeneralsOnline/Vendor/sentry/sentry.h
-    Include/GameNetwork/GeneralsOnline/Vendor/libcurl/curl.h
-    Include/GameNetwork/GeneralsOnline/Vendor/libcurl/curlver.h
-    Include/GameNetwork/GeneralsOnline/Vendor/libcurl/easy.h
-    Include/GameNetwork/GeneralsOnline/Vendor/libcurl/header.h
-    Include/GameNetwork/GeneralsOnline/Vendor/libcurl/mprintf.h
-    Include/GameNetwork/GeneralsOnline/Vendor/libcurl/multi.h
-    Include/GameNetwork/GeneralsOnline/Vendor/libcurl/options.h
-    Include/GameNetwork/GeneralsOnline/Vendor/libcurl/stdcheaders.h
-    Include/GameNetwork/GeneralsOnline/Vendor/libcurl/system.h
-    Include/GameNetwork/GeneralsOnline/Vendor/libcurl/typecheck-gcc.h
-    Include/GameNetwork/GeneralsOnline/Vendor/libcurl/urlapi.h
-    Include/GameNetwork/GeneralsOnline/Vendor/libcurl/websockets.h
-    Source/GameNetwork/GeneralsOnline/DiscordRichPresence.cpp
-    Source/GameNetwork/GeneralsOnline/NGMP_Helpers.cpp
-    Source/GameNetwork/GeneralsOnline/NGMPGame.cpp
-    Source/GameNetwork/GeneralsOnline/GeneralsOnline_Settings.cpp
-    Source/GameNetwork/GeneralsOnline/HTTP/HTTPManager.cpp
-    Source/GameNetwork/GeneralsOnline/HTTP/HTTPRequest.cpp
-    Source/GameNetwork/GeneralsOnline/NetworkMesh.cpp
-    Source/GameNetwork/GeneralsOnline/OnlineServices_Init.cpp
-    Source/GameNetwork/GeneralsOnline/OnlineServices_Auth.cpp
-    Source/GameNetwork/GeneralsOnline/OnlineServices_LobbyInterface.cpp
-    Source/GameNetwork/GeneralsOnline/OnlineServices_Moderation.cpp
-    Source/GameNetwork/GeneralsOnline/OnlineServices_RoomsInterface.cpp
-    Source/GameNetwork/GeneralsOnline/OnlineServices_StatsInterface.cpp
-    Source/GameNetwork/GeneralsOnline/OnlineServices_SocialInterface.cpp
-    Source/GameNetwork/GeneralsOnline/OnlineServices_MatchmakingInterface.cpp
-    Source/GameNetwork/GeneralsOnline/NextGenTransport.cpp
-    Source/GameNetwork/GeneralsOnline/NetworkBitstream.cpp
-    Source/GameNetwork/GeneralsOnline/PluginInterfaces.cpp
+#    Source/Precompiled/PreRTS.cpp
 )
+include(${CMAKE_SOURCE_DIR}/GenOnline/cmake/zerohour-gameengine.cmake)
 
-if(RTS_GAMEMEMORY_ENABLE)
-    # Uses the original Game Memory implementation.
+if(WIN32)
     list(APPEND GAMEENGINE_SRC
-        Source/Common/System/GameMemory.cpp
-        Source/Common/System/MemoryInit.cpp
-    )
-else()
-    # Uses the null implementation when disabled.
-    list(APPEND GAMEENGINE_SRC
-        Source/Common/System/GameMemoryNull.cpp
-        Include/Common/GameMemoryNull.h
+        Source/Common/System/StackDump.cpp
     )
 endif()
 
@@ -1224,17 +1141,19 @@ target_sources(z_gameengine PRIVATE ${GAMEENGINE_SRC})
 
 target_include_directories(z_gameengine PUBLIC
     Include
-
-    Include/GameNetwork/GeneralsOnline/Vendor/
-)
-
-target_link_directories(z_gameengine PUBLIC
-   Source/GameNetwork/GeneralsOnline/Vendor
 )
 
 target_include_directories(z_gameengine PRIVATE
     Include/Precompiled
 )
+
+# Force win32 compat shims to the
+# front of the include path so our stub <dinput.h> wins over the dx8 SDK one.
+if(NOT WIN32 AND NOT APPLE)
+    target_include_directories(z_gameengine BEFORE PRIVATE
+        ${CMAKE_SOURCE_DIR}/Core/Libraries/Source/WWVegas/compat/win32_shims
+    )
+endif()
 
 target_link_libraries(z_gameengine PRIVATE
     corei_gameengine_private
@@ -1249,29 +1168,14 @@ target_link_libraries(z_gameengine PUBLIC
 if(APPLE)
     target_sources(z_gameengine PRIVATE
         ../../../Core/GameEngine/Source/Common/CRCDebug.cpp
-        Include/GameNetwork/GeneralsOnline/DiscordRichPresence_Apple.h
-        Source/GameNetwork/GeneralsOnline/DiscordRichPresence_Apple.cpp
     )
     target_compile_definitions(z_gameengine PRIVATE DEBUG_CRC)
 
     target_include_directories(z_gameengine PRIVATE
         ${CMAKE_SOURCE_DIR}/Platform/MacOS/Source/Main
     )
-
-    target_link_libraries(z_gameengine PUBLIC
-        libcurl
-        GameNetworkingSockets
-        "-framework Security"
-        "-framework SystemConfiguration"
-        z
-    )
 endif()
 
 target_precompile_headers(z_gameengine PRIVATE
-    [["Utility/CppMacros.h"]] # Must be first, to be removed when abandoning VC6
-    Include/Precompiled/PreRTS.h
+    [["Precompiled/BasePrecomp.h"]] # Must be first
 )
-
-
-add_compile_definitions(_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR)
-add_compile_definitions(GENERALS_ONLINE)

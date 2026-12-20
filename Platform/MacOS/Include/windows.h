@@ -10,7 +10,7 @@
 
 #define __AIFF__
 
-#include <Utility/CppMacros.h>
+#include <Precompiled/CppMacros.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -25,6 +25,8 @@
 #include <sys/types.h>
 #include <cerrno>
 #include <mach-o/dyld.h>
+
+#include "MacUserDocuments.h"
 
 #ifndef __forceinline
 #define __forceinline inline __attribute__((always_inline))
@@ -125,7 +127,11 @@ typedef uint32_t ULONG;
 
 typedef long long LONGLONG;
 typedef unsigned long long ULONGLONG;
+typedef uintptr_t DWORD_PTR;
+typedef unsigned char* PUCHAR;
+typedef void* PVOID;
 typedef void* LPVOID;
+typedef DWORD REGSAM;
 typedef const char* LPCSTR;
 typedef char* LPSTR;
 typedef const wchar_t* LPCWSTR;
@@ -198,9 +204,9 @@ typedef int32_t HRESULT;
 // Window message types
 // ============================================================================
 
-typedef UINT WPARAM;
-typedef LONG LPARAM;
-typedef LONG LRESULT;
+typedef uintptr_t WPARAM;
+typedef intptr_t LPARAM;
+typedef intptr_t LRESULT;
 
 #ifndef _RECT_DEFINED
 #define _RECT_DEFINED
@@ -226,20 +232,26 @@ typedef RECT* LPRECT;
 typedef const RECT* LPCRECT;
 
 // ============================================================================
-// MessageBox stubs
+// MessageBox — printed unless a host installs a message box handler
 // ============================================================================
 
-#ifndef MessageBox
-#define MessageBoxA(hwnd, text, caption, type) printf("[MessageBox] %s: %s\n", (caption), (text))
+typedef int (*MacOSMessageBoxHandler)(HWND hwnd, const char* text, const char* caption, UINT type);
+void MacOS_SetMessageBoxHandler(MacOSMessageBoxHandler handler);
+int MessageBoxA(HWND hwnd, const char* text, const char* caption, UINT type);
 #define MessageBox MessageBoxA
-#endif
 
 #define MB_OK           0x00000000
 #define MB_OKCANCEL     0x00000001
+#define MB_YESNOCANCEL  0x00000003
 #define MB_YESNO        0x00000004
 #define MB_ICONERROR    0x00000010
-#define MB_ICONWARNING  0x00000030
+#define MB_ICONHAND     MB_ICONERROR
 #define MB_ICONQUESTION 0x00000020
+#define MB_ICONWARNING  0x00000030
+#define MB_ICONEXCLAMATION MB_ICONWARNING
+#define MB_ICONINFORMATION 0x00000040
+#define MB_APPLMODAL    0x00000000
+#define MB_SYSTEMMODAL  0x00001000
 
 #define IDOK     1
 #define IDCANCEL 2
@@ -281,15 +293,31 @@ inline void ConvertToEnginePath(char* path) {
 inline DWORD GetDoubleClickTime() { return 500; }
 
 inline BOOL SHGetSpecialFolderPath(HWND, char* pszPath, int, BOOL) {
-    const char* home = getenv("HOME");
-    if (home && pszPath) {
-        strncpy(pszPath, home, MAX_PATH - 1);
+    const char* documents = MacUserDocumentsDirectory();
+    if (documents && pszPath) {
+        strncpy(pszPath, documents, MAX_PATH - 1);
         pszPath[MAX_PATH - 1] = '\0';
         ConvertToEnginePath(pszPath);
         return TRUE;
     }
     return FALSE;
 }
+
+inline BOOL SHGetSpecialFolderPathW(HWND hwnd, wchar_t* pszPath, int csidl, BOOL fCreate) {
+    char narrowPath[MAX_PATH];
+    if (!pszPath || !SHGetSpecialFolderPath(hwnd, narrowPath, csidl, fCreate)) return FALSE;
+    return mbstowcs(pszPath, narrowPath, MAX_PATH) != (size_t)-1;
+}
+
+inline DWORD GetShortPathNameW(const wchar_t*, wchar_t*, DWORD) { return 0; }
+
+#ifndef CP_UTF8
+#define CP_UTF8 65001
+#endif
+inline UINT GetACP() { return CP_UTF8; }
+
+// The UTF-8 code page has no double byte lead bytes.
+inline BOOL IsDBCSLeadByte(BYTE) { return FALSE; }
 
 inline void ConvertToNativePath(char* path) {
     if (!path) return;
@@ -317,6 +345,27 @@ inline BOOL CreateDirectory(LPCSTR lpPathName, void*) {
     return mkdir(native, 0755) == 0 || errno == EEXIST;
 }
 
+#define MOVEFILE_REPLACE_EXISTING 0x00000001
+#define MOVEFILE_WRITE_THROUGH 0x00000008
+
+inline BOOL MoveFileExA(LPCSTR lpExistingFileName, LPCSTR lpNewFileName, DWORD dwFlags) {
+    if (!lpExistingFileName || !lpNewFileName) return FALSE;
+
+    char nativeExisting[MAX_PATH];
+    strncpy(nativeExisting, lpExistingFileName, MAX_PATH - 1);
+    nativeExisting[MAX_PATH - 1] = '\0';
+    ConvertToNativePath(nativeExisting);
+
+    char nativeNew[MAX_PATH];
+    strncpy(nativeNew, lpNewFileName, MAX_PATH - 1);
+    nativeNew[MAX_PATH - 1] = '\0';
+    ConvertToNativePath(nativeNew);
+
+    if (!(dwFlags & MOVEFILE_REPLACE_EXISTING) && access(nativeNew, F_OK) == 0) return FALSE;
+
+    return rename(nativeExisting, nativeNew) == 0;
+}
+
 inline DWORD GetModuleFileName(HMODULE, char* lpFilename, DWORD nSize) {
     uint32_t bufsize = nSize;
     if (_NSGetExecutablePath(lpFilename, &bufsize) == 0) {
@@ -325,11 +374,15 @@ inline DWORD GetModuleFileName(HMODULE, char* lpFilename, DWORD nSize) {
     }
     return 0;
 }
+inline DWORD GetModuleFileNameA(HMODULE hModule, char* lpFilename, DWORD nSize) { return GetModuleFileName(hModule, lpFilename, nSize); }
 
 extern char MacOSCommandLineString[4096];
 inline LPCSTR GetCommandLineA() {
     return MacOSCommandLineString;
 }
+
+extern int __argc;
+extern char** __argv;
 
 #ifndef MAKE_HRESULT
 #define SEVERITY_ERROR 1
@@ -362,6 +415,8 @@ inline LONG RegOpenKeyExA(HKEY, LPCSTR, DWORD, DWORD, HKEY*) { return 1; }
 inline LONG RegCreateKeyExA(HKEY, LPCSTR, DWORD, LPSTR, DWORD, DWORD, void*, HKEY*, DWORD*) { return 1; }
 inline LONG RegQueryValueExA(HKEY, LPCSTR, DWORD*, DWORD*, BYTE*, DWORD*) { return 1; }
 inline LONG RegSetValueExA(HKEY, LPCSTR, DWORD, DWORD, const BYTE*, DWORD) { return 1; }
+#define RRF_RT_REG_SZ 0x00000002
+inline LONG RegGetValueW(HKEY, LPCWSTR, LPCWSTR, DWORD, DWORD*, void*, DWORD*) { return 1; }
 inline LONG RegCloseKey(HKEY) { return 0; }
 
 #define RegOpenKeyEx RegOpenKeyExA
@@ -419,7 +474,12 @@ inline char* itoa(int value, char* str, int base) {
 #define _P_NOWAIT 0
 inline int _spawnl(int mode, const char* cmdname, const char* arg0, ...) { return -1; }
 
-#define GetLastError() 0
+inline DWORD& ThreadLastError() {
+    static thread_local DWORD lastError = ERROR_SUCCESS;
+    return lastError;
+}
+inline DWORD GetLastError() { return ThreadLastError(); }
+inline void SetLastError(DWORD error) { ThreadLastError() = error; }
 #define FORMAT_MESSAGE_FROM_SYSTEM 0x00001000
 inline DWORD FormatMessage(DWORD, const void*, DWORD, DWORD, char* lpBuffer, DWORD nSize, va_list*) {
     if (lpBuffer && nSize > 0) lpBuffer[0] = '\0';
@@ -466,19 +526,18 @@ inline int GetVersionEx(OSVERSIONINFO* os) {
 
 #define LOCALE_SYSTEM_DEFAULT 0x0800
 typedef void* HINSTANCE;
-inline HINSTANCE ShellExecuteA(HWND, LPCSTR, LPCSTR, LPCSTR, LPCSTR, INT) { return (HINSTANCE)33; }
+bool MacOS_OpenWebPage(const char* url);
+inline HINSTANCE ShellExecuteA(HWND, LPCSTR, LPCSTR file, LPCSTR, LPCSTR, INT) {
+    return (HINSTANCE)(intptr_t)(MacOS_OpenWebPage(file) ? 33 : 31);
+}
 typedef struct _WIN32_FIND_DATAA {
     DWORD dwFileAttributes;
     char cFileName[260];
 } WIN32_FIND_DATAA, *PWIN32_FIND_DATAA, *LPWIN32_FIND_DATAA;
 typedef WIN32_FIND_DATAA WIN32_FIND_DATA;
-inline HANDLE FindFirstFile(const char* lpFileName, WIN32_FIND_DATA* lpFindFileData) { return INVALID_HANDLE_VALUE; }
-inline BOOL FindNextFile(HANDLE hFindFile, WIN32_FIND_DATA* lpFindFileData) { return FALSE; }
-inline BOOL FindClose(HANDLE hFindFile) { return TRUE; }
 
 typedef int (*FARPROC)();
 inline void* LoadLibrary(const char* lpFileName) { return NULL; }
-inline FARPROC GetProcAddress(void* hModule, const char* lpProcName) { return NULL; }
 inline BOOL FreeLibrary(void* hModule) { return TRUE; }
 
 inline int GetDateFormat(DWORD, DWORD, const void*, const char* format, char* dateStr, int cchDate) {
@@ -495,9 +554,94 @@ inline int GetDateFormat(DWORD, DWORD, const void*, const char* format, char* da
 #endif
 
 #define INVALID_FILE_ATTRIBUTES ((DWORD)-1)
+#define FILE_ATTRIBUTE_READONLY 0x01
 #define FILE_ATTRIBUTE_DIRECTORY 0x10
-inline DWORD GetFileAttributes(LPCSTR) { return INVALID_FILE_ATTRIBUTES; }
-inline DWORD GetFileAttributesA(LPCSTR p) { return GetFileAttributes(p); }
+#define FILE_ATTRIBUTE_NORMAL 0x80
+inline DWORD GetFileAttributesA(LPCSTR lpFileName) {
+    if (!lpFileName || !lpFileName[0]) return INVALID_FILE_ATTRIBUTES;
+
+    char native[MAX_PATH];
+    strncpy(native, lpFileName, MAX_PATH - 1);
+    native[MAX_PATH - 1] = '\0';
+    ConvertToNativePath(native);
+
+    struct stat info;
+    if (stat(native, &info) != 0) return INVALID_FILE_ATTRIBUTES;
+    if (S_ISDIR(info.st_mode)) return FILE_ATTRIBUTE_DIRECTORY;
+    return access(native, W_OK) == 0 ? FILE_ATTRIBUTE_NORMAL : FILE_ATTRIBUTE_READONLY;
+}
+#define GetFileAttributes GetFileAttributesA
+
+#include <dirent.h>
+#include <fnmatch.h>
+
+struct MacOSFindHandle {
+    DIR* directory;
+    char directoryPath[MAX_PATH];
+    char pattern[MAX_PATH];
+};
+
+inline BOOL MacOSReadNextFindMatch(MacOSFindHandle* find, WIN32_FIND_DATA* lpFindFileData) {
+    for (struct dirent* entry = readdir(find->directory); entry != NULL; entry = readdir(find->directory)) {
+        if (fnmatch(find->pattern, entry->d_name, FNM_CASEFOLD | FNM_NOESCAPE) != 0) continue;
+
+        char enginePath[MAX_PATH];
+        snprintf(enginePath, sizeof(enginePath), "%s\\%s", find->directoryPath, entry->d_name);
+        lpFindFileData->dwFileAttributes = GetFileAttributesA(enginePath);
+        lstrcpyn(lpFindFileData->cFileName, entry->d_name, sizeof(lpFindFileData->cFileName));
+        return TRUE;
+    }
+    return FALSE;
+}
+
+inline void MacOSSplitFindPattern(const char* lpFileName, MacOSFindHandle* find) {
+    const char* backslash = strrchr(lpFileName, '\\');
+    const char* slash = strrchr(lpFileName, '/');
+    const char* separator = slash != NULL && (backslash == NULL || slash > backslash) ? slash : backslash;
+    if (separator == NULL) {
+        lstrcpyn(find->directoryPath, ".", MAX_PATH);
+        lstrcpyn(find->pattern, lpFileName, MAX_PATH);
+        return;
+    }
+
+    const size_t directoryLength = separator == lpFileName ? 1 : (size_t)(separator - lpFileName);
+    lstrcpyn(find->directoryPath, lpFileName, (int)(directoryLength < MAX_PATH ? directoryLength + 1 : MAX_PATH));
+    lstrcpyn(find->pattern, separator + 1, MAX_PATH);
+}
+
+inline BOOL FindClose(HANDLE hFindFile) {
+    if (hFindFile == NULL || hFindFile == INVALID_HANDLE_VALUE) return FALSE;
+
+    MacOSFindHandle* find = (MacOSFindHandle*)hFindFile;
+    if (find->directory != NULL) closedir(find->directory);
+    delete find;
+    return TRUE;
+}
+
+inline HANDLE FindFirstFile(const char* lpFileName, WIN32_FIND_DATA* lpFindFileData) {
+    if (!lpFileName || !lpFileName[0] || !lpFindFileData) return INVALID_HANDLE_VALUE;
+
+    MacOSFindHandle* find = new MacOSFindHandle();
+    MacOSSplitFindPattern(lpFileName, find);
+    if (strcmp(find->pattern, "*.*") == 0) lstrcpyn(find->pattern, "*", MAX_PATH);
+
+    char nativeDirectory[MAX_PATH];
+    lstrcpyn(nativeDirectory, find->directoryPath, MAX_PATH);
+    ConvertToNativePath(nativeDirectory);
+    find->directory = opendir(nativeDirectory);
+    if (find->directory == NULL || !MacOSReadNextFindMatch(find, lpFindFileData)) {
+        FindClose((HANDLE)find);
+        return INVALID_HANDLE_VALUE;
+    }
+    return (HANDLE)find;
+}
+
+inline BOOL FindNextFile(HANDLE hFindFile, WIN32_FIND_DATA* lpFindFileData) {
+    if (hFindFile == NULL || hFindFile == INVALID_HANDLE_VALUE || !lpFindFileData) return FALSE;
+
+    return MacOSReadNextFindMatch((MacOSFindHandle*)hFindFile, lpFindFileData);
+}
+
 inline DWORD GetCurrentDirectoryA(DWORD n, LPSTR buf) {
     if (getcwd(buf, n)) {
         ConvertToEnginePath(buf);
@@ -506,6 +650,16 @@ inline DWORD GetCurrentDirectoryA(DWORD n, LPSTR buf) {
     return 0;
 }
 #define GetCurrentDirectory GetCurrentDirectoryA
+inline BOOL SetCurrentDirectoryA(LPCSTR lpPathName) {
+    if (!lpPathName || !lpPathName[0]) return FALSE;
+
+    char native[MAX_PATH];
+    strncpy(native, lpPathName, MAX_PATH - 1);
+    native[MAX_PATH - 1] = '\0';
+    ConvertToNativePath(native);
+    return chdir(native) == 0;
+}
+#define SetCurrentDirectory SetCurrentDirectoryA
 
 typedef void* LPDISPATCH;
 
@@ -563,6 +717,7 @@ typedef struct tagBITMAPINFO {
 #define DIB_RGB_COLORS 0
 
 #define FW_NORMAL 400
+#define FW_SEMIBOLD 600
 #define FW_BOLD   700
 #define DEFAULT_CHARSET 1
 #define OUT_DEFAULT_PRECIS 0
@@ -576,22 +731,30 @@ typedef void* PAVISTREAM;
 typedef struct { DWORD fccType; DWORD fccHandler; DWORD dwFlags; DWORD dwCaps; WORD wPriority; WORD wLanguage; DWORD dwScale; DWORD dwRate; DWORD dwStart; DWORD dwLength; DWORD dwInitialFrames; DWORD dwSuggestedBufferSize; DWORD dwQuality; DWORD dwSampleSize; RECT rcFrame; DWORD dwEditCount; DWORD dwFormatChangeCount; char szName[64]; } AVISTREAMINFO;
 
 inline HFONT CreateFont(int,int,int,int,int,DWORD,DWORD,DWORD,DWORD,DWORD,DWORD,DWORD,DWORD,LPCSTR) { return nullptr; }
-inline HDC GetDC(HWND) { return nullptr; }
-inline int ReleaseDC(HWND, HDC) { return 0; }
-inline HGDIOBJ SelectObject(HDC, HGDIOBJ) { return nullptr; }
-inline BOOL DeleteObject(HGDIOBJ) { return 0; }
 inline BOOL ExtTextOutW(HDC,int,int,UINT,const RECT*,const wchar_t*,UINT,const int*) { return 0; }
 inline BOOL GetTextExtentPoint32W(HDC,const wchar_t*,int,void*) { return 0; }
 inline void* CreateDIBSection(HDC,const BITMAPINFO*,UINT,void**,HANDLE,DWORD) { return nullptr; }
 inline HBITMAP CreateCompatibleBitmap(HDC,int,int) { return nullptr; }
 inline HDC CreateCompatibleDC(HDC) { return nullptr; }
 inline BOOL DeleteDC(HDC) { return 0; }
-inline int SetBkColor(HDC, DWORD) { return 0; }
-inline int SetTextColor(HDC, DWORD) { return 0; }
-inline int SetBkMode(HDC, int) { return 0; }
 #define OPAQUE 2
 #define TRANSPARENT 1
 #define RGB(r,g,b) ((DWORD)(((BYTE)(r)|((WORD)((BYTE)(g))<<8))|(((DWORD)(BYTE)(b))<<16)))
+#define GetRValue(rgb) ((BYTE)(rgb))
+#define GetGValue(rgb) ((BYTE)(((WORD)(rgb)) >> 8))
+#define GetBValue(rgb) ((BYTE)((rgb) >> 16))
+
+// ── GDI device context — inert unless a host installs a backend (see MacOSGdiBackend.h) ──
+
+typedef DWORD COLORREF;
+
+HDC GetDC(HWND hwnd);
+int ReleaseDC(HWND hwnd, HDC hdc);
+HGDIOBJ SelectObject(HDC hdc, HGDIOBJ object);
+BOOL DeleteObject(HGDIOBJ object);
+COLORREF SetBkColor(HDC hdc, COLORREF color);
+COLORREF SetTextColor(HDC hdc, COLORREF color);
+int SetBkMode(HDC hdc, int mode);
 
 typedef struct tagTEXTMETRICA {
   long tmHeight;
@@ -708,5 +871,12 @@ inline void EnterCriticalSection(CRITICAL_SECTION* cs) {
 inline void LeaveCriticalSection(CRITICAL_SECTION* cs) {
     pthread_mutex_unlock(cs);
 }
+
+#include "MacOSWinTime.h"
+#include "MacOSWinCrt.h"
+#include "MacOSWinFile.h"
+#include "MacOSWinEvent.h"
+#include "MacOSWinModule.h"
+#include "MacOSWinDesktop.h"
 
 #endif // __APPLE__

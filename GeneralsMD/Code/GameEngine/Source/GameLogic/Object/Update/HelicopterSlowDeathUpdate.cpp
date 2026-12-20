@@ -200,6 +200,10 @@ void HelicopterSlowDeathBehavior::beginSlowDeath( const DamageInfo *damageInfo )
 	// pick a frame we will fly the blade off at
 	m_bladeFlyOffFrame = GameLogicRandomValueReal( modData->m_minBladeFlyOffDelay,
 																								 modData->m_maxBladeFlyOffDelay );
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The countdown runs on base frames only, so it counts the delay in base frames.
+	m_bladeFlyOffFrame = ConvertFramesToBaseFramesReal( m_bladeFlyOffFrame );
+#endif
 
 	// for now, make it always fall to the left
 	m_orbitDirection = ORBIT_DIRECTION_LEFT;
@@ -211,7 +215,7 @@ void HelicopterSlowDeathBehavior::beginSlowDeath( const DamageInfo *damageInfo )
 	m_forwardAngle = getObject()->getOrientation();
 
 	// set or forward speed in the spiral orbit speed to that specified
-#if defined(GENERALS_ONLINE)
+#if defined(GENONLINE)
 	m_forwardSpeed = modData->m_spiralOrbitForwardSpeed;
 #else
 	m_forwardSpeed = modData->m_spiralOrbitForwardSpeed;
@@ -276,13 +280,15 @@ void HelicopterSlowDeathBehavior::beginSlowDeath( const DamageInfo *damageInfo )
 //-------------------------------------------------------------------------------------------------
 UpdateSleepTime HelicopterSlowDeathBehavior::update()
 {
-#if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-	if (!TheGameLogic->HasLegacyFrameAdvanced())
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The base slow death runs every logic frame like every other slow death.
+	if (!TheGameLogic->IsBaseFrame())
 	{
+		SlowDeathBehavior::update();
 		return UPDATE_SLEEP_NONE;
 	}
-#endif
 
+#endif
 /// @todo srj use SLEEPY_UPDATE here
 	// call the base class cause we're extending functionality
 	SlowDeathBehavior::update();
@@ -309,7 +315,12 @@ UpdateSleepTime HelicopterSlowDeathBehavior::update()
 		//copter->setOrientation( copter->getOrientation() + m_selfSpin * m_orbitDirection );
 
 		Matrix3D xfrm = *copter->getTransformMatrix();
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The spin, orbit turn and push happen once per base frame, so each covers a whole base frame.
+		xfrm.In_Place_Pre_Rotate_Z(m_selfSpin * m_orbitDirection * (Real)LOGICFRAMES_PER_BASEFRAME);
+#else
 		xfrm.In_Place_Pre_Rotate_Z(m_selfSpin * m_orbitDirection);
+#endif
 		copter->setTransformMatrix( &xfrm );
 
 		//
@@ -317,11 +328,7 @@ UpdateSleepTime HelicopterSlowDeathBehavior::update()
 		// will ping pong back and forth between the MinSelfSpin and MaxSelfSpin defined in INI
 		//
 		if( modData->m_selfSpinUpdateDelay &&
-#if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-				TheGameLogic->getFrameLegacy() - m_lastSelfSpinUpdateFrame > modData->m_selfSpinUpdateDelay )
-#else
 				TheGameLogic->getFrame() - m_lastSelfSpinUpdateFrame > modData->m_selfSpinUpdateDelay )
-#endif
 		{
 
 			// update the self spin
@@ -355,11 +362,7 @@ UpdateSleepTime HelicopterSlowDeathBehavior::update()
 			}
 
 			// we have made a change to the self spinning
-#if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-			m_lastSelfSpinUpdateFrame = TheGameLogic->getFrameLegacy();
-#else
 			m_lastSelfSpinUpdateFrame = TheGameLogic->getFrame();
-#endif
 
 		}
 
@@ -373,21 +376,18 @@ UpdateSleepTime HelicopterSlowDeathBehavior::update()
 		// forward angle & speed we are keeping track of to make our downward circle (that forward angle
 		// is *NOT* the angle the object is facing
 		//
-
 		Coord3D force;
-#if defined(GENERALS_ONLINE) && defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-		force.x = DOUBLE_TO_REAL( Cos( m_forwardAngle ) ) * m_forwardSpeed/2.f;
-		force.y = DOUBLE_TO_REAL( Sin( m_forwardAngle ) ) * m_forwardSpeed/2.f;
-#else
-		force.x = DOUBLE_TO_REAL(Cos(m_forwardAngle)) * m_forwardSpeed;
-		force.y = DOUBLE_TO_REAL(Sin(m_forwardAngle)) * m_forwardSpeed;
-#endif
+		force.x = DOUBLE_TO_REAL( Cos( m_forwardAngle ) ) * m_forwardSpeed;
+		force.y = DOUBLE_TO_REAL( Sin( m_forwardAngle ) ) * m_forwardSpeed;
 		force.z = 0.0f;
 		physics->applyMotiveForce( &force );
 
-
 		// update our forward angle for travelling along the large spiral downward circle
+#if defined(GENONLINE)
+		m_forwardAngle += (modData->m_spiralOrbitTurnRate * m_orbitDirection * (Real)LOGICFRAMES_PER_BASEFRAME);
+#else
 		m_forwardAngle += (modData->m_spiralOrbitTurnRate * m_orbitDirection);
+#endif
 
 		// adjust our forward spiral orbit by the damping factor specified
 		m_forwardSpeed *= modData->m_spiralOrbitForwardSpeedDamping;
@@ -467,11 +467,7 @@ UpdateSleepTime HelicopterSlowDeathBehavior::update()
 		{
 
 			// mark the frame we hit the ground on
-#if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-			m_hitGroundFrame = TheGameLogic->getFrameLegacy();
-#else
 			m_hitGroundFrame = TheGameLogic->getFrame();
-#endif
 
 			// make hit ground effect
 			FXList::doFXObj( modData->m_fxHitGround, copter );
@@ -493,11 +489,7 @@ UpdateSleepTime HelicopterSlowDeathBehavior::update()
 
 	// if we're on the ground, see if it's time for our final boom
 	if( m_hitGroundFrame &&
-#if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-			TheGameLogic->getFrameLegacy() - m_hitGroundFrame > modData->m_delayFromGroundToFinalDeath )
-#else
 			TheGameLogic->getFrame() - m_hitGroundFrame > modData->m_delayFromGroundToFinalDeath )
-#endif
 	{
 
 		// make effect

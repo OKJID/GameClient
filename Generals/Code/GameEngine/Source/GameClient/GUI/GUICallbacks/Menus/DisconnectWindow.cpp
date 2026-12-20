@@ -43,6 +43,22 @@
 
 // Private Data -----------------------------
 static WindowLayout *disconnectMenuLayout;
+#if defined(GENONLINE)
+static AsciiString disconnectMenuLayoutName;
+
+// GenOnline @feature arcticdolphin 28/11/2026 A 12 slot game uses the 12 row layout, so a layout of the other width is made again.
+static void dropOtherDisconnectLayout()
+{
+	const AsciiString name = GenOnlineLayoutForGame("Menus/DisconnectScreen.wnd", TheGameInfo);
+	if (disconnectMenuLayout != nullptr && name.compare(disconnectMenuLayoutName) != 0)
+	{
+		disconnectMenuLayout->destroyWindows();
+		deleteInstance(disconnectMenuLayout);
+		disconnectMenuLayout = nullptr;
+	}
+	disconnectMenuLayoutName = name;
+}
+#endif
 
 static NameKeyType textEntryID = NAMEKEY_INVALID;
 static NameKeyType textDisplayID = NAMEKEY_INVALID;
@@ -68,6 +84,18 @@ static GameWindow *buttonVotePlayer4Window = nullptr;
 static GameWindow *buttonVotePlayer5Window = nullptr;
 static GameWindow *buttonVotePlayer6Window = nullptr;
 static GameWindow *buttonVotePlayer7Window = nullptr;
+
+#if defined(GENONLINE)
+// GenOnline @bugfix arcticdolphin 12/12/2026 The 12 row layout has vote buttons past the retail seven, and a layout without them finds no window.
+static const Int RETAIL_VOTE_BUTTON_COUNT = 7;
+
+static GameWindow *extraVoteButton(Int row)
+{
+	AsciiString name;
+	name.format("DisconnectScreen.wnd:ButtonKickPlayer%d", row + 1);
+	return TheWindowManager->winGetWindowFromId(nullptr, TheNameKeyGenerator->nameToKey(name));
+}
+#endif
 
 static void InitDisconnectWindow() {
 	textEntryID = TheNameKeyGenerator->nameToKey( "DisconnectScreen.wnd:TextEntry");
@@ -108,11 +136,18 @@ void ShowDisconnectWindow()
 {
 
 	// load the quit menu from the layout file if needed
+#if defined(GENONLINE)
+	dropOtherDisconnectLayout();
+#endif
 	if( disconnectMenuLayout == nullptr )
 	{
 
 		// load layout from disk
+#if defined(GENONLINE)
+		disconnectMenuLayout = TheWindowManager->winCreateLayout( disconnectMenuLayoutName );
+#else
 		disconnectMenuLayout = TheWindowManager->winCreateLayout( "Menus/DisconnectScreen.wnd" );
+#endif
 
 		// init it
 		InitDisconnectWindow();
@@ -149,6 +184,13 @@ void ShowDisconnectWindow()
 		buttonVotePlayer6Window->winEnable(TRUE);
 		buttonVotePlayer7Window->winEnable(TRUE);
 	}
+#if defined(GENONLINE)
+	for (Int row = RETAIL_VOTE_BUTTON_COUNT; row < MAX_SLOTS - 1; ++row)
+	{
+		if (GameWindow *button = extraVoteButton(row))
+			button->winEnable(TRUE);
+	}
+#endif
 	buttonQuitWindow->winEnable(TRUE);
 	disconnectMenuLayout->bringForward();
 
@@ -165,11 +207,18 @@ void HideDisconnectWindow()
 {
 
 	// load the quit menu from the layout file if needed
+#if defined(GENONLINE)
+	dropOtherDisconnectLayout();
+#endif
 	if( disconnectMenuLayout == nullptr )
 	{
 
 		// load layout from disk
+#if defined(GENONLINE)
+		disconnectMenuLayout = TheWindowManager->winCreateLayout( disconnectMenuLayoutName );
+#else
 		disconnectMenuLayout = TheWindowManager->winCreateLayout( "Menus/DisconnectScreen.wnd" );
+#endif
 
 		// init it
 		InitDisconnectWindow();
@@ -239,6 +288,20 @@ WindowMsgHandledType DisconnectControlSystem( GameWindow *window, UnsignedInt ms
 				TheDisconnectMenu->voteForPlayer(6);
 				buttonVotePlayer7Window->winEnable(FALSE);
 			}
+#if defined(GENONLINE)
+			else
+			{
+				for (Int row = RETAIL_VOTE_BUTTON_COUNT; row < MAX_SLOTS - 1; ++row)
+				{
+					if (control == extraVoteButton(row))
+					{
+						TheDisconnectMenu->voteForPlayer(row);
+						control->winEnable(FALSE);
+						break;
+					}
+				}
+			}
+#endif
 
 			break;
 

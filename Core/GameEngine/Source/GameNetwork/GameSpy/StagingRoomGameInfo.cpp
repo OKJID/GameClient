@@ -47,6 +47,9 @@
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/NAT.h"
 #include "GameNetwork/NetworkInterface.h"
+#if defined(GENONLINE)
+#include "GameNetwork/Online/OnlineProviderFactory.h"
+#endif
 
 
 // GameSpyGameSlot -------------------------------------------
@@ -71,11 +74,15 @@ GameSpyGameSlot::GameSpyGameSlot()
 ** Function definitions for the MIB-II entry points.
 */
 
-#ifndef __APPLE__
+// GenOnline @fix bobtista 29/04/2026 SNMP MIB-II is Win-only; the
+// chat-connection address fallback below is wrapped to call into Win SNMP
+// libraries only on Windows.
+#ifdef _WIN32
 BOOL (__stdcall *SnmpExtensionInitPtr)(IN DWORD dwUpTimeReference, OUT HANDLE *phSubagentTrapEvent, OUT AsnObjectIdentifier *pFirstSupportedRegion);
 BOOL (__stdcall *SnmpExtensionQueryPtr)(IN BYTE bPduType, IN OUT RFC1157VarBindList *pVarBindList, OUT AsnInteger32 *pErrorStatus, OUT AsnInteger32 *pErrorIndex);
 LPVOID (__stdcall *SnmpUtilMemAllocPtr)(IN DWORD bytes);
 VOID (__stdcall *SnmpUtilMemFreePtr)(IN LPVOID pMem);
+#endif
 
 typedef struct tConnInfoStruct {
 	unsigned int State;
@@ -84,25 +91,14 @@ typedef struct tConnInfoStruct {
 	unsigned long RemoteIP;
 	unsigned short RemotePort;
 } ConnInfoStruct;
-#endif
 
-/***********************************************************************************************
- * Get_Local_Chat_Connection_Address -- Which address are we using to talk to the chat server? *
- *                                                                                             *
- *                                                                                             *
- *                                                                                             *
- * INPUT:    Ptr to address to return local address                                            *                                                                                             *
- *                                                                                             *
- * OUTPUT:   True if success                                                                   *
- *                                                                                             *
- * WARNINGS: None                                                                              *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   10/27/00 3:24PM ST : Created                                                              *
- *=============================================================================================*/
 Bool GetLocalChatConnectionAddress(AsciiString serverName, UnsignedShort serverPort, UnsignedInt& localIP)
 {
-#ifdef __APPLE__
+#ifndef _WIN32
+	// GenOnline @fix bobtista 29/04/2026 The Win path probes
+	// SNMP MIB-II to discover which interface is talking to the chat server;
+	// non-Win builds skip this lookup and let networking pick a default.
+	(void)serverName; (void)serverPort; (void)localIP;
 	return false;
 #else
 	//return false;
@@ -436,7 +432,7 @@ Bool GetLocalChatConnectionAddress(AsciiString serverName, UnsignedShort serverP
 	FreeLibrary(snmpapi_dll);
 	FreeLibrary(mib_ii_dll);
 	return(found);
-#endif
+#endif // _WIN32
 }
 
 // GameSpyGameSlot ----------------------------------------
@@ -606,9 +602,7 @@ AsciiString GameSpyStagingRoom::generateGameSpyGameResultsPacket()
 	Int lastTeamAtGameEnd = -1;
 	for (i=0; i<MAX_SLOTS; ++i)
 	{
-		AsciiString playerName;
-		playerName.format("player%d", i);
-		Player *p = ThePlayerList->findPlayerWithNameKey(NAMEKEY(playerName));
+		Player *p = ThePlayerList->getPlayerFromSlotIndex(i);
 		if (p)
 		{
 			++numHumans;
@@ -652,9 +646,7 @@ AsciiString GameSpyStagingRoom::generateGameSpyGameResultsPacket()
 	Int playerID = 0;
 	for (i=0; i<MAX_SLOTS; ++i)
 	{
-		AsciiString playerName;
-		playerName.format("player%d", i);
-		Player *p = ThePlayerList->findPlayerWithNameKey(NAMEKEY(playerName));
+		Player *p = ThePlayerList->getPlayerFromSlotIndex(i);
 		if (p)
 		{
 			GameSpyGameSlot *slot = &(m_GameSpySlot[i]);
@@ -700,9 +692,7 @@ AsciiString GameSpyStagingRoom::generateLadderGameResultsPacket()
 	Player* p[MAX_SLOTS];
 	for (i=0; i<MAX_SLOTS; ++i)
 	{
-		AsciiString playerName;
-		playerName.format("player%d", i);
-		p[i] = ThePlayerList->findPlayerWithNameKey(NAMEKEY(playerName));
+		p[i] = ThePlayerList->getPlayerFromSlotIndex(i);
 		if (p[i])
 		{
 			++numPlayers;
@@ -736,8 +726,6 @@ AsciiString GameSpyStagingRoom::generateLadderGameResultsPacket()
 	Int playerID = 0;
 	for (i=0; i<MAX_SLOTS; ++i)
 	{
-		AsciiString playerName;
-		playerName.format("player%d", i);
 		if (p[i])
 		{
 			GameSpyGameSlot *slot = &(m_GameSpySlot[i]);
@@ -819,7 +807,11 @@ void GameSpyStagingRoom::launchGame()
 	if (TheNAT)
 		TheNetwork->attachTransport(TheNAT->getTransport());
 	else
+#if defined(GENONLINE)
+		TheNetwork->initTransport(GetOnlineGameTransport());
+#else
 		TheNetwork->initTransport();
+#endif
 
 	TheNetwork->parseUserList(this);
 

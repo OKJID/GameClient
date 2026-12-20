@@ -285,7 +285,12 @@ protected:
 	virtual void loadPostProcess() override;
 
 private:
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The minimum time between paths is 10 base frames.
+	enum { MIN_REPATH_TIME = 10 * LOGICFRAMES_PER_BASEFRAME };										///< minimum # of frames must elapse before re-pathing
+#else
 	enum { MIN_REPATH_TIME = 10 };										///< minimum # of frames must elapse before re-pathing
+#endif
 protected:
 	Coord3D							m_goalPosition;											///< the goal position to move to
 	PathfindLayerEnum		m_goalLayer;										///< The layer we are moving towards.
@@ -466,7 +471,12 @@ protected:
 
 private:
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The minimum time between paths is 10 base frames.
+	enum { MIN_RECOMPUTE_TIME = 10 * LOGICFRAMES_PER_BASEFRAME };
+#else
 	enum { MIN_RECOMPUTE_TIME = 10 };
+#endif
 
 	StateReturnType updateInternal();
 
@@ -514,7 +524,12 @@ protected:
 
 private:
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The minimum time between paths is 10 base frames.
+	enum { MIN_RECOMPUTE_TIME = 10 * LOGICFRAMES_PER_BASEFRAME };
+#else
 	enum { MIN_RECOMPUTE_TIME = 10 };
+#endif
 
 	StateReturnType updateInternal();
 
@@ -940,7 +955,13 @@ class AIAttackFireWeaponState : public State
 public:
 	AIAttackFireWeaponState( StateMachine *machine, NotifyWeaponFiredInterface* att ) :
 		State( machine, "AIAttackFireWeaponState" ),
+#if defined(GENONLINE)
+		m_att(att),
+		m_exitFrame(0),
+		m_actFrame(0)
+#else
 		m_att(att)
+#endif
 	{
 	}
 	virtual StateReturnType update() override;
@@ -949,10 +970,18 @@ public:
 protected:
 	// snapshot interface STUBBED.
 	virtual void crc( Xfer *xfer ) override {};
+#if defined(GENONLINE)
+	virtual void xfer( Xfer *xfer ) override;
+#else
 	virtual void xfer( Xfer *xfer ) override {XferVersion cv = 1;	XferVersion v = cv; xfer->xferVersion( &v, cv );}
+#endif
 	virtual void loadPostProcess() override {};
 private:
 	NotifyWeaponFiredInterface *const m_att;		// this is NOT owned by us and should not be freed
+#if defined(GENONLINE)
+	UnsignedInt m_exitFrame;	///< Logic frame of the last exit from this state
+	UnsignedInt m_actFrame;	///< First logic frame on which update acts after this state starts
+#endif
 };
 EMPTY_DTOR(AIAttackFireWeaponState)
 

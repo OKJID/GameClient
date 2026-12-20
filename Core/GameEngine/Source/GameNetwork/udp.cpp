@@ -34,6 +34,15 @@
 #include "Common/GameEngine.h"
 //#include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/udp.h"
+#ifdef __APPLE__
+#include "GameNetwork/NetworkDefs.h"
+#include <chrono>
+#include <ctime>
+#endif
+
+#ifdef _WIN32
+typedef int socklen_t;
+#endif
 
 
 //-------------------------------------------------------------------------
@@ -44,6 +53,13 @@
 
 AsciiString GetWSAErrorString( Int error )
 {
+#ifndef _WIN32
+	// GenOnline @fix bobtista 09/06/2026 The WSA* error names are Windows-only; on
+	// other platforms socket errors are POSIX errno values, so report those instead.
+	AsciiString ret;
+	ret.format("%s (%d)", strerror(error), error);
+	return ret;
+#else
 	switch (error)
 	{
 		CASE(WSABASEERR)
@@ -106,11 +122,106 @@ AsciiString GetWSAErrorString( Int error )
 		}
 	}
 	return AsciiString::TheEmptyString; // will not be hit, ever.
+#endif
 }
 
 #undef CASE
 
 #endif // defined(RTS_DEBUG)
+
+//-------------------------------------------------------------------------
+
+#ifdef __APPLE__
+
+static const Int64 TRAFFIC_WINDOW_MS = 1000;
+
+static Int64 steadyNowMs()
+{
+  return std::chrono::duration_cast<std::chrono::milliseconds>(
+    std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+static AsciiString describeWallClock()
+{
+  struct timeval now;
+  gettimeofday(&now, nullptr);
+  struct tm local;
+  localtime_r(&now.tv_sec, &local);
+
+  AsciiString text;
+  text.format("%02d:%02d:%02d.%03d", local.tm_hour, local.tm_min, local.tm_sec, (Int)(now.tv_usec / 1000));
+  return text;
+}
+
+static UnsignedInt64 peerKey(UnsignedInt ip, UnsignedShort port)
+{
+  return ((UnsignedInt64)ip << 16) | port;
+}
+
+UDPTrafficLog::PeerTraffic& UDPTrafficLog::peer(UnsignedInt ip, UnsignedShort port)
+{
+  return m_peers[peerKey(ip, port)];
+}
+
+void UDPTrafficLog::noteSend(UnsignedInt ip, UnsignedShort port, Int error)
+{
+  PeerTraffic& traffic = peer(ip, port);
+  if (error == 0)
+  {
+    ++traffic.sent;
+    return;
+  }
+
+  ++traffic.failed;
+  traffic.lastError = error;
+}
+
+void UDPTrafficLog::noteReceived(UnsignedInt ip, UnsignedShort port)
+{
+  ++peer(ip, port).received;
+}
+
+void UDPTrafficLog::flushIfDue(UnsignedShort localPort)
+{
+  const Int64 now = steadyNowMs();
+  if (m_windowStartMs == 0)
+  {
+    m_windowStartMs = now;
+    return;
+  }
+
+  if (now - m_windowStartMs < TRAFFIC_WINDOW_MS)
+  {
+    return;
+  }
+
+  flush(localPort);
+  m_windowStartMs = now;
+}
+
+void UDPTrafficLog::flush(UnsignedShort localPort)
+{
+  if (m_peers.empty())
+  {
+    return;
+  }
+
+  const AsciiString wallClock = describeWallClock();
+  for (const auto& entry : m_peers)
+  {
+    const UnsignedInt ip = (UnsignedInt)(entry.first >> 16);
+    const Int port = (Int)(entry.first & 0xFFFF);
+    const PeerTraffic& traffic = entry.second;
+    const char* lastError = traffic.failed > 0 ? strerror(traffic.lastError) : "-";
+    DEBUG_NETWORK_MAC(("UDP :%d %s %d.%d.%d.%d:%d sent %u, failed %u (%s), received %u",
+      (Int)localPort, wallClock.str(), PRINTF_IP_AS_4_INTS(ip), port,
+      traffic.sent, traffic.failed, lastError, traffic.received));
+  }
+
+  m_peers.clear();
+}
+
+#endif
 
 //-------------------------------------------------------------------------
 
@@ -121,6 +232,9 @@ UDP::UDP()
 
 UDP::~UDP()
 {
+#ifdef __APPLE__
+	m_trafficLog.flush(myPort);
+#endif
 	if (fd)
 #ifdef __APPLE__
 		close(fd);
@@ -194,6 +308,12 @@ Int UDP::Bind(UnsignedInt IP,UnsignedShort Port)
   {
     status=GetStatus();
     //CERR("Bind failure (" << status << ") IP " << IP << " PORT " << Port )
+#ifdef __APPLE__
+    close(fd);
+#else
+    closesocket(fd);
+#endif
+    fd=0;
     return(status);
   }
 
@@ -202,7 +322,7 @@ Int UDP::Bind(UnsignedInt IP,UnsignedShort Port)
 #else
   int namelen=sizeof(addr);
 #endif
-  getsockname(fd, (struct sockaddr *)&addr, &namelen);
+  getsockname(fd, (struct sockaddr *)&addr, (socklen_t *)&namelen);
 
 #ifdef __APPLE__
   myIP = IP;
@@ -283,6 +403,11 @@ Int UDP::Write(const unsigned char *msg,UnsignedInt len,UnsignedInt IP,UnsignedS
 		DEBUG_ASSERTLOG(errCount++ > 100, ("UDP::Write() - WSA error is %s", GetWSAErrorString(WSAGetLastError()).str()));
 	}
   #endif
+#ifdef __APPLE__
+  const Int sendError = retval == -1 ? errno : 0;
+  m_trafficLog.noteSend(IP, port, sendError);
+  m_trafficLog.flushIfDue(myPort);
+#endif
 
   return(retval);
 }
@@ -298,7 +423,7 @@ Int UDP::Read(unsigned char *msg,UnsignedInt len,sockaddr_in *from)
 
   if (from!=nullptr)
   {
-    retval=recvfrom(fd,(char *)msg,len,0,(struct sockaddr *)from,&alen);
+    retval=recvfrom(fd,(char *)msg,len,0,(struct sockaddr *)from,(socklen_t *)&alen);
     #ifdef _WIN32
     if (retval == SOCKET_ERROR)
 		{
@@ -362,6 +487,13 @@ Int UDP::Read(unsigned char *msg,UnsignedInt len,sockaddr_in *from)
     }
     #endif
   }
+#ifdef __APPLE__
+  if (from != nullptr && retval > 0)
+  {
+    m_trafficLog.noteReceived(ntohl(from->sin_addr.s_addr), ntohs(from->sin_port));
+  }
+  m_trafficLog.flushIfDue(myPort);
+#endif
   return(retval);
 }
 
@@ -429,7 +561,7 @@ UDP::sockStat UDP::GetStatus()
       return ALREADY;
     case EAGAIN:
       return AGAIN;
-#if EAGAIN != EWOULDBLOCK
+#if EWOULDBLOCK != EAGAIN
     case EWOULDBLOCK:
       return WOULDBLOCK;
 #endif
@@ -571,7 +703,7 @@ int UDP::GetInputBuffer()
 #endif
 
    retval=getsockopt(fd,SOL_SOCKET,SO_RCVBUF,
-     (char *)&arg,&len);
+     (char *)&arg,(socklen_t *)&len);
    return(arg);
 }
 
@@ -586,7 +718,7 @@ int UDP::GetOutputBuffer()
 #endif
 
    retval=getsockopt(fd,SOL_SOCKET,SO_SNDBUF,
-     (char *)&arg,&len);
+     (char *)&arg,(socklen_t *)&len);
    return(arg);
 }
 

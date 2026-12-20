@@ -45,6 +45,7 @@ void    avbridge_pause(int playerID);
 void    avbridge_resume(int playerID);
 void    avbridge_pauseAll(void);
 void    avbridge_resumeAll(void);
+void    avbridge_restart_if_stopped(void);
 
 void    avbridge_cleanup(void);
 

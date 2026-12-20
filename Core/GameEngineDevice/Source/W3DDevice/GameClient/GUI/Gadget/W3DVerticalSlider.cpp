@@ -47,6 +47,9 @@
 #include <stdlib.h>
 
 // USER INCLUDES //////////////////////////////////////////////////////////////
+#if defined(GENONLINE)
+#include "GameClient/GadgetListBox.h"
+#endif
 #include "GameClient/GadgetSlider.h"
 #include "GameClient/GameWindowGlobal.h"
 #include "GameClient/GameWindowManager.h"
@@ -65,6 +68,33 @@
 
 // PRIVATE FUNCTIONS //////////////////////////////////////////////////////////
 
+#if defined(GENONLINE)
+static void drawVerticalThreePieceImage( const Image *top, const Image *center, const Image *bottom,
+																				 Int x, Int y, Int width, Int height )
+{
+	if( top == nullptr || center == nullptr || bottom == nullptr || width <= 0 || height <= 0 )
+		return;
+
+	Int topHeight = width;
+	if( top->getImageWidth() > 0 )
+		topHeight = (top->getImageHeight() * width + top->getImageWidth() / 2) / top->getImageWidth();
+	Int bottomHeight = width;
+	if( bottom->getImageWidth() > 0 )
+		bottomHeight = (bottom->getImageHeight() * width + bottom->getImageWidth() / 2) / bottom->getImageWidth();
+
+	if( topHeight + bottomHeight > height )
+	{
+		topHeight = height / 2;
+		bottomHeight = height - topHeight;
+	}
+
+	TheWindowManager->winDrawImage( top, x, y, x + width, y + topHeight );
+	if( height - topHeight - bottomHeight > 0 )
+		TheWindowManager->winDrawImage( center, x, y + topHeight, x + width, y + height - bottomHeight );
+	TheWindowManager->winDrawImage( bottom, x, y + height - bottomHeight, x + width, y + height );
+}
+
+#endif
 ///////////////////////////////////////////////////////////////////////////////
 // PUBLIC FUNCTIONS ///////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////
@@ -195,16 +225,53 @@ void W3DGadgetVerticalSliderImageDraw( GameWindow *window,
 
 	if(topSize.y + bottomSize.y >= size.y)
 	{
+#if defined(GENONLINE)
+		Int halfHeight = size.y / 2;
+		ICoord2D topDraw, bottomDraw;
+		topDraw = topSize;
+		bottomDraw = bottomSize;
+		if( topSize.x > 0 && topSize.y > 0 )
+		{
+			topDraw.x = size.x;
+			topDraw.y = (topSize.y * size.x + topSize.x / 2) / topSize.x;
+			if( topDraw.y > halfHeight )
+			{
+				topDraw.y = halfHeight;
+				topDraw.x = (topSize.x * halfHeight + topSize.y / 2) / topSize.y;
+			}
+		}
+		if( bottomSize.x > 0 && bottomSize.y > 0 )
+		{
+			bottomDraw.x = size.x;
+			bottomDraw.y = (bottomSize.y * size.x + bottomSize.x / 2) / bottomSize.x;
+			if( bottomDraw.y > halfHeight )
+			{
+				bottomDraw.y = halfHeight;
+				bottomDraw.x = (bottomSize.x * halfHeight + bottomSize.y / 2) / bottomSize.y;
+			}
+		}
+
+#endif
 		// draw top end
 		start.x = origin.x + xOffset;
 		start.y = origin.y + yOffset;
+#if defined(GENONLINE)
+		end.x = start.x + topDraw.x;
+		end.y = start.y + topDraw.y;
+#else
 		end.x = origin.x + xOffset + topSize.x;
 		end.y = origin.y + size.y /2;
+#endif
 		TheWindowManager->winDrawImage(topImage, start.x, start.y, end.x, end.y);
 
 		// draw bottom end
+#if defined(GENONLINE)
+		start.y = origin.y + yOffset + size.y - bottomDraw.y;
+		end.x = start.x + bottomDraw.x;
+#else
 		start.y = origin.y + size.y /2;
 		end.x = origin.x + xOffset + bottomSize.x;
+#endif
 		end.y = origin.y + yOffset + size.y;
 		TheWindowManager->winDrawImage(bottomImage, start.x, start.y, end.x, end.y);
 	}
@@ -278,4 +345,40 @@ void W3DGadgetVerticalSliderImageDraw( GameWindow *window,
 
 }
 
+#if defined(GENONLINE)
+//=============================================================================
+// GenOnline @tweak arcticdolphin 09/12/2026 The kit scroll column draws no track because the arrow cells bound the thumb.
+void W3DGadgetVerticalSliderKitTrackDraw( GameWindow *window, WinInstanceData *instData )
+{
+}
+
+//=============================================================================
+void W3DGadgetVerticalSliderKitThumbDraw( GameWindow *window, WinInstanceData *instData )
+{
+	ICoord2D origin, size;
+	window->winGetScreenPosition( &origin.x, &origin.y );
+	window->winGetSize( &size.x, &size.y );
+
+	GameWindow *slider = window->winGetParent();
+	if( GadgetListBoxKitScrollHasTravel( slider ) == FALSE )
+		return;
+
+	Bool enabled = BitIsSet( window->winGetStatus(), WIN_STATUS_ENABLED ) &&
+								 ( slider == nullptr || BitIsSet( slider->winGetStatus(), WIN_STATUS_ENABLED ) );
+	KitScrollImage top = KIT_SCROLL_THUMB_TOP;
+	if( enabled == FALSE )
+		top = KIT_SCROLL_THUMB_DISABLED_TOP;
+	else if( BitIsSet( instData->getState(), WIN_STATE_HILITED ) || BitIsSet( instData->getState(), WIN_STATE_SELECTED ) )
+		top = KIT_SCROLL_THUMB_HILITE_TOP;
+
+	// GenOnline @tweak arcticdolphin 08/12/2026 The thumb is wider than the track channel.
+	Int channelX, channelWidth;
+	GadgetListBoxGetKitScrollSpan( KIT_SCROLL_SPAN_THUMB, origin.x, size.x, &channelX, &channelWidth );
+	drawVerticalThreePieceImage( GadgetListBoxGetKitScrollImage( top ),
+															 GadgetListBoxGetKitScrollImage( (KitScrollImage)(top + 1) ),
+															 GadgetListBoxGetKitScrollImage( (KitScrollImage)(top + 2) ),
+															 channelX, origin.y, channelWidth, size.y );
+}
+
+#endif
 

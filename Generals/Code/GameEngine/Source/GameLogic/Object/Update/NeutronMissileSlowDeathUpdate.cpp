@@ -30,6 +30,7 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 #include "Common/GameState.h"
+#include "Common/GlobalData.h"
 #include "Common/Player.h"
 #include "Common/Xfer.h"
 #include "GameClient/FXList.h"
@@ -44,6 +45,9 @@
 #include "GameLogic/Module/NeutronMissileSlowDeathUpdate.h"
 #include "GameLogic/Module/ToppleUpdate.h"
 #include "GameLogic/TerrainLogic.h"
+#include "WWMath/wwmath.h"
+
+#include <Utility/algorithm_adapter.h>
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -257,7 +261,12 @@ UpdateSleepTime NeutronMissileSlowDeathBehavior::update()
 
 		// has the time of this blast come
 		if( m_completedBlasts[ i ] == FALSE &&
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 09/12/2026 Elapsed time counts whole base frames because the delays have fractional base frames.
+				((currFrame - m_activationFrame) / LOGICFRAMES_PER_BASEFRAME > ConvertFramesToBaseFramesReal(modData->m_blastInfo[ i ].delay)) )
+#else
 				(currFrame - m_activationFrame > modData->m_blastInfo[ i ].delay) )
+#endif
 		{
 
 			// do the blast
@@ -270,7 +279,12 @@ UpdateSleepTime NeutronMissileSlowDeathBehavior::update()
 
 		// has the time for a scorch blast come
 		if( m_completedScorchBlasts[ i ] == FALSE &&
+#if defined(GENONLINE)
+		    // GenOnline @bugfix arcticdolphin 09/12/2026 Elapsed time counts whole base frames because the delays have fractional base frames.
+		    ((currFrame - m_activationFrame) / LOGICFRAMES_PER_BASEFRAME > ConvertFramesToBaseFramesReal(modData->m_blastInfo[ i ].scorchDelay)) )
+#else
 		    (currFrame - m_activationFrame > modData->m_blastInfo[ i ].scorchDelay) )
+#endif
 		{
 
 			// do the scorch blast
@@ -285,6 +299,42 @@ UpdateSleepTime NeutronMissileSlowDeathBehavior::update()
 
 	return UPDATE_SLEEP_NONE;
 
+}
+
+static void debugDrawBlastCircle( const Coord3D *center, Real radius, Real tileWidth,
+																 Int frameDuration, const RGBColor &color )
+{
+	extern void addIcon(const Coord3D *pos, Real width, Int frameDuration, RGBColor color);
+
+	if( radius <= 0.0f )
+		return;
+
+	// space the icons roughly one tile apart along the circumference, within sane bounds
+	tileWidth = std::max( 1.0f, tileWidth );
+	Int segments = (Int)WWMath::Ceilf( (2.0f * PI * radius) / tileWidth * 0.5f );
+	segments = clamp(1, segments, 256);
+
+	for( Int i = 0; i < segments; ++i )
+	{
+		Real angle = (2.0f * PI * i) / segments;
+		Coord3D pos;
+
+		pos.x = center->x + radius * WWMath::Cosf( angle );
+		pos.y = center->y + radius * WWMath::Sinf( angle );
+		pos.z = TheTerrainLogic->getGroundHeight( pos.x, pos.y );
+
+		addIcon( &pos, tileWidth, frameDuration, color );
+	}
+}
+
+static void debugDrawBlastRadii( Object *missile, const BlastInfo *blastInfo, Real tileWidth, Int frameDuration )
+{
+	constexpr const RGBColor innerColor = { 0.0f, 1.0f, 1.0f }; // cyan, everything in here takes full damage
+	constexpr const RGBColor outerColor = { 1.0f, 1.0f, 0.0f }; // yellow, damage falls off out here
+	const Coord3D *missilePos = missile->getPosition();
+
+	debugDrawBlastCircle( missilePos, blastInfo->innerRadius, tileWidth, frameDuration, innerColor );
+	debugDrawBlastCircle( missilePos, blastInfo->outerRadius, tileWidth, frameDuration, outerColor );
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -315,6 +365,14 @@ void NeutronMissileSlowDeathBehavior::doBlast( const BlastInfo *blastInfo )
 	// TheSuperHackers @todo Optimize this function. Iterates through the blasts even if they apply zero damage.
 	if( blastInfo->outerRadius )
 	{
+#if defined(RTS_DEBUG)
+		if( TheGlobalData->m_debugProjectilePath && (blastInfo->maxDamage > 0.0f || blastInfo->minDamage > 0.0f) )
+		{
+			constexpr const Int frameDuration = 60 * LOGICFRAMES_PER_SECOND;
+			debugDrawBlastRadii( missile, blastInfo, TheGlobalData->m_debugProjectileTileWidth, frameDuration );
+		}
+#endif
+
 #if RETAIL_COMPATIBLE_CRC || PRESERVE_RETAIL_NUKE_MISSILE_OUTER_RADIUS_SEARCH
 		const DistanceCalculationType dc = FROM_CENTER_2D;
 #else
@@ -360,7 +418,12 @@ void NeutronMissileSlowDeathBehavior::doBlast( const BlastInfo *blastInfo )
 #endif
 
 			// try to topple other object
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 09/12/2026 The blast topple speed is authored per base frame.
+			other->topple( &forceVector, blastInfo->toppleSpeed / (Real)LOGICFRAMES_PER_BASEFRAME, TOPPLE_OPTIONS_NO_BOUNCE |
+#else
 			other->topple( &forceVector, blastInfo->toppleSpeed, TOPPLE_OPTIONS_NO_BOUNCE |
+#endif
 																													 TOPPLE_OPTIONS_NO_FX );
 
 			//
@@ -415,9 +478,17 @@ void NeutronMissileSlowDeathBehavior::doBlast( const BlastInfo *blastInfo )
 				// change the magnitude of the physics force to the force amount we want to apply from
 				// the shockwave
 				//
+#if defined(GENONLINE)
+				// The push is an impulse, so it scales with the logic frame length.
+				const Real pushForceMag = blastInfo->pushForceMag / (Real)LOGICFRAMES_PER_BASEFRAME;
+				physicsForce.x *= pushForceMag;
+				physicsForce.y *= pushForceMag;
+				physicsForce.z *= pushForceMag;
+#else
 				physicsForce.x *= blastInfo->pushForceMag;
 				physicsForce.y *= blastInfo->pushForceMag;
 				physicsForce.z *= blastInfo->pushForceMag;
+#endif
 
 				// apply the force
 				physics->applyForce( &physicsForce );

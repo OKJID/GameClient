@@ -11,7 +11,11 @@
 #   sh build_run_mac.sh --crc_logs            # build + run with full crc logs
 #   sh build_run_mac.sh --rep_def             # build + ran replay
 #   sh build_run_mac.sh --mod=Contra007       # build + run with a mod (see MOD_PATH) Silent_Death | Apocalptic | ShockWave | RotR
+#   sh build_run_mac.sh --eac                 # build with the genonline_eos plugin + run through the Easy Anti-Cheat bootstrapper
 #   sh build_run_mac.sh --mod=X --buildmapcache  # build + write <install>/Maps/MapCache.ini from every visible map, then quit
+#   sh build_run_mac.sh --dumphotkeys         # build + write Platform/MacOS/Build/Logs/hotkey-dump.json headless, then quit
+#   sh build_run_mac.sh --dumphotkeys=/abs/path.json  # same, custom dump path (combine with --mod=X for a mod's set)
+#   sh build_run_mac.sh --applyhotkeys=/abs/edit.json --dumphotkeys=/abs/path.json  # apply hotkey edits, then write a fresh dump
 
 export PATH="/opt/homebrew/bin:$PATH"
 export GENERALS_INSTALL_PATH="/Users/okji/dev/games/General Online Common"
@@ -21,8 +25,9 @@ REPLAY_NAME="00000000"
 # REPLAY_NAME="opponent_side_00000000"
 
 # ── Game Selection ──
-# Which game to launch. Both are always built; this picks the one that runs.
+# RUN_VANILLA picks the game, RUN_WB launches that game's WorldBuilder instead of the game.
 RUN_VANILLA=false
+RUN_WB=false
 
 # ── Game Command-Line Flags ──
 # Toggle on/off: true = pass to game, false = skip
@@ -42,8 +47,12 @@ DO_TEST=false
 DO_LLDB=false
 DO_CRC_LOGS=false
 DO_BUILD_MAP_CACHE=false
+DO_DUMP_HOTKEYS=false
+HOTKEY_DUMP_FILE=""
+HOTKEY_EDIT_FILE=""
 DO_CONSOLE_LOGS=true
 DO_DEBUG=true
+DO_EAC=false
 TEST_FILTER=""
 SCREENSHOT_DELAY=""
 
@@ -81,8 +90,21 @@ for arg in "$@"; do
         --buildmapcache)
             DO_BUILD_MAP_CACHE=true
             ;;
+        --dumphotkeys=*)
+            DO_DUMP_HOTKEYS=true
+            HOTKEY_DUMP_FILE="${arg#--dumphotkeys=}"
+            ;;
+        --dumphotkeys)
+            DO_DUMP_HOTKEYS=true
+            ;;
+        --applyhotkeys=*)
+            HOTKEY_EDIT_FILE="${arg#--applyhotkeys=}"
+            ;;
         --mod=*)
             MOD_PATH="${arg#--mod=}"
+            ;;
+        --eac)
+            DO_EAC=true
             ;;
     esac
 done
@@ -104,6 +126,40 @@ else
     export GENERALS_MAC_DEBUG_CONSOLE=0
 fi
 
+if [ "$RUN_VANILLA" = true ]; then
+    GAME_BUILD_DIR="build/macos/Generals"
+    GAME_DATA_DIR="$HOME/Command and Conquer Generals Data"
+    GAME_EXECUTABLE="genonline_generals"
+    GAME_RESOURCE_DIR="$GENERALS_INSTALL_PATH/Command and Conquer Generals"
+    STEAM_RESOURCE_DIR="$GENERALS_INSTALL_PATH/ZH_Generals"
+    GENONLINE_GAME="generals"
+    WB_EXECUTABLE="WorldBuilderV"
+    WB_BUILD_OPTION="RTS_BUILD_GENERALS_WORLDBUILDER"
+else
+    GAME_BUILD_DIR="build/macos/GeneralsMD"
+    GAME_DATA_DIR="$HOME/Command and Conquer Generals Zero Hour Data"
+    GAME_EXECUTABLE="genonline_zerohour"
+    GAME_RESOURCE_DIR="$GENERALS_INSTALL_PATH/Command and Conquer Generals Zero Hour"
+    STEAM_RESOURCE_DIR="$GENERALS_INSTALL_PATH/Assets"
+    GENONLINE_GAME="zerohour"
+    WB_EXECUTABLE="WorldBuilderZH"
+    WB_BUILD_OPTION="RTS_BUILD_ZEROHOUR_WORLDBUILDER"
+fi
+if [ ! -d "$GAME_RESOURCE_DIR" ] && [ -d "$STEAM_RESOURCE_DIR" ]; then
+    GAME_RESOURCE_DIR="$STEAM_RESOURCE_DIR"
+fi
+export GENONLINE_ROOT_DIR="$GAME_DATA_DIR/GeneralsOnlineData"
+
+if [ "$RUN_WB" = true ]; then
+    GAME_NAME="$WB_EXECUTABLE"
+    LOG_NAME="worldbuilder.log"
+else
+    GAME_NAME="$GAME_EXECUTABLE"
+    LOG_NAME="game.log"
+fi
+GAME_BUNDLE="$GAME_BUILD_DIR/$GAME_NAME.app"
+GAME_CMD="$GAME_BUNDLE/Contents/MacOS/$GAME_NAME"
+
 if [ "$DO_CLEAN" = true ]; then
     echo "Cleaning build directory..."
     rm -rf build
@@ -115,6 +171,23 @@ if [ ! -d "build/macos" ]; then
     if [ $? -ne 0 ]; then
         exit 1
     fi
+fi
+
+if [ "$RUN_WB" = true ]; then
+    WB_BUILD_VALUE="ON"
+else
+    WB_BUILD_VALUE="OFF"
+fi
+echo "WorldBuilder target ($WB_BUILD_OPTION): $WB_BUILD_VALUE"
+if [ "$DO_EAC" = true ]; then
+    EAC_BUILD_VALUE="ON"
+else
+    EAC_BUILD_VALUE="OFF"
+fi
+echo "Easy Anti-Cheat (MACOS_GENONLINE_EAC): $EAC_BUILD_VALUE"
+cmake -S . -B build/macos "-D$WB_BUILD_OPTION=$WB_BUILD_VALUE" "-DMACOS_GENONLINE_EAC=$EAC_BUILD_VALUE" > /dev/null
+if [ $? -ne 0 ]; then
+    exit 1
 fi
 
 echo "Building project..."
@@ -141,11 +214,42 @@ if [ "$DO_TEST" = true ]; then
     exit $TEST_EXIT
 fi
 
+# ── Generals Online Data Pack ──
+# Players get this pack with the community patch, a development run packs GenOnline/data itself.
+GENONLINE_PACK_DIR="build/macos/genonline_data"
+if ! python3 GenOnline/tools/pack_genonline_data.py "$GENONLINE_GAME" mac "$GENONLINE_PACK_DIR"; then
+    exit 1
+fi
+if ! cp -f "$GENONLINE_PACK_DIR/genonline_$GENONLINE_GAME@mac.gpk" "$GAME_RESOURCE_DIR/Data/genonline_$GENONLINE_GAME.gpk"; then
+    exit 1
+fi
+
 sleep 1
 
 LOG_DIR="Platform/MacOS/Build/Logs"
-LOG_FILE="$LOG_DIR/game.log"
+LOG_FILE="$LOG_DIR/$LOG_NAME"
 LOG_KEEP=5
+
+if [ "$DO_DUMP_HOTKEYS" = true ]; then
+    [ -z "$HOTKEY_DUMP_FILE" ] && HOTKEY_DUMP_FILE="$LOG_DIR/hotkey-dump.json"
+    case "$HOTKEY_DUMP_FILE" in
+        /*) ;;
+        *) HOTKEY_DUMP_FILE="$PWD/$HOTKEY_DUMP_FILE" ;;
+    esac
+    mkdir -p "$(dirname "$HOTKEY_DUMP_FILE")"
+    rm -f "$HOTKEY_DUMP_FILE"
+fi
+
+if [ -n "$HOTKEY_EDIT_FILE" ]; then
+    case "$HOTKEY_EDIT_FILE" in
+        /*) ;;
+        *) HOTKEY_EDIT_FILE="$PWD/$HOTKEY_EDIT_FILE" ;;
+    esac
+    if [ ! -f "$HOTKEY_EDIT_FILE" ]; then
+        echo "ERROR: hotkey edit file not found: $HOTKEY_EDIT_FILE"
+        exit 1
+    fi
+fi
 
 if [ -f "$LOG_FILE" ]; then
     gen=$((LOG_KEEP - 1))
@@ -156,25 +260,19 @@ if [ -f "$LOG_FILE" ]; then
     [ -f "$LOG_FILE.bak" ] && mv "$LOG_FILE.bak" "$LOG_FILE.bak2"
     cp "$LOG_FILE" "$LOG_FILE.bak"
     rm -f "$LOG_FILE"
-    echo "Logs rotated: game.log → game.log.bak (keeping $LOG_KEEP runs)"
+    echo "Logs rotated: $LOG_NAME → $LOG_NAME.bak (keeping $LOG_KEEP runs)"
 fi
-
-if [ "$RUN_VANILLA" = true ]; then
-    GAME_NAME="GeneralsVanilla"
-    GAME_BUNDLE="build/macos/Generals/GeneralsVanilla.app"
-    GAME_DATA_DIR="$HOME/Command and Conquer Generals Data"
-else
-    GAME_NAME="GeneralsOnlineZH"
-    GAME_BUNDLE="build/macos/GeneralsMD/GeneralsOnlineZH.app"
-    GAME_DATA_DIR="$HOME/Command and Conquer Generals Zero Hour Data"
-fi
-GAME_CMD="$GAME_BUNDLE/Contents/MacOS/$GAME_NAME"
 
 echo "Selected game: $GAME_NAME"
 
-echo "Killing previous game instances..."
-killall -9 GeneralsOnlineZH 2>/dev/null
-killall -9 GeneralsVanilla 2>/dev/null
+echo "Killing previous $GAME_NAME instances..."
+if [ "$RUN_WB" = true ]; then
+    killall -9 WorldBuilderZH 2>/dev/null
+    killall -9 WorldBuilderV 2>/dev/null
+else
+    killall -9 genonline_zerohour 2>/dev/null
+    killall -9 genonline_generals 2>/dev/null
+fi
 killall -9 lldb 2>/dev/null
 
 sleep 1
@@ -205,16 +303,25 @@ fi
 
 # Copy splash screen into app bundle
 SPLASH_SRC="Platform/MacOS/Launcher/assets/Install_Final.bmp"
-if [ -f "$SPLASH_SRC" ]; then
+if [ "$RUN_WB" != true ] && [ -f "$SPLASH_SRC" ]; then
     mkdir -p "$GAME_BUNDLE/Contents/Resources"
     cp -f "$SPLASH_SRC" "$GAME_BUNDLE/Contents/Resources/Install_Final.bmp"
 fi
 
 # Copy intro port credit medallion into app bundle
 MEDALLION_SRC="Platform/MacOS/Launcher/assets/medallion_logo.png"
-if [ -f "$MEDALLION_SRC" ]; then
+if [ "$RUN_WB" != true ] && [ -f "$MEDALLION_SRC" ]; then
     mkdir -p "$GAME_BUNDLE/Contents/Resources"
     cp -f "$MEDALLION_SRC" "$GAME_BUNDLE/Contents/Resources/medallion_logo.png"
+fi
+
+# Sign the game as the release does, so the Keychain keeps its permission across rebuilds
+GAME_SIGNING_IDENTITY="Developer ID Application: Dmytriy Okladnoy (GUDMPDW2D2)"
+GAME_SIGNING_IDENTIFIER="com.playgenerals.online"
+if [ "$RUN_WB" != true ] && security find-identity -v -p codesigning | grep -qF "$GAME_SIGNING_IDENTITY"; then
+    if ! codesign --force --identifier "$GAME_SIGNING_IDENTIFIER" -s "$GAME_SIGNING_IDENTITY" "$GAME_BUNDLE"; then
+        exit 1
+    fi
 fi
 
 export GENERALS_FPS_LIMIT="$GAME_FPS_LIMIT"
@@ -235,6 +342,8 @@ GAME_ARGS=()
 [ "$DO_REPLAY_DEF" = true ]        && GAME_ARGS+=(-headless -replay "${REPLAY_NAME}.rep")
 [ "$DO_CRC_LOGS" = true ]          && GAME_ARGS+=(-saveDebugCRCPerFrame "$PWD/.agent/$EXTRACT_FOLDER/CRCLogs" -keepCRCSave -logObjectCRCs -logRandom)
 [ "$DO_BUILD_MAP_CACHE" = true ]   && GAME_ARGS+=(-buildmapcache)
+[ "$DO_DUMP_HOTKEYS" = true ]      && GAME_ARGS+=(-headless -dumpHotkeys "$HOTKEY_DUMP_FILE")
+[ -n "$HOTKEY_EDIT_FILE" ]         && GAME_ARGS+=(-headless -applyHotkeys "$HOTKEY_EDIT_FILE")
 
 if [ -n "$MOD_PATH" ]; then
     case "$MOD_PATH" in
@@ -255,9 +364,25 @@ if [ -n "$MOD_PATH" ]; then
     GAME_ARGS+=(-mod "$MOD_PATH")
 fi
 
+# Zero Hour without a mod loads the community patch of Generals Online, as the launcher does
+if [ -z "$MOD_PATH" ] && [ "$GENONLINE_GAME" = "zerohour" ] && [ "$RUN_WB" != true ] && [ -f "$GAME_RESOURCE_DIR/Data/community_patch.gpk" ]; then
+    GAME_ARGS+=(-settings '{"data":{"include":["data/genonline_zerohour.gpk","data/community_patch.gpk"]}}')
+fi
+
+# The plugin list rides on a settings overlay, so the run never rewrites settings.client.json
+EAC_BOOTSTRAPPER="$GAME_BUNDLE/Contents/start_protected_game.app/Contents/MacOS/start_protected_game"
+if [ "$DO_EAC" = true ] && [ "$RUN_WB" != true ]; then
+    if [ ! -x "$EAC_BOOTSTRAPPER" ]; then
+        echo "ERROR: Easy Anti-Cheat bootstrapper not found at $EAC_BOOTSTRAPPER"
+        echo "       The build stages it only when the EOS client pair is in the environment or in Firebase."
+        exit 1
+    fi
+    GAME_ARGS+=(-settings '{"plugins":[{"name":"genonline_eos","anticheat":true}]}')
+fi
+
 if [ ! -x "$GAME_CMD" ]; then
     echo "ERROR: $GAME_NAME executable not found at $GAME_CMD"
-    echo "       Set RUN_VANILLA=false to run Zero Hour, or finish the vanilla port first."
+    echo "       Check RUN_VANILLA and RUN_WB in the Game Selection section."
     exit 1
 fi
 
@@ -270,6 +395,7 @@ OPEN_ENV=(
     --env GENERALS_FPS_LIMIT="$GENERALS_FPS_LIMIT"
     --env GENERALS_MAC_DEBUG="$GENERALS_MAC_DEBUG"
     --env GENERALS_MAC_DEBUG_CONSOLE="$GENERALS_MAC_DEBUG_CONSOLE"
+    --env GENONLINE_ROOT_DIR="$GENONLINE_ROOT_DIR"
 )
 
 echo "Starting game..."
@@ -289,7 +415,7 @@ if [ "$DO_LLDB" = true ]; then
     fi
     wait $LLDB_PID
 elif [ "$DO_SCREENSHOT" = true ]; then
-    "$GAME_CMD" "${GAME_ARGS[@]}" > Platform/MacOS/Build/Logs/game.log 2>&1 &
+    "$GAME_CMD" "${GAME_ARGS[@]}" > "$LOG_FILE" 2>&1 &
     GAME_PID=$!
     echo "Waiting ${SCREENSHOT_DELAY}s for game to load..."
     sleep ${SCREENSHOT_DELAY}
@@ -297,11 +423,23 @@ elif [ "$DO_SCREENSHOT" = true ]; then
     echo "Killing game (pid=$GAME_PID)..."
     kill $GAME_PID 2>/dev/null
     wait $GAME_PID 2>/dev/null
+elif [ "$DO_EAC" = true ] && [ "$RUN_WB" != true ]; then
+    # The bootstrapper starts the game as its own process and exits, so the run waits for the game itself
+    "$EAC_BOOTSTRAPPER" "-anticheat_settings=Settings_$GAME_EXECUTABLE.json" "${GAME_ARGS[@]}" > "$LOG_FILE" 2>&1
+    GAME_PID=$(pgrep -n -f "$GAME_EXECUTABLE.app/Contents/.*MacOS/$GAME_EXECUTABLE")
+    if [ -z "$GAME_PID" ]; then
+        echo "ERROR: the bootstrapper did not start the game, see ~/Library/Caches/com.epicgames.easyanticheat/*/*/anticheatlauncher.log"
+        exit 1
+    fi
+    echo "Game started by the Easy Anti-Cheat bootstrapper (pid=$GAME_PID), waiting for it to exit..."
+    while kill -0 "$GAME_PID" 2>/dev/null; do
+        sleep 1
+    done
 else
     if [ ${#GAME_ARGS[@]} -gt 0 ]; then
-        open -W -n "$GAME_BUNDLE" --stdout "$PWD/Platform/MacOS/Build/Logs/game.log" --stderr "$PWD/Platform/MacOS/Build/Logs/game.log" "${OPEN_ENV[@]}" --args "${GAME_ARGS[@]}"
+        open -W -n "$GAME_BUNDLE" --stdout "$PWD/$LOG_FILE" --stderr "$PWD/$LOG_FILE" "${OPEN_ENV[@]}" --args "${GAME_ARGS[@]}"
     else
-        open -W -n "$GAME_BUNDLE" --stdout "$PWD/Platform/MacOS/Build/Logs/game.log" --stderr "$PWD/Platform/MacOS/Build/Logs/game.log" "${OPEN_ENV[@]}"
+        open -W -n "$GAME_BUNDLE" --stdout "$PWD/$LOG_FILE" --stderr "$PWD/$LOG_FILE" "${OPEN_ENV[@]}"
     fi
 fi
 
@@ -317,11 +455,27 @@ if [ "$DO_CRC_LOGS" = true ]; then
         mv "$PWD/CRCLogs" "$PWD/.agent/$EXTRACT_FOLDER/"
     fi
 
-    REPLAY_FILE="$GAME_DATA_DIR/Replays/${REPLAY_NAME}.rep"
+    REPLAY_DIR="$GAME_DATA_DIR/Replays"
+    if [ -n "$MOD_PATH" ]; then
+        REPLAY_DIR="$REPLAY_DIR/$(basename "$(dirname "$MOD_PATH")")"
+    fi
+    REPLAY_FILE="$REPLAY_DIR/${REPLAY_NAME}.rep"
     if [ -f "$REPLAY_FILE" ]; then
         cp -f "$REPLAY_FILE" "$PWD/.agent/$EXTRACT_FOLDER/${REPLAY_NAME}.rep"
         echo "Copied last replay: ${REPLAY_NAME}.rep"
     fi
     
     echo "Logs successfully collected into .agent/$EXTRACT_FOLDER/"
+fi
+
+if [ "$DO_DUMP_HOTKEYS" = true ]; then
+    if [ -f "$HOTKEY_DUMP_FILE" ]; then
+        echo "Hotkey dump written: $HOTKEY_DUMP_FILE"
+    else
+        echo "ERROR: hotkey dump not written, see $LOG_FILE (grep 'HotkeyDump -')"
+    fi
+fi
+
+if [ -n "$HOTKEY_EDIT_FILE" ]; then
+    grep -h "HotkeyApply -" "$LOG_FILE"
 fi

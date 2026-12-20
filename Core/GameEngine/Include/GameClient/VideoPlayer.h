@@ -45,7 +45,6 @@
 //           Includes
 //----------------------------------------------------------------------------
 
-#include <Lib/BaseType.h>
 #include "WWMath/rect.h"
 #include "Common/SubsystemInterface.h"
 #include "Common/AsciiString.h"
@@ -159,9 +158,15 @@ class VideoStreamInterface
 
 		virtual	VideoStreamInterface* next() = 0;		///< Returns next open stream
 		virtual void update() = 0;									///< Update stream
+#if defined(GENONLINE)
+		virtual void setPaused(Bool paused) {}
+#endif
 		virtual void close() = 0;										///< Close and free stream
 
 		virtual Bool	isFrameReady() = 0;						///< Is the frame ready to be displayed
+#if defined(GENONLINE)
+		virtual Bool isPlaybackComplete() { return frameIndex() >= frameCount() - 1 && isFrameReady(); }
+#endif
 		virtual void	frameDecompress() = 0;				///< Render current frame in to buffer
 		virtual void	frameRender( VideoBuffer *buffer ) = 0; ///< Render current frame in to buffer
 		virtual void	frameNext() = 0;							///< Advance to next frame
@@ -245,6 +250,8 @@ class VideoPlayerInterface : public SubsystemInterface
 		virtual const FieldParse *getFieldParse() const = 0;		///< Return the field parse info
 
 		virtual void notifyVideoPlayerOfNewProvider( Bool nowHasValid ) = 0;		///< Notify the video player that they can now ask for an audio handle, or they need to give theirs up.
+
+		virtual void setVolume( Real volume ) = 0;		///< Push a new speech volume to the video player's audio output
 };
 
 
@@ -297,6 +304,13 @@ class VideoPlayer : public VideoPlayerInterface
 		// Implementation specific
 		void remove( VideoStream *stream );										///< remove stream from active list
 
+};
+
+class NullVideoPlayer : public VideoPlayer
+{
+	public:
+
+		virtual void setVolume( Real ) override { }
 };
 
 extern VideoPlayerInterface *TheVideoPlayer;

@@ -129,8 +129,16 @@ void HackInternetAIUpdate::aiDoCommand(const AICommandParms* parms)
 	const StateID currentState = getStateMachine()->getCurrentStateID();
 
 #if !RETAIL_COMPATIBLE_CRC
+	const Bool isUnpackingOrHacking = currentState == UNPACKING || currentState == HACK_INTERNET;
+
+	// TheSuperHackers @bugfix arcticdolphin 15/10/2026 prevent the player-issued Stop command from interrupting contained hackers, e.g. in the Internet Center.
+	if (parms->m_cmd == AICMD_IDLE && parms->m_cmdSource == CMD_FROM_PLAYER && isUnpackingOrHacking && getObject()->isContained())
+	{
+		return;
+	}
+
 	// TheSuperHackers @bugfix andrew-2e128 / Mauller 14/07/2025 prevent hacking hackers packing and unpacking when commanded to hack the internet
-	if (parms->m_cmd == AICMD_HACK_INTERNET && ( currentState == HACK_INTERNET || currentState == UNPACKING ) )
+	if (parms->m_cmd == AICMD_HACK_INTERNET && isUnpackingOrHacking)
 	{
 		return;
 	}
@@ -300,7 +308,12 @@ StateReturnType UnpackingState::onEnter()
 
 	Real variationFactor = ai->getPackUnpackVariationFactor();
 	Real variation = GameLogicRandomValueReal( 1.0f - variationFactor, 1.0f + variationFactor );
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The time varies in whole base frames as in retail.
+	m_framesRemaining = MultiplyFramesInBaseFrames( ai->getUnpackTime(), variation );
+#else
 	m_framesRemaining = ai->getUnpackTime() * variation; //In frames
+#endif
 	owner->getDrawable()->setAnimationLoopDuration( m_framesRemaining );
 
 	return STATE_CONTINUE;
@@ -388,7 +401,12 @@ StateReturnType PackingState::onEnter()
 
 	Real variationFactor = ai->getPackUnpackVariationFactor();
 	Real variation = GameLogicRandomValueReal( 1.0f - variationFactor, 1.0f + variationFactor );
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The time varies in whole base frames as in retail.
+	m_framesRemaining = MultiplyFramesInBaseFrames( ai->getPackTime(), variation );
+#else
 	m_framesRemaining = ai->getPackTime() * variation; //In frames
+#endif
 	owner->getDrawable()->setAnimationLoopDuration( m_framesRemaining );
 	return STATE_CONTINUE;
 }
@@ -459,7 +477,12 @@ StateReturnType HackInternetState::onEnter()
 	owner->clearAndSetModelConditionFlags( MAKE_MODELCONDITION_MASK( MODELCONDITION_UNPACKING ),
 																				 MAKE_MODELCONDITION_MASK( MODELCONDITION_FIRING_A ) );
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The countdown takes one update more than its value, which is one base frame.
+	m_framesRemaining = ai->getCashUpdateDelay() + (LOGICFRAMES_PER_BASEFRAME - 1);
+#else
 	m_framesRemaining = ai->getCashUpdateDelay();
+#endif
 
 	return STATE_CONTINUE;
 }
@@ -548,7 +571,12 @@ StateReturnType HackInternetState::update()
 
 
 		//Reset timer and start a new cycle.
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 16/12/2026 The countdown takes one update more than its value, which is one base frame.
+		m_framesRemaining = ai->getCashUpdateDelay() + (LOGICFRAMES_PER_BASEFRAME - 1);
+#else
 		m_framesRemaining = ai->getCashUpdateDelay();
+#endif
 
 	}
 

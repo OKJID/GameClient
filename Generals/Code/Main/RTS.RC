@@ -1,3 +1,5 @@
+#include "FileInfo.rc"
+
 //Microsoft Developer Studio generated resource script.
 //
 #include "resource.h"
@@ -74,7 +76,6 @@ IDB_LOAD_SCREEN         BITMAP  DISCARDABLE     "Install_Final.bmp"
 //
 // Generated from the TEXTINCLUDE 3 resource.
 //
-1 TYPELIB "../Libraries/Include/EABrowserDispatch/BrowserDispatch.tlb"
 
 
 /////////////////////////////////////////////////////////////////////////////

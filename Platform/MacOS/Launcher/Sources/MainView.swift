@@ -55,6 +55,7 @@ struct MainView: View {
     @ObservedObject private var donations = DonationsCatalog.shared
     @State private var isDonatePanelOpen = false
     @State private var isModScrollRestored = false
+    @AppStorage("ModListSearchQuery") private var modSearchQuery = ""
 
     private static let modScrollAnchorKey = "ModListScrollAnchor"
     private let modScrollSpace = "modListScroll"
@@ -78,7 +79,6 @@ struct MainView: View {
         modListOverscrollRows * (switcherButtonHeight + switcherSpacing)
     }
     private let neonGreen = Color(red: 0.1, green: 0.9, blue: 0.4)
-    private let darkPanel = Color.black.opacity(0.85)
     private let steamGradient = LinearGradient(
         colors: [Color(red: 0.06, green: 0.12, blue: 0.24), Color(red: 0.02, green: 0.06, blue: 0.14)],
         startPoint: .top,
@@ -98,22 +98,29 @@ struct MainView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
 
-                HStack(spacing: 0) {
-                    _buildGameSwitcher()
+                if viewModel.route == .folders {
+                    FoldersPageView(viewModel: viewModel)
+                } else {
+                    HStack(spacing: 0) {
+                        _buildGameSwitcher()
 
-                    if viewModel.route == .settings {
-                        SettingsPageView(viewModel: viewModel)
-                    } else {
-                        _buildHome()
+                        if viewModel.route == .settings {
+                            SettingsPageView(viewModel: viewModel)
+                        } else if viewModel.route == .hotkeys {
+                            HotkeysPageView(viewModel: viewModel)
+                        } else if viewModel.route == .guide {
+                            GuidePageView(viewModel: viewModel)
+                        } else {
+                            _buildHome()
+                        }
                     }
                 }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
             .edgesIgnoringSafeArea(.all)
         }
-        .alert(item: _activeAlert) { alert in
-            _buildAlert(alert)
-        }
+        .environment(\.openGuide, OpenGuideAction { viewModel.openGuide(article: $0, source: $1) })
+        .overlay(_buildActiveDialog())
         .sheet(item: $viewModel.activeSheet, onDismiss: viewModel.checkForCrash) { sheet in
             _buildSheet(sheet)
         }
@@ -130,6 +137,13 @@ struct MainView: View {
             SupportSheet(crash: nil, accent: accent)
         case .crash(let crash):
             SupportSheet(crash: crash, accent: accent)
+        case .discInstall:
+            DiscInstallSheet(
+                selection: viewModel.discSelection,
+                accent: accent,
+                destination: viewModel.folderManager.location(of: .discInstall),
+                onInstall: viewModel.startDiscInstall
+            )
         }
     }
 
@@ -146,7 +160,8 @@ struct MainView: View {
                     .padding(.top, 12)
             }
 
-            _buildTabBar()
+            LauncherTabBar(viewModel: viewModel, accent: accent)
+                .padding(.horizontal, 40)
                 .padding(.top, 20)
 
             _buildActiveTab()
@@ -179,6 +194,10 @@ struct MainView: View {
                     return .message(message)
                 }
 
+                if let problem = viewModel.logsShareProblem {
+                    return .logsShareProblem(problem)
+                }
+
                 if viewModel.steamCMD.showPurchaseAlert {
                     return .purchase(username: viewModel.steamCMD.lastUsername)
                 }
@@ -207,6 +226,7 @@ struct MainView: View {
             },
             set: { _ in
                 viewModel.alertMessage = nil
+                viewModel.logsShareProblem = nil
                 viewModel.steamCMD.showPurchaseAlert = false
                 viewModel.steamCMD.showRosettaAlert = false
                 viewModel.showPatchConfirmation = false
@@ -217,79 +237,118 @@ struct MainView: View {
         )
     }
 
-    private func _buildAlert(_ alert: LauncherAlert) -> Alert {
+    private func _dismissAlert() {
+        _activeAlert.wrappedValue = nil
+    }
+
+    private func _dismissing(_ action: @escaping () -> Void) -> () -> Void {
+        {
+            _dismissAlert()
+            action()
+        }
+    }
+
+    private func _openSteamStore() {
+        Analytics.logLinkOpened(target: "steam_store", location: "purchase_alert")
+
+        guard let url = URL(string: SteamCMDManager.storeURL) else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    @ViewBuilder
+    private func _buildActiveDialog() -> some View {
+        if let alert = _activeAlert.wrappedValue {
+            _buildDialog(alert)
+        }
+    }
+
+    private func _buildDialog(_ alert: LauncherAlert) -> ConfirmDialog {
         switch alert {
         case .message(let text):
-            return Alert(
-                title: Text(L10n.alerts.launchError),
-                message: Text(text),
-                dismissButton: .default(Text(L10n.alerts.ok))
-            )
+            return _buildNotice(title: L10n.alerts.launchError, message: text)
+
+        case .logsShareProblem(let text):
+            return _buildNotice(title: L10n.settings.shareLogs, message: text)
 
         case .purchase(let username):
-            return Alert(
-                title: Text(L10n.alerts.gameNotFound),
-                message: Text(L10n.alerts.gameNotFoundMsg.replacingOccurrences(of: "%@", with: username)),
-                primaryButton: .default(Text(L10n.alerts.openSteamStore)) {
-                    Analytics.logLinkOpened(target: "steam_store", location: "purchase_alert")
-
-                    if let url = URL(string: SteamCMDManager.storeURL) {
-                        NSWorkspace.shared.open(url)
-                    }
-                },
-                secondaryButton: .cancel(Text(L10n.alerts.close))
+            return ConfirmDialog(
+                title: L10n.alerts.gameNotFound,
+                message: L10n.alerts.gameNotFoundMsg.replacingOccurrences(of: "%@", with: username),
+                systemImage: "cart",
+                confirmTitle: L10n.alerts.openSteamStore,
+                cancelTitle: L10n.alerts.close,
+                accent: accent,
+                onConfirm: _dismissing(_openSteamStore),
+                onCancel: _dismissAlert
             )
 
         case .rosetta:
-            return Alert(
-                title: Text(L10n.alerts.rosettaTitle),
-                message: Text(L10n.alerts.rosettaMsg),
-                primaryButton: .default(Text(L10n.alerts.rosettaInstall)) {
-                    viewModel.steamCMD.installRosetta()
-                },
-                secondaryButton: .cancel(Text(L10n.alerts.cancel)) {
-                    viewModel.steamCMD.declineRosetta()
-                }
+            return ConfirmDialog(
+                title: L10n.alerts.rosettaTitle,
+                message: L10n.alerts.rosettaMsg,
+                systemImage: "cpu",
+                confirmTitle: L10n.alerts.rosettaInstall,
+                cancelTitle: L10n.alerts.cancel,
+                accent: accent,
+                onConfirm: _dismissing(viewModel.steamCMD.installRosetta),
+                onCancel: _dismissing(viewModel.steamCMD.declineRosetta)
             )
 
         case .patchConfirmation:
-            return Alert(
-                title: Text(L10n.alerts.patchTitle),
-                message: Text(L10n.alerts.patchMsg),
-                primaryButton: .destructive(Text(L10n.alerts.patchButton)) {
-                    viewModel.confirmPatching()
-                },
-                secondaryButton: .cancel(Text(L10n.alerts.cancel))
+            return ConfirmDialog(
+                title: L10n.alerts.patchTitle,
+                message: L10n.alerts.patchMsg,
+                systemImage: "arrow.down.doc.fill",
+                confirmTitle: L10n.alerts.patchButton,
+                cancelTitle: L10n.alerts.cancel,
+                accent: accent,
+                onConfirm: _dismissing(viewModel.confirmPatching),
+                onCancel: _dismissAlert
             )
 
         case .modConfirmation(let confirmation):
-            return _buildModConfirmationAlert(confirmation)
+            return _buildModConfirmationDialog(confirmation)
 
         case .localeRemoval:
-            return Alert(
-                title: Text(L10n.settings.localeRemoveTitle),
-                message: Text(L10n.settings.localeRemoveMsg),
-                primaryButton: .destructive(Text(L10n.mod.remove)) {
-                    viewModel.removeLocalePack()
-                },
-                secondaryButton: .cancel(Text(L10n.alerts.cancel))
+            return ConfirmDialog(
+                title: L10n.settings.localeRemoveTitle,
+                message: L10n.settings.localeRemoveMsg,
+                systemImage: "trash",
+                confirmTitle: L10n.mod.remove,
+                cancelTitle: L10n.alerts.cancel,
+                accent: accent,
+                onConfirm: _dismissing(viewModel.removeLocalePack),
+                onCancel: _dismissAlert
             )
 
         case .storedPassword(let account):
-            return Alert(
-                title: Text(L10n.steam.storedPasswordTitle),
-                message: Text(String(format: L10n.steam.storedPasswordMsg, account)),
-                primaryButton: .default(Text(L10n.steam.storedPasswordUse)) {
-                    viewModel.revealStoredPassword()
-                },
-                secondaryButton: .cancel(Text(L10n.steam.storedPasswordType)) {
-                    viewModel.dismissStoredPassword()
-                }
+            return ConfirmDialog(
+                title: L10n.steam.storedPasswordTitle,
+                message: String(format: L10n.steam.storedPasswordMsg, account),
+                systemImage: "key.fill",
+                confirmTitle: L10n.steam.storedPasswordUse,
+                cancelTitle: L10n.steam.storedPasswordType,
+                accent: accent,
+                onConfirm: _dismissing(viewModel.revealStoredPassword),
+                onCancel: _dismissing(viewModel.dismissStoredPassword)
             )
         }
     }
 
-    private func _buildModConfirmationAlert(_ confirmation: LauncherViewModel.ModConfirmation) -> Alert {
+    private func _buildNotice(title: String, message: String) -> ConfirmDialog {
+        ConfirmDialog(
+            title: title,
+            message: message,
+            systemImage: "exclamationmark.triangle.fill",
+            confirmTitle: L10n.alerts.ok,
+            cancelTitle: nil,
+            accent: accent,
+            onConfirm: _dismissAlert,
+            onCancel: _dismissAlert
+        )
+    }
+
+    private func _buildModConfirmationDialog(_ confirmation: LauncherViewModel.ModConfirmation) -> ConfirmDialog {
         let profile = confirmation.profile
         let isRemoval = confirmation.kind == .remove
 
@@ -302,13 +361,15 @@ struct MainView: View {
             ? L10n.mod.confirmRemoveMsg
             : String(format: L10n.mod.confirmReinstallMsg, _modDownloadSizeText(profile))
 
-        return Alert(
-            title: Text(title),
-            message: Text(message),
-            primaryButton: .destructive(Text(isRemoval ? L10n.mod.remove : L10n.mod.reinstall)) {
-                viewModel.confirmModAction(confirmation)
-            },
-            secondaryButton: .cancel(Text(L10n.alerts.cancel))
+        return ConfirmDialog(
+            title: title,
+            message: message,
+            systemImage: isRemoval ? "trash" : "arrow.clockwise",
+            confirmTitle: isRemoval ? L10n.mod.remove : L10n.mod.reinstall,
+            cancelTitle: L10n.alerts.cancel,
+            accent: accent,
+            onConfirm: _dismissing { viewModel.confirmModAction(confirmation) },
+            onCancel: _dismissAlert
         )
     }
 
@@ -379,27 +440,34 @@ struct MainView: View {
         }
     }
 
+    private func matchesModSearch(_ profile: GameProfile) -> Bool {
+        let names = "\(profile.shortName) \(profile.displayName)"
+        return modSearchQuery
+            .split(whereSeparator: \.isWhitespace)
+            .allSatisfy { names.localizedStandardContains($0) }
+    }
+
     @ViewBuilder
     private func _buildModSwitcherSection() -> some View {
         let mods = viewModel.availableMods
 
-        if !mods.isEmpty {
-            Text(L10n.mod.section)
-                .font(.system(size: 9, weight: .bold, design: .monospaced))
-                .foregroundColor(.white.opacity(0.35))
-                .padding(.leading, 8)
-                .padding(.top, 10)
+        if !mods.isEmpty || viewModel.isOwnModAvailable {
+            _buildModSectionHeader()
 
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: switcherSpacing) {
-                        ForEach(mods) { profile in
+                        ForEach(mods.filter(matchesModSearch)) { profile in
                             _buildGameButton(profile, isEnabled: true)
                                 .id(profile.id.rawValue)
                                 .background(_buildModOffsetReader(profile.id.rawValue))
                         }
 
                         _buildModRequestButton()
+
+                        if viewModel.isOwnModAvailable {
+                            _buildOwnModRow()
+                        }
                     }
                     .padding(.top, 2)
                     .padding(.bottom, modListOverscroll)
@@ -410,6 +478,48 @@ struct MainView: View {
             }
             .frame(width: switcherButtonWidth + 2, alignment: .leading)
         }
+    }
+
+    private func _buildModSectionHeader() -> some View {
+        HStack(spacing: 6) {
+            Text(L10n.mod.section)
+                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                .foregroundColor(.white.opacity(0.35))
+
+            GuideHintButton(anchor: GuideAnchor.mods)
+
+            _buildModSearchField()
+        }
+        .padding(.leading, 8)
+        .padding(.top, 10)
+        .frame(width: switcherButtonWidth, alignment: .leading)
+    }
+
+    private func _buildModSearchField() -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 8, weight: .bold))
+
+            TextField("", text: $modSearchQuery)
+                .textFieldStyle(PlainTextFieldStyle())
+                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                .foregroundColor(.white)
+                .onExitCommand { modSearchQuery = "" }
+
+            if !modSearchQuery.isEmpty {
+                Button(action: { modSearchQuery = "" }) {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 9))
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
+        }
+        .foregroundColor(.white.opacity(0.5))
+        .padding(.horizontal, 6)
+        .frame(height: 18)
+        .background(Color.black.opacity(0.45))
+        .overlay(RoundedRectangle(cornerRadius: 4).stroke(accent.opacity(0.3), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 4))
     }
 
     private func _buildModOffsetReader(_ rowID: String) -> some View {
@@ -517,6 +627,18 @@ struct MainView: View {
         }
     }
 
+    private func _buildOwnModRow() -> some View {
+        OwnModSwitcherRow(
+            isSelected: viewModel.selectedGameID == .ownMod,
+            isReady: viewModel.ownMod.state.isLaunchable,
+            banner: viewModel.ownMod.banner,
+            width: switcherButtonWidth,
+            height: switcherButtonHeight,
+            onSelect: { viewModel.selectGame(.ownMod) }
+        )
+        .id(GameID.ownMod.rawValue)
+    }
+
     private func _switcherOpacity(isEnabled: Bool, isInstalledMod: Bool, isMod: Bool) -> Double {
         guard isEnabled else { return 0.35 }
         return isMod && !isInstalledMod ? 0.65 : 1.0
@@ -558,58 +680,6 @@ struct MainView: View {
         }
     }
 
-    // MARK: - Tab Bar
-
-    private func _buildTabBar() -> some View {
-        HStack(spacing: 0) {
-            ForEach(LauncherViewModel.Tab.allCases, id: \.self) { tab in
-                _buildTabButton(tab)
-            }
-        }
-        .background(Color.black.opacity(0.5))
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(accent.opacity(0.3), lineWidth: 1))
-        .padding(.horizontal, 40)
-    }
-
-    private func _buildTabButton(_ tab: LauncherViewModel.Tab) -> some View {
-        let isActive = viewModel.activeTab == tab
-        let label: String
-        let icon: String
-
-        switch tab {
-        case .steam:
-            label = L10n.tab.steam
-            icon = "arrow.down.circle.fill"
-        case .local:
-            label = L10n.tab.local
-            icon = "folder.fill"
-        }
-
-        return Button(action: {
-            if viewModel.activeTab != tab {
-                Analytics.logTabSelected(tab.rawValue)
-            }
-            withAnimation(.easeInOut(duration: 0.2)) {
-                viewModel.activeTab = tab
-            }
-        }) {
-            HStack(spacing: 8) {
-                Image(systemName: icon)
-                    .font(.system(size: 13))
-                Text(label)
-                    .font(.system(size: 12, weight: .bold, design: .monospaced))
-            }
-            .foregroundColor(isActive ? .white : .white.opacity(0.4))
-            .padding(.horizontal, 24)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity)
-            .background(isActive ? accent.opacity(0.25) : Color.clear)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PlainButtonStyle())
-    }
-
     // MARK: - Active Tab Content
 
     @ViewBuilder
@@ -627,18 +697,22 @@ struct MainView: View {
             _buildSteamCredentials()
             _buildSteamConsole()
             _buildSteamStatus()
+            _buildAnchorPathRow(viewModel.folderManager.location(of: .steamInstall).path)
         }
         .padding(20)
-        .background(Color.black.opacity(0.4))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.4)))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(accent.opacity(0.2), lineWidth: 1))
     }
 
     private func _buildSteamCredentials() -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(L10n.steam.credentials)
-                .font(.system(size: 12, weight: .bold, design: .monospaced))
-                .foregroundColor(.white.opacity(0.6))
+            HStack(spacing: 6) {
+                Text(L10n.steam.credentials)
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .foregroundColor(.white.opacity(0.6))
+
+                GuideHintButton(anchor: GuideAnchor.steamTab)
+            }
 
             HStack(spacing: 12) {
                 _buildTextField(placeholder: L10n.steam.usernamePlaceholder, text: $viewModel.steamUsername, isSecure: false)
@@ -690,7 +764,6 @@ struct MainView: View {
             && !viewModel.modInstaller.isBusy
 
         Button(action: {
-            viewModel.saveCredentials()
             viewModel.steamCMD.startDownload(
                 username: viewModel.steamUsername,
                 password: viewModel.steamPassword
@@ -798,66 +871,179 @@ struct MainView: View {
 
     private func _buildLocalTab() -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(L10n.local.path)
-                .font(.system(size: 13, weight: .bold, design: .monospaced))
-                .foregroundColor(.white.opacity(0.7))
+            HStack(spacing: 6) {
+                Text(L10n.local.path)
+                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                    .foregroundColor(.white.opacity(0.7))
+
+                GuideHintButton(anchor: GuideAnchor.localTab)
+            }
 
             HStack(spacing: 12) {
-                Text(viewModel.installPath.isEmpty ? "NO SIGNAL — AWAITING FOLDER TARGET" : viewModel.installPath)
-                    .font(.system(size: 13, weight: .medium, design: .monospaced))
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(darkPanel)
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(accent.opacity(0.5), lineWidth: 1.5))
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                PanelButton(title: L10n.local.locate, accent: accent, expands: true, action: viewModel.chooseFolder)
+                    .disabled(viewModel.assetPatcher.state.isRunning || viewModel.modInstaller.isBusy
+                              || viewModel.resourceCopier.state.isRunning || viewModel.discInstaller.state.isRunning
+                              || viewModel.folderManager.isBusy)
 
-                Button(action: { viewModel.chooseFolder() }) {
-                    Text(L10n.local.locate)
-                        .font(.system(size: 13, weight: .bold, design: .monospaced))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 10)
-                        .background(darkPanel)
-                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(accent, lineWidth: 1.5))
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                }
-                .buttonStyle(PlainButtonStyle())
-                .disabled(viewModel.assetPatcher.state.isRunning || viewModel.modInstaller.isBusy)
+                PanelButton(title: L10n.local.discButton, accent: accent, expands: true, action: viewModel.openDiscInstall)
+                    .disabled(viewModel.hasRunningJobs)
             }
 
             if !viewModel.installPath.isEmpty && !viewModel.isPathValid {
                 _buildLocalValidationWarning()
             }
 
-            if viewModel.assetPatcher.state.isRunning || viewModel.assetPatcher.state == .completed {
+            if viewModel.needsResourceCopy {
+                _buildReadOnlyInstallNotice()
+            }
+
+            if viewModel.resourceCopier.state == .completed && viewModel.needsPatching {
+                _buildResourceCopiedNote()
+            }
+
+            if viewModel.discInstaller.state.isRunning {
+                _buildDiscInstallProgress()
+            }
+
+            if case .failed(let reason) = viewModel.discInstaller.state {
+                _buildDiscInstallFailure(reason)
+            }
+
+            if viewModel.discInstaller.state == .completed {
+                _buildDiscInstalledNote()
+            }
+
+            if viewModel.assetPatcher.state != .idle {
                 _buildPatchConsole()
                 _buildPatchStatus()
             }
+
+            _buildAnchorPathRow(viewModel.installPath)
         }
         .padding(20)
-        .background(Color.black.opacity(0.4))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.4)))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(accent.opacity(0.2), lineWidth: 1))
     }
 
-    private func _buildLocalValidationWarning() -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundColor(.red.opacity(0.8))
-                .font(.system(size: 14))
+    private func _buildAnchorPathRow(_ path: String) -> some View {
+        AnchorPathRow(
+            path: path,
+            placeholder: "NO SIGNAL — AWAITING FOLDER TARGET",
+            accent: accent,
+            onManage: viewModel.openFolders
+        )
+    }
 
-            Text(L10n.local.invalidTarget)
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundColor(.red.opacity(0.8))
+    private func _buildLocalValidationWarning() -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundColor(.red.opacity(0.8))
+                    .font(.system(size: 14))
+
+                Text(L10n.local.invalidTarget)
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundColor(.red.opacity(0.8))
+            }
+
+            GuideHintNote(anchor: GuideAnchor.invalidTarget, color: .white.opacity(0.75))
         }
         .padding(10)
         .background(Color.red.opacity(0.1))
         .clipShape(RoundedRectangle(cornerRadius: 4))
         .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.red.opacity(0.3), lineWidth: 1))
+    }
+
+    private func _buildReadOnlyInstallNotice() -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "lock.fill")
+                    .foregroundColor(.orange)
+                    .font(.system(size: 14))
+
+                Text(L10n.local.readOnlyTitle)
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundColor(.orange)
+            }
+
+            Text(String(
+                format: L10n.local.readOnlyMsg,
+                L10n.local.copyButtonInline, viewModel.folderManager.location(of: .resourceCopy).path, L10n.action.patch, L10n.local.locate
+            ))
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundColor(.white.opacity(0.8))
+                .fixedSize(horizontal: false, vertical: true)
+
+            if case .failed(let reason) = viewModel.resourceCopier.state {
+                _buildResourceCopyFailure(reason)
+            }
+        }
+        .padding(10)
+        .background(Color.orange.opacity(0.08))
+        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.orange.opacity(0.3), lineWidth: 1))
+    }
+
+    private func _buildResourceCopyFailure(_ reason: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(String(format: L10n.local.copyFailed, reason))
+                .foregroundColor(.red.opacity(0.85))
+
+            Text(viewModel.manualCopyHint)
+                .foregroundColor(.white.opacity(0.8))
+        }
+        .font(.system(size: 11, weight: .medium, design: .monospaced))
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func _buildResourceCopiedNote() -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundColor(neonGreen)
+                .font(.system(size: 14))
+
+            Text(String(format: L10n.local.copyDone, viewModel.installPath))
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundColor(.white.opacity(0.8))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func _buildDiscInstallProgress() -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(viewModel.discInstaller.state.progressText)
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .foregroundColor(.white.opacity(0.85))
+
+            ProgressView(value: viewModel.discInstaller.state.progress)
+                .progressViewStyle(.linear)
+                .tint(accent)
+        }
+    }
+
+    private func _buildDiscInstallFailure(_ reason: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundColor(.red.opacity(0.8))
+                .font(.system(size: 14))
+
+            Text(String(format: L10n.local.discFailed, reason))
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundColor(.red.opacity(0.85))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func _buildDiscInstalledNote() -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundColor(neonGreen)
+                .font(.system(size: 14))
+
+            PathText.make(L10n.local.discDone, path: viewModel.folderManager.location(of: .discInstall).path, textColor: .white.opacity(0.8), pathColor: accent)
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     // MARK: - Bottom Action
@@ -866,16 +1052,46 @@ struct MainView: View {
     private func _buildBottomAction() -> some View {
         if let installing = viewModel.installingMod {
             _buildModBusyAction(installing)
+        } else if viewModel.selectedProfile.isOwnMod {
+            _buildOwnModAction()
         } else if viewModel.selectedProfile.isMod {
             _buildModAction(viewModel.selectedProfile)
+        } else if viewModel.discInstaller.state.isRunning {
+            _buildProgressButton(viewModel.discInstaller.state.progressText)
         } else if viewModel.canLaunch {
-            _buildLaunchButton()
+            _buildLaunchRow()
         } else if viewModel.assetPatcher.state.isRunning {
-            _buildPatchingProgressButton()
+            _buildProgressButton(viewModel.assetPatcher.state.statusText)
+        } else if viewModel.resourceCopier.state.isRunning {
+            _buildProgressButton(viewModel.resourceCopier.state.progressText)
+        } else if viewModel.needsResourceCopy {
+            _buildOrangeActionButton(icon: "doc.on.doc.fill", title: L10n.local.copyButton, fontSize: 16) {
+                viewModel.copyGameResources()
+            }
         } else if viewModel.needsPatching {
-            _buildPatchButton()
+            _buildOrangeActionButton(icon: "arrow.down.doc.fill", title: L10n.action.patch) {
+                viewModel.requestPatching()
+            }
         } else {
             _buildTargetRequiredHint()
+        }
+    }
+
+    private func _buildLaunchRow() -> some View {
+        HStack(spacing: 12) {
+            _buildLaunchButton()
+            _buildWorldBuilderButton()
+            GuideHintButton(anchor: GuideAnchor.launch)
+        }
+    }
+
+    private func _buildOwnModAction() -> some View {
+        OwnModPanel(
+            controller: viewModel.ownMod,
+            theme: viewModel.selectedProfile.theme,
+            onHowItWorks: { viewModel.openGuide(article: OwnModGuide.articleID, source: "own_mod") }
+        ) {
+            _buildLaunchRow()
         }
     }
 
@@ -1011,7 +1227,7 @@ struct MainView: View {
                     .foregroundColor(.white.opacity(0.75))
             }
 
-            _buildLaunchButton()
+            _buildLaunchRow()
 
             HStack(spacing: 12) {
                 _buildModAboutButton(profile)
@@ -1027,8 +1243,7 @@ struct MainView: View {
         }
         .padding(.horizontal, 30)
         .padding(.vertical, 12)
-        .background(_buildModPanelBackground(profile))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .background(Color.clear.overlay(_buildModPanelBackground(profile)).clipShape(RoundedRectangle(cornerRadius: 8)))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(profile.theme.accent.opacity(0.35), lineWidth: 1))
     }
 
@@ -1128,6 +1343,31 @@ struct MainView: View {
         .opacity(viewModel.canLaunch ? 1.0 : 0.45)
     }
 
+    @ViewBuilder
+    private func _buildWorldBuilderButton() -> some View {
+        if viewModel.worldBuilderURL != nil {
+            WorldBuilderButton(
+                accent: accent,
+                iconName: _worldBuilderIconName,
+                title: L10n.worldBuilder.title,
+                description: L10n.worldBuilder.description,
+                action: { viewModel.launchWorldBuilder() }
+            )
+        }
+    }
+
+    private var _worldBuilderIconName: String {
+        if viewModel.selectedProfile.isOwnMod {
+            return OwnModProfile.worldBuilderIconName
+        }
+
+        if viewModel.selectedProfile.isMod {
+            return "worldbuilder_mod"
+        }
+
+        return viewModel.selectedProfile.id == .zeroHour ? "worldbuilder_zh" : "worldbuilder_generals"
+    }
+
     private func _buildTargetRequiredHint() -> some View {
         HStack(spacing: 8) {
             if viewModel.activeTab == .local {
@@ -1157,13 +1397,19 @@ struct MainView: View {
 
     // MARK: - Patch Actions (Local Archive)
 
-    private func _buildPatchButton() -> some View {
-        Button(action: { viewModel.requestPatching() }) {
+    private func _buildOrangeActionButton(
+        icon: String,
+        title: String,
+        fontSize: CGFloat = 24,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: "arrow.down.doc.fill")
-                Text(L10n.action.patch)
+                Image(systemName: icon)
+                Text(title)
+                    .multilineTextAlignment(.center)
             }
-            .font(.system(size: 24, weight: .bold, design: .monospaced))
+            .font(.system(size: fontSize, weight: .bold, design: .monospaced))
             .foregroundColor(.white)
             .padding(.horizontal, 50)
             .padding(.vertical, 14)
@@ -1181,12 +1427,12 @@ struct MainView: View {
         .buttonStyle(PlainButtonStyle())
     }
 
-    private func _buildPatchingProgressButton() -> some View {
+    private func _buildProgressButton(_ text: String) -> some View {
         HStack(spacing: 10) {
             ProgressView()
                 .scaleEffect(0.7)
                 .progressViewStyle(CircularProgressViewStyle(tint: .orange))
-            Text(viewModel.assetPatcher.state.statusText)
+            Text(text)
                 .font(.system(size: 14, weight: .bold, design: .monospaced))
                 .foregroundColor(.orange.opacity(0.8))
         }
@@ -1257,17 +1503,21 @@ struct MainView: View {
                     .font(.system(size: 13, weight: .bold, design: .monospaced))
                     .foregroundColor(.white)
 
+                GuideHintButton(anchor: GuideAnchor.update)
+
                 Spacer()
 
-                Button(action: {
-                    Analytics.logUpdateDismissed(version: update.version)
-                    viewModel.isUpdateDismissed = true
-                }) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(.white.opacity(0.5))
+                if !viewModel.launcherUpdater.state.isRunning {
+                    Button(action: {
+                        Analytics.logUpdateDismissed(version: update.version)
+                        viewModel.isUpdateDismissed = true
+                    }) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(.white.opacity(0.5))
+                    }
+                    .buttonStyle(PlainButtonStyle())
                 }
-                .buttonStyle(PlainButtonStyle())
             }
 
             Text(update.releaseNotes)
@@ -1275,55 +1525,165 @@ struct MainView: View {
                 .foregroundColor(.white.opacity(0.7))
                 .lineLimit(3)
 
-            HStack(spacing: 10) {
-                Button(action: {
-                    Analytics.logUpdateOpened(version: update.version)
-
-                    if let url = URL(string: update.downloadURL) {
-                        NSWorkspace.shared.open(url)
-                    }
-                }) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "arrow.down.to.line")
-                            .font(.system(size: 11))
-                        Text(L10n.update.download)
-                            .font(.system(size: 11, weight: .bold, design: .monospaced))
-                    }
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .background(neonGreen.opacity(0.2))
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(neonGreen.opacity(0.6), lineWidth: 1))
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                }
-                .buttonStyle(PlainButtonStyle())
-
-                Button(action: {
-                    Analytics.logLinkOpened(target: "website", location: "update_banner")
-
-                    if let url = URL(string: "https://general-online-zh.web.app") {
-                        NSWorkspace.shared.open(url)
-                    }
-                }) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "safari")
-                            .font(.system(size: 11))
-                        Text(L10n.update.details)
-                            .font(.system(size: 11, weight: .bold, design: .monospaced))
-                    }
-                    .foregroundColor(.white.opacity(0.7))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(.white.opacity(0.2), lineWidth: 1))
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                }
-                .buttonStyle(PlainButtonStyle())
-            }
+            _buildUpdateActions(update)
         }
         .padding(14)
         .background(neonGreen.opacity(0.08))
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(neonGreen.opacity(0.3), lineWidth: 1))
+    }
+
+    @ViewBuilder
+    private func _buildUpdateActions(_ update: AppUpdate) -> some View {
+        let state = viewModel.launcherUpdater.state
+
+        if state.isRunning {
+            _buildUpdateProgress(state)
+        } else {
+            if state.isFailure {
+                Text(state.statusText)
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundColor(.red)
+                    .lineLimit(3)
+            }
+
+            HStack(spacing: 10) {
+                if viewModel.canRequestUpdateAccessAgain {
+                    _buildUpdateAllowAccessButton(update)
+                } else if viewModel.canInstallInPlace(update) {
+                    _buildUpdateInstallButton(update)
+                } else {
+                    _buildUpdateDownloadButton(update)
+                }
+
+                if state == .accessDenied {
+                    _buildUpdatePrivacySettingsButton()
+                }
+
+                _buildUpdateDetailsButton()
+            }
+        }
+    }
+
+    private func _buildUpdateProgress(_ state: LauncherUpdateState) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ProgressView(value: state.fraction)
+                .progressViewStyle(LinearProgressViewStyle(tint: neonGreen))
+
+            Text(state.statusText)
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .foregroundColor(.white.opacity(0.8))
+        }
+    }
+
+    private func _buildUpdateInstallButton(_ update: AppUpdate) -> some View {
+        Button(action: {
+            viewModel.installUpdate(update)
+        }) {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 11))
+                Text(L10n.update.install)
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+            }
+            .foregroundColor(.white)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .background(neonGreen.opacity(0.2))
+            .overlay(RoundedRectangle(cornerRadius: 4).stroke(neonGreen.opacity(0.6), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+        }
+        .buttonStyle(PlainButtonStyle())
+        .disabled(viewModel.hasRunningJobs)
+        .opacity(viewModel.hasRunningJobs ? 0.5 : 1)
+    }
+
+    private func _buildUpdateDownloadButton(_ update: AppUpdate) -> some View {
+        Button(action: {
+            Analytics.logUpdateOpened(version: update.version)
+
+            if let url = URL(string: update.browserDownloadURL) {
+                NSWorkspace.shared.open(url)
+            }
+        }) {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.down.to.line")
+                    .font(.system(size: 11))
+                Text(L10n.update.download)
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+            }
+            .foregroundColor(.white)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .background(neonGreen.opacity(0.2))
+            .overlay(RoundedRectangle(cornerRadius: 4).stroke(neonGreen.opacity(0.6), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+
+    private func _buildUpdateAllowAccessButton(_ update: AppUpdate) -> some View {
+        Button(action: {
+            viewModel.requestUpdateAccessAgain(update)
+        }) {
+            HStack(spacing: 6) {
+                Image(systemName: "lock.open")
+                    .font(.system(size: 11))
+                Text(L10n.update.allowAccess)
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+            }
+            .foregroundColor(.white)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .background(neonGreen.opacity(0.2))
+            .overlay(RoundedRectangle(cornerRadius: 4).stroke(neonGreen.opacity(0.6), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+        }
+        .buttonStyle(PlainButtonStyle())
+        .disabled(viewModel.hasRunningJobs)
+        .opacity(viewModel.hasRunningJobs ? 0.5 : 1)
+    }
+
+    private func _buildUpdatePrivacySettingsButton() -> some View {
+        Button(action: {
+            NSWorkspace.shared.open(LauncherBundle.privacySettingsURL)
+        }) {
+            HStack(spacing: 6) {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 11))
+                Text(L10n.update.openSettings)
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+            }
+            .foregroundColor(.white)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .overlay(RoundedRectangle(cornerRadius: 4).stroke(.red.opacity(0.6), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+
+    private func _buildUpdateDetailsButton() -> some View {
+        Button(action: {
+            Analytics.logLinkOpened(target: "website", location: "update_banner")
+
+            if let url = URL(string: "https://general-online-zh.web.app") {
+                NSWorkspace.shared.open(url)
+            }
+        }) {
+            HStack(spacing: 6) {
+                Image(systemName: "safari")
+                    .font(.system(size: 11))
+                Text(L10n.update.details)
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+            }
+            .foregroundColor(.white.opacity(0.7))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .overlay(RoundedRectangle(cornerRadius: 4).stroke(.white.opacity(0.2), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+        }
+        .buttonStyle(PlainButtonStyle())
     }
 
     // MARK: - Footer
@@ -1355,6 +1715,7 @@ struct MainView: View {
             }
 
             _buildHelpButton()
+            _buildGuideButton()
 
             Spacer()
         }
@@ -1362,8 +1723,20 @@ struct MainView: View {
     }
 
     private func _buildHelpButton() -> some View {
-        Button(action: { viewModel.activeSheet = .support }) {
-            Image(systemName: "headset")
+        _buildRoundHeaderButton(systemImage: "headset", help: L10n.support.help) {
+            viewModel.activeSheet = .support
+        }
+    }
+
+    private func _buildGuideButton() -> some View {
+        _buildRoundHeaderButton(systemImage: "book", help: L10n.guide.help) {
+            viewModel.openGuide(source: "header")
+        }
+    }
+
+    private func _buildRoundHeaderButton(systemImage: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(.white)
                 .frame(width: 30, height: 30)
@@ -1372,7 +1745,7 @@ struct MainView: View {
         }
         .buttonStyle(PlainButtonStyle())
         .offset(y: -8)
-        .help(L10n.support.help)
+        .help(help)
         .onHover { inside in
             if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
         }
@@ -1491,6 +1864,7 @@ struct MainView: View {
 
 enum LauncherAlert: Identifiable {
     case message(String)
+    case logsShareProblem(String)
     case purchase(username: String)
     case rosetta
     case patchConfirmation
@@ -1501,6 +1875,7 @@ enum LauncherAlert: Identifiable {
     var id: String {
         switch self {
         case .message(let text): return "message:\(text)"
+        case .logsShareProblem(let text): return "logsShare:\(text)"
         case .purchase: return "purchase"
         case .rosetta: return "rosetta"
         case .patchConfirmation: return "patch"

@@ -79,7 +79,12 @@ PropagandaTowerBehaviorModuleData::PropagandaTowerBehaviorModuleData()
 {
 
 	m_scanRadius = 1.0f;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The default is given in base frames.
+	m_scanDelayInFrames = ConvertBaseFramesToFrames(100);
+#else
 	m_scanDelayInFrames = 100;
+#endif
 	m_autoHealPercentPerSecond = 0.01f;
 	m_upgradedAutoHealPercentPerSecond = 0.02f;
 	m_pulseFX = nullptr;

@@ -237,6 +237,9 @@ void TeamFactory::initTeam(const AsciiString& name, const AsciiString& owner, Bo
 	DEBUG_ASSERTCRASH(findTeamPrototype(name)==nullptr,("team already exists"));
 	Player *pOwner = ThePlayerList->findPlayerWithNameKey(NAMEKEY(owner));
 	DEBUG_ASSERTCRASH(pOwner, ("no owner found for team %s (%s)",name.str(),owner.str()));
+	DEBUG_INFO_MAC(("[TEAM_INIT] team='%s' teamKey=%d owner='%s' ownerKey=%d ownerFound=%d alreadyExists=%d",
+		name.str(), (Int)NAMEKEY(name), owner.str(), (Int)NAMEKEY(owner),
+		pOwner != nullptr ? 1 : 0, findTeamPrototype(name) != nullptr ? 1 : 0));
 	if (!pOwner)
 		pOwner = ThePlayerList->getNeutralPlayer();
 	/*TeamPrototype *tp =*/ newInstance(TeamPrototype)(this, name, pOwner, isSingleton, d, ++m_uniqueTeamPrototypeID);
@@ -332,6 +335,7 @@ Team *TeamFactory::createInactiveTeam(const AsciiString& name)
 	TeamPrototype *tp = findTeamPrototype(name);
 	if (!tp) {
 		DEBUG_CRASH(( "Team prototype '%s' does not exist", name.str() ));
+		DEBUG_INFO_MAC(("[TEAM_MISSING] team prototype '%s' does not exist, %d prototypes", name.str(), (Int)m_prototypes.size()));
 		return nullptr;
 	}
 
@@ -364,9 +368,11 @@ Team *TeamFactory::createInactiveTeam(const AsciiString& name)
 // ------------------------------------------------------------------------
 Team *TeamFactory::createTeam(const AsciiString& name)
 {
-	Team *t = NULL;
-	t = createInactiveTeam(name);
-	t->setActive();
+	Team *t = createInactiveTeam(name);
+
+	if (t)
+		t->setActive();
+
 	return t;
 }
 
@@ -727,7 +733,12 @@ TeamTemplateInfo::TeamTemplateInfo(Dict *d) :
 	m_maxInstances = d->getInt(TheKey_teamMaxInstances, &exists);
 
 	m_scriptOnIdle = d->getAsciiString(TheKey_teamOnIdleScript, &exists);
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The map gives the idle time in base frames.
+	m_initialIdleFrames = ConvertBaseFramesToFrames(d->getInt(TheKey_teamInitialIdleFrames, &exists));
+#else
 	m_initialIdleFrames = d->getInt(TheKey_teamInitialIdleFrames, &exists);
+#endif
 	m_scriptOnEnemySighted = d->getAsciiString(TheKey_teamEnemySightedScript, &exists);
 	m_scriptOnAllClear = d->getAsciiString(TheKey_teamAllClearScript, &exists);
 	m_scriptOnDestroyed = d->getAsciiString(TheKey_teamOnDestroyedScript, &exists);
@@ -746,9 +757,13 @@ TeamTemplateInfo::TeamTemplateInfo(Dict *d) :
 	// Which scripts to attempt during run?
 	for (int i = 0; i < MAX_GENERIC_SCRIPTS; ++i) {
 		AsciiString keyName;
+#if defined(GENONLINE)
 		// Store the result of keyToName in a local variable to avoid dangling pointer
 		AsciiString hookName = TheNameKeyGenerator->keyToName(TheKey_teamGenericScriptHook);
 		keyName.format("%s%d", hookName.str(), i);
+#else
+		keyName.format("%s%d", TheNameKeyGenerator->keyToName(TheKey_teamGenericScriptHook).str(), i);
+#endif
 		m_teamGenericScripts[i] = d->getAsciiString(NAMEKEY(keyName), &exists);
 		if (!exists) {
 			m_teamGenericScripts[i].clear();

@@ -43,6 +43,12 @@
 #include "GameClient/Mouse.h"
 #include "GameClient/RadiusDecal.h"
 #include "GameClient/View.h"
+#if defined(GENONLINE)
+#include "GameNetwork/NetworkDefs.h"
+#if defined(GENONLINE)
+#include "GameClient/PingRateLimit.h"
+#endif
+#endif
 
 // FORWARD DECLARATIONS ///////////////////////////////////////////////////////////////////////////
 class Drawable;
@@ -53,6 +59,10 @@ class VideoBuffer;
 class VideoStreamInterface;
 class CommandButton;
 class SpecialPowerTemplate;
+#if defined(GENONLINE)
+class Player;
+enum ScienceType CPP_11(: Int);
+#endif
 class WindowLayout;
 class Anim2DTemplate;
 class Anim2D;
@@ -267,6 +277,39 @@ enum
 	DEFAULT_FLOATING_TEXT_TIMEOUT = LOGICFRAMES_PER_SECOND/3,
 };
 
+#if defined(GENONLINE)
+// ------------------------------------------------------------------------------------------------
+// GenOnline @feature arcticdolphin 16/12/2026 Map pings. These values travel over the network, do not reorder them.
+enum UiPingType CPP_11(: Int)
+{
+	UI_PING_ENEMY_MISSING = 0,	///< "enemy missing"
+	UI_PING_DANGER,				///< "danger"
+	UI_PING_ASSIST,				///< "assist me"
+	UI_PING_ON_MY_WAY,		///< "on my way"
+
+	UI_PING_COUNT
+};
+
+// ------------------------------------------------------------------------------------------------
+class UiPingData
+{
+public:
+	UiPingData();
+	~UiPingData();
+
+	Coord3D				m_worldPos;				///< where the ping was placed
+	UiPingType			m_type;					///< semantic type used to select the marker image
+	Color					m_color;					///< colour of the pinging player, for the name above the marker
+	UnsignedInt			m_startFrame;			///< frame the ping was created on
+	UnsignedInt			m_expireFrame;		///< frame the ping disappears on
+	DisplayString*	m_label;					///< name of the pinging player, drawn above the marker
+};
+
+typedef std::list<UiPingData*> UiPingList;
+typedef UiPingList::iterator UiPingListIt;
+#endif
+
+
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -350,11 +393,20 @@ public:  // ********************************************************************
 	InGameUI();
 	virtual ~InGameUI() override;
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 21/11/2026 the observer overlay is shown and hidden together with the control bar
+	void toggleObserverStats() {
+		m_observerStatsHidden = !m_observerStatsHidden;
+		m_observerNotificationsHidden = !m_observerNotificationsHidden;
+	}
+
+#endif
 	// Inherited from subsystem interface -----------------------------------------------------------
 	virtual	void init() override;															///< Initialize the in-game user interface
 	virtual void update() override;														///< Update the UI by calling preDraw(), draw(), and postDraw()
 	virtual void reset() override;															///< Reset
 	//-----------------------------------------------------------------------------------------------
+	void validate();
 
 	// interface for the popup messages
 	virtual void popupMessage( const AsciiString& message, Int x, Int y, Int width, Bool pause, Bool pauseMusic);
@@ -364,7 +416,11 @@ public:  // ********************************************************************
 
 	// interface for messages to the user
 	// srj sez: passing as const-ref screws up varargs for some reason. dunno why. just pass by value.
+#if defined(GENONLINE)
+	virtual void messageColor( bool bIsChatMsg, const RGBColor *rgbColor, UnicodeString format, ... );	///< display a colored message to the user
+#else
 	virtual void messageColor( const RGBColor *rgbColor, UnicodeString format, ... );	///< display a colored message to the user
+#endif
 	virtual void messageNoFormat( const UnicodeString& message ); ///< display a message to the user
 	virtual void messageNoFormat( const RGBColor *rgbColor, const UnicodeString& message ); ///< display a colored message to the user
 	virtual void message( UnicodeString format, ... );				  ///< display a message to the user
@@ -511,6 +567,18 @@ public:  // ********************************************************************
 	// Floating Test Methods
 	virtual void addFloatingText(const UnicodeString& text,const Coord3D * pos, Color color);
 
+#if defined(GENONLINE)
+	// Map ping methods
+	virtual Bool addPing(const Coord3D* pos, UiPingType type, Int pingingPlayerIndex);
+	virtual UnicodeString getPingText(UiPingType type) const;
+
+	// Radial ping selector
+	virtual void openPingWheel(const Coord3D* worldPos, const ICoord2D* screenAnchor);
+	virtual Bool closePingWheel(UiPingType* selectedType, Coord3D* worldPos);	///< TRUE when a segment was highlighted
+	virtual Bool isPingWheelOpen() const { return m_pingWheelOpen; }
+#endif
+
+
 	// Drawable caption stuff
 	AsciiString	getDrawableCaptionFontName()	{ return m_drawableCaptionFont; }
 	Int					getDrawableCaptionPointSize()	{ return m_drawableCaptionPointSize; }
@@ -539,19 +607,34 @@ public:  // ********************************************************************
 	void setCameraRotateRight( Bool set )		{ m_cameraRotatingRight = set; }
 	void setCameraZoomIn( Bool set )				{ m_cameraZoomingIn = set; }
 	void setCameraZoomOut( Bool set )				{ m_cameraZoomingOut = set; }
+#if defined(GENONLINE)
+	void setCameraPitchUp( Bool set )				{ m_cameraPitchingUp = set; }
+	void setCameraPitchDown( Bool set )			{ m_cameraPitchingDown = set; }
+#endif
   void setCameraTrackingDrawable( Bool set ) { m_cameraTrackingDrawable = set; }
 	Bool isCameraRotatingLeft() const { return m_cameraRotatingLeft; }
 	Bool isCameraRotatingRight() const { return m_cameraRotatingRight; }
 	Bool isCameraZoomingIn() const { return m_cameraZoomingIn; }
 	Bool isCameraZoomingOut() const { return m_cameraZoomingOut; }
+#if defined(GENONLINE)
+	Bool isCameraPitchingUp() const { return m_cameraPitchingUp; }
+	Bool isCameraPitchingDown() const { return m_cameraPitchingDown; }
+#endif
   Bool isCameraTrackingDrawable() const { return m_cameraTrackingDrawable; }
 	void resetCamera();
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 21/11/2026 the observer stats overlay replaces the player info list
+	void initObserverOverlay();
+	void cleanupObserverOverlay();
+
+#endif
 	virtual void addIdleWorker( Object *obj );
 	virtual void removeIdleWorker( Object *obj, Int playerNumber );
 	virtual void selectNextIdleWorker();
 	static std::vector<Object*> getUniqueIdleWorkers(const ObjectList& idleWorkers);
 
+	virtual void recreateControlBar();
 	virtual void refreshCustomUiResources();
 	virtual void refreshNetworkLatencyResources();
 	virtual void refreshRenderFpsResources();
@@ -570,6 +653,19 @@ public:  // ********************************************************************
 	void setDrawRMBScrollAnchor(Bool b) { m_drawRMBScrollAnchor = b; }
 	void setMoveRMBScrollAnchor(Bool b) { m_moveRMBScrollAnchor = b; }
 
+	void showReplayControls();
+	void hideReplayControls();
+	void toggleReplayControls();
+
+	// UI scaling function methods
+	Real m_unitInfoResolutionScaleFactor;
+	Real m_healthResolutionScaleFactor;
+
+	void calcUnitInfoScaleFactor();
+
+	Real getUnitInfoScaleFactor();
+	Real getUnitHealthbarScaleFactor();
+
 private:
 	virtual Int getIdleWorkerCount();
 	virtual Object *findIdleWorker( Object *obj);
@@ -584,6 +680,10 @@ private:
 	void drawSystemTime(Int &x, Int &y);
 	void drawGameTime();
 	void drawPlayerInfoList();
+#if defined(GENONLINE)
+	void drawObserverStats(Int &x, Int &y);
+	Bool m_observerStatsHidden = false;
+#endif
 
 public:
 	void registerWindowLayout(WindowLayout *layout); // register a layout for updates
@@ -591,6 +691,17 @@ public:
 
   void triggerDoubleClickAttackMoveGuardHint();
 
+#if defined(GENONLINE)
+	void drawObserverNotifications(Int& x, Int& y);
+	void checkObserverMilestones(UnsignedInt currentFrame);
+	void addObserverNotification(const UnicodeString& playerName, const wchar_t* message, Color playerColor);
+	void addObserverNotificationRaw(const UnicodeString& message, Color color);
+	void notifyGeneralPromotion(Player* player, ScienceType science);
+	void notifySpecialPowerUsed(Player* player, const SpecialPowerTemplate* powerTemplate);
+	void refreshObserverNotificationResources(void);
+	Bool m_observerNotificationsHidden;
+
+#endif
 
 public:
 	// World 2D animation methods
@@ -634,6 +745,40 @@ protected:
 	};
 
 	enum { MAX_MOVE_HINTS = 256 };
+#if defined(GENONLINE)
+
+	struct ObserverNotification {
+		UnicodeString message;
+		Color color;
+		UnsignedInt createdRenderMs;
+		Bool active;
+	};
+
+	struct ObserverMilestone {
+		Bool reachedLevel3;
+		Bool reachedLevel5;
+		Bool reached10kCPM;
+		Bool stolenPower;
+		Bool gotHunted;
+	};
+
+	struct PlayerData {
+		UnicodeString name;
+		UnicodeString faction;
+		Int team;
+		UnsignedInt money;
+		UnsignedInt cpm;
+		Int xp;
+		Int rank;
+		Real kd;
+		Int sp;
+		Int powerValue;
+		Bool showPower;
+		Bool lowPower;
+		Color color;
+	};
+
+#endif
 	struct MoveHintStruct
 	{
 		Coord3D pos;						///< World coords of destination point
@@ -647,6 +792,10 @@ protected:
 		DisplayString *displayString;						///< display string used to render the message
 		UnsignedInt timestamp;									///< logic frame message was created on
 		Color color;														///< color to render this in
+#if defined(GENONLINE)
+		bool isChat;
+		bool isTranslated;											///< the display string shows the English text of the chat line
+#endif
 	};
 	enum { MAX_UI_MESSAGES = 6 };
 
@@ -682,7 +831,9 @@ protected:
 	void expireHint( HintType type, UnsignedInt hintIndex );
 
 	void createControlBar();			///< create the control bar user interface
+	void destroyControlBar();
 	void createReplayControl();		///< create the replay control window
+	void destroyReplayControl();
 
 	void refreshSuperweaponFonts();
 	void refreshNamedTimerFonts();
@@ -692,12 +843,26 @@ protected:
 	void setMouseCursor(Mouse::MouseCursor c);
 
 
+#if defined(GENONLINE)
+	void addMessageText( const UnicodeString& formattedMessage, const RGBColor *rgbColor = nullptr, bool bIsChatMsg = false );  ///< internal workhorse for adding plain text for messages
+#else
 	void addMessageText( const UnicodeString& formattedMessage, const RGBColor *rgbColor = nullptr );  ///< internal workhorse for adding plain text for messages
+#endif
 	void removeMessageAtIndex( Int i );				///< remove the message at index i
 
 	void updateFloatingText();						///< Update function to move our floating text
 	void drawFloatingText();							///< Draw all our floating text
 	void clearFloatingText();							///< clear the floating text list
+
+#if defined(GENONLINE)
+	void updatePings();										///< retire expired map pings
+	void drawPings();											///< draw all active map pings
+	void clearPings();										///< clear the map ping list
+
+	Int getPingWheelSelection() const;		///< segment under the cursor, or -1 when inside the dead zone
+	Bool isPingWheelVisible() const;			///< open, not cancelled, and held long enough to show
+	void drawPingWheel();									///< draw the radial ping selector
+#endif
 
 	void clearWorldAnimations();					///< delete all world animations
 	void updateAndDrawWorldAnimations();	///< update and draw visible world animations
@@ -757,19 +922,25 @@ protected:
 	Color												m_networkLatencyColor;
 	Color												m_networkLatencyDropColor;
 	UnsignedInt									m_lastNetworkLatencyFrames;
+#if defined(GENONLINE)
+	UnsignedInt									m_lastNetworkLogicRate;
+#endif
 
 	// Render FPS Counter
 	DisplayString *							m_renderFpsString;
+	DisplayString *							m_renderFpsLowString;
 	DisplayString *							m_renderFpsLimitString;
 	AsciiString									m_renderFpsFont;
 	Int													m_renderFpsPointSize;
 	Bool												m_renderFpsBold;
 	Coord2D											m_renderFpsPosition;
 	Color												m_renderFpsColor;
+	Color												m_renderFpsLowColor;
 	Color												m_renderFpsLimitColor;
 	Color												m_renderFpsDropColor;
 	UnsignedInt									m_renderFpsRefreshMs;
 	UnsignedInt									m_lastRenderFps;
+	UnsignedInt									m_lastRenderFpsLow;
 	UnsignedInt									m_lastRenderFpsLimit;
 	UnsignedInt									m_lastRenderFpsUpdateMs;
 
@@ -792,6 +963,23 @@ protected:
 	Color												m_gameTimeColor;
 	Color												m_gameTimeDropColor;
 
+#if defined(GENONLINE)
+	DisplayString* m_observerStatsString;
+	AsciiString m_observerStatsFont;
+	Int m_observerStatsPointSize;
+	Bool m_observerStatsBold;
+	Coord2D m_observerStatsPosition;
+	Int m_observerStatsLineStep;
+
+	std::vector<ObserverNotification> m_observerNotifications;
+	std::vector<ObserverMilestone> m_observerMilestones;
+	DisplayString* m_observerNotificationString;
+	Int m_observerNotificationPointSize;
+
+	Color												m_colorGood;
+	Color												m_colorBad;
+
+#endif
 	struct PlayerInfoList
 	{
 		PlayerInfoList();
@@ -927,6 +1115,18 @@ protected:
 	RadiusDecal									m_curRadiusCursor;
 	RadiusCursorType						m_curRcType;
 
+#if defined(GENONLINE)
+	//Map Ping Data
+	UiPingList									m_pingList;								///< the active map pings
+	PingRateLimit								m_pingRateLimit[MAX_PLAYER_COUNT];	///< receiver side flood control per sender, as room chat
+	Bool												m_pingWheelOpen;					///< is the radial ping selector being held open?
+	Bool												m_pingWheelCancelled;			///< a mouse click means the player is selecting, not pinging
+	UnsignedInt									m_pingWheelOpenFrame;			///< time in ms the selector was armed at
+	ICoord2D										m_pingWheelCenter;				///< screen pixel the selector is anchored to
+	Int													m_pingWheelHighlighted;		///< quarter under the cursor at the last draw, -1 for none
+	Coord3D											m_pingWheelWorldPos;			///< world position that was under the cursor when it opened
+#endif
+
 	//Floating Text Data
 	FloatingTextList						m_floatingTextList;				///< Our list of floating text
 	UnsignedInt									m_floatingTextTimeOut;									///< Ini value of our floating text timeout
@@ -947,11 +1147,44 @@ protected:
 	Bool 												m_cameraZoomingIn;
 	Bool 												m_cameraTrackingDrawable;
 	Bool 												m_cameraZoomingOut;
+#if defined(GENONLINE)
+	Bool 												m_cameraPitchingUp;
+	Bool 												m_cameraPitchingDown;
+#endif
 
 	Bool												m_drawRMBScrollAnchor;
 	Bool												m_moveRMBScrollAnchor;
 	Bool												m_clientQuiet;         ///< When the user clicks exit,restart, etc. this is set true
 																												///< to skip some client sounds/fx during shutdown
+
+#if defined(GENONLINE)
+	static const Int numCols = 8;
+	const wchar_t* headers[numCols] = {
+		L"(T) Player", L"Army", L"Cash", L"Cash/m", L"(R) XP", L"SP", L"K/D", L"Power"
+	};
+
+	struct ObsOverlayPlayerData
+	{
+		bool isPresent = false;
+		PlayerData playerData;
+		DisplayString* playerCellStrings[numCols];
+	};
+
+	ObsOverlayPlayerData m_mapOverlayPlayerData[MAX_SLOTS];
+
+	UnsignedInt lastUpdateFrame = 0;
+	Int lastFontSize = -1;
+
+	std::vector<DisplayString*> m_headerStrings;
+
+	Int colWidths[numCols] = { 0 };
+	Int totalWidth = 0;
+	Int totalHeight = 0;
+	bool isUpdating = false;
+
+#endif
+	GameWindow *m_controlBarWindow;
+	GameWindow *m_replayWindow;
 
 	// World Animation Data
 	WorldAnimationList					m_worldAnimationList;		///< the list of world animations

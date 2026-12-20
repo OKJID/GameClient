@@ -32,7 +32,6 @@
 // SYSTEM INCLUDES ////////////////////////////////////////////////////////////
 
 // USER INCLUDES //////////////////////////////////////////////////////////////
-#include "Lib/BaseType.h"
 #include "Common/SubsystemInterface.h"
 #include "GameClient/GameWindow.h"
 #include "GameNetwork/GameInfo.h"
@@ -45,6 +44,11 @@
 class VideoBuffer;
 class VideoStreamInterface;
 class WindowVideoManager;
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/OpeningUnitQueue.h"
+class DisplayString;
+class Image;
+#endif
 
 
 
@@ -63,12 +67,28 @@ public:
 	virtual void update( Int percent ); ///< Update the state of the slider bars
 	virtual void processProgress(Int playerId, Int percentage) = 0;
 	virtual void setProgressRange( Int min, Int max ) = 0;
+#if defined(GENONLINE)
+	static const unsigned OPENING_UNIT_QUEUE_LIMIT = 9; ///< the retail production queue of a Command Center
+	void showOpeningUnitQueue(GameInfo *game);
+	unsigned takeOpeningUnitOrders(bool started);
+	static void submitOpeningUnitOrders(unsigned orders);
+#endif
 protected:
 	void setLoadScreen( GameWindow *g ) { m_loadScreen = g; }
 	GameWindow *m_loadScreen;		///< The GameWindow that is our loadscreen
 
 private:
-
+#if defined(GENONLINE)
+	OpeningUnitQueue m_openingUnitQueue;
+	unsigned m_openingUnitCapacity = 0;
+	GameWindow *m_openingUnitButton = nullptr;
+	Bool m_openingUnitPressed = FALSE;
+	WideChar m_openingUnitHotKey = 0;	///< the hotkey letter of the build command, 0 without one
+	GameWindow *m_openingUnitCount = nullptr;	///< the queued count in the corner of the button
+	void queueOpeningUnit();
+	void showOpeningUnitCount();
+	void readOpeningUnitKeys();
+#endif
 };
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////

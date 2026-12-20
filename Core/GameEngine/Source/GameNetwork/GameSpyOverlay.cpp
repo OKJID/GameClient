@@ -29,8 +29,14 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 #include "Common/AudioEventRTS.h"
 
+#if defined(GENONLINE)
+#include "GameClient/Display.h"
+#endif
 #include "GameClient/GadgetListBox.h"
+#if defined(GENONLINE)
 #include "GameClient/GadgetPushButton.h"
+#include "GameClient/GadgetStaticText.h"
+#endif
 #include "GameClient/GameText.h"
 #include "GameClient/MessageBox.h"
 #include "GameClient/ShellHooks.h"
@@ -40,8 +46,13 @@
 #include "GameNetwork/GameSpyOverlay.h"
 //#include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameNetwork/GameSpy/BuddyThread.h"
+#if defined(GENONLINE)
+#include "GameNetwork/Online/IOnlineGameHooks.h"
+#endif
 
+#if !defined(GENONLINE)
 void deleteNotificationBox();
+#endif
 static void raiseOverlays();
 
 // Message boxes -------------------------------------
@@ -126,6 +137,7 @@ void GSMessageBoxOkCancel(UnicodeString title, UnicodeString message, GameWinMsg
 	cancelFunc = newCancelFunc;
 }
 
+#if defined(GENONLINE)
 void GSMessageBoxOkCancelWithLabels(
 	UnicodeString title,
 	UnicodeString message,
@@ -151,8 +163,49 @@ void GSMessageBoxOkCancelWithLabels(
 	{
 		GadgetButtonSetText(buttonCancel, cancelLabel);
 	}
+
+	// Grow the box to fit a long reason instead of clipping it.
+	GameWindow* parentPanel = TheWindowManager->winGetWindowFromId(messageBoxWindow, TheNameKeyGenerator->nameToKey("MessageBox.wnd:MessageBoxParent"));
+	GameWindow* staticTextMessage = TheWindowManager->winGetWindowFromId(messageBoxWindow, TheNameKeyGenerator->nameToKey("MessageBox.wnd:StaticTextMessage"));
+	if (parentPanel != nullptr && staticTextMessage != nullptr)
+	{
+		ICoord2D messageSize;
+		staticTextMessage->winGetSize(&messageSize.x, &messageSize.y);
+
+		const Int wrapWidth = messageSize.x - 10; // padding used by the static text draw code
+		const Int neededHeight = GadgetStaticTextGetTextHeight(staticTextMessage, wrapWidth);
+
+		ICoord2D parentPos, parentSize;
+		parentPanel->winGetScreenPosition(&parentPos.x, &parentPos.y);
+		parentPanel->winGetSize(&parentSize.x, &parentSize.y);
+
+		// Stop at the screen bottom; text past that clips.
+		const Int maxDeltaY = TheDisplay->getHeight() - (parentPos.y + parentSize.y) - 10;
+		const Int deltaY = std::min(neededHeight - messageSize.y, maxDeltaY);
+
+		if (deltaY > 0)
+		{
+			staticTextMessage->winSetSize(messageSize.x, messageSize.y + deltaY);
+			parentPanel->winSetSize(parentSize.x, parentSize.y + deltaY);
+
+			if (buttonOk != nullptr)
+			{
+				ICoord2D pos;
+				buttonOk->winGetPosition(&pos.x, &pos.y);
+				buttonOk->winSetPosition(pos.x, pos.y + deltaY);
+			}
+
+			if (buttonCancel != nullptr)
+			{
+				ICoord2D pos;
+				buttonCancel->winGetPosition(&pos.x, &pos.y);
+				buttonCancel->winSetPosition(pos.x, pos.y + deltaY);
+			}
+		}
+	}
 }
 
+#endif
 /**
 	* GSMessageBoxYesNo puts up a Yes/No dialog box and saves the
 	* pointers to it and its callbacks.
@@ -179,27 +232,29 @@ void RaiseGSMessageBox()
 	messageBoxWindow->winBringToTop();
 }
 
-void GSMessageBoxCancel(UnicodeString title, UnicodeString message, GameWinMsgBoxFunc cancelFunc)
+#if defined(GENONLINE)
+void GSMessageBoxCancel(UnicodeString title, UnicodeString message, GameWinMsgBoxFunc newCancelFunc)
 {
 	ClearGSMessageBoxes();
-	messageBoxWindow = MessageBoxCancel(title, message, cancelFunc);
+	// GenOnline @bugfix arcticdolphin 03/12/2026 Cancel goes through messageBoxCancel so the destroyed box is never destroyed or raised again.
+	messageBoxWindow = MessageBoxCancel(title, message, messageBoxCancel);
+	cancelFunc = newCancelFunc;
 }
 
-#if defined(RTS_ZEROHOUR)
 void GSMessageBoxNoButtons(UnicodeString title, UnicodeString message, bool bShowLogo)
 {
 	ClearGSMessageBoxes();
 	messageBoxWindow = MessageBoxNoButtons(title, message, bShowLogo);
 }
-#endif
 
+#endif
 // Overlay screens -------------------------------------
 
 /**
 	* gsOverlays holds a list of the .wnd files used in GS overlays.
 	* The entries *MUST* be in the same order as the GSOverlayType enum.
 	*/
-static const char * gsOverlays[GSOVERLAY_MAX] =
+static const char * gsOverlays[] =
 {
 	"Menus/PopupPlayerInfo.wnd",	// Player info (right-click)
 	"Menus/WOLMapSelectMenu.wnd",	// Map select
@@ -211,6 +266,7 @@ static const char * gsOverlays[GSOVERLAY_MAX] =
 	"Menus/PopupLocaleSelect.wnd",// Prompt for user's locale
 	"Menus/OptionsMenu.wnd",			// popup options
 };
+static_assert(ARRAY_SIZE(gsOverlays) == GSOVERLAY_MAX, "Incorrect array size");
 
 static WindowLayout *overlayLayouts[GSOVERLAY_MAX] =
 {
@@ -236,8 +292,12 @@ void GameSpyOpenOverlay( GSOverlayType overlay )
 {
 	if (overlay == GSOVERLAY_BUDDY)
 	{
-#if !defined(GENERALS_ONLINE)
+#if defined(GENONLINE)
+		// Only the GameSpy services have a buddy queue to check.
+		if (TheGameSpyBuddyMessageQueue != nullptr && !TheGameSpyBuddyMessageQueue->isConnected())
+#else
 		if (!TheGameSpyBuddyMessageQueue->isConnected())
+#endif
 		{
 			// not connected - is it because we were disconnected?
 			if (TheGameSpyBuddyMessageQueue->getLocalProfileID())
@@ -252,7 +312,6 @@ void GameSpyOpenOverlay( GSOverlayType overlay )
 			}
 			return;
 		}
-#endif
 		AudioEventRTS buttonClick("GUICommunicatorOpen");
 
 		if( TheAudio )
@@ -267,7 +326,11 @@ void GameSpyOpenOverlay( GSOverlayType overlay )
 	}
 	else
 	{
+#if defined(GENONLINE)
+		overlayLayouts[overlay] = TheWindowManager->winCreateLayout( AsciiString( GetOnlineGameHooks()->getOverlayLayout( overlay, gsOverlays[overlay] ) ) );
+#else
 		overlayLayouts[overlay] = TheWindowManager->winCreateLayout( AsciiString( gsOverlays[overlay] ) );
+#endif
 		overlayLayouts[overlay]->runInit();
 		overlayLayouts[overlay]->hide( FALSE );
 		overlayLayouts[overlay]->bringForward();
@@ -348,7 +411,11 @@ void GameSpyCloseAllOverlays()
 	}
 
 	// if we're shutting down the rest, chances are we don't want this popping up.
+#if defined(GENONLINE)
+	GetOnlineGameHooks()->onCloseAllOverlays();
+#else
 	deleteNotificationBox();
+#endif
 }
 
 void GameSpyUpdateOverlays()

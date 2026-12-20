@@ -34,7 +34,6 @@
 #include "WW3D2/shader.h"
 #include "WW3D2/vertmaterial.h"
 #include "WW3D2/light.h"
-#include "Lib/BaseType.h"
 #include "Common/GameType.h"
 #include "Common/Snapshot.h"
 
@@ -240,6 +239,10 @@ protected:
 	void drawTrapezoidWater(Vector3 points[4]);
 	void loadSetting ( Setting *skySetting, TimeOfDay timeOfDay );	///<init sky/water settings from GDF
 	void renderSky();	///<draw the sky layer (clouds, stars, etc.)
+#ifdef __APPLE__
+	void renderMirrorSky(CameraClass *cam);	///<draw the sky layer under the mirror camera, past its far clip plane
+	void renderSkyPlane(Real centerX, Real centerY, Real halfSize);	///<draw the sky layer as a square around a point, clouds fixed in the world
+#endif
 	void testCurvedWater();	///<draw the sky layer (clouds, stars, etc.)
 	void renderSkyBody(Matrix3D *mat);	///<draw the sky body (sun, moon, etc.)
 	void renderWaterMesh();			///<draw the water surface mesh (deformed 3d mesh).
@@ -252,6 +255,10 @@ protected:
 	void setupFlatWaterShader();
 	void setupJbaWaterShader();
 	void cleanupJbaWaterShader();
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// GenOnline @feature bobtista 14/12/2026 Fills the textures and settings shared by the bgfx water draws.
+	void fillWaterDraw(RenderWaterDraw &water);
+#endif
 
 	//Methods used for GeForce3 specific water
 	HRESULT generateIndexBuffer(int sizeX, int sizeY);	///<Generate static index buufer

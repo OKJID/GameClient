@@ -34,6 +34,9 @@
 #include "Common/ActionManager.h"
 #include "Common/FramePacer.h"
 #include "Common/GameAudio.h"
+#if defined(GENONLINE)
+#include "Common/MiscAudio.h"
+#endif
 #include "Common/GameType.h"
 #include "Common/GameUtility.h"
 #include "Common/MessageStream.h"
@@ -47,7 +50,6 @@
 #include "Common/ThingTemplate.h"
 #include "Common/BuildAssistant.h"
 #include "Common/Recorder.h"
-#include "Common/BuildAssistant.h"
 #include "Common/SpecialPower.h"
 
 #include "GameClient/Anim2D.h"
@@ -63,12 +65,24 @@
 #include "GameClient/GameWindowID.h"
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/InGameUI.h"
+#if defined(GENONLINE)
+#include "Common/GameEngine.h"
+#include "GameClient/Image.h"
+#endif
+#include "GameClient/Keyboard.h"
 #include "GameClient/VideoPlayer.h"
 #include "GameClient/Mouse.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineModeration.h"
+#include "GameClient/GenOnlineChatWrap.h"
+#include "GameClient/GameFont.h"
+#endif
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/View.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineDefines.h"
+#endif
 #include "GameClient/TerrainVisual.h"
-#include "GameClient/ControlBar.h"
 #include "GameClient/Display.h"
 #include "GameClient/WindowLayout.h"
 #include "GameClient/LookAtXlat.h"
@@ -90,6 +104,11 @@
 
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/NetworkInterface.h"
+#if defined(GENONLINE)
+#include "GameNetwork/Online/IOnlineGameHooks.h"
+#endif
+
+#include <Utility/algorithm_adapter.h>
 
 
 
@@ -133,8 +152,6 @@ static UnicodeString formatIncomeValue(UnsignedInt cashPerMin)
 /// The InGameUI singleton instance.
 InGameUI *TheInGameUI = nullptr;
 
-GameWindow *m_replayWindow = nullptr;
-
 // ------------------------------------------------------------------------------------------------
 struct KindOfSelectionData
 {
@@ -159,13 +176,13 @@ static Bool kindOfUnitSelection( Drawable *test, void *userData )
 		Bool isKindOfMatch = object->isKindOfMulti(data->m_mustbeSet, data->m_mustbeClear);
 
 		// only select objects if not already selected
-		if( object && isKindOfMatch
-					&& object->isLocallyControlled()
-					&& !object->isContained()
-					&& !object->getDrawable()->isSelected()
-					&& !object->isEffectivelyDead()
-					&& object->isMassSelectable()
-					&& !object->isOffMap()
+		if( object && isKindOfMatch &&
+					object->isLocallyControlled() &&
+					!object->isContained() &&
+					!object->getDrawable()->isSelected() &&
+					!object->isEffectivelyDead() &&
+					object->isMassSelectable() &&
+					!object->isOffMap()
 				)
 		{
 			// enforce optional unit cap
@@ -219,12 +236,12 @@ static Bool similarUnitSelection( Drawable *test, void *userData )
 		}
 
 		// only select objects if not already selected
-		if( object && isEquivalent
-			  && object->isLocallyControlled()
-				&& !object->isContained()
-				&& !( object->getDrawable()->isSelected() )
-				&& object->isMassSelectable() // And only if they can be multiply selected. (otherwise the drawable will be, but the object will not be)
-				&& !object->isOffMap()
+		if( object && isEquivalent &&
+			  object->isLocallyControlled() &&
+				!object->isContained() &&
+				!( object->getDrawable()->isSelected() ) &&
+				object->isMassSelectable() && // And only if they can be multiply selected. (otherwise the drawable will be, but the object will not be)
+				!object->isOffMap()
 				)
 		{
 			// enforce optional unit cap
@@ -248,38 +265,6 @@ static Bool similarUnitSelection( Drawable *test, void *userData )
 		}
 	}
 	return FALSE;
-}
-
-// ------------------------------------------------------------------------------------------------
-// ------------------------------------------------------------------------------------------------
-void showReplayControls()
-{
-	if (m_replayWindow)
-	{
-		Bool show = TheGameLogic->isInReplayGame();
-		m_replayWindow->winHide(!show);
-	}
-}
-
-// ------------------------------------------------------------------------------------------------
-// ------------------------------------------------------------------------------------------------
-void hideReplayControls()
-{
-	if (m_replayWindow)
-	{
-		m_replayWindow->winHide(TRUE);
-	}
-}
-
-// ------------------------------------------------------------------------------------------------
-// ------------------------------------------------------------------------------------------------
-void toggleReplayControls()
-{
-	if (m_replayWindow)
-	{
-		Bool show = TheGameLogic->isInReplayGame() && m_replayWindow->winIsHidden();
-		m_replayWindow->winHide(!show);
-	}
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -890,6 +875,7 @@ const FieldParse InGameUI::s_fieldParseTable[] =
 	{ "RenderFpsBold",          INI::parseBool,         nullptr, offsetof( InGameUI, m_renderFpsBold ) },
 	{ "RenderFpsPosition",      INI::parseCoord2D,      nullptr, offsetof( InGameUI, m_renderFpsPosition ) },
 	{ "RenderFpsColor",         INI::parseColorInt,     nullptr, offsetof( InGameUI, m_renderFpsColor ) },
+	{ "RenderFpsLowColor",      INI::parseColorInt,     nullptr, offsetof( InGameUI, m_renderFpsLowColor ) },
 	{ "RenderFpsLimitColor",    INI::parseColorInt,     nullptr, offsetof( InGameUI, m_renderFpsLimitColor ) },
 	{ "RenderFpsDropColor",     INI::parseColorInt,     nullptr, offsetof( InGameUI, m_renderFpsDropColor ) },
 	{ "RenderFpsRefreshMs",     INI::parseUnsignedInt,  nullptr, offsetof( InGameUI, m_renderFpsRefreshMs ) },
@@ -926,7 +912,21 @@ void INI::parseInGameUIDefinition( INI* ini )
 	{
 		// parse the ini weapon definition
 		ini->initFromINI( TheInGameUI, TheInGameUI->getFieldParse() );
+		TheInGameUI->validate();
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+void InGameUI::validate()
+{
+#if ENABLE_GUI_HACKS
+	// TheSuperHackers @bugfix bobtista 02/09/2026 Correct the known retail InGameUI.ini message delay typo
+	if (m_messageDelayMS == 75000)
+	{
+		m_messageDelayMS = 7500;
+	}
+#endif
+	m_messageDelayMS = std::max(m_messageDelayMS, 0);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1120,9 +1120,14 @@ InGameUI::InGameUI()
 		m_uiMessages[ i ].displayString = nullptr;
 		m_uiMessages[ i ].timestamp = 0;
 		m_uiMessages[ i ].color = 0;
+#if defined(GENONLINE)
+		m_uiMessages[ i ].isChat = false;
+		m_uiMessages[ i ].isTranslated = false;
+#endif
 
 	}
 
+	m_controlBarWindow = nullptr;
 	m_replayWindow = nullptr;
 	m_messagesOn = TRUE;
 
@@ -1136,8 +1141,12 @@ InGameUI::InGameUI()
 	m_networkLatencyColor = GameMakeColor( 173, 216, 255, 255 );
 	m_networkLatencyDropColor = GameMakeColor( 0, 0, 0, 255 );
 	m_lastNetworkLatencyFrames = ~0u;
+#if defined(GENONLINE)
+	m_lastNetworkLogicRate = ~0u;
+#endif
 
 	m_renderFpsString = nullptr;
+	m_renderFpsLowString = nullptr;
 	m_renderFpsLimitString = nullptr;
 	m_renderFpsFont = "Tahoma";
 	m_renderFpsPointSize = TheGlobalData->m_renderFpsFontSize;
@@ -1145,10 +1154,12 @@ InGameUI::InGameUI()
 	m_renderFpsPosition.x = kHudAnchorX;
 	m_renderFpsPosition.y = kHudAnchorY;
 	m_renderFpsColor = GameMakeColor( 255, 255, 0, 255 );
+	m_renderFpsLowColor = GameMakeColor( 190, 180, 130, 255 );
 	m_renderFpsLimitColor = GameMakeColor(119, 119, 119, 255);
 	m_renderFpsDropColor = GameMakeColor( 0, 0, 0, 255 );
 	m_renderFpsRefreshMs = 1000;
 	m_lastRenderFps = ~0u;
+	m_lastRenderFpsLow = ~0u;
 	m_lastRenderFpsLimit = ~0u;
 	m_lastRenderFpsUpdateMs = 0u;
 
@@ -1181,6 +1192,29 @@ InGameUI::InGameUI()
 	m_playerInfoListDropColor = GameMakeColor(0, 0, 0, 255);
 	m_playerInfoListBackgroundAlpha = 170;
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 21/11/2026 the observer overlay and notifications replace the player info list
+	m_observerStatsString = nullptr;
+	m_observerStatsFont = "Tahoma";
+	m_observerStatsPointSize = 10;
+	m_observerStatsBold = TRUE;
+	m_observerStatsPosition.x = kHudAnchorX;
+	m_observerStatsPosition.y = kHudAnchorY;
+	m_observerStatsLineStep = 0;
+	m_observerNotificationString = nullptr;
+	m_observerNotificationPointSize = TheGlobalData->m_observerNotificationFontSize;
+	m_observerNotificationsHidden = false;
+	for (Int slotIndex = 0; slotIndex < MAX_SLOTS; ++slotIndex)
+	{
+		for (Int col = 0; col < numCols; ++col)
+		{
+			m_mapOverlayPlayerData[slotIndex].playerCellStrings[col] = nullptr;
+		}
+	}
+	m_colorGood = GameMakeColor(0, 255, 0, 150);
+	m_colorBad = GameMakeColor(255, 0, 0, 150);
+
+#endif
 	m_superweaponPosition.x = 0.7f;
 	m_superweaponPosition.y = 0.7f;
 	m_superweaponFlashDuration = 1.0f;
@@ -1218,6 +1252,17 @@ InGameUI::InGameUI()
 	m_floatingTextMoveUpSpeed = 1.0f;
 	m_floatingTextMoveVanishRate = 0.1f;
 
+#if defined(GENONLINE)
+	m_pingWheelOpen = FALSE;
+	m_pingWheelCancelled = FALSE;
+	m_pingWheelOpenFrame = 0;
+	m_pingWheelHighlighted = -1;
+	m_pingWheelCenter.x = m_pingWheelCenter.y = 0;
+	m_pingWheelWorldPos.zero();
+	for (Int pingPlayer = 0; pingPlayer < MAX_PLAYER_COUNT; ++pingPlayer)
+		m_pingRateLimit[pingPlayer].reset();
+#endif
+
 	m_drawableCaptionFont = "Arial";
 	m_drawableCaptionPointSize = 10;
 	m_drawableCaptionBold = FALSE;
@@ -1239,6 +1284,9 @@ InGameUI::InGameUI()
 	m_curRcType = RADIUSCURSOR_NONE;
 
 	m_soloNexusSelectedDrawableID = INVALID_DRAWABLE_ID;
+
+	m_unitInfoResolutionScaleFactor = 1.0f;
+	m_healthResolutionScaleFactor = 1.0f;
 
 }
 
@@ -1272,9 +1320,24 @@ InGameUI::~InGameUI()
 	// clear floating text
 	clearFloatingText();
 
+#if defined(GENONLINE)
+	// clear map pings
+	clearPings();
+#endif
+
 	// clear world animations
 	clearWorldAnimations();
 	resetIdleWorker();
+
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 21/11/2026 the observer overlay strings need freeing
+	TheDisplayStringManager->freeDisplayString(m_observerNotificationString);
+	m_observerNotificationString = nullptr;
+	cleanupObserverOverlay();
+
+#endif
+	destroyReplayControl();
+	destroyControlBar();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1373,6 +1436,11 @@ void InGameUI::init()
 
 	m_soloNexusSelectedDrawableID = INVALID_DRAWABLE_ID;
 
+	setDrawRMBScrollAnchor(TheGlobalData->m_drawScrollAnchor);
+	setMoveRMBScrollAnchor(TheGlobalData->m_moveScrollAnchor);
+
+	// TheSuperHackers @todo implement option to retrieve user based scaling options
+	calcUnitInfoScaleFactor();
 
 }
 
@@ -1798,6 +1866,11 @@ void InGameUI::preDraw()
 	// draw the floating text first;
 	drawFloatingText();
 
+#if defined(GENONLINE)
+	// draw map pings
+	drawPings();
+#endif
+
 	// draw world animations
 	updateAndDrawWorldAnimations();
 
@@ -1812,6 +1885,21 @@ void InGameUI::update()
 	//USE_PERF_TIMER(InGameUI_update)
 	Int i;
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 11/12/2026 Force attack (CTRL), waypoints (ALT) and prefer selection (SHIFT) end when
+	// their key is up. A window that held the keyboard, such as the in-game panel, the disconnect screen or a chat line, could
+	// keep the release from the game and leave the mode on, so a click attacked or set a waypoint instead of selecting.
+	if (TheKeyboard != nullptr)
+	{
+		if (m_forceAttackMode && !TheKeyboard->isCtrl())
+			setForceAttackMode(false);
+		if (m_waypointMode && !TheKeyboard->isAlt())
+			setWaypointMode(false);
+		if (m_preferSelection && !TheKeyboard->isShift())
+			setPreferSelectionMode(false);
+	}
+#endif
+
 	/// @todo make sure this code gets called even when the UI is not being drawn
 	if ( m_videoStream && m_videoBuffer )
 	{
@@ -1819,12 +1907,21 @@ void InGameUI::update()
 		{
 			m_videoStream->frameDecompress();
 			m_videoStream->frameRender( m_videoBuffer );
+#if defined(GENONLINE)
+			if ( !m_videoStream->isPlaybackComplete() )
+				m_videoStream->frameNext();
+#else
 			m_videoStream->frameNext();
 			if ( m_videoStream->frameIndex() == 0 )
 			{
 				stopMovie();
 			}
+#endif
 		}
+#if defined(GENONLINE)
+		if ( m_videoStream->isPlaybackComplete() )
+			stopMovie();
+#endif
 	}
 
 	if ( m_cameoVideoStream && m_cameoVideoBuffer )
@@ -1833,12 +1930,21 @@ void InGameUI::update()
 		{
 			m_cameoVideoStream->frameDecompress();
 			m_cameoVideoStream->frameRender( m_cameoVideoBuffer );
+#if defined(GENONLINE)
+			if ( !m_cameoVideoStream->isPlaybackComplete() )
+				m_cameoVideoStream->frameNext();
+#else
 			m_cameoVideoStream->frameNext();
+#endif
 //			if ( m_cameoVideoStream->frameIndex() == 0 )
 //			{
 //				stopMovie();
 //			}
 		}
+#if defined(GENONLINE)
+		if ( m_cameoVideoStream->isPlaybackComplete() )
+			m_cameoVideoStream->frameGoto( 0 );
+#endif
 	}
 
 	//
@@ -1848,20 +1954,46 @@ void InGameUI::update()
 	// frame
 	//
 	UnsignedInt currLogicFrame = TheGameLogic->getFrame();
-	const int messageTimeout = m_messageDelayMS / LOGICFRAMES_PER_SECOND / 1000;
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 21/11/2026 chat messages stay up for the configured number of seconds
+	const int messageTimeoutChat = GetOnlineGameHooks()->getChatMessageLifeSeconds() * LOGICFRAMES_PER_SECOND;
+	const int messageTimeoutStandard = REAL_TO_INT_CEIL( ConvertDurationFromMsecsToFrames( (Real)m_messageDelayMS ) );
+#else
+	// TheSuperHackers @bugfix bobtista 13/08/2026 Convert milliseconds to logic frames
+	const int messageTimeout = REAL_TO_INT_CEIL( ConvertDurationFromMsecsToFrames( (Real)m_messageDelayMS ) );
+#endif
 	UnsignedByte r, g, b, a;
 	Int amount;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The fades are authored per base frame, so they step once per base frame of real time, also while the logic is frozen.
+	static Real s_fadeClock = 0.0f;
+	s_fadeClock += TheFramePacer->getBaseOverUpdateFpsRatio();
+	const Bool fadeStep = s_fadeClock >= 1.0f;
+	if (fadeStep)
+		s_fadeClock = std::min(s_fadeClock - 1.0f, 1.0f);
+#endif
 	for( i = MAX_UI_MESSAGES - 1; i >= 0; i-- )
 	{
+#if defined(GENONLINE)
+		const int messageTimeout = (m_uiMessages[ i ].isChat && messageTimeoutChat >= 0) ? messageTimeoutChat : messageTimeoutStandard;
+#endif
 
+#if defined(GENONLINE)
+		if( fadeStep && currLogicFrame - m_uiMessages[ i ].timestamp > messageTimeout )
+#else
 		if( currLogicFrame - m_uiMessages[ i ].timestamp > messageTimeout )
+#endif
 		{
 
 			// get the current color of this text
 			GameGetColorComponents( m_uiMessages[ i ].color, &r, &g, &b, &a );
 
 			// start fading the alpha on this color down
+#if defined(GENONLINE)
+			amount = REAL_TO_INT( ((currLogicFrame - m_uiMessages[ i ].timestamp) / LOGICFRAMES_PER_BASEFRAME * 0.01f) );
+#else
 			amount = REAL_TO_INT( ((currLogicFrame - m_uiMessages[ i ].timestamp) * 0.01f) );
+#endif
 			if( a - amount < 0 )
 				a = 0;
 			else
@@ -1884,19 +2016,32 @@ void InGameUI::update()
 	if( m_militarySubtitle )		// if we have a subtitle, work on it
 	{
 		// if the timeis frozen by a script, then we still want the text to display
+#if defined(GENONLINE)
+		if(TheScriptEngine->isTimeFrozenScript() && fadeStep)
+		{
+			m_militarySubtitle->lifetime -= LOGICFRAMES_PER_BASEFRAME;
+			m_militarySubtitle->blockBeginFrame -= LOGICFRAMES_PER_BASEFRAME;
+			m_militarySubtitle->incrementOnFrame -= LOGICFRAMES_PER_BASEFRAME;
+		}
+#else
 		if(TheScriptEngine->isTimeFrozenScript())
 		{
 			m_militarySubtitle->lifetime--;
 			m_militarySubtitle->blockBeginFrame--;
 			m_militarySubtitle->incrementOnFrame--;
 		}
+#endif
 		// if it's time to remove the subtitle, Then remove it
 		if((Int)m_militarySubtitle->lifetime < (Int)currLogicFrame)
 		{
 			//steal colins fade from above :)
 			GameGetColorComponents( m_militarySubtitle->color, &r, &g, &b, &a );
 			// start fading the alpha on this color down
+#if defined(GENONLINE)
+			amount = fadeStep ? REAL_TO_INT( ((currLogicFrame - m_militarySubtitle->lifetime ) / LOGICFRAMES_PER_BASEFRAME * 0.1f) ) : 0;
+#else
 			amount = REAL_TO_INT( ((currLogicFrame - m_militarySubtitle->lifetime ) * 0.1f) );
+#endif
 			if( a - amount < 0 )
 			{
 				removeMilitarySubtitle();
@@ -1910,7 +2055,12 @@ void InGameUI::update()
 		else
 		{
 			// trigger whether or not we should draw the block
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 09/12/2026 The caption cursor blink is authored in base frames.
+			if( m_militarySubtitle->blockBeginFrame + ConvertBaseFramesToFrames(9) < currLogicFrame )
+#else
 			if( m_militarySubtitle->blockBeginFrame + 9 < currLogicFrame )
+#endif
 			{
 				m_militarySubtitle->blockBeginFrame = currLogicFrame;
 				m_militarySubtitle->blockDrawn = !m_militarySubtitle->blockDrawn;
@@ -1961,9 +2111,18 @@ void InGameUI::update()
 					static AudioEventRTS click("MilitarySubtitlesTyping");
 					TheAudio->addAudioEvent(&click);
 					if(TheGlobalLanguageData)
+#if defined(GENONLINE)
+						// GenOnline @bugfix arcticdolphin 09/12/2026 The caption speed is authored in base frames.
+						m_militarySubtitle->incrementOnFrame = currLogicFrame + ConvertBaseFramesToFrames(TheGlobalLanguageData->m_militaryCaptionSpeed);
+#else
 						m_militarySubtitle->incrementOnFrame = currLogicFrame + TheGlobalLanguageData->m_militaryCaptionSpeed;
+#endif
 					else
+#if defined(GENONLINE)
+						m_militarySubtitle->incrementOnFrame = currLogicFrame + ConvertBaseFramesToFrames(m_militaryCaptionSpeed);
+#else
 						m_militarySubtitle->incrementOnFrame = currLogicFrame + m_militaryCaptionSpeed;
+#endif
 
 				}
 				// increment the index
@@ -2007,11 +2166,7 @@ void InGameUI::update()
 //		moneyWin = TheWindowManager->winGetWindowFromId( nullptr, moneyWindowKey );
 //
 //	}  // end if
-	Player *moneyPlayer = NULL;
-	if( TheControlBar->isObserverControlBarOn())
-		moneyPlayer = TheControlBar->getObserverLookAtPlayer();
-	else
-		moneyPlayer = ThePlayerList->getLocalPlayer();
+	Player* moneyPlayer = TheControlBar->getCurrentlyViewedPlayer();
 	if( moneyPlayer)
 	{
 		Money *money = moneyPlayer->getMoney();
@@ -2060,6 +2215,11 @@ void InGameUI::update()
 	// Update the floating Text;
 	updateFloatingText();
 
+#if defined(GENONLINE)
+	// retire expired map pings
+	updatePings();
+#endif
+
 	// update the control bar
 	TheControlBar->update();
 
@@ -2072,13 +2232,25 @@ void InGameUI::update()
 		layout->runUpdate();
 	}
 
-	//Handle keyboard camera rotations
+#if defined(GENONLINE)
+	if (m_cameraRotatingLeft || m_cameraRotatingRight || m_cameraZoomingIn || m_cameraZoomingOut
+		|| m_cameraPitchingUp || m_cameraPitchingDown)
+#else
 	if (m_cameraRotatingLeft || m_cameraRotatingRight || m_cameraZoomingIn || m_cameraZoomingOut)
+#endif
 	{
 		// TheSuperHackers @tweak The camera rotation and zoom are now decoupled from the render update.
 		const Real fpsRatio = TheFramePacer->getBaseOverUpdateFpsRatio();
+#if defined(GENONLINE)
+		const Real turnAngle = TheGlobalData->m_keyboardCameraRotateSpeed * fpsRatio;
+		const Real rotateAngle = turnAngle * SCROLL_MULTIPLIER * TheGlobalData->m_cameraRotateFactor;
+		const Real zoomHeight = (Real)View::ZoomHeightPerSecond * fpsRatio * SCROLL_MULTIPLIER * TheGlobalData->m_cameraZoomFactor;
+		// Slower than rotate to feel alike: shorter range, larger view change per degree.
+		const Real pitchAngle = turnAngle * 0.3f * SCROLL_MULTIPLIER * TheGlobalData->m_cameraPitchFactor;
+#else
 		const Real rotateAngle = TheGlobalData->m_keyboardCameraRotateSpeed * fpsRatio;
 		const Real zoomHeight = (Real)View::ZoomHeightPerSecond * fpsRatio;
+#endif
 
 		if( m_cameraRotatingLeft && !m_cameraRotatingRight )
 		{
@@ -2097,6 +2269,17 @@ void InGameUI::update()
 		{
 			TheTacticalView->userZoom( +zoomHeight );
 		}
+#if defined(GENONLINE)
+
+		if( m_cameraPitchingUp && !m_cameraPitchingDown )
+		{
+			TheTacticalView->userSetPitch( TheTacticalView->getPitch() + pitchAngle );
+		}
+		else if( m_cameraPitchingDown && !m_cameraPitchingUp )
+		{
+			TheTacticalView->userSetPitch( TheTacticalView->getPitch() - pitchAngle );
+		}
+#endif
 	}
 
 
@@ -2187,6 +2370,9 @@ void InGameUI::reset()
 	setSuperweaponDisplayEnabledByScript(true);
 
 	clearFloatingText();
+#if defined(GENONLINE)
+	clearPings();
+#endif
 	clearWorldAnimations();
 	resetIdleWorker();
 	// clear hint lists
@@ -2213,9 +2399,20 @@ void InGameUI::reset()
 	setCameraRotateRight(false);
 	setCameraZoomIn(false);
 	setCameraZoomOut(false);
+#if defined(GENONLINE)
+	setCameraPitchUp(false);
+	setCameraPitchDown(false);
+#endif
 
 	m_windowLayouts.clear();
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 21/11/2026 the observer overlay state belongs to one match
+	m_observerStatsHidden = false;
+	m_observerNotifications.clear();
+	m_observerMilestones.clear();
+
+#endif
 	m_tooltipsDisabledUntil = 0;
 
 	UpdateDiplomacyBriefingText(AsciiString::TheEmptyString, TRUE);
@@ -2249,10 +2446,15 @@ void InGameUI::freeMessageResources()
 
 void InGameUI::freeCustomUiResources()
 {
+#if defined(GENONLINE)
+	GetOnlineGameHooks()->releaseNetworkOverlay();
+#endif
 	TheDisplayStringManager->freeDisplayString(m_networkLatencyString);
 	m_networkLatencyString = nullptr;
 	TheDisplayStringManager->freeDisplayString(m_renderFpsString);
 	m_renderFpsString = nullptr;
+	TheDisplayStringManager->freeDisplayString(m_renderFpsLowString);
+	m_renderFpsLowString = nullptr;
 	TheDisplayStringManager->freeDisplayString(m_renderFpsLimitString);
 	m_renderFpsLimitString = nullptr;
 	TheDisplayStringManager->freeDisplayString(m_systemTimeString);
@@ -2263,6 +2465,11 @@ void InGameUI::freeCustomUiResources()
 	m_gameTimeFrameString = nullptr;
 
 	m_playerInfoList.clear();
+#if defined(GENONLINE)
+
+	TheDisplayStringManager->freeDisplayString(m_observerStatsString);
+	m_observerStatsString = nullptr;
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2342,7 +2549,11 @@ void InGameUI::message( UnicodeString format, ... )
 /** Interface for display text messages to the user */
 //-------------------------------------------------------------------------------------------------
 // srj sez: passing as const-ref screws up varargs for some reason. dunno why. just pass by value.
+#if defined(GENONLINE)
+void InGameUI::messageColor( bool bIsChatMsg, const RGBColor *rgbColor, UnicodeString format, ... )
+#else
 void InGameUI::messageColor( const RGBColor *rgbColor, UnicodeString format, ... )
+#endif
 {
 	UnicodeString formattedMessage;
 
@@ -2357,7 +2568,11 @@ void InGameUI::messageColor( const RGBColor *rgbColor, UnicodeString format, ...
 	{
 		formattedMessage.set( buf );
 		// add the text to the ui
+#if defined(GENONLINE)
+		addMessageText( formattedMessage, rgbColor, bIsChatMsg );
+#else
 		addMessageText( formattedMessage, rgbColor );
+#endif
 	}
 	else
 	{
@@ -2367,7 +2582,11 @@ void InGameUI::messageColor( const RGBColor *rgbColor, UnicodeString format, ...
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+#if defined(GENONLINE)
+void InGameUI::addMessageText( const UnicodeString& formattedMessage, const RGBColor *rgbColor, bool bIsChatMsg )
+#else
 void InGameUI::addMessageText( const UnicodeString& formattedMessage, const RGBColor *rgbColor )
+#endif
 {
 	Int i;
 	Color color1 = m_messageColor1;
@@ -2396,6 +2615,10 @@ void InGameUI::addMessageText( const UnicodeString& formattedMessage, const RGBC
 	// "up" an index
 	//
 	m_uiMessages[ 0 ].fullText = formattedMessage;
+#if defined(GENONLINE)
+	m_uiMessages[ 0 ].isChat = bIsChatMsg;
+	m_uiMessages[ 0 ].isTranslated = false;
+#endif
 	m_uiMessages[ 0 ].timestamp = TheGameLogic->getFrame();
 	m_uiMessages[ 0 ].displayString = TheDisplayStringManager->newDisplayString();
 	m_uiMessages[ 0 ].displayString->setFont( TheFontLibrary->getFont( m_messageFont,
@@ -2830,7 +3053,19 @@ void InGameUI::createCommandHint( const GameMessage *msg )
 	setRadiusCursorNone();
   if ( TheGlobalData->m_doubleClickAttackMove )
   {
+#if defined(GENONLINE)
+    // GenOnline @bugfix arcticdolphin 09/12/2026 The hint length counts base frames, so it counts down once per base frame at any render rate.
+    static Real s_guardHintClock = 0.0f;
+    s_guardHintClock += TheFramePacer->getBaseOverUpdateFpsRatio();
+    if ( s_guardHintClock >= 1.0f )
+    {
+      s_guardHintClock = std::min( s_guardHintClock - 1.0f, 1.0f );
+      --m_duringDoubleClickAttackMoveGuardHintTimer;
+    }
+    if ( m_duringDoubleClickAttackMoveGuardHintTimer > 0 )
+#else
     if ( --m_duringDoubleClickAttackMoveGuardHintTimer > 0 )
+#endif
     {
       setMouseCursor(Mouse::FORCE_ATTACK_GROUND);
 		  setRadiusCursor(RADIUSCURSOR_GUARD_AREA,
@@ -3301,8 +3536,6 @@ void InGameUI::placeBuildAvailable( const ThingTemplate *build, Drawable *buildD
 
 			Drawable *draw;
 
-			// capture the mouse for our window, windows is lame and changes it if we don't
-
 			// hack for changing cursor
 			setMouseCursor( Mouse::CROSS );
 
@@ -3702,6 +3935,10 @@ void InGameUI::setInputEnabled( Bool enable )
 		setCameraRotateRight( false );		// KP6
 		setCameraZoomIn( false );					// KP8
 		setCameraZoomOut( false );				// KP2
+#if defined(GENONLINE)
+		setCameraPitchUp( false );				// KP9
+		setCameraPitchDown( false );			// KP3
+#endif
 	}
 }
 
@@ -3719,6 +3956,11 @@ void InGameUI::disregardDrawable( Drawable *draw )
 //-------------------------------------------------------------------------------------------------
 /** This is called after the WindowManager has drawn the menus. */
 //-------------------------------------------------------------------------------------------------
+#if defined(GENONLINE)
+// GenOnline @bugfix arcticdolphin 11/12/2026 The bottom of the HUD row at the top left, kept so the messages of the next frame start under it.
+static Int s_hudRowBottom = 0;
+#endif
+
 void InGameUI::postWindowDraw()
 {
 	Int hudOffsetX = 0;
@@ -3738,6 +3980,15 @@ void InGameUI::postWindowDraw()
 	{
 		drawSystemTime(hudOffsetX, hudOffsetY);
 	}
+#if defined(GENONLINE)
+	s_hudRowBottom = 0;
+	if (hudOffsetX > 0 && m_renderFpsString != nullptr)
+	{
+		Int width, height;
+		m_renderFpsString->getSize(&width, &height);
+		s_hudRowBottom = kHudAnchorY + height;
+	}
+#endif
 
 	if ( (m_gameTimePointSize > 0) && !TheGameLogic->isInShellGame() && TheGameLogic->isInGame() )
 	{
@@ -3748,6 +3999,22 @@ void InGameUI::postWindowDraw()
 	{
 		drawPlayerInfoList();
 	}
+#if defined(GENONLINE)
+
+	// GenOnline @feature arcticdolphin 21/11/2026 the observer overlay draws below the HUD counters
+	hudOffsetX = 0;
+	hudOffsetY += 250;
+
+	if (m_observerStatsPointSize > 0)
+		drawObserverStats(hudOffsetX, hudOffsetY);
+
+	if (m_observerNotificationPointSize > 0)
+		drawObserverNotifications(hudOffsetX, hudOffsetY);
+#endif
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 16/12/2026 Map pings. The radial ping selector draws on top of everything else.
+	drawPingWheel();
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -3765,6 +4032,14 @@ void InGameUI::postDraw()
 
 		x = m_messagePosition.x;
 		y = m_messagePosition.y;
+#if defined(GENONLINE)
+		y = (std::max)(y, s_hudRowBottom);
+#endif
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 09/12/2026 Staff hovering a chat line see its English text as the cursor tooltip.
+		const MouseIO *mouse = TheMouse->getMouseStatus();
+		UnicodeString hoveredTranslation;
+#endif
 		for( i = MAX_UI_MESSAGES - 1; i >= 0; i-- )
 		{
 
@@ -3775,8 +4050,39 @@ void InGameUI::postDraw()
 				GameGetColorComponents( m_uiMessages[ i ].color, &r, &g, &b, &a );
 				dropColor = GameMakeColor( 0, 0, 0, a );
 
+#if defined(GENONLINE)
+				// GenOnline @feature arcticdolphin 16/12/2026 With chat.replace_with_translation a chat line reads in English once its translation arrives.
+				if( m_uiMessages[ i ].isChat && !m_uiMessages[ i ].isTranslated )
+				{
+					UnicodeString translatedLine;
+					if( MatchChatTranslatedLine( m_uiMessages[ i ].fullText, translatedLine ) )
+					{
+						m_uiMessages[ i ].displayString->setText( translatedLine );
+						m_uiMessages[ i ].isTranslated = true;
+					}
+				}
+#endif
 				// draw the text
 				m_uiMessages[ i ].displayString->draw( x, y, m_uiMessages[ i ].color, dropColor );
+#if defined(GENONLINE)
+				// the translated icon fills the indent at the start of a translated line
+				if( m_uiMessages[ i ].isTranslated )
+				{
+					if( GameFont *iconFont = m_uiMessages[ i ].displayString->getFont() )
+						GenOnlineDrawChatTranslatedIcon( x, y + 1, iconFont->height - 2, m_uiMessages[ i ].color );
+				}
+				if( m_uiMessages[ i ].isChat && hoveredTranslation.isEmpty() )
+				{
+					Int width = 0;
+					Int height = 0;
+					m_uiMessages[ i ].displayString->getSize( &width, &height );
+					if( mouse->pos.x >= x && mouse->pos.x < x + width && mouse->pos.y >= y && mouse->pos.y < y + height )
+					{
+						// a translated line shows the line as written in its tooltip
+						hoveredTranslation = m_uiMessages[ i ].isTranslated ? MatchChatOriginalTooltip( m_uiMessages[ i ].fullText ) : MatchChatTranslationOfLine( m_uiMessages[ i ].fullText );
+					}
+				}
+#endif
 
 				// increment text spot to next location
 				if (GameFont *font = m_uiMessages[ i ].displayString->getFont())
@@ -3788,6 +4094,12 @@ void InGameUI::postDraw()
 
 		}
 
+#if defined(GENONLINE)
+		if( !hoveredTranslation.isEmpty() )
+		{
+			TheMouse->setCursorTooltip( hoveredTranslation, -1, nullptr );
+		}
+#endif
 	}
 
 	if( m_militarySubtitle )
@@ -3986,11 +4298,21 @@ void InGameUI::postDraw()
 			{
 				// found one - draw it
 				UnicodeString line;
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 15/12/2026 A named timer whose script counter is gone shows as run out.
+				const TCounter *counter = TheScriptEngine->getCounter(timerName);
+				Int framesLeft = counter != nullptr ? counter->value : 0;
+#else
 				Int framesLeft = TheScriptEngine->getCounter(timerName)->value;
+#endif
 				UnsignedInt readyFrame = TheGameLogic->getFrame();
 				if (framesLeft > 0)
 					readyFrame += framesLeft;
+#if defined(GENONLINE)
+				Int readySecs = (Int)(SECONDS_PER_LOGICFRAME_REAL * LOGICFRAMES_PER_BASEFRAME * (readyFrame - TheGameLogic->getFrame()));
+#else
 				Int readySecs = (Int)(SECONDS_PER_LOGICFRAME_REAL * (readyFrame - TheGameLogic->getFrame()));
+#endif
 				if ( (info->isCountdown && readySecs != info->timestamp) || (!info->isCountdown && framesLeft != info->timestamp) )
 				{
 					if (!readySecs && info->isCountdown)
@@ -4109,7 +4431,7 @@ void InGameUI::expireHint( HintType type, UnsignedInt hintIndex )
 void InGameUI::createControlBar()
 {
 
-	TheWindowManager->winCreateFromScript( "ControlBar.wnd" );
+	m_controlBarWindow = TheWindowManager->winCreateFromScript( "ControlBar.wnd" );
 	HideControlBar();
 /*
 	// hide all windows created from this layout
@@ -4118,6 +4440,16 @@ void InGameUI::createControlBar()
 		window->winHide( TRUE );
 */
 
+}
+
+void InGameUI::destroyControlBar()
+{
+	if (m_controlBarWindow != nullptr)
+	{
+		TheWindowManager->winDestroy(m_controlBarWindow);
+		m_controlBarWindow = nullptr;
+		m_idleWorkerWin = nullptr; // This window belongs to the Control Bar and is implicitly deleted as well.
+	}
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -4137,11 +4469,48 @@ void InGameUI::createReplayControl()
 
 }
 
+void InGameUI::destroyReplayControl()
+{
+	if (m_replayWindow != nullptr)
+	{
+		TheWindowManager->winDestroy(m_replayWindow);
+		m_replayWindow = nullptr;
+	}
+}
+
+void InGameUI::showReplayControls()
+{
+	if (m_replayWindow)
+	{
+		Bool show = TheGameLogic->isInReplayGame();
+		m_replayWindow->winHide(!show);
+	}
+}
+
+void InGameUI::hideReplayControls()
+{
+	if (m_replayWindow)
+	{
+		m_replayWindow->winHide(TRUE);
+	}
+}
+
+void InGameUI::toggleReplayControls()
+{
+	if (m_replayWindow)
+	{
+		Bool show = TheGameLogic->isInReplayGame() && m_replayWindow->winIsHidden();
+		m_replayWindow->winHide(!show);
+	}
+}
+
 // ------------------------------------------------------------------------------------------------
 // InGameUI::playMovie
 // ------------------------------------------------------------------------------------------------
 void InGameUI::playMovie( const AsciiString& movieName )
 {
+	if (TheGlobalData->m_headless)
+		return;
 
 	stopMovie();
 
@@ -4197,6 +4566,8 @@ VideoBuffer* InGameUI::videoBuffer()
 // ------------------------------------------------------------------------------------------------
 void InGameUI::playCameoMovie( const AsciiString& movieName )
 {
+	if (TheGlobalData->m_headless)
+		return;
 
 	stopCameoMovie();
 
@@ -4305,8 +4676,14 @@ void InGameUI::displayCantBuildMessage( LegalBuildCode lbc )
 static Coord2D getMilitaryCaptionMultiplier()
 {
 	Coord2D multiplier;
+#if defined(GENONLINE) && defined(GENONLINE_WIDESCREEN)
+	// GenOnline @tweak arcticdolphin 21/11/2026 the subtitle position is relative to the widescreen design size
+	multiplier.x = (Real)TheDisplay->getWidth() / GENONLINE_WIDESCREEN_X_SCALE;
+	multiplier.y = (Real)TheDisplay->getHeight() / GENONLINE_WIDESCREEN_Y_SCALE;
+#else
 	multiplier.x = TheDisplay->getWidth() / (Real)DEFAULT_DISPLAY_WIDTH;
 	multiplier.y = TheDisplay->getHeight() / (Real)DEFAULT_DISPLAY_HEIGHT;
+#endif
 	return multiplier;
 }
 
@@ -4332,6 +4709,7 @@ void InGameUI::militarySubtitle( const AsciiString& label, Int duration )
 
 	// we need some frame info to set our timings
 	UnsignedInt currLogicFrame = TheGameLogic->getFrame();
+#if defined(GENONLINE)
 	const int messageTimeout = currLogicFrame + (Int)(((Real)LOGICFRAMES_PER_SECOND * duration)/1000.0f);
 
 	// disable tooltips until this frame, cause we don't want to collide with the military subtitles.
@@ -4341,6 +4719,17 @@ void InGameUI::militarySubtitle( const AsciiString& label, Int duration )
 	const Coord2D multiplier = getMilitaryCaptionMultiplier();
 
 	// lets bring out the data structure!
+#else
+	const int messageTimeout = currLogicFrame + (Int)(((Real)LOGICFRAMES_PER_SECOND * duration)/1000.0f);
+
+	// disable tooltips until this frame, cause we don't want to collide with the military subtitles.
+	disableTooltipsUntil(messageTimeout);
+
+	// calculate where this screen position should be since the position being passed in is based off 8x6
+	const Coord2D multiplier = getMilitaryCaptionMultiplier();
+
+	// lets bring out the data structure!
+#endif
 	m_militarySubtitle = NEW MilitarySubtitleData;
 
 	m_militarySubtitle->subtitle.set(title);
@@ -4419,6 +4808,94 @@ void InGameUI::resetCamera()
 	TheTacticalView->userSetZoomToDefault();
 }
 
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 21/11/2026 observer stats overlay display strings
+void InGameUI::initObserverOverlay()
+{
+	if (TheWindowManager == nullptr)
+	{
+		return;
+	}
+
+	cleanupObserverOverlay();
+
+	if (m_observerStatsString == nullptr)
+	{
+		m_observerStatsString = TheDisplayStringManager->newDisplayString();
+	}
+
+    m_observerStatsPointSize = TheGlobalData->m_observerStatsFontSize;
+    if (m_observerStatsPointSize <= 0)
+        return;
+
+    Int adjustedFontSize = TheGlobalLanguageData->adjustFontSize(m_observerStatsPointSize);
+    GameFont* statsFont = TheWindowManager->winFindFont(m_observerStatsFont, adjustedFontSize, m_observerStatsBold);
+    m_observerStatsString->setFont(statsFont);
+    m_observerStatsLineStep = statsFont ? statsFont->height + 2 : adjustedFontSize + 2; // Line spacing based on real font height
+
+	// Create Display Strings
+	for (Int i = 0; i < numCols; ++i)
+	{
+		DisplayString* ds = TheDisplayStringManager->newDisplayString();
+		ds->setFont(m_observerStatsString->getFont());
+		ds->setText(headers[i]);
+
+
+		m_headerStrings.push_back(ds);
+	}
+
+	// create per-player strings
+	for (int plrIndex = 0; plrIndex < MAX_SLOTS; ++plrIndex)
+	{
+		// for each column
+		for (int col = 0; col < numCols; ++col)
+		{
+			DisplayString* ds = TheDisplayStringManager->newDisplayString();
+			ds->setFont(m_observerStatsString->getFont());
+
+			m_mapOverlayPlayerData[plrIndex].playerCellStrings[col] = ds;
+		}
+	}
+}
+
+void InGameUI::cleanupObserverOverlay()
+{
+	if (TheDisplayStringManager == nullptr)
+	{
+		return;
+	}
+
+	for (DisplayString* ds : m_headerStrings)
+	{
+		if (ds != nullptr)
+		{
+			TheDisplayStringManager->freeDisplayString(ds);
+		}
+	}
+	m_headerStrings.clear();
+
+	for (int plrIndex = 0; plrIndex < MAX_SLOTS; ++plrIndex)
+	{
+		// for each column
+		for (int col = 0; col < numCols; ++col)
+		{
+			DisplayString* ds = m_mapOverlayPlayerData[plrIndex].playerCellStrings[col];
+			if (ds != nullptr)
+			{
+				TheDisplayStringManager->freeDisplayString(ds);
+				m_mapOverlayPlayerData[plrIndex].playerCellStrings[col] = nullptr;
+			}
+		}
+	}
+
+	if (m_observerStatsString != nullptr)
+	{
+		TheDisplayStringManager->freeDisplayString(m_observerStatsString);
+		m_observerStatsString = nullptr;
+	}
+}
+
+#endif
 //------------------------------------------------------------------------------
 //Checks to see if an object can interact with an object in a non-hostile manner. This is currently used by the selection
 //translator to determine whether to do something to an object or select it instead based on the context of what is currently
@@ -4581,8 +5058,8 @@ Bool InGameUI::canSelectedObjectsDoAction( ActionType action, const Object *obje
 			case ACTIONTYPE_REPAIR_OBJECT:
 			{
 				ObjectID currentRepairer = objectToInteractWith->getSoleHealingBenefactor();
-				success = ( TheActionManager->canRepairObject( other->getObject(), objectToInteractWith, CMD_FROM_PLAYER )
-										&& ( currentRepairer == INVALID_ID || currentRepairer == other->getObject()->getID() ) );
+				success = ( TheActionManager->canRepairObject( other->getObject(), objectToInteractWith, CMD_FROM_PLAYER ) &&
+										( currentRepairer == INVALID_ID || currentRepairer == other->getObject()->getID() ) );
 											// unless someone else is already healing it...
 											// please note that this add'l test is left out of canRepairObject() since canRepairObject
 											// gets called from within the Dozer/WorkerAIUpdates' stateMachines as they continue the repair process.
@@ -5352,9 +5829,9 @@ void InGameUI::drawFloatingText()
 		ThePartitionManager->worldToCell(ftd->m_pos3D.x, ftd->m_pos3D.y, &pCX, &pCY);
 
 		// translate it's 3d pos into a 2d screen pos
-		if( TheTacticalView->worldToScreen(&ftd->m_pos3D, &pos)
-			&& ftd->m_dString
-			&& ThePartitionManager->getShroudStatusForPlayer(playerIndex, pCX, pCY) == CELLSHROUD_CLEAR )
+		if( TheTacticalView->worldToScreen(&ftd->m_pos3D, &pos) &&
+			ftd->m_dString &&
+			ThePartitionManager->getShroudStatusForPlayer(playerIndex, pCX, pCY) == CELLSHROUD_CLEAR )
 		{
 			pos.y -= ftd->m_frameCount * m_floatingTextMoveUpSpeed;
 			Color dropColor;
@@ -5387,6 +5864,427 @@ void InGameUI::clearFloatingText()
 	}
 
 }
+
+#if defined(GENONLINE)
+///////////////////////////////////////////////////////////////////////////////////////////////////
+// MAP PINGS //////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
+
+static const Real PING_SECONDS_TO_LIVE = 5.0f;
+static const Int  PING_MAX_ACTIVE = 32;					///< older pings are retired once this many are on screen
+static const Real PING_RING_MAX_RADIUS = 36.0f;	///< in screen pixels
+static const Real PING_RING_PULSE_FRAMES = (Real)LOGICFRAMES_PER_SECOND * 0.8f;
+static const Int  PING_RING_SEGMENTS = 18;
+static const Real PING_LINE_WIDTH = 2.0f;
+static const Int  PING_MARKER_SIZE = 44;					///< the glyph above the spot, in screen pixels
+static const Int  PING_STEM_HEIGHT = 28;					///< the stem from the spot up to the glyph, in screen pixels
+static const Real PING_MARKER_POP_SECONDS = 0.2f;
+static const Real PING_RING_FLATTEN = 0.5f;				///< the rings lie on the ground, so they are drawn as flat ellipses
+
+// Each ping has the colour of its icon, in the order of UiPingType, as ICON_COLOURS in genonline_ping_atlas.py.
+static const Int PingColours[UI_PING_COUNT][3] =
+{
+	{ 255, 228, 92 },
+	{ 255, 112, 92 },
+	{ 128, 236, 140 },
+	{ 132, 200, 255 },
+};
+
+//-------------------------------------------------------------------------------------------------
+/** Stroke a flat ellipse centered on the given screen pixel, as a ring lying on the ground */
+//-------------------------------------------------------------------------------------------------
+static void drawPingRing(Int centerX, Int centerY, Real radius, Color color)
+{
+	Real prevX = (Real)centerX + radius;
+	Real prevY = (Real)centerY;
+
+	for (Int i = 1; i <= PING_RING_SEGMENTS; ++i)
+	{
+		const Real angle = 2.0f * PI * (Real)i / (Real)PING_RING_SEGMENTS;
+		const Real x = (Real)centerX + radius * Cos(angle);
+		const Real y = (Real)centerY + radius * PING_RING_FLATTEN * Sin(angle);
+
+		TheDisplay->drawLine(REAL_TO_INT(prevX), REAL_TO_INT(prevY), REAL_TO_INT(x), REAL_TO_INT(y), PING_LINE_WIDTH, color);
+
+		prevX = x;
+		prevY = y;
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The ping art follows the faction of the local player's army, and an observer sees the USA art. */
+//-------------------------------------------------------------------------------------------------
+static AsciiString pingImageName(const char *baseName)
+{
+	const Player *player = ThePlayerList != nullptr ? ThePlayerList->getLocalPlayer() : nullptr;
+	const AsciiString side = player != nullptr ? player->getSide() : AsciiString::TheEmptyString;
+	AsciiString name(baseName);
+	name.concat(side.startsWith("China") ? "China" : side.startsWith("GLA") ? "GLA" : "USA");
+	return name;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Return the mapped image for a semantic ping type, or nullptr when the asset is unavailable. */
+//-------------------------------------------------------------------------------------------------
+static const Image *getPingImage(UiPingType type)
+{
+	if (TheMappedImageCollection == nullptr)
+		return nullptr;
+
+	switch (type)
+	{
+		case UI_PING_DANGER:		return TheMappedImageCollection->findImageByName(pingImageName("UIPingDanger"));
+		case UI_PING_ASSIST:		return TheMappedImageCollection->findImageByName(pingImageName("UIPingAssist"));
+		case UI_PING_ON_MY_WAY:	return TheMappedImageCollection->findImageByName(pingImageName("UIPingOnMyWay"));
+		default:						return TheMappedImageCollection->findImageByName(pingImageName("UIPingEnemyMissing"));
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Localized text shown next to a ping marker */
+//-------------------------------------------------------------------------------------------------
+UnicodeString InGameUI::getPingText(UiPingType type) const
+{
+	switch (type)
+	{
+		case UI_PING_DANGER:		return TheGameText->FETCH_OR_SUBSTITUTE("GUI:PingDanger", L"Danger");
+		case UI_PING_ASSIST:		return TheGameText->FETCH_OR_SUBSTITUTE("GUI:PingAssistMe", L"Assist Me");
+		case UI_PING_ON_MY_WAY:	return TheGameText->FETCH_OR_SUBSTITUTE("GUI:PingOnMyWay", L"On My Way");
+		default:								return TheGameText->FETCH_OR_SUBSTITUTE("GUI:PingEnemyMissing", L"Enemy Missing");
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Add a map ping at the given world position. This is purely client side eye candy;
+	* the caller is responsible for deciding whether the local player may see it. */
+//-------------------------------------------------------------------------------------------------
+Bool InGameUI::addPing(const Coord3D* pos, UiPingType type, Int pingingPlayerIndex)
+{
+	if (pos == nullptr || pingingPlayerIndex < 0 || pingingPlayerIndex >= MAX_PLAYER_COUNT)
+		return FALSE;
+
+	Player* pingingPlayer = ThePlayerList->getNthPlayer(pingingPlayerIndex);
+	if (pingingPlayer == nullptr)
+		return FALSE;
+
+	const UnsignedInt now = TheGameLogic->getFrame();
+	if (!m_pingRateLimit[pingingPlayerIndex].tryTake(now, PING_RATE_WINDOW_SECONDS * LOGICFRAMES_PER_SECOND))
+		return FALSE;
+
+	// keep the list bounded so a spamming client cannot flood the screen
+	while (m_pingList.size() >= (size_t)PING_MAX_ACTIVE)
+	{
+		UiPingData* oldest = m_pingList.back();
+		m_pingList.pop_back();
+		delete oldest;
+	}
+
+	UiPingData* ping = new UiPingData;
+	ping->m_worldPos = *pos;
+	ping->m_type = type;
+	ping->m_color = pingingPlayer->getPlayerColor();
+	ping->m_startFrame = now;
+	ping->m_expireFrame = ping->m_startFrame + REAL_TO_UNSIGNEDINT((Real)LOGICFRAMES_PER_SECOND * PING_SECONDS_TO_LIVE);
+
+	// the chat line names the ping, so the marker only names the player
+	ping->m_label->setText(pingingPlayer->getPlayerDisplayName());
+	ping->m_label->setFont(TheWindowManager->winFindFont("Arial", 10, TRUE));
+
+	m_pingList.push_front(ping);
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Retire map pings that have outlived their lifetime */
+//-------------------------------------------------------------------------------------------------
+void InGameUI::updatePings()
+{
+	const UnsignedInt now = TheGameLogic->getFrame();
+
+	for (UiPingListIt it = m_pingList.begin(); it != m_pingList.end();)
+	{
+		UiPingData* ping = *it;
+		if (now >= ping->m_expireFrame)
+		{
+			it = m_pingList.erase(it);
+			delete ping;
+		}
+		else
+		{
+			++it;
+		}
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Draw the marker for each active map ping. Pings are intentionally drawn through the shroud,
+	* since their whole point is to call attention to a spot the viewer cannot see yet. */
+//-------------------------------------------------------------------------------------------------
+void InGameUI::drawPings()
+{
+	if (m_pingList.empty())
+		return;
+
+	const UnsignedInt now = TheGameLogic->getFrame();
+
+	for (UiPingListIt it = m_pingList.begin(); it != m_pingList.end(); ++it)
+	{
+		UiPingData* ping = *it;
+
+		ICoord2D screen;
+		if (!TheTacticalView->worldToScreen(&ping->m_worldPos, &screen))
+			continue;
+
+		const Real elapsedFrames = (Real)(now - ping->m_startFrame);
+		const Real lifeFraction = elapsedFrames / (Real)(ping->m_expireFrame - ping->m_startFrame);
+
+		// fade out over the last quarter of the lifetime
+		UnsignedByte a = 255;
+		if (lifeFraction > 0.75f)
+			a = (UnsignedByte)(255.0f * (1.0f - lifeFraction) * 4.0f);
+
+		const Int* rgb = PingColours[ping->m_type];
+		const Color pingColor = GameMakeColor(rgb[0], rgb[1], rgb[2], a);
+		const Color dropColor = GameMakeColor(0, 0, 0, a);
+		const Color imageColor = GameMakeColor(255, 255, 255, a);
+
+		// a ring repeatedly spreads out over the ground from the pinged spot, around a small fixed one
+		const UnsignedInt pulseFrames = REAL_TO_UNSIGNEDINT(PING_RING_PULSE_FRAMES);
+		const Real pulse = (Real)((now - ping->m_startFrame) % pulseFrames) / (Real)pulseFrames;
+		drawPingRing(screen.x, screen.y, PING_RING_MAX_RADIUS * pulse, GameMakeColor(rgb[0], rgb[1], rgb[2], (UnsignedByte)(a * (1.0f - pulse))));
+		drawPingRing(screen.x, screen.y, PING_RING_MAX_RADIUS * 0.3f, pingColor);
+
+		// a thin stem in the ping colour rises from the spot, and the glyph floats on top of it
+		const Int stemTop = screen.y - PING_STEM_HEIGHT;
+		TheDisplay->drawLine(screen.x, screen.y, screen.x, stemTop, 3.0f, dropColor);
+		TheDisplay->drawLine(screen.x, screen.y, screen.x, stemTop, 1.0f, pingColor);
+
+		// the glyph pops in from a larger size when the ping arrives
+		const Real popFraction = elapsedFrames / ((Real)LOGICFRAMES_PER_SECOND * PING_MARKER_POP_SECONDS);
+		const Real scale = popFraction < 1.0f ? 1.0f + 0.5f * (1.0f - popFraction) : 1.0f;
+		const Int half = REAL_TO_INT(PING_MARKER_SIZE * 0.5f * scale);
+		const Image *image = getPingImage(ping->m_type);
+		if (image)
+			TheDisplay->drawImage(image, screen.x - half, stemTop - 2 * half, screen.x + half, stemTop, imageColor);
+
+		// the name of the player who pinged sits above the marker in their colour, with a dark outline
+		if (ping->m_label)
+		{
+			UnsignedByte r, g, b, unusedAlpha;
+			GameGetColorComponents(ping->m_color, &r, &g, &b, &unusedAlpha);
+			Int width, height;
+			ping->m_label->getSize(&width, &height);
+			const Int x = screen.x - (width / 2);
+			const Int y = stemTop - 2 * half - height + 4;
+			const Int outline[4][2] = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };
+			for (Int i = 0; i < 4; ++i)
+				ping->m_label->draw(x + outline[i][0], y + outline[i][1], dropColor, 0, 0, 0);
+			ping->m_label->draw(x, y, GameMakeColor(r, g, b, a), 0, 0, 0);
+		}
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Throw away all map pings */
+//-------------------------------------------------------------------------------------------------
+void InGameUI::clearPings()
+{
+	for (UiPingListIt it = m_pingList.begin(); it != m_pingList.end(); ++it)
+		delete *it;
+
+	m_pingList.clear();
+	m_pingWheelOpen = FALSE;
+	for (Int pingPlayer = 0; pingPlayer < MAX_PLAYER_COUNT; ++pingPlayer)
+		m_pingRateLimit[pingPlayer].reset();
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////
+// RADIAL PING SELECTOR ///////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
+
+static const Real PING_WHEEL_RADIUS = 96.0f;
+// The hole in the middle of the wheel is the dead zone, 0.34 of the radius as DEAD_RATIO in genonline_ping_atlas.py.
+static const Real PING_WHEEL_DEAD_ZONE = 33.0f;
+
+
+// The selector has a key of its own, so it shows at once and gives up once the player clicks.
+static const UnsignedInt PING_WHEEL_SHOW_DELAY_MS = 0;
+
+// Segment order is up, right, down, left, matching getPingWheelSelection().
+static const UiPingType PingWheelSegments[UI_PING_COUNT] =
+{
+	UI_PING_ON_MY_WAY,
+	UI_PING_ASSIST,
+	UI_PING_ENEMY_MISSING,
+	UI_PING_DANGER,
+};
+
+//-------------------------------------------------------------------------------------------------
+/** Start holding the radial ping selector open, anchored at the given screen pixel */
+//-------------------------------------------------------------------------------------------------
+void InGameUI::openPingWheel(const Coord3D* worldPos, const ICoord2D* screenAnchor)
+{
+	if (worldPos == nullptr || screenAnchor == nullptr)
+		return;
+
+	m_pingWheelWorldPos = *worldPos;
+	m_pingWheelCenter = *screenAnchor;
+
+	const Int margin = REAL_TO_INT(PING_WHEEL_RADIUS) + 48;
+	const Int screenWidth = (Int)TheDisplay->getWidth();
+	const Int screenHeight = (Int)TheDisplay->getHeight();
+	if (screenWidth <= margin * 2)
+		m_pingWheelCenter.x = screenWidth / 2;
+	else if (m_pingWheelCenter.x < margin)
+		m_pingWheelCenter.x = margin;
+	else if (m_pingWheelCenter.x > screenWidth - margin)
+		m_pingWheelCenter.x = screenWidth - margin;
+	if (screenHeight <= margin * 2)
+		m_pingWheelCenter.y = screenHeight / 2;
+	else if (m_pingWheelCenter.y < margin)
+		m_pingWheelCenter.y = margin;
+	else if (m_pingWheelCenter.y > screenHeight - margin)
+		m_pingWheelCenter.y = screenHeight - margin;
+	m_pingWheelOpenFrame = timeGetTime();
+	m_pingWheelCancelled = FALSE;
+	m_pingWheelHighlighted = -1;
+	m_pingWheelOpen = TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Stop holding the radial ping selector open and report the highlighted segment, if any */
+//-------------------------------------------------------------------------------------------------
+Bool InGameUI::closePingWheel(UiPingType* selectedType, Coord3D* worldPos)
+{
+	if (!m_pingWheelOpen)
+		return FALSE;
+
+	const Int segment = getPingWheelSelection();
+	const Bool shown = isPingWheelVisible();
+	m_pingWheelOpen = FALSE;
+	if (m_pingWheelHighlighted >= 0)
+		TheMouse->setCursorTooltip(UnicodeString::TheEmptyString);
+	m_pingWheelHighlighted = -1;
+
+	// A click while the wheel is up is an order, not a ping.
+	if (!shown)
+		return FALSE;
+
+	if (segment < 0)
+		return FALSE;
+
+	if (selectedType)
+		*selectedType = PingWheelSegments[segment];
+	if (worldPos)
+		*worldPos = m_pingWheelWorldPos;
+
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Has the selector been held long enough, and without a click, to count as a ping gesture? */
+//-------------------------------------------------------------------------------------------------
+Bool InGameUI::isPingWheelVisible() const
+{
+	return m_pingWheelOpen
+		&& !m_pingWheelCancelled
+		&& (timeGetTime() - m_pingWheelOpenFrame) >= PING_WHEEL_SHOW_DELAY_MS;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Which of the four segments the cursor is pointing at, or -1 when it is still in the dead zone */
+//-------------------------------------------------------------------------------------------------
+Int InGameUI::getPingWheelSelection() const
+{
+	if (!isPingWheelVisible())
+		return -1;
+
+	const ICoord2D& mousePos = TheMouse->getMouseStatus()->pos;
+	const Real dx = (Real)(mousePos.x - m_pingWheelCenter.x);
+	const Real dy = (Real)(mousePos.y - m_pingWheelCenter.y);
+
+	if ((dx * dx) + (dy * dy) < (PING_WHEEL_DEAD_ZONE * PING_WHEEL_DEAD_ZONE))
+		return -1;
+
+	if ((dy * dy) > (dx * dx))
+		return (dy < 0.0f) ? 0 : 2;		// up : down
+
+	return (dx > 0.0f) ? 1 : 3;				// right : left
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Draw the radial ping selector on top of everything else */
+//-------------------------------------------------------------------------------------------------
+void InGameUI::drawPingWheel()
+{
+	if (!m_pingWheelOpen)
+		return;
+
+	// a click means the player is giving an order, not pinging, and Alt+Tab takes the focus away with the key still down
+	const MouseIO* mouse = TheMouse->getMouseStatus();
+	if (mouse->leftState == MBS_Down || mouse->rightState == MBS_Down || mouse->middleState == MBS_Down
+		|| (TheGameEngine != nullptr && !TheGameEngine->isActive()))
+	{
+		if (!m_pingWheelCancelled && m_pingWheelHighlighted >= 0)
+			TheMouse->setCursorTooltip(UnicodeString::TheEmptyString);
+		m_pingWheelCancelled = TRUE;
+	}
+
+	if (!isPingWheelVisible())
+		return;
+
+	const Color white = GameMakeColor(255, 255, 255, 255);
+
+	const Int cx = m_pingWheelCenter.x;
+	const Int cy = m_pingWheelCenter.y;
+	const Int selected = getPingWheelSelection();
+	// a click for each quarter the cursor moves onto, as the menu buttons click
+	if (selected != m_pingWheelHighlighted)
+	{
+		m_pingWheelHighlighted = selected;
+		if (selected >= 0 && TheAudio != nullptr && TheAudio->getMiscAudio() != nullptr)
+		{
+			AudioEventRTS click = TheAudio->getMiscAudio()->m_guiClickSound;
+			TheAudio->addAudioEvent(&click);
+		}
+	}
+	const Int radius = REAL_TO_INT(PING_WHEEL_RADIUS);
+
+	const Image *wheelImage = TheMappedImageCollection->findImageByName(pingImageName("UIPingWheel"));
+	if (wheelImage)
+		TheDisplay->drawImage(wheelImage, cx - radius, cy - radius, cx + radius, cy + radius, white);
+
+	// gold wedge over the selected segment; extents are fractions of the radius, matching make_ping_atlas.py
+	if (selected >= 0 && selected < UI_PING_COUNT)
+	{
+		static const char *const wedgeNames[UI_PING_COUNT] = { "UIPingWheelUp", "UIPingWheelRight", "UIPingWheelDown", "UIPingWheelLeft" };
+		static const Real WEDGE_HALF_WIDTH = 0.596f;
+		static const Real WEDGE_OUTER = 0.883f;
+		static const Real WEDGE_INNER = 0.279f;
+		const Image *wedgeImage = TheMappedImageCollection->findImageByName(pingImageName(wedgeNames[selected]));
+		if (wedgeImage)
+		{
+			const Int halfWidth = REAL_TO_INT(WEDGE_HALF_WIDTH * PING_WHEEL_RADIUS);
+			const Int outer = REAL_TO_INT(WEDGE_OUTER * PING_WHEEL_RADIUS);
+			const Int inner = REAL_TO_INT(WEDGE_INNER * PING_WHEEL_RADIUS);
+			switch (selected)
+			{
+				case 0: TheDisplay->drawImage(wedgeImage, cx - halfWidth, cy - outer, cx + halfWidth, cy - inner, white); break;
+				case 1: TheDisplay->drawImage(wedgeImage, cx + inner, cy - halfWidth, cx + outer, cy + halfWidth, white); break;
+				case 2: TheDisplay->drawImage(wedgeImage, cx - halfWidth, cy + inner, cx + halfWidth, cy + outer, white); break;
+				default: TheDisplay->drawImage(wedgeImage, cx - outer, cy - halfWidth, cx - inner, cy + halfWidth, white); break;
+			}
+		}
+	}
+
+	// the highlighted ping is named by the standard cursor tooltip, which shows at once while the wheel is up
+	if (selected >= 0 && selected < UI_PING_COUNT)
+		TheMouse->setCursorTooltip(getPingText(PingWheelSegments[selected]), 0);
+	else
+		TheMouse->setCursorTooltip(UnicodeString::TheEmptyString);
+}
+
+#endif
 
 //-------------------------------------------------------------------------------------------------
 /** If we want to use the default text color, then we call this function */
@@ -5485,6 +6383,31 @@ FloatingTextData::~FloatingTextData()
 		TheDisplayStringManager->freeDisplayString( m_dString );
 	m_dString = nullptr;
 }
+
+#if defined(GENONLINE)
+//-------------------------------------------------------------------------------------------------
+/** Map Ping Constructor */
+//-------------------------------------------------------------------------------------------------
+UiPingData::UiPingData()
+{
+	m_worldPos.zero();
+	m_type = UI_PING_ENEMY_MISSING;
+	m_color = 0;
+	m_startFrame = 0;
+	m_expireFrame = 0;
+	m_label = TheDisplayStringManager->newDisplayString();
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Map Ping Destructor */
+//-------------------------------------------------------------------------------------------------
+UiPingData::~UiPingData()
+{
+	if (m_label)
+		TheDisplayStringManager->freeDisplayString(m_label);
+	m_label = nullptr;
+}
+#endif
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -5880,17 +6803,674 @@ void InGameUI::resetIdleWorker()
 
 }
 
+void InGameUI::recreateControlBar()
+{
+	destroyControlBar();
+	createControlBar();
+
+	delete TheControlBar;
+	TheControlBar = NEW ControlBar;
+	TheControlBar->init();
+}
+
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 21/11/2026 observer notifications and the observer stats overlay
+// ======================================================================================
+// Observer Notification
+// ======================================================================================
+const Int MAX_NOTIFICATIONS = 8;		// Maximum number of notifs to show at once on screen
+const UnsignedInt SLIDE_IN_MS = 300;
+const UnsignedInt VISIBLE_MS = 3000;
+const UnsignedInt SLIDE_OUT_MS = 300;
+const UnsignedInt TOTAL_LIFETIME_MS = SLIDE_IN_MS + VISIBLE_MS + SLIDE_OUT_MS;
+const Real BRIGHTNESS_BOOST = 0.4f;		// Apply a slight brightness to make darker colors more visible
+
+// Layout for notifications
+const Int NOTIF_LEFT_MARGIN = 7;
+const Int NOTIF_VERTICAL_OFFSET = 300;  // Offset from center of screen
+const Int NOTIF_PADDING_X = 15;
+const Int NOTIF_PADDING_Y = 10;
+const Int NOTIF_BOX_SPACING = 5;		// Vertical spacing between notification boxes
+
+// Compute animation progress from elapsed render time (0 = sliding in, 1 = visible, 2 = expired)
+static Real computeSlideProgress(UnsignedInt ageMs)
+{
+	if (ageMs < SLIDE_IN_MS) return (Real)ageMs / SLIDE_IN_MS;
+	if (ageMs < SLIDE_IN_MS + VISIBLE_MS) return 1.0f;
+	if (ageMs < TOTAL_LIFETIME_MS) return 1.0f + (Real)(ageMs - SLIDE_IN_MS - VISIBLE_MS) / SLIDE_OUT_MS;
+	return 2.0f;
+}
+
+// Apply easing curve to slide animation
+static Real applyEasing(Real progress)
+{
+	Real t = (progress < 1.0f) ? progress : (progress - 1.0f);
+	return (progress < 1.0f) ? (1.0f - (1.0f - t) * (1.0f - t)) : (t * t);
+}
+
+// Map internal support power names
+static UnicodeString formatPowerAction(const AsciiString& powerNameAscii)
+{
+	struct Entry {
+		const char* key;
+		const wchar_t* value;
+	};
+
+	static const Entry table[] = {
+		{"SuperweaponScudStorm",						L"launched a Scud Storm"},
+		{"SuperweaponNeutronMissile",					L"launched a Nuke Missile"},
+		{"SuperweaponParticleUplinkCannon",				L"fired a Particle Cannon"},
+		{"SuperweaponAnthraxBomb",						L"dropped an Anthrax Bomb"},
+		{"SuperweaponRebelAmbush",						L"called in a Rebel Ambush"},
+		{"SuperweaponArtilleryBarrage",					L"called in an Artillery Barrage"},
+		{"SuperweaponEMPPulse",							L"called in an EMP Bomb"},
+		{"SuperweaponCIAIntelligence",					L"activated the Intelligence"},
+		{"SuperweaponDaisyCutter",						L"called in a MOAB"},
+		{"SuperweaponClusterMines",						L"called in a Mine Drop"},
+		{"SuperweaponA10ThunderboltMissileStrike",		L"called in an A10 Strike"},
+		{"SuperweaponChinaCarpetBomb",					L"called in a Carpet Bomb"},
+	};
+
+	for (const Entry& entry : table)
+		if (powerNameAscii == entry.key)
+			return UnicodeString(entry.value);
+	return UnicodeString(); // not in table, suppress notification
+}
+
+void InGameUI::drawObserverNotifications(Int& x, Int& y)
+{
+	if (!TheGameLogic || !TheInGameUI->getInputEnabled() || TheGameLogic->isIntroMoviePlaying() || TheGameLogic->isLoadingMap() ||
+		TheInGameUI->isQuitMenuVisible() || TheGameLogic->getFrame() <= 1 || m_observerNotificationsHidden)
+		return;
+
+	Player* localPlayer = ThePlayerList->getLocalPlayer();
+	if (!localPlayer || !localPlayer->isPlayerObserver())
+		return;
+
+	if ((TheGameLogic->getFrame() % LOGICFRAMES_PER_SECOND) == 0)
+		checkObserverMilestones(TheGameLogic->getFrame());
+
+	if (m_observerNotifications.empty())
+		return;
+
+	// Ensure font resources initialized
+	if (!m_observerNotificationString)
+		refreshObserverNotificationResources();
+
+	if (!m_observerNotificationString || m_observerNotificationPointSize <= 0)
+		return;
+
+	GameFont* notifFont = m_observerNotificationString->getFont();
+	Int fontHeight = notifFont ? notifFont->height : m_observerNotificationPointSize;
+
+	// Layout calculations
+	Int screenW = TheDisplay->getWidth();
+	Int screenH = TheDisplay->getHeight();
+	Real scale = (Real)screenW / 1920.0f;
+	scale = (scale < 0.7f) ? 0.7f : (scale > 2.0f) ? 2.0f : scale;
+
+	Int baseX = Int(NOTIF_LEFT_MARGIN * scale);
+	Int baseY = (screenH / 2) - Int(NOTIF_VERTICAL_OFFSET * scale);
+	Int padX = Int(NOTIF_PADDING_X * scale);
+	Int padY = Int(NOTIF_PADDING_Y * scale);
+	Int boxSpacing = Int(NOTIF_BOX_SPACING * scale);
+
+	Color bgColor = TheWindowManager->winMakeColor(0, 0, 0, 90);
+	Color borderColor = TheWindowManager->winMakeColor(255, 255, 255, 90);
+
+	UnsignedInt nowMs = timeGetTime();
+
+	// Render active notifications in their fixed slots
+	for (size_t slot = 0; slot < m_observerNotifications.size(); ++slot) {
+		ObserverNotification& notif = m_observerNotifications[slot];
+		if (!notif.active)
+			continue;
+
+		// Compute animation state from render time
+		UnsignedInt ageMs = nowMs - notif.createdRenderMs;
+		Real progress = computeSlideProgress(ageMs);
+
+		// Expire notification if animation complete
+		if (progress >= 2.0f) {
+			notif.active = false;
+			continue;
+		}
+
+		// Compute slide position with easing
+		Real eased = applyEasing(progress);
+		m_observerNotificationString->setText(notif.message);
+		Int bgW = m_observerNotificationString->getWidth() + (padX * 2);
+		Int bgH = fontHeight + (padY * 2);
+		Int slotY = baseY + (slot * (bgH + boxSpacing));
+		Int slideX = baseX - Int((bgW + baseX) * ((progress < 1.0f) ? (1.0f - eased) : eased));
+
+		// Draw background and border
+		TheWindowManager->winFillRect(bgColor, 1, slideX, slotY, slideX + bgW, slotY + bgH);
+		TheWindowManager->winFillRect(borderColor, 1, slideX, slotY, slideX + bgW, slotY + 1);
+		TheWindowManager->winFillRect(borderColor, 1, slideX, slotY + bgH - 1, slideX + bgW, slotY + bgH);
+		TheWindowManager->winFillRect(borderColor, 1, slideX, slotY, slideX + 1, slotY + bgH);
+		TheWindowManager->winFillRect(borderColor, 1, slideX + bgW - 1, slotY, slideX + bgW, slotY + bgH);
+
+		// Brighten player color for readability
+		UnsignedInt r = (notif.color >> 16) & 0xFF;
+		UnsignedInt g = (notif.color >> 8) & 0xFF;
+		UnsignedInt b = notif.color & 0xFF;
+		UnsignedInt lr = r + UnsignedInt((255 - r) * BRIGHTNESS_BOOST);
+		UnsignedInt lg = g + UnsignedInt((255 - g) * BRIGHTNESS_BOOST);
+		UnsignedInt lb = b + UnsignedInt((255 - b) * BRIGHTNESS_BOOST);
+
+		Color textColor = TheWindowManager->winMakeColor(lr, lg, lb, 255);
+		Color shadowColor = TheWindowManager->winMakeColor(0, 0, 0, 255);
+		m_observerNotificationString->draw(slideX + padX, slotY + padY, textColor, shadowColor);
+	}
+}
+
+void InGameUI::checkObserverMilestones(UnsignedInt currentFrame)
+{
+	if (!TheGlobalData->m_observerNotificationMilestone)
+		return;
+
+	if (m_observerMilestones.size() < (size_t)MAX_SLOTS)
+		m_observerMilestones.resize(MAX_SLOTS);
+
+	if (!ThePlayerList || !TheNameKeyGenerator)
+		return;
+
+	for (Int slotIndex = 0; slotIndex < MAX_SLOTS; ++slotIndex) {
+		const GameSlot* slot = TheGameInfo ? TheGameInfo->getConstSlot(slotIndex) : nullptr;
+		if (!slot || !slot->isOccupied())
+			continue;
+
+		AsciiString nameKeyStr;
+		nameKeyStr.format("player%d", slotIndex);
+
+		Player* p = ThePlayerList->findPlayerWithNameKey(TheNameKeyGenerator->nameToKey(nameKeyStr));
+
+		if (!p || !p->isPlayerActive() || p->isPlayerObserver())
+			continue;
+
+		UnicodeString name = p->getPlayerDisplayName();
+		if (name.isEmpty())
+			continue;
+
+		ObserverMilestone& milestone = m_observerMilestones[slotIndex];
+		Color playerColor = p->getPlayerColor();
+
+		// Check rank milestones
+		Bool earlyGame = currentFrame < LOGICFRAMES_PER_SECOND * 10; // skip milestone notifications early game for modded maps that start with high rank or income
+		Int rank = p->getRankLevel();
+		if (rank >= 3 && !milestone.reachedLevel3) {
+			milestone.reachedLevel3 = true;
+			if (!earlyGame) addObserverNotification(name, L" reached Rank 3", playerColor);
+		}
+		if (rank >= 5 && !milestone.reachedLevel5) {
+			milestone.reachedLevel5 = true;
+			if (!earlyGame) addObserverNotification(name, L" reached Rank 5", playerColor);
+		}
+
+		Money* money = p->getMoney();
+		if (!money)
+			continue;
+
+		UnsignedInt cpm = money->getCashPerMinute();
+		if (cpm >= 10000 && !milestone.reached10kCPM) {
+			milestone.reached10kCPM = true;
+			if (!earlyGame) addObserverNotification(name, L" reached 10k/min income", playerColor);
+		}
+
+		const Energy* energy = p->getEnergy();
+		AsciiString side = p->getSide();
+		Bool isGLA = side == "GLA" || side == "GLAStealthGeneral" || side == "GLAToxinGeneral" || side == "GLADemolitionGeneral";
+		Bool hasPower = energy && energy->getProduction() > 0;
+		if (isGLA && hasPower && !milestone.stolenPower) {
+			milestone.stolenPower = true;
+			addObserverNotification(name, L" now has power", playerColor);
+		}
+
+		if (!milestone.gotHunted && !isGLA)
+		{
+			Bool hasBuilder = false;
+			for (Object* obj = TheGameLogic->getFirstObject(); obj && !(hasBuilder); obj = obj->getNextObject()) {
+				if (obj->getControllingPlayer() != p || obj->isEffectivelyDead())
+					continue;
+
+				hasBuilder = obj->isKindOf(KINDOF_DOZER) || (!obj->testStatus(OBJECT_STATUS_UNDER_CONSTRUCTION) && obj->isKindOf(KINDOF_COMMANDCENTER));
+			}
+
+			if (!hasBuilder) {
+				milestone.gotHunted = true;
+				addObserverNotification(name, L" got dozer hunted", playerColor);
+			}
+		}
+	}
+}
+
+void InGameUI::addObserverNotification(const UnicodeString& playerName, const wchar_t* message, Color playerColor)
+{
+	UnicodeString fullMsg;
+	fullMsg.format(L"%ls%ls", playerName.str(), message);
+	addObserverNotificationRaw(fullMsg, playerColor);
+}
+
+void InGameUI::addObserverNotificationRaw(const UnicodeString& message, Color color)
+{
+	UnsignedInt nowMs = timeGetTime();
+
+	// Reuse first inactive slot
+	for (ObserverNotification& notif : m_observerNotifications)
+		if (!notif.active) {
+			notif = { message, color, nowMs, true };
+			return;
+		}
+
+	if (m_observerNotifications.size() < MAX_NOTIFICATIONS) {
+		m_observerNotifications.push_back({ message, color, nowMs, true });
+		return;
+	}
+}
+
+void InGameUI::notifyGeneralPromotion(Player* player, ScienceType science)
+{
+	if (!player || !player->isPlayerActive() || player->isPlayerObserver())
+		return;
+
+	if (!TheGlobalData->m_observerNotificationSpecialPowerPurchase)
+		return;
+
+	UnicodeString scienceName, description;
+	if (!TheScienceStore->getNameAndDescription(science, scienceName, description))
+		return;
+
+	UnicodeString msg;
+	msg.format(L"%ls purchased %ls", player->getPlayerDisplayName().str(), scienceName.str());
+	addObserverNotificationRaw(msg, player->getPlayerColor());
+}
+
+void InGameUI::notifySpecialPowerUsed(Player* player, const SpecialPowerTemplate* powerTemplate)
+{
+	if (!player || !player->isPlayerActive() || !powerTemplate || player->isPlayerObserver())
+		return;
+
+	if (!TheGlobalData->m_observerNotificationSpecialPowerUsage)
+		return;
+
+	UnicodeString action = formatPowerAction(powerTemplate->getName());
+	if (action.isEmpty())
+		return;
+
+	UnicodeString msg;
+	msg.format(L"%ls %ls", player->getPlayerDisplayName().str(), action.str());
+	addObserverNotificationRaw(msg, player->getPlayerColor());
+}
+
+void InGameUI::drawObserverStats(Int & x, Int & y)
+{
+	// do we need to re-create our fonts?
+	if (m_observerStatsPointSize != TheGlobalData->m_observerStatsFontSize)
+	{
+		cleanupObserverOverlay();
+		initObserverOverlay();
+	}
+
+	// game state checks
+	GameWindow* moneyWin = TheWindowManager->winGetWindowFromId(NULL,
+		TheNameKeyGenerator->nameToKey("ControlBar.wnd:MoneyDisplay"));
+	if (moneyWin && !moneyWin->winIsHidden())
+		return;
+
+	if (!TheInGameUI->getInputEnabled() || TheGameLogic->isIntroMoviePlaying() ||
+		TheGameLogic->isLoadingMap() || TheInGameUI->isQuitMenuVisible())
+		return;
+
+	Player* localPlayer = ThePlayerList->getLocalPlayer();
+	if (!localPlayer || (TheGameLogic && TheGameLogic->getFrame() <= 1))
+		return;
+
+	if (!localPlayer->isPlayerObserver() && !localPlayer->isPlayerDead())
+		return;
+
+	if (!isAtHudAnchorPos(m_observerStatsPosition) || m_observerStatsHidden)
+		return;
+
+	// couldn't allocate memory, early out
+	if (m_observerStatsString == nullptr)
+	{
+		return;
+	}
+
+	// Screen info
+	Int screenW = TheDisplay->getWidth();
+	Int screenH = TheDisplay->getHeight();
+	Real scale = (Real)screenW / 1920.0f;
+	scale = (scale < 0.7f) ? 0.7f : (scale > 2.0f) ? 2.0f : scale;
+
+	//     auto freeDisplayStrings = [](std::vector<DisplayString*>& strings) {
+	// 	for (DisplayString* ds : strings) {
+	// 		if (ds) {
+	// 			TheDisplayStringManager->freeDisplayString(ds);
+	// 		}
+	// 	}
+	// 	 strings.clear();
+	// 	};
+
+	if (isUpdating)
+		return;
+
+	UnsignedInt currentFrame = TheGameLogic ? TheGameLogic->getFrame() : 0;
+	Bool needUpdate = (lastUpdateFrame == 0) ||
+		(currentFrame - lastUpdateFrame >= LOGICFRAMES_PER_SECOND) ||
+		(lastFontSize != TheWritableGlobalData->m_observerStatsFontSize);
+
+	int actualNumPlayers = 0;
+
+	// ====================================================================
+	// UPDATE: gather data, format strings, measure layout
+	// ====================================================================
+	if (needUpdate)
+	{
+		isUpdating = true;
+		lastUpdateFrame = currentFrame;
+		lastFontSize = TheWritableGlobalData->m_observerStatsFontSize;
+
+		// Gather player data
+		std::set<int> setTeams;
+
+		for (Int slotIndex = 0; slotIndex < MAX_SLOTS; ++slotIndex)
+		{
+			const GameSlot* slot = TheGameInfo ? TheGameInfo->getConstSlot(slotIndex) : nullptr;
+			if (!slot || !slot->isOccupied())
+			{
+				m_mapOverlayPlayerData[slotIndex].isPresent = false;
+				continue;
+			}
+
+			AsciiString nameKeyStr;
+			nameKeyStr.format("player%d", slotIndex);
+			const NameKeyType key = TheNameKeyGenerator->nameToKey(nameKeyStr);
+			Player* p = ThePlayerList->findPlayerWithNameKey(key);
+			if (!p || !p->isPlayerActive())
+			{
+				m_mapOverlayPlayerData[slotIndex].isPresent = false;
+				continue;
+			}
+
+			if (p->isPlayerObserver())
+			{
+				m_mapOverlayPlayerData[slotIndex].isPresent = false;
+				continue;
+			}
+
+			UnicodeString name = p->getPlayerDisplayName();
+			if (name.isEmpty())
+			{
+				m_mapOverlayPlayerData[slotIndex].isPresent = false;
+				continue;
+			}
+
+			// Truncate long names
+			if (name.getLength() > 12) {
+				UnicodeString tmp;
+				tmp.format(L"%.*ls.", 12, name.str());
+				name = tmp;
+			}
+
+			Int team = slot->getTeamNumber();
+
+			// Gather stats
+			Money* money = p->getMoney();
+			ScoreKeeper* sk = p->getScoreKeeper();
+			const Energy* energy = p->getEnergy();
+			Int kills = sk ? sk->getTotalUnitsDestroyed() : 0;
+			Int deaths = sk ? sk->getTotalUnitsLost() : 0;
+			Real kd = deaths > 0 ? (Real)kills / deaths : (Real)kills;
+			Int rank = p->getRankLevel();
+
+			// Faction abbreviations, we don't want to show full army names like that
+			AsciiString side = p->getSide();
+			UnicodeString faction;
+			if (side == "AmericaAirForceGeneral") faction = L"AFG";
+			else if (side == "ChinaTankGeneral") faction = L"Tank";
+			else if (side == "GLAStealthGeneral") faction = L"Stealth";
+			else if (side == "America") faction = L"USA";
+			else if (side == "GLAToxinGeneral") faction = L"Tox";
+			else if (side == "GLADemolitionGeneral") faction = L"Demo";
+			else if (side == "ChinaInfantryGeneral") faction = L"Inf";
+			else if (side == "ChinaNukeGeneral") faction = L"Nuke";
+			else if (side == "AmericaSuperWeaponGeneral") faction = L"SWG";
+			else if (side == "AmericaLaserGeneral") faction = L"Laser";
+			else faction.translate(side);
+
+			Bool hasPower = energy && (energy->getProduction() > 0 || energy->getConsumption() > 0);
+			Int powerDelta = energy ? (energy->getProduction() - energy->getConsumption()) : 0;
+
+			m_mapOverlayPlayerData[slotIndex].isPresent = true;
+			m_mapOverlayPlayerData[slotIndex].playerData = PlayerData
+			{
+				name, faction, team,
+					money ? money->countMoney() : 0,
+					money ? money->getCashPerMinute() : 0,
+					p->getSkillPoints(), rank, kd,
+					p->getSciencePurchasePoints(),
+					powerDelta, hasPower,
+					energy && !energy->hasSufficientPower(),
+					p->getPlayerColor()
+			};
+
+			setTeams.insert(team);
+		}
+
+		// Format cash and cash/m with commas
+		auto formatNum = [](UnsignedInt v) -> UnicodeString {
+			std::wstring s = std::to_wstring(v);
+			int pos = int(s.length()) - 3;
+			while (pos > 0) {
+				s.insert(pos, L",");
+				pos -= 3;
+			}
+			UnicodeString out;
+			out.format(L"%ls", s.c_str());
+			return out;
+			};
+
+
+		// render by team
+		// TODO_GENONLINE: Using a sort would be quicker, this has poor time complexity
+		for (int team : setTeams)
+		{
+            for (Int slotIndex = 0; slotIndex < MAX_SLOTS; ++slotIndex)
+            {
+                if (m_mapOverlayPlayerData[slotIndex].isPresent)
+                {
+					if (m_mapOverlayPlayerData[slotIndex].playerData.team == team)
+					{
+                        const PlayerData& pd = m_mapOverlayPlayerData[slotIndex].playerData;
+
+                        UnicodeString cells[numCols];
+                        cells[0].format(L"(%d) %ls", pd.team + 1, pd.name.str());
+                        cells[1] = pd.faction;
+                        cells[2] = formatNum(pd.money);
+                        cells[3].format(L"+%ls", formatNum(pd.cpm).str());
+                        cells[4].format(L"(%d) %d", pd.rank, pd.xp);
+                        cells[5].format(L"%d", pd.sp);
+                        cells[6].format(L"%.1f", pd.kd);
+                        if (pd.showPower) {
+                            cells[7].format(pd.lowPower ? L"OFF (%d)" : L"ON (%d)", pd.powerValue);
+                        }
+                        else {
+                            cells[7] = L"-";
+                        }
+
+                        for (Int i = 0; i < numCols; ++i)
+                        {
+                            DisplayString* ds = m_mapOverlayPlayerData[slotIndex].playerCellStrings[i];
+                            ds->setText(cells[i]);
+                        }
+					}
+                }
+            }
+		}
+
+		isUpdating = false;
+	}
+
+    // calculate num players outside of the above if, because its only when updating
+    for (Int slotIndex = 0; slotIndex < MAX_SLOTS; ++slotIndex)
+    {
+        if (m_mapOverlayPlayerData[slotIndex].isPresent)
+        {
+            ++actualNumPlayers;
+        }
+    }
+
+    // Measure column widths
+    Int colSpacing = 16 * scale;
+    for (Int i = 0; i < numCols; ++i)
+        colWidths[i] = m_headerStrings[i]->getWidth();
+
+    for (Int slotIndex = 0; slotIndex < MAX_SLOTS; ++slotIndex)
+    {
+        if (m_mapOverlayPlayerData[slotIndex].isPresent)
+        {
+            for (Int col = 0; col < numCols; ++col)
+            {
+                //DisplayString* ds = m_mapOverlayPlayerData[slotIndex].playerCellStrings[col];
+                Int w = m_mapOverlayPlayerData[slotIndex].playerCellStrings[col]->getWidth();
+                if (w > colWidths[col])
+                {
+                    colWidths[col] = w;
+                }
+            }
+        }
+    }
+
+    for (Int i = 0; i < numCols; ++i)
+        colWidths[i] += colSpacing;
+
+    // Calculate dimensions
+    totalWidth = 0;
+    for (Int i = 0; i < numCols; ++i)
+        totalWidth += colWidths[i];
+
+    Int lineHeight = (m_observerStatsLineStep > 0) ? m_observerStatsLineStep : Int(16 * scale);
+    Int rowSpacing = Int(2 * scale);
+
+    totalHeight = (lineHeight + rowSpacing) * (1 + Int(actualNumPlayers));
+
+	if (actualNumPlayers == 0)
+		return;
+
+	//     if (cellStrings.size() != players.size() * numCols)
+	// 	    return;
+
+		// ====================================================================
+		// DRAWINGS
+		// ====================================================================
+	Int totalRowHeight = lineHeight + rowSpacing;
+
+	Int padX = Int(10 * scale);
+	Int padY = Int(6 * scale);
+
+	Int bgW = totalWidth + padX * 2;
+	Int bgH = totalHeight + padY * 2;
+
+	Int baseX = (screenW - bgW) / 2;    // center overlay horizantally
+	Int baseY = screenH - bgH;          // stick to bottom edge
+
+	if (baseX < 0) baseX = 0;
+	if (baseY < 0) baseY = 0;
+
+	Int contentX = baseX + padX;
+	Int contentY = baseY + padY;
+
+	// Draw background
+	TheWindowManager->winFillRect(TheWindowManager->winMakeColor(0, 0, 0, 150), 1, baseX, baseY, baseX + bgW, baseY + bgH);
+
+	// Draw border
+	Color border = TheWindowManager->winMakeColor(255, 255, 255, 110);
+	TheWindowManager->winFillRect(border, 1, baseX, baseY, baseX + bgW, baseY + 1);
+	TheWindowManager->winFillRect(border, 1, baseX, baseY + bgH - 1, baseX + bgW, baseY + bgH);
+	TheWindowManager->winFillRect(border, 1, baseX, baseY, baseX + 1, baseY + bgH);
+	TheWindowManager->winFillRect(border, 1, baseX + bgW - 1, baseY, baseX + bgW, baseY + bgH);
+
+	// Draw separators
+	Int headerSepY = contentY + totalRowHeight - (rowSpacing / 2);
+	TheWindowManager->winFillRect(border, 1, baseX + 1, headerSepY, baseX + bgW - 1, headerSepY + 1);
+
+	Int colX = contentX;
+	for (Int i = 0; i < numCols - 1; ++i) {
+		colX += colWidths[i];
+		TheWindowManager->winFillRect(border, 1, colX - (colSpacing / 2), baseY + 1,
+			colX - (colSpacing / 2) + 1, baseY + bgH - 1);
+	}
+
+	// Draw text
+	Color headerColor = TheWindowManager->winMakeColor(255, 255, 255, 255);
+	Color dropShadow = TheWindowManager->winMakeColor(0, 0, 0, 220);
+
+	Int drawX = contentX;
+	Int drawY = contentY;
+	for (Int i = 0; i < numCols; ++i) {
+		m_headerStrings[i]->draw(drawX, drawY, headerColor, dropShadow);
+		drawX += colWidths[i];
+	}
+
+	drawY += totalRowHeight;
+
+	Real brightnessBoost = 0.3f;
+	for (int i = 0; i < MAX_SLOTS; ++i)
+	{
+		if (m_mapOverlayPlayerData[i].isPresent)
+		{
+			Color raw = m_mapOverlayPlayerData[i].playerData.color;
+			UnsignedInt r = (raw >> 16) & 0xFF;
+			UnsignedInt g = (raw >> 8) & 0xFF;
+			UnsignedInt b = raw & 0xFF;
+			UnsignedInt lr = r + UnsignedInt((255 - r) * brightnessBoost);
+			UnsignedInt lg = g + UnsignedInt((255 - g) * brightnessBoost);
+			UnsignedInt lb = b + UnsignedInt((255 - b) * brightnessBoost);
+
+			Color boostedColor = TheWindowManager->winMakeColor(lr, lg, lb, 255);
+			drawX = contentX;
+			for (Int col = 0; col < numCols; ++col) {
+				m_mapOverlayPlayerData[i].playerCellStrings[col]->draw(drawX, drawY, boostedColor, dropShadow);
+				drawX += colWidths[col];
+			}
+			drawY += totalRowHeight;
+		}
+	}
+}
+
+void InGameUI::refreshObserverNotificationResources(void)
+{
+	if (!m_observerNotificationString)
+		m_observerNotificationString = TheDisplayStringManager->newDisplayString();
+
+	m_observerNotificationPointSize = TheGlobalData->m_observerNotificationFontSize;
+	if (m_observerNotificationPointSize <= 0)
+		return;
+
+	Int adjustedFontSize = TheGlobalLanguageData->adjustFontSize(m_observerNotificationPointSize);
+	m_observerNotificationString->setFont(TheWindowManager->winFindFont("Tahoma", adjustedFontSize, true));
+}
+
+#endif
 void InGameUI::refreshCustomUiResources()
 {
 	refreshNetworkLatencyResources();
 	refreshRenderFpsResources();
 	refreshSystemTimeResources();
 	refreshGameTimeResources();
+#if defined(GENONLINE)
+	initObserverOverlay();
+	refreshObserverNotificationResources();
+#else
 	refreshPlayerInfoListResources();
+#endif
 }
 
 void InGameUI::onResolutionChanged()
 {
+	calcUnitInfoScaleFactor();
 	refreshCustomUiResources();
 	refreshSuperweaponFonts();
 	refreshNamedTimerFonts();
@@ -5957,7 +7537,7 @@ void InGameUI::refitMilitarySubtitle()
 	GameFont* captionFont = TheFontLibrary->getFont( m_militaryCaptionFont,
 		TheGlobalLanguageData->adjustFontSize(m_militaryCaptionPointSize), m_militaryCaptionBold );
 
-	const UnsignedInt currentLine = min(m_militarySubtitle->currentDisplayString, (UnsignedInt)(MAX_SUBTITLE_LINES - 1));
+	const UnsignedInt currentLine = std::min(m_militarySubtitle->currentDisplayString, (UnsignedInt)(MAX_SUBTITLE_LINES - 1));
 	Int cursorY = m_militarySubtitle->position.y;
 	for (UnsignedInt i = 0; i <= currentLine; i++)
 	{
@@ -5983,6 +7563,9 @@ void InGameUI::refreshNetworkLatencyResources()
 	{
 		m_networkLatencyString = TheDisplayStringManager->newDisplayString();
 		m_lastNetworkLatencyFrames = ~0u;
+#if defined(GENONLINE)
+		m_lastNetworkLogicRate = ~0u;
+#endif
 	}
 
 	m_networkLatencyPointSize = TheGlobalData->m_networkLatencyFontSize;
@@ -6000,6 +7583,12 @@ void InGameUI::refreshRenderFpsResources()
 		m_lastRenderFpsUpdateMs = 0u;
 	}
 
+	if (!m_renderFpsLowString)
+	{
+		m_renderFpsLowString = TheDisplayStringManager->newDisplayString();
+		m_lastRenderFpsLow = ~0u;
+	}
+
 	if (!m_renderFpsLimitString)
 	{
 		m_renderFpsLimitString = TheDisplayStringManager->newDisplayString();
@@ -6010,6 +7599,7 @@ void InGameUI::refreshRenderFpsResources()
 	Int adjustedRenderFpsFontSize = TheGlobalLanguageData->adjustFontSize(m_renderFpsPointSize);
 	GameFont *fpsFont = TheWindowManager->winFindFont(m_renderFpsFont, adjustedRenderFpsFontSize, m_renderFpsBold);
 	m_renderFpsString->setFont(fpsFont);
+	m_renderFpsLowString->setFont(fpsFont);
 	m_renderFpsLimitString->setFont(fpsFont);
 
 	if (m_renderFpsPointSize > 0)
@@ -6122,10 +7712,33 @@ void InGameUI::updateRenderFpsString()
 		m_renderFpsString->setText(fpsStr);
 		m_lastRenderFps = renderFps;
 	}
+
+	const UnsignedInt renderFpsLow = (UnsignedInt)(TheDisplay->getLow1PercentFPS() + 0.5f);
+	if (renderFpsLow != m_lastRenderFpsLow)
+	{
+		UnicodeString lowStr;
+		lowStr.format(L"\x25BC%u", renderFpsLow);
+		m_renderFpsLowString->setText(lowStr);
+		m_lastRenderFpsLow = renderFpsLow;
+	}
 }
 
 void InGameUI::drawNetworkLatency(Int &x, Int &y)
 {
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 21/11/2026 the logic rate shows next to the latency
+	const UnsignedInt networkLatencyFrames = TheNetwork->getRunAhead();
+	const UnsignedInt logicRate = TheNetwork->getMeasuredLogicRate();
+
+	if (networkLatencyFrames != m_lastNetworkLatencyFrames || logicRate != m_lastNetworkLogicRate)
+	{
+		UnicodeString latencyStr;
+		latencyStr.format(L"%u [%ums] [L%u]", networkLatencyFrames, (networkLatencyFrames * 1000 + LOGICFRAMES_PER_SECOND / 2) / LOGICFRAMES_PER_SECOND, logicRate);
+		m_networkLatencyString->setText(latencyStr);
+		m_lastNetworkLatencyFrames = networkLatencyFrames;
+		m_lastNetworkLogicRate = logicRate;
+	}
+#else
 	const UnsignedInt networkLatencyFrames = TheNetwork->getRunAhead();
 
 	if (networkLatencyFrames != m_lastNetworkLatencyFrames)
@@ -6135,6 +7748,7 @@ void InGameUI::drawNetworkLatency(Int &x, Int &y)
 		m_networkLatencyString->setText(latencyStr);
 		m_lastNetworkLatencyFrames = networkLatencyFrames;
 	}
+#endif
 
 	// TheSuperHackers @info at the HUD anchor this draws inline and advances x otherwise uses configured position
 	if (isAtHudAnchorPos(m_networkLatencyPosition))
@@ -6165,19 +7779,27 @@ void InGameUI::drawRenderFps(Int &x, Int &y)
 		updateRenderFpsString();
 	}
 
-	UnsignedInt renderFpsLimit = 0u;
+	UnsignedInt renderFpsLimit = RenderFpsPreset::UncappedFpsValue;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 27/11/2026 An online match caps the render rate without the player's limit flag.
+	if (TheFramePacer->isActualFramesPerSecondLimitEnabled())
+#else
 	if (TheGlobalData->m_useFpsLimit)
+#endif
 	{
 		renderFpsLimit = (UnsignedInt)TheFramePacer->getFramesPerSecondLimit();
-		if (renderFpsLimit == RenderFpsPreset::UncappedFpsValue)
-		{
-			renderFpsLimit = 0u;
-		}
 	}
 	if (renderFpsLimit != m_lastRenderFpsLimit)
 	{
 		UnicodeString fpsLimitStr;
-		fpsLimitStr.format(L"[%u]", renderFpsLimit);
+		if (renderFpsLimit == RenderFpsPreset::UncappedFpsValue)
+		{
+			fpsLimitStr.format(L"\x25B2X");
+		}
+		else
+		{
+			fpsLimitStr.format(L"\x25B2%u", renderFpsLimit);
+		}
 		m_renderFpsLimitString->setText(fpsLimitStr);
 		m_lastRenderFpsLimit = renderFpsLimit;
 	}
@@ -6188,14 +7810,20 @@ void InGameUI::drawRenderFps(Int &x, Int &y)
 		const Int drawY = kHudAnchorY + y;
 
 		m_renderFpsString->draw(kHudAnchorX + x, drawY, m_renderFpsColor, m_renderFpsDropColor);
-		x += m_renderFpsString->getWidth();
+		x += m_renderFpsString->getWidth() + kHudGapPx / 2;
+		m_renderFpsLowString->draw(kHudAnchorX + x, drawY, m_renderFpsLowColor, m_renderFpsDropColor);
+		x += m_renderFpsLowString->getWidth() + kHudGapPx / 2;
 		m_renderFpsLimitString->draw(kHudAnchorX + x, drawY, m_renderFpsLimitColor, m_renderFpsDropColor);
 		x += m_renderFpsLimitString->getWidth() + kHudGapPx;
 	}
 	else
 	{
-		m_renderFpsString->draw(m_renderFpsPosition.x, m_renderFpsPosition.y, m_renderFpsColor, m_renderFpsDropColor);
-		m_renderFpsLimitString->draw(m_renderFpsPosition.x + m_renderFpsString->getWidth(), m_renderFpsPosition.y, m_renderFpsLimitColor, m_renderFpsDropColor);
+		Int currentX = m_renderFpsPosition.x;
+		m_renderFpsString->draw(currentX, m_renderFpsPosition.y, m_renderFpsColor, m_renderFpsDropColor);
+		currentX += m_renderFpsString->getWidth() + kHudGapPx / 2;
+		m_renderFpsLowString->draw(currentX, m_renderFpsPosition.y, m_renderFpsLowColor, m_renderFpsDropColor);
+		currentX += m_renderFpsLowString->getWidth() + kHudGapPx / 2;
+		m_renderFpsLimitString->draw(currentX, m_renderFpsPosition.y, m_renderFpsLimitColor, m_renderFpsDropColor);
 	}
 }
 
@@ -6223,6 +7851,11 @@ void InGameUI::drawSystemTime(Int &x, Int &y)
 
 void InGameUI::drawGameTime()
 {
+#if defined(GENONLINE)
+	// draw connections
+	GetOnlineGameHooks()->drawNetworkOverlay(m_gameTimeString, m_gameTimeDropColor);
+
+#endif
 	Int currentFrame = TheGameLogic->getFrame();
 	Int gameSeconds = (Int) (SECONDS_PER_LOGICFRAME_REAL * currentFrame );
 	Int hours = gameSeconds / 60 / 60;
@@ -6248,12 +7881,15 @@ void InGameUI::drawGameTime()
 
 void InGameUI::drawPlayerInfoList()
 {
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 21/11/2026 the observer stats overlay replaces the player info list
+	return;
+#endif
 	const Int baseX = (Int)(m_playerInfoListPosition.x * TheDisplay->getWidth());
 	const Int baseY = (Int)(m_playerInfoListPosition.y * TheDisplay->getHeight());
 	const Int lineH = m_playerInfoList.labels[PlayerInfoList::LabelType_Team]->getFont()->height;
 	const Int columnGap = static_cast<Int>(lineH * (6.0f / 12.0f) + 0.5f);
 
-	AsciiString name;
 	UnicodeString playerInfoListValue;
 	Int rowCount = 0;
 	Int maxValueWidths[PlayerInfoList::LabelType_Count] = {0};
@@ -6264,9 +7900,7 @@ void InGameUI::drawPlayerInfoList()
 
 	for (Int slotIndex = 0; slotIndex < MAX_SLOTS && rowCount < MAX_PLAYER_COUNT; ++slotIndex)
 	{
-		name.format("player%d", slotIndex);
-		const NameKeyType key = TheNameKeyGenerator->nameToKey(name);
-		Player *player = ThePlayerList->findPlayerWithNameKey(key);
+		Player *player = ThePlayerList->getPlayerFromSlotIndex(slotIndex);
 		if (!player || player->isPlayerObserver())
 			continue;
 
@@ -6281,7 +7915,14 @@ void InGameUI::drawPlayerInfoList()
 		const UnsignedInt xpValue = static_cast<UnsignedInt>(player->getSkillPoints());
 		const UnicodeString nameValue = player->getPlayerDisplayName();
 
-		const UnsignedInt currentValues[] = {teamValue, moneyValue, moneyPerMinuteValue, rankValue, xpValue};
+		const UnsignedInt currentValues[] = {
+			teamValue,
+			moneyValue,
+			moneyPerMinuteValue,
+			rankValue,
+			xpValue
+		};
+		static_assert(ARRAY_SIZE(currentValues) == PlayerInfoList::LabelType_Count, "Incorrect array size");
 		for (column = 0; column < ARRAY_SIZE(currentValues); ++column)
 		{
 			UnsignedInt &lastValue = m_playerInfoList.lastValues.values[column][row];
@@ -6350,4 +7991,30 @@ void InGameUI::drawPlayerInfoList()
 
 		drawY += lineH;
 	}
+}
+
+void InGameUI::calcUnitInfoScaleFactor()
+{
+	m_unitInfoResolutionScaleFactor = std::max(TheDisplay->getWidthScale(), TheDisplay->getHeightScale());
+	m_healthResolutionScaleFactor = std::max(TheDisplay->getWidthScale(), TheDisplay->getHeightScale());
+}
+
+Real InGameUI::getUnitInfoScaleFactor()
+{
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 02/12/2026 Unit information scales with the height the camera is at against the default camera height, so it follows zoom and the lobby camera height.
+	// The height the player aims for jumps a whole step on each zoom input while the camera glides there, and the height above the ground moves with
+	// every bump of the terrain under the camera, so the scale uses the camera height without the terrain under its pivot.
+	Real cameraHeight = 0.0f;
+	if (TheTacticalView != nullptr)
+		cameraHeight = TheTacticalView->getCurrentHeightAboveGround() + TheTacticalView->getTerrainHeightAtPivot();
+	return cameraHeight > 0.0f ? m_unitInfoResolutionScaleFactor * GENONLINE_DEFAULT_LOBBY_CAMERA_ZOOM / cameraHeight : m_unitInfoResolutionScaleFactor;
+#else
+	return m_unitInfoResolutionScaleFactor;
+#endif
+}
+
+Real InGameUI::getUnitHealthbarScaleFactor()
+{
+	return m_healthResolutionScaleFactor;
 }
