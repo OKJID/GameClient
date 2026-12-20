@@ -36,12 +36,13 @@ To achieve cross-platform deterministic simulation, the approach is:
 
 ### Current Status
 
+The work covers about 1,500 math expressions across the game logic, roughly 2,500 lines of code. It was merged into TheSuperHackers as [#2670](https://github.com/TheSuperHackers/GeneralsGameCode/pull/2670) in October 2026 and reached Generals Online in December 2026. Since update 3.0.4 Mac and Windows players play in the same Generals Online matches.
+
 | Scope | Status |
 |:---|:---:|
 | macOS ↔ macOS (same architecture) | ✅ Deterministic |
-| macOS ↔ Windows (cross-architecture) | 🔄 In Progress |
+| macOS ↔ Windows (cross-architecture) | ✅ Deterministic |
 | Compiler flags configured | ✅ Done |
-| FPU precision control | 🔄 In Progress |
 
 ## Technical Details
 

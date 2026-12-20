@@ -10,36 +10,35 @@
 
 ## Does online multiplayer work?
 
-**macOS ↔ macOS:** Yes, fully working via Generals Online servers.
+**Yes, together with Windows players.** Mac players play Zero Hour and Generals on the official [Generals Online](https://www.generals.online/) servers: the same lobbies, the same matches, quick match and match stats. Easy Anti-Cheat works on the Mac too, so Mac players join lobbies where the host requires it.
 
-**macOS ↔ Windows:** In progress. The lockstep multiplayer model requires every player's simulation to produce bit-identical results. ARM64 and x87 floating-point units can produce subtly different results, which causes CRC mismatches. See [DETERMINISTIC_MATH.md](DETERMINISTIC_MATH.md) for details.
+This works since update 3.0.4 of December 2026, when deterministic math reached Generals Online. See [DETERMINISTIC_MATH.md](DETERMINISTIC_MATH.md) for details.
+
+## Can I play mods online?
+
+Yes. In a mod match everyone must run the same build of the same mod. Between Mac players this is guaranteed: the launcher installs the same build of each mod for everyone. Windows players install mods on their own, with their own patches and versions, so a mod match with them works only when the builds match.
 
 ## Are old replays compatible?
 
 **macOS ↔ macOS:** Yes, replays recorded on macOS work on macOS builds.
 
-**From Windows:** Not yet. Windows replays require deterministic math parity between ARM64 and x87 FPU, which is still in progress. See [DETERMINISTIC_MATH.md](DETERMINISTIC_MATH.md).
+**From Windows:** Yes, Generals Online replays recorded on Windows play on the Mac.
 
 ## What macOS version do I need?
 
-macOS 14 Sonoma or later on an Apple Silicon Mac (M1/M2/M3/M4).
+macOS 13 Ventura or later on an Apple Silicon Mac (M1 or newer).
 
 ## Do I need the original game?
 
-Yes. This project contains only the game engine source code. You must own the original *Command & Conquer: Generals Zero Hour* to obtain the game data files (maps, textures, audio, etc.).
+Yes. This project contains only the game engine source code. You need your own copy of *Command & Conquer: Generals Zero Hour* for the game data files (maps, textures, audio, etc.): from Steam, from the original CDs or ISO images, or copied from a Windows PC.
 
-## How is this different from GeneralsX?
+## How do I install it?
 
-GeneralsX is a cross-platform port using SDL3 + DXVK (DX8 → Vulkan, via MoltenVK on macOS) + OpenAL. It targets Linux, macOS, and Windows with a single portable codebase.
+Download the installer, signed and notarized by Apple: [Generals Online for macOS](https://general-online-zh.web.app/download). The step-by-step guide in 12 languages is at [general-online-zh.web.app](https://general-online-zh.web.app/).
 
-This project is a native macOS-specific port with:
-- Direct Metal rendering (no Vulkan/MoltenVK layer)
-- Native macOS audio via AVAudioEngine (no OpenAL)
-- Native Cocoa windowing (no SDL)
-- Generals Online multiplayer support
-- Deterministic math work for cross-platform sync
+## Are there other ports?
 
-Both projects aim to keep C&C Generals playable on modern hardware.
+Yes, dozens of projects build on the released source code. The main ones and how they depend on each other are in [Related projects](https://github.com/OKJID/GameClient#related-projects).
 
 ## Can I play on Intel Mac?
 
@@ -47,6 +46,4 @@ Currently only Apple Silicon (ARM64) is supported. Intel Mac support is not plan
 
 ## Where do I report bugs?
 
-Open an issue on [GitHub](https://github.com/OKJID/GameClient/issues) or discuss in the related upstream PRs:
-- [GameClient #457](https://github.com/GeneralsOnlineDevelopmentTeam/GameClient/pull/457)
-- [GeneralsGameCode #2602](https://github.com/TheSuperHackers/GeneralsGameCode/pull/2602)
+Open an issue on [GitHub](https://github.com/OKJID/GameClient/issues), or write in the community chats: [Telegram](https://t.me/GeneralsOnlineMacOS) and [Discord](https://discord.gg/khSv8re5Hb).

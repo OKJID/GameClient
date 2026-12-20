@@ -1,6 +1,6 @@
 # macOS Port — Installation Guide
 
-This guide is for **players** who want to run C&C Generals Zero Hour natively on macOS.
+This guide is for **players** who want to run C&C Generals Zero Hour natively on macOS. The full step-by-step guide in 12 languages, with answers to common questions, is at [general-online-zh.web.app](https://general-online-zh.web.app/).
 
 ---
 
@@ -8,70 +8,40 @@ This guide is for **players** who want to run C&C Generals Zero Hour natively on
 
 | Requirement | Details |
 |:---|:---|
-| **Mac** | Apple Silicon (M1, M2, M3, M4 or later) |
-| **macOS** | 14.0 Sonoma or later |
-| **RAM** | 8 GB minimum |
-| **Disk** | ~4 GB for game files + ~500 MB for the build |
-| **Game files** | Original C&C Generals Zero Hour (Steam or Origin) |
-| **Dev tools** | Xcode Command Line Tools |
+| **Mac** | Apple Silicon (M1 or newer) |
+| **macOS** | 13 Ventura or later |
+| **Disk** | ~4 GB for the game files |
+| **Game files** | Your own copy of C&C Generals Zero Hour: Steam, the original CDs or ISO images, or a copy from a Windows PC |
 
 ---
 
-## Step 1 — Install Xcode Command Line Tools
+## Step 1 — Install the launcher
 
-Open Terminal and run:
-
-```bash
-xcode-select --install
-```
+Download [Generals Online for macOS](https://general-online-zh.web.app/download) and open the installer. It is signed and notarized by Apple, so macOS opens it without Terminal commands.
 
 ---
 
-## Step 2 — Get the Original Game Files
+## Step 2 — Get the game files
 
-You need the original game assets (maps, textures, audio, etc.). The easiest way:
+Open **Generals Online** from Applications or Launchpad and choose how to get the game data:
 
-1. Purchase *Command & Conquer: The Ultimate Collection* on [Steam](https://store.steampowered.com/bundle/39394).
-2. Use [SteamCMD](https://developer.valvesoftware.com/wiki/SteamCMD) or the included macOS Launcher to download the game data files.
+1. **Steam** — sign in, and the launcher downloads the game data from your Steam account. *Command & Conquer: The Ultimate Collection* is on [Steam](https://store.steampowered.com/bundle/39394).
+2. **Original CDs or ISO images** — the launcher installs Generals and Zero Hour from them.
+3. **A copy you already have** — point the launcher at the game folder, for example one copied from a Windows PC.
 
-> **Important:** No game assets are included in this project. You must own the original game.
-
----
-
-## Step 3 — Clone and Build
-
-```bash
-git clone https://github.com/OKJID/GameClient.git
-cd GameClient
-sh build_run_mac.sh
-```
-
-This will:
-1. Configure the CMake project for macOS ARM64
-2. Build the game binary
-3. Launch the game
-
-For a clean rebuild:
-```bash
-sh build_run_mac.sh --clean
-```
+> **Important:** No game assets are included in this project. You need your own copy of the game.
 
 ---
 
-## Step 4 — Set Up Game Data
+## Step 3 — Play
 
-The game expects data files in a specific location. See [Platform/MacOS/docs/SETUP.md](../Platform/MacOS/docs/SETUP.md) for detailed instructions on where to place your game files.
+Press **LAUNCH** in the launcher. Choose **Online** in the game to play on the Generals Online servers together with Windows players.
 
 ---
 
-## Step 5 — Play
+## Building from source
 
-Launch the game:
-```bash
-sh build_run_mac.sh
-```
-
-Or use the macOS Launcher located in `Platform/MacOS/Launcher/`.
+Developers can build the port themselves, see the [README](https://github.com/OKJID/GameClient#building-from-source) and [Platform/MacOS/docs/SETUP.md](../Platform/MacOS/docs/SETUP.md).
 
 ---
 
@@ -79,9 +49,9 @@ Or use the macOS Launcher located in `Platform/MacOS/Launcher/`.
 
 | Problem | Solution |
 |:---|:---|
-| Game crashes on launch | Check that all game data files are in place. See SETUP.md. |
+| Game crashes on launch | Check that all game data files are in place. See the guide at [general-online-zh.web.app](https://general-online-zh.web.app/). |
 | No sound | Ensure macOS audio output is configured. The game uses AVAudioEngine. |
 | Black screen | Try toggling fullscreen/windowed mode. Check display resolution settings. |
-| Online not connecting | macOS ↔ macOS multiplayer requires both players to use this build. |
+| Cannot join a mod game online | Everyone in the match must run the same build of the same mod. Between Mac players the launcher guarantees it. Windows players install mods on their own, so their build may differ. |
 
 For more details, see [FAQ.md](FAQ.md).
